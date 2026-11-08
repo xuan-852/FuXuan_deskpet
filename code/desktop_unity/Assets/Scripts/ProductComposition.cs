@@ -7,6 +7,22 @@
 /// </summary>
 public static class ProductComposition
 {
+    /// <summary>Window/process foundations that must exist before product features.</summary>
+    public static void AttachStartupFoundation(GameObject host)
+    {
+        Ensure<PerformanceMonitor>(host);
+        // Existing singleton owner keeps its own service; do not add a duplicate here.
+        if (MotionMemoryManager.Instance == null) Ensure<MotionMemoryManager>(host);
+    }
+
+    /// <summary>Window, thread-dispatch and tray foundations created after physics init.</summary>
+    public static void AttachWindowFoundation(GameObject host)
+    {
+        Ensure<WindowOverlay>(host);
+        Ensure<MainThreadDispatcher>(host);
+        Ensure<SystemTrayManager>(host);
+    }
+
     /// <summary>Attach the product features after the window/tray foundation exists.</summary>
     public static void AttachFeatures(GameObject host)
     {

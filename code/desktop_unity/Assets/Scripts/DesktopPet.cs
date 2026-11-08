@@ -570,21 +570,10 @@ public class DesktopPet : MonoBehaviour
 #endif
 
         // ---- 智能性能监控（根据系统负载自适应帧率/分辨率）----
+        ProductComposition.AttachStartupFoundation(gameObject);
         _perfMonitor = GetComponent<PerformanceMonitor>();
-        if (_perfMonitor == null)
-        {
-            _perfMonitor = gameObject.AddComponent<PerformanceMonitor>();
-            Debug.Log("[DesktopPet] 自动添加了 PerformanceMonitor 组件");
-        }
         // 性能档位变化 → 同步刷新渲染分辨率
         _perfMonitor.OnTierChanged += OnPerformanceTierChanged;
-
-        // ---- 自动挂载演武心经（MotionMemoryManager）----
-        if (MotionMemoryManager.Instance == null)
-        {
-            gameObject.AddComponent<MotionMemoryManager>();
-            Debug.Log("[DesktopPet] 自动挂载了 MotionMemoryManager（演武心经）组件");
-        }
 
         QualitySettings.vSyncCount = 0;
 #if !UNITY_EDITOR
@@ -608,31 +597,12 @@ public class DesktopPet : MonoBehaviour
             onGround = true;
         }
 
-        // 自动确保 WindowOverlay 存在
+        // 窗口、线程调度与托盘基础组件在物理状态就绪后创建。
+        ProductComposition.AttachWindowFoundation(gameObject);
         _windowOverlay = GetComponent<WindowOverlay>();
-        if (_windowOverlay == null)
-        {
-            _windowOverlay = gameObject.AddComponent<WindowOverlay>();
-            Debug.Log("[DesktopPet] 自动添加了 WindowOverlay 组件");
-        }
         _windowOverlay.SystemShutdownRequested += OnSystemShutdownRequested;
 
-        // 自动确保 MainThreadDispatcher 存在（后台线程 → 主线程回调调度，独立聊天窗口依赖）
-        if (GetComponent<MainThreadDispatcher>() == null)
-        {
-            gameObject.AddComponent<MainThreadDispatcher>();
-            Debug.Log("[DesktopPet] 自动添加了 MainThreadDispatcher 组件");
-        }
-
-        // 初始化系统托盘管理器
         _trayManager = GetComponent<SystemTrayManager>();
-        if (_trayManager == null)
-        {
-            _trayManager = gameObject.AddComponent<SystemTrayManager>();
-            Debug.Log("[DesktopPet] 自动添加了 SystemTrayManager 组件");
-            // 首次添加时读取开机自启状态
-        }
-
         // 监听托盘退出请求
         _trayManager.OnQuitRequested += OnTrayQuitRequested;
 

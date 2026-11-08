@@ -14,6 +14,10 @@
 
 ## 二、基本架构
 
+### 基础组件装配收口（2026-11-09）
+
+DesktopPet.Start 不再内联创建 PerformanceMonitor、MotionMemoryManager、WindowOverlay、MainThreadDispatcher、SystemTrayManager；四项走 ProductComposition.AttachStartupFoundation，三项走 AttachWindowFoundation，创建时机保持在物理初始化后、产品功能前，性能监控仍在物理初始化前。已有单例不被重复添加，场景已挂载的组件复用。独立工程 Quick、EditMode 398 项（394 通过 / 0 失败 / 4 跳过）、临时 Player 与隔离启动通过；真实档位切换、托盘交互、关机/注销和外部宿主兼容未验证，见 [装配证据](../evidence/desktoppet-foundation-composition-20261109.md)。
+
 `RuntimeReadinessService` reports local Ollama, bridge, and cloud configuration state. Cloud readiness is configuration-only; it never makes a paid probe. Local readiness is true only when Ollama responds and the configured model tag is present in `/api/tags`; this is an LLM service check, not a check for Live2D model resources. In a standalone player, `LocalLLMClient` can start the standard Ollama application/CLI when the first local health check finds the API offline, then performs one delayed retry. The readiness layer does not import arbitrary local weight files and does not register a general LLM provider.
 
 `ChatManager` exposes a request lifecycle through `RequestStage`, `RequestStatusText`, and `OnRequestStatusChanged`. The stages cover thinking, local generation, cloud connection, streaming, tool execution, retry, error, and cancellation.

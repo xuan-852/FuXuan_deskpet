@@ -20,6 +20,26 @@ public class ProductCompositionTests
     public void TearDown() { UnityEngine.Object.DestroyImmediate(_host); }
 
     [Test]
+    public void FoundationAssemblyCreatesEachComponentOnce()
+    {
+        ProductComposition.AttachStartupFoundation(_host);
+        ProductComposition.AttachWindowFoundation(_host);
+
+        Type[] expected =
+        {
+            typeof(PerformanceMonitor), typeof(MotionMemoryManager), typeof(WindowOverlay),
+            typeof(MainThreadDispatcher), typeof(SystemTrayManager)
+        };
+        foreach (var type in expected)
+            Assert.IsNotNull(_host.GetComponent(type), type.Name);
+
+        var original = _host.GetComponents<Component>();
+        ProductComposition.AttachStartupFoundation(_host);
+        ProductComposition.AttachWindowFoundation(_host);
+        CollectionAssert.AreEqual(original, _host.GetComponents<Component>());
+    }
+
+    [Test]
     public void FeatureAssemblyIncludesExistingProductFeaturesAndBindsTools()
     {
         ProductComposition.AttachFeatures(_host);
