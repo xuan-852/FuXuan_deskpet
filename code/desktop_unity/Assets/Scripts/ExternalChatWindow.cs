@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using System.Threading;
 using UnityEngine;
@@ -329,6 +329,7 @@ public static class ExternalChatWindow
     /// <summary>保存窗口位置（WM_EXITSIZEMOVE / 关闭时）</summary>
     private static void SavePos()
     {
+        if (DataPathConfig.IsTestMode) return;
         if (_hwnd == IntPtr.Zero) return;
         RECT r;
         if (GetWindowRect(_hwnd, out r))
@@ -387,6 +388,7 @@ public static class ExternalChatWindow
 
     private static System.ValueTuple<int, int>? GetSavedPos()
     {
+        if (DataPathConfig.IsTestMode) return null;
         string s = UnityEngine.PlayerPrefs.GetString(PosPrefKey, "");
         if (string.IsNullOrEmpty(s)) return null;
         var parts = s.Split(',');

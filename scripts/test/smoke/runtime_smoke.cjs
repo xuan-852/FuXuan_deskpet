@@ -46,6 +46,7 @@ const USAGE = [
     '  --verbose               详细输出',
     '  --validate-safety       只校验测试目录/生产目录边界后退出',
     '  --ui-experience-only    只跑新 UI 快速回归（欢迎页/版本中心）',
+    '  --startup-only          只验证启动、外置窗口切换和自退出；不截图、不发送聊天',
     '  --help                  打印本用法并退出'
 ].join('\n');
 if (process.argv.slice(2).includes('--help')) {
@@ -71,6 +72,8 @@ const keepArtifacts = args.includes('--keep-artifacts');
 const verbose = args.includes('--verbose');
 const validateSafety = args.includes('--validate-safety');
 const uiExperienceOnly = args.includes('--ui-experience-only');
+const startupOnly = args.includes('--startup-only');
+if (startupOnly && uiExperienceOnly) throw new Error('--startup-only 与 --ui-experience-only 不能同时使用');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = m => console.log(m);
@@ -132,10 +135,11 @@ function assertSafeTestDataRoot() {
 }
 
 function snapshotFile(filePath) {
-    if (!fs.existsSync(filePath)) return { exists: false, hash: null };
+    if (!fs.existsSync(filePath)) return { exists: false, hash: null, mtimeMs: null };
     return {
         exists: true,
-        hash: createHash('sha256').update(fs.readFileSync(filePath)).digest('hex')
+        hash: createHash('sha256').update(fs.readFileSync(filePath)).digest('hex'),
+        mtimeMs: fs.statSync(filePath).mtimeMs,
     };
 }
 
@@ -207,7 +211,15 @@ const UI_EXPERIENCE_COMMANDS = [
     ['@@sim:screenshot:onboarding_about_smoke', 'screenshot queued'],
     ['@@test:quit', '[TestInbox] @@test:quit → 执行完整退出（等同托盘退出）'],
 ];
-const ACTIVE_COMMANDS = uiExperienceOnly ? UI_EXPERIENCE_COMMANDS : COMMANDS;
+const STARTUP_COMMANDS = [
+    ['@@onboarding:skip', '视图切换 → Chat'],
+    ['@@view:open', '[TestInbox] @@view 命令: open'],
+    ['@@view:list', '[TestInbox] @@view 命令: list'],
+    ['@@view:external', '[TestInbox] @@view 命令: external'],
+    ['@@view:embed', '[TestInbox] @@view 命令: embed'],
+    ['@@test:quit', '[TestInbox] @@test:quit → 执行完整退出（等同托盘退出）'],
+];
+const ACTIVE_COMMANDS = startupOnly ? STARTUP_COMMANDS : uiExperienceOnly ? UI_EXPERIENCE_COMMANDS : COMMANDS;
 
 const FIXED_SCREEN_SIZES = ['窗口=486x1269', '窗口=1290x1269', '窗口=860x900'];
 const fixedScreenAssertions = process.env.FU_XUAN_SMOKE_FIXED_SCREEN === '1';
@@ -254,12 +266,29 @@ async function main() {
     try { fs.unlinkSync(PLAYER_LOG); } catch { /* 无旧日志 */ }
     writeFileSafe(inbox, '');
     fs.writeFileSync(testMode, ''); // 开测试模式（双保险防落盘）
+    if (startupOnly) {
+        // No new test framework: reuse the existing ownership/zero-pollution runner.
+        // Disable optional activity and autonomy; unavailable model tags prevent local
+        // readiness from turning into generation. Health/config checks may still occur.
+        fs.writeFileSync(path.join(TEST_DATA_ROOT, 'pet_config.json'), JSON.stringify({
+            motionAgentEnabled: false, activityCategoryTrackingEnabled: false,
+            localModel: 'fuxuan-startup-test-unavailable', chatLocalModel: 'fuxuan-startup-test-unavailable',
+            weatherUpdateInterval: 0,
+        }));
+    }
 
     // 2. 启动新实例（注入 FU_XUAN_DATA 指向隔离目录 → 无记忆运行）
     log('[smoke] 启动桌宠（隔离数据目录）...');
-    const proc = spawn(exe, [], {
+    const proc = spawn(exe, startupOnly ? ['--no-cloud'] : [], {
         stdio: 'ignore', detached: false, windowsHide: true,
-        env: { ...process.env, FU_XUAN_DATA: TEST_DATA_ROOT }
+        env: { ...process.env, FU_XUAN_DATA: TEST_DATA_ROOT, ...(startupOnly ? {
+            FU_XUAN_NO_CLOUD: '1', DESKTOP_TOKEN: '',
+            FU_XUAN_LOCAL_MODEL: 'fuxuan-startup-test-unavailable',
+            FU_XUAN_LOCAL_CHAT_MODEL: 'fuxuan-startup-test-unavailable',
+            FU_XUAN_BENCHMARK: '0',
+            FU_XUAN_COVERAGE_CALIBRATION: '0', FU_XUAN_VISUAL_COVERAGE: '0',
+            FU_XUAN_NATIVE_TRACE: '0', FU_XUAN_VISUAL_CAPTURE: '0',
+        } : {}) }
     });
     proc.unref(); // 不 hold 父进程事件循环（否则 --keep-alive 时本脚本无法退出）
 
@@ -291,11 +320,11 @@ async function main() {
     for (const [cmd, expect] of ACTIVE_COMMANDS) {
         if (!content.includes(expect)) fails.push(`缺少命令留痕: ${cmd}（期望 ${expect}）`);
     }
-    if (fixedScreenAssertions) {
+    if (fixedScreenAssertions && !startupOnly) {
         for (const s of FIXED_SCREEN_SIZES) {
             if (!content.includes(s)) fails.push(`缺少窗口尺寸切换: ${s}`);
         }
-    } else {
+    } else if (!startupOnly) {
         // 隔离运行常在 512x512 的无头/远程桌面分辨率下执行，窗口会被 Screen 边界裁剪，
         // 不能把用户大屏上的固定物理尺寸硬编码为冒烟测试前提；视图命令和页面标记仍会验证页面切换。
         const sizeMatches = [...content.matchAll(/(?:窗口=|物理=\()([0-9]+)x([0-9]+)/g)];
@@ -304,10 +333,10 @@ async function main() {
             fails.push(`窗口尺寸未发生切换（实际尺寸: ${[...uniqueSizes].join(', ') || '未记录'}）`);
         }
     }
-    if (!uiExperienceOnly) for (const m of MARKERS) {
+    if (!uiExperienceOnly && !startupOnly) for (const m of MARKERS) {
         if (!content.includes(m)) fails.push(`缺少行为标记: ${m}`);
     }
-    if (!uiExperienceOnly) for (const m of EXT_MARKERS) {
+    if (!uiExperienceOnly && !startupOnly) for (const m of EXT_MARKERS) {
         if (!content.includes(m)) fails.push(`缺少独立窗口标记: ${m}`);
     }
     const holidayShotDir = path.join(TEST_DATA_ROOT, 'test_screenshots');
@@ -316,7 +345,18 @@ async function main() {
         : [];
     // 快速首启回归只要求自己的 onboarding/about 截图，不重复跑节日双图。
     if (uiExperienceOnly) holidayShots.push('ui-experience-only-a.png', 'ui-experience-only-b.png');
-    if (holidayShots.length < 2) fails.push(`节日主题截图不足（实际 ${holidayShots.length} 张，期望开启/关闭各 1 张）`);
+    if (!startupOnly && holidayShots.length < 2) fails.push(`节日主题截图不足（实际 ${holidayShots.length} 张，期望开启/关闭各 1 张）`);
+    if (startupOnly) {
+        for (const marker of ['[DesktopPet] 初始化完成', '[ExternalChat] 独立窗口已创建', '[RightPanel] 已退出独立面板窗口', '[DesktopPet] 开始退出清理']) {
+            if (!content.includes(marker)) fails.push(`缺少启动/退出标记: ${marker}`);
+        }
+        if (content.includes('[MotionAgent] 本地 LLM 健康检查:') || content.includes('[MotionAgent] 预热本地 LLM'))
+            fails.push('关闭自主动作后仍启动了 MotionAgent 健康检查/预热');
+        if (content.includes('[DiagnosticStartup] installing ')) fails.push('产品启动安装了实验组件');
+        for (const probe of ['CoverageCalibrationProbe', 'CoverageIdPassOneShot', 'NativeExecutionTrace', 'VisualFeedbackOneShot', 'ToolBenchmarkRunner', 'ToolBenchmark']) {
+            if (content.includes('[' + probe + ']')) fails.push(`产品启动出现实验日志: ${probe}`);
+        }
+    }
     const nre = (content.match(/NullReferenceException/g) || []).length;
     const otherExc = (content.match(/Exception:/g) || []).length - nre;
     if (nre > 0) fails.push(`Player.log 发现 ${nre} 次 NullReferenceException（面板渲染中断，见堆栈）`);
@@ -343,10 +383,10 @@ async function main() {
             catch { await sleep(300); }
         }
     }
-    // ★ 防污染断言：存在性或内容哈希的任何变化都必须失败。
+    // ★ 防污染断言：存在性、内容哈希或修改时间的任何变化都必须失败。
     const pollution = prodSnapshot.filter(x => {
         const after = snapshotFile(x.p);
-        return x.exists !== after.exists || x.hash !== after.hash;
+        return x.exists !== after.exists || x.hash !== after.hash || x.mtimeMs !== after.mtimeMs;
     });
     if (pollution.length > 0) fails.push(`生产记忆文件被测试修改: ${pollution.map(x => x.f).join(', ')}`);
     log(`[smoke] 隔离目录已清理: ${!fs.existsSync(TEST_DATA_ROOT)}`);
@@ -360,7 +400,9 @@ async function main() {
         fails.forEach(f => console.error('  ✗ ' + f));
         process.exit(1);
     }
-    console.log('\n[PASS] 运行时冒烟测试通过：全部命令处理 + 三档尺寸切换 + 零 NRE + 生产记忆零污染 ✅');
+    console.log(startupOnly
+        ? '\n[PASS] 启动冒烟通过：产品启动 + 外置窗口切换 + 应用自退出 + 零异常 + 生产记忆零污染（未截图、未聊天）'
+        : '\n[PASS] 运行时冒烟测试通过：全部命令处理 + 三档尺寸切换 + 零 NRE + 生产记忆零污染 ✅');
 }
 
 main().catch(e => { console.error('[FAIL] 冒烟测试异常: ' + e.message); process.exit(1); });

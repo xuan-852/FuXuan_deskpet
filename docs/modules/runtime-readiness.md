@@ -50,7 +50,7 @@ For Windows shutdown or logoff, the hooked Unity window explicitly returns succe
 - DesktopPet autostart is stored as a Windows `REG_SZ`; the registry bridge must encode values as UTF-16LE. The reader keeps a UTF-8 fallback so values written by older builds are migrated on the next successful startup.
 - Build/test force-termination must not be treated as proof of a DesktopPet crash. The watchdog therefore resets after a stable session and skips production crash state entirely in `.test_mode`.
 - DesktopPet 的单实例互斥名按规范化后的 `DataPathConfig.DataRoot` 生成稳定哈希后分域：同一数据根仍保持单实例，`FU_XUAN_DATA` 指向不同临时目录的测试播放器可以并行启动；生成失败时回退到固定默认锁名以保持安全性。
-- `runtime_smoke.cjs`（现位于 `scripts/test/smoke/`，旧路径为兼容 wrapper）仅接受系统临时目录中以 `fuxuan_smoke_test` 开头、无符号链接且不与生产根重叠的目录；它只结束自己创建的 PID，并按文件存在性与 SHA-256 比较受保护生产数据。`--keep-alive` 保留 `.test_mode` 和隔离目录，`--keep-artifacts` 保留诊断产物但仍结束测试实例。
+- `runtime_smoke.cjs`（现位于 `scripts/test/smoke/`，旧路径为兼容 wrapper）仅接受系统临时目录中以 `fuxuan_smoke_test` 开头、无符号链接且不与生产根重叠的目录；它只结束自己创建的 PID，并按文件存在性、SHA-256 与修改时间（`mtimeMs`）比较受保护生产数据。`--startup-only` 只验证启动、外置窗口切换与自退出（不截图、不聊天）；`--keep-alive` 保留 `.test_mode` 和隔离目录，`--keep-artifacts` 保留诊断产物但仍结束测试实例。
 - 隐藏启动的隔离播放器会使 Unity 主窗口暂不可见。`WindowOverlay` 枚举同进程窗口时将类名含 `Unity` 的隐藏窗口仅作为最后回退候选，仍优先产品标题、主窗口句柄和可见窗口，并排除外置聊天窗口。
 
 ### 验证方法
@@ -94,3 +94,8 @@ The data root must be temporary and contain `.test_mode`; production memory and 
 - 模型设置页的“检查连接”复用真实聊天健康检查；服务不可达、缺少当前模型和模型就绪三种结果会直接反馈给用户。
 - `SystemTrayManager` 在 `DataPathConfig.IsTestMode` 时不读取、迁移或写入 HKCU 开机自启项；`SetAutoStart` 只更新进程内状态，避免临时构建把正式自启指向 `%TEMP%`。
 > **2026-09-14 稳定发布基线**：桌宠维持主屏运行策略。聊天面板按 Windows 工作区夹紧，工作区变化后切换视图会重新计算安全位置；本地模型错误会保留实际健康检查原因并显示给用户，不会因打开设置页隐式启动 Ollama。
+
+### 测试模式偏好/截屏隔离与启动退出闭环（2026-11-16）
+
+- `DesktopPet` 的 `SafePrefs*`、`MarkCleanExit` 与 `_suspend_time` 读取、`ExternalChatWindow.SavePos`/`GetSavedPos` 以及 `VisualHeartbeat.Update` 在 `DataPathConfig.IsTestMode` 为真时跳过全局 `PlayerPrefs` 读写与桌面截屏；`DesktopPet.BeginShutdown` 改为无条件调用 `ExternalChatWindow.Shutdown()`，避免窗口线程创建后尚未完成原生窗口初始化时漏掉关闭。
+- 新增 `StartupShutdownIsolationTests`（6 项全过），并在 `scripts/test/smoke/runtime_smoke.cjs` 新增 `--startup-only` 与生产文件 `mtimeMs` 零污染校验；`Build/DesktopPet_Data/Managed/Assembly-CSharp.dll` 刷新后，`.\build.ps1 -Quick`、EditMode 测试 404 项（400 通过 / 0 失败 / 4 既定跳过）及 `node scripts/test/smoke/runtime_smoke.cjs --startup-only --verbose` 均通过。

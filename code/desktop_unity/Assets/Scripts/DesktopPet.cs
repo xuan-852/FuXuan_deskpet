@@ -428,6 +428,7 @@ public class DesktopPet : MonoBehaviour
     // 此时保留默认行为即可，不能阻断 RightPanel/ChatManager 初始化。
     private static int SafePrefsGetInt(string key, int fallback)
     {
+        if (DataPathConfig.IsTestMode) return fallback;
         try { return PlayerPrefs.GetInt(key, fallback); }
         catch (Exception ex)
         {
@@ -438,24 +439,28 @@ public class DesktopPet : MonoBehaviour
 
     private static void SafePrefsDeleteKey(string key)
     {
+        if (DataPathConfig.IsTestMode) return;
         try { PlayerPrefs.DeleteKey(key); }
         catch (Exception ex) { Debug.LogWarning($"[DesktopPet] PlayerPrefs 删除失败（无害）: {ex.Message}"); }
     }
 
     private static void SafePrefsSetInt(string key, int value)
     {
+        if (DataPathConfig.IsTestMode) return;
         try { PlayerPrefs.SetInt(key, value); }
         catch (Exception ex) { Debug.LogWarning($"[DesktopPet] PlayerPrefs 写入失败（无害）: {ex.Message}"); }
     }
 
     private static void SafePrefsSetString(string key, string value)
     {
+        if (DataPathConfig.IsTestMode) return;
         try { PlayerPrefs.SetString(key, value); }
         catch (Exception ex) { Debug.LogWarning($"[DesktopPet] PlayerPrefs 写入失败（无害）: {ex.Message}"); }
     }
 
     private static void SafePrefsSave()
     {
+        if (DataPathConfig.IsTestMode) return;
         try { PlayerPrefs.Save(); }
         catch (Exception ex) { Debug.LogWarning($"[DesktopPet] PlayerPrefs 保存失败（无害）: {ex.Message}"); }
     }
@@ -1164,11 +1169,16 @@ public class DesktopPet : MonoBehaviour
 
     private void OnApplicationQuit()
     {
-        // 标记正常退出（看门狗用）
-        PlayerPrefs.SetInt(PREF_CLEAN_EXIT, 1);
-        PlayerPrefs.Save();
-
+        MarkCleanExit();
         BeginShutdown("Unity 生命周期");
+    }
+
+    private void MarkCleanExit()
+    {
+        // FU_XUAN_DATA isolates files, not Unity's global PlayerPrefs store.
+        if (DataPathConfig.IsTestMode) return;
+        SafePrefsSetInt(PREF_CLEAN_EXIT, 1);
+        SafePrefsSave();
     }
 
     private void OnDisable()
@@ -1182,8 +1192,7 @@ public class DesktopPet : MonoBehaviour
     /// </summary>
     private void OnSystemShutdownRequested()
     {
-        SafePrefsSetInt(PREF_CLEAN_EXIT, 1);
-        SafePrefsSave();
+        MarkCleanExit();
         BeginShutdown("Windows 会话结束");
     }
 
@@ -1206,7 +1215,7 @@ public class DesktopPet : MonoBehaviour
         else
         {
             // 检查是否真的经历了睡眠（还是只是焦点切换）
-            string saved = PlayerPrefs.GetString("_suspend_time", "");
+            string saved = DataPathConfig.IsTestMode ? "" : PlayerPrefs.GetString("_suspend_time", "");
             bool wasSleep = true;
             if (!string.IsNullOrEmpty(saved))
             {
@@ -1267,8 +1276,7 @@ public class DesktopPet : MonoBehaviour
 
         // 外置窗口线程可能仍在读取 RT/NativeArray；先让它在自身线程销毁窗口，
         // 再进入 Unity 组件的 OnDestroy，避免 destroyTJDevice 竞态。
-        if (ExternalChatWindow.IsCreated)
-            ExternalChatWindow.Shutdown();
+        ExternalChatWindow.Shutdown();
 
         // 退出传播取消：避免桌宠退出后 OpenClaw 继续后台运行任务。
         if (OpenClawBridge.IsBusy && !string.IsNullOrEmpty(OpenClawBridge.LastTaskId))

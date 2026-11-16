@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using UnityEngine;
 
@@ -73,6 +73,8 @@ public class VisualHeartbeat : MonoBehaviour
 
     void Update()
     {
+        // Automated lifecycle tests must never sample the user's desktop.
+        if (DataPathConfig.IsTestMode) return;
         _captureTimer += Time.deltaTime;
         if (_captureTimer < captureInterval) return;
         _captureTimer = 0f;
