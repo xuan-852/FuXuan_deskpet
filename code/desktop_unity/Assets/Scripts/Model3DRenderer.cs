@@ -58,6 +58,9 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
     private SkinnedMeshRenderer _meshRenderer;
     private FuXuanExpressionController _expressionController;
     private FuXuanProceduralMotion _proceduralMotion;
+    private FuXuanLookAtController _lookAtController;
+    private FuXuanMotionDirector _motionDirector;
+    private bool _ownsImportedMovementLock;
     private FuXuanSpringBone _springBone;
     private Light _keyLight;
 
@@ -221,6 +224,14 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         _expressionController = _modelRoot.AddComponent<FuXuanExpressionController>();
         _expressionController.Initialize(_modelRoot);
 
+        _lookAtController = _modelRoot.AddComponent<FuXuanLookAtController>();
+        _lookAtController.Initialize(_modelRoot, _proceduralMotion);
+        _expressionController.SetExternalLookAtActive(true);
+
+        _motionDirector = _modelRoot.AddComponent<FuXuanMotionDirector>();
+        _motionDirector.Initialize(_modelRoot, _animator, _expressionController);
+        _proceduralMotion.SetMotionDirector(_motionDirector);
+
         _springBone = _modelRoot.AddComponent<FuXuanSpringBone>();
         _springBone.Initialize(_modelRoot);
 
@@ -229,6 +240,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         Debug.Log(
             $"[Model3DRenderer] 官方 3D 符玄就绪 | height={_modelHeightMeters:F2}m | frontYaw={_frontFacingYaw:F1}° | " +
             $"mats={_runtimeMaterials.Count} | msaa={GetEffectiveMsaaSamples()}x | profileDisk={loadedProfile} | " +
+            $"customClips={_motionDirector.CustomClipCount} | " +
             $"physSpec={_springBone.HasOfficialPhysicsSpec} " +
             $"cols={_springBone.ColliderCount} dyn={_springBone.DynamicNodeCount} xlinks={_springBone.CrossLinkCount}"
         );
@@ -270,6 +282,8 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         if (_overlayOwnerActive != active)
             _hasScreenAnchor = false;
         _overlayOwnerActive = active;
+        if (!active)
+            StopAction(immediate: true);
         if (_modelRoot != null)
             _modelRoot.SetActive(active);
         if (_overlayCamera != null)
@@ -309,6 +323,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         if (overrideShaderTuning)
             ApplyRuntimeColorTuning();
 
+        UpdateImportedMovementLock();
         UpdateWorldPoseAndFraming();
     }
 
@@ -321,8 +336,11 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         float targetHeightPx = BASE_PIXEL_HEIGHT * userScale;
         float pixelsPerMeter = targetHeightPx / Mathf.Max(0.5f, _modelHeightMeters);
 
-        // 平滑转身：待机正对相机（或保留最后轻斜视角），行走时采用优雅 3/4 侧身朝向
-        bool isWalking = _pet.onGround && !_pet.isDragging && Mathf.Abs(_pet.petVx) > 0;
+        // 显式表演/舞蹈期间锁定 DesktopPet 巡逻移动，防止中途被随机走路打断；表演结束自动归还移动权
+        UpdateImportedMovementLock();
+
+        // 平滑转身：表演/待机正对相机，行走时采用优雅 3/4 侧身朝向
+        bool isWalking = !_ownsImportedMovementLock && _pet.onGround && !_pet.isDragging && Mathf.Abs(_pet.petVx) > 0;
         if (isWalking)
             _lastWalkFacingSign = _pet.petVx > 0 ? 1f : -1f;
         else if (!_pet.isDragging && _pet.onGround)
@@ -335,16 +353,27 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         float yawRateTilt = Mathf.Clamp(Mathf.DeltaAngle(prevYaw, _smoothYaw) * 0.45f, -10f, 10f);
 
         _proceduralMotion?.UpdateState(isWalking, _pet.onGround, _pet.isDragging, yawRateTilt);
+        if (_springBone != null)
+            _springBone.ImportedMotionWeight = _motionDirector != null ? _motionDirector.ExternalMotionWeight : 0f;
+        if (_lookAtController != null)
+        {
+            float baseDamp = (_pet.isDragging || !_pet.onGround) ? 0.22f : (isWalking ? 0.45f : 1.0f);
+            float actDamp = _motionDirector != null ? _motionDirector.RecommendedGazeDamping : 1.0f;
+            _lookAtController.SetDampingWeight(baseDamp * actDamp);
+        }
         float bounceM = _proceduralMotion != null ? _proceduralMotion.CurrentVerticalBounceMeters : 0f;
+        Vector3 localRootXZ = _proceduralMotion != null ? _proceduralMotion.CurrentRootLocalOffsetMeters : Vector3.zero;
+        Vector3 worldRootXZ = Quaternion.Euler(0f, _smoothYaw, 0f) * localRootXZ;
 
-        // 将角色本地 Y=0 脚底锚定在 isolatedWorldOrigin + 行走轻微起伏
-        _modelRoot.transform.position = isolatedWorldOrigin + Vector3.up * bounceM;
+        // 将角色本地 Y=0 脚底锚定在 isolatedWorldOrigin + 行走/舞蹈贴地偏移
+        _modelRoot.transform.position = isolatedWorldOrigin + worldRootXZ + Vector3.up * bounceM;
         _modelRoot.transform.rotation = Quaternion.Euler(0f, _smoothYaw, 0f);
         _modelRoot.transform.localScale = Vector3.one;
 
-        // 局部叠加相机尺寸：覆盖角色身高 + 双侧发饰/裙摆留白
-        float cropWidthPx = Mathf.Max(OVERLAY_MIN_WIDTH_PX, targetHeightPx * 0.92f + OVERLAY_PADDING_PX * 2f);
-        float cropHeightPx = Mathf.Max(OVERLAY_MIN_HEIGHT_PX, targetHeightPx + FOOT_BOTTOM_MARGIN_PX + OVERLAY_PADDING_PX);
+        // 局部叠加相机尺寸：舞蹈/动作期间适当放宽左右边距，防止宽展挥手、踢腿与长飘带被 RT 裁切
+        float widthFactor = (_motionDirector != null && _motionDirector.IsPlayingAction) ? 1.48f : 0.96f;
+        float cropWidthPx = Mathf.Max(OVERLAY_MIN_WIDTH_PX, targetHeightPx * widthFactor + OVERLAY_PADDING_PX * 2f);
+        float cropHeightPx = Mathf.Max(OVERLAY_MIN_HEIGHT_PX, targetHeightPx + FOOT_BOTTOM_MARGIN_PX + OVERLAY_PADDING_PX + 28f);
 
         float rtScale = GetRTScale();
         int texW = QuantizeSize(Mathf.CeilToInt(cropWidthPx * rtScale));
@@ -360,6 +389,15 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         float footScreenX = _pet.petX + _pet.petWidth * 0.5f;
         float footScreenY = _pet.petY + _pet.petHeight + verticalOffset;
         UpdateSpringBoneScreenMotion(new Vector2(footScreenX, -footScreenY), pixelsPerMeter, dt);
+
+        if (_motionDirector != null && _motionDirector.NeedsGroundAnchor)
+        {
+            // Give the choreography room for extended arms even near the screen edge.
+            // Only the projection and its hit area move, so the pet's physics stay anchored.
+            float horizontalMargin = Mathf.Min(Screen.width * 0.5f, targetHeightPx * 0.56f);
+            float framedX = Mathf.Clamp(footScreenX, horizontalMargin, Screen.width - horizontalMargin);
+            footScreenX = Mathf.Lerp(footScreenX, framedX, _motionDirector.ExternalMotionWeight);
+        }
 
         // 完整保留双脚与紫色系带鞋贴齐任务栏上沿，不再向下沉没裁剪小腿
         float actualCropW = _overlayWidth / Mathf.Max(0.1f, rtScale);
@@ -405,6 +443,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
     {
         if (_springBone == null || dt <= 0f) return;
 
+        _springBone.ImportedMotionWeight = _motionDirector != null ? _motionDirector.ExternalMotionWeight : 0f;
         _springBone.IsGrounded = _pet.onGround && !_pet.isDragging;
         _springBone.GroundHeight = isolatedWorldOrigin.y;
         Vector2 delta = (anchor - _previousScreenAnchor) / pixelsPerMeter;
@@ -516,6 +555,97 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
     {
         if (!IsReady) return;
         _expressionController?.PulseSpeaking(duration);
+    }
+
+    public void SpeakText(string text, float durationOverride = -1f)
+    {
+        if (!IsReady) return;
+        _expressionController?.SpeakText(text, durationOverride);
+    }
+
+    public bool PlayAction(string actionName, float durationOverride = -1f)
+    {
+        if (!IsReady || _motionDirector == null || !_motionDirector.PlayAction(actionName, durationOverride))
+            return false;
+
+        if (_motionDirector.NeedsGroundAnchor && _pet != null && (!_pet.onGround || _pet.isDragging))
+        {
+            StopAction(immediate: true);
+            return false;
+        }
+        UpdateImportedMovementLock();
+        return true;
+    }
+
+    public void StopAction(bool immediate = false)
+    {
+        _motionDirector?.StopAction(immediate);
+        UpdateImportedMovementLock();
+    }
+
+    private void UpdateImportedMovementLock()
+    {
+        if (_pet == null) return;
+        bool needsLock = _overlayOwnerActive && !_pet.isDragging
+            && _motionDirector != null && _motionDirector.NeedsGroundAnchor;
+        if (_ownsImportedMovementLock && !needsLock)
+        {
+            _pet.SetActionMovementLock(false);
+            _ownsImportedMovementLock = false;
+        }
+        else if (needsLock && !_pet.IsActionMovementLocked)
+        {
+            _pet.SetActionMovementLock(true);
+            _ownsImportedMovementLock = true;
+        }
+    }
+
+    public string[] GetAvailableActions()
+    {
+        return _motionDirector != null ? _motionDirector.GetAvailableActions() : Array.Empty<string>();
+    }
+
+    public string GetActionDebugStatus()
+    {
+        return _motionDirector != null ? _motionDirector.GetDebugStatus() : "3dact: unavailable";
+    }
+
+    public void StartSnapshotBurst(string prefix, float durationSec, int fps)
+    {
+        if (!IsReady) return;
+        string safePrefix = string.IsNullOrWhiteSpace(prefix) ? "burst" : prefix.Trim();
+        float clampedDur = Mathf.Clamp(durationSec, 0.5f, 30f);
+        int clampedFps = Mathf.Clamp(fps, 5, 30);
+        StartCoroutine(RecordSnapshotBurstCoroutine(safePrefix, clampedDur, clampedFps));
+    }
+
+    private System.Collections.IEnumerator RecordSnapshotBurstCoroutine(string prefix, float durationSec, int fps)
+    {
+        string dir = System.IO.Path.Combine(DataPathConfig.DataRoot, "action_captures", prefix);
+        System.IO.Directory.CreateDirectory(dir);
+        float interval = 1f / fps;
+        float startTime = Time.realtimeSinceStartup;
+        float nextAt = startTime;
+        int frameIndex = 0;
+
+        Debug.Log($"[Model3DRenderer] 开始 3D 连拍录制: prefix={prefix}, dur={durationSec:F1}s, fps={fps}");
+        while (Time.realtimeSinceStartup - startTime < durationSec)
+        {
+            yield return new WaitForEndOfFrame();
+            float now = Time.realtimeSinceStartup;
+            if (now + 0.002f < nextAt) continue;
+            nextAt += interval;
+            if (nextAt < now) nextAt = now + interval;
+
+            byte[] png = CaptureModelSnapshot(cropToModelArea: false);
+            if (png != null && png.Length > 0)
+            {
+                string path = System.IO.Path.Combine(dir, $"frame_{frameIndex:D4}.png");
+                System.IO.File.WriteAllBytes(path, png);
+                frameIndex++;
+            }
+        }
+        Debug.Log($"[Model3DRenderer] 3D 连拍录制完成: prefix={prefix}, frames={frameIndex}, dir={dir}");
     }
 
     public byte[] CaptureModelSnapshot(bool cropToModelArea = true)
@@ -653,6 +783,8 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     private void OnDestroy()
     {
+        _overlayOwnerActive = false;
+        UpdateImportedMovementLock();
         foreach (Material m in _runtimeMaterials)
             if (m != null) Destroy(m);
         _runtimeMaterials.Clear();
@@ -687,6 +819,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     public void ShowDragPose()
     {
+        StopAction();
         _proceduralMotion?.UpdateState(false, false, true, 0f);
         _expressionController?.PlayExpression("surprise", 1.8f);
     }
@@ -721,6 +854,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     public void SetEyeTarget(float? targetX, float? targetY)
     {
+        _lookAtController?.SetGazeTarget(targetX, targetY);
         _expressionController?.SetEyeTarget(targetX, targetY);
     }
 

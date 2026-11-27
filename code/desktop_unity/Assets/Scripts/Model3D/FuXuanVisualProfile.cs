@@ -27,11 +27,11 @@ public class FuXuanVisualProfile
     public float hairBrightness = 1.01f;
     public float skinWarmth = 0.16f;
 
-    // 五头身骨骼比例与站姿微调
-    public float headScaleX = 1.13f;
-    public float headScaleY = 1.29f;
-    public float headScaleZ = 1.15f;
-    public float legHeightScale = 0.91f;
+    // 动漫骨骼比例与站姿微调（等比无剪切，保留官方原模匀称头身与自然臂长）
+    public float headScaleX = 1.05f;
+    public float headScaleY = 1.05f;
+    public float headScaleZ = 1.05f;
+    public float legHeightScale = 1.00f;
     public float armIdleSpreadOffsetDeg = 0f;
 
     public void ClampSafe()

@@ -611,6 +611,98 @@ public static class RuntimeInputSimulator
             return true;
         }
 
+        if (body.StartsWith("3dact:", StringComparison.OrdinalIgnoreCase))
+        {
+            string arg = body.Substring("3dact:".Length).Trim();
+            Model3DRenderer m3d = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            if (m3d == null)
+            {
+                Debug.LogWarning("[TestInbox] 3dact 失败：未找到 Model3DRenderer");
+                return true;
+            }
+            if (arg.Equals("stop", StringComparison.OrdinalIgnoreCase))
+            {
+                m3d.StopAction();
+                Debug.Log("[TestInbox] 3D 动作已停止");
+            }
+            else if (arg.Equals("list", StringComparison.OrdinalIgnoreCase))
+            {
+                Debug.Log("[TestInbox] 3D 可用动作: " + string.Join(", ", m3d.GetAvailableActions()));
+            }
+            else if (arg.Equals("status", StringComparison.OrdinalIgnoreCase))
+            {
+                Debug.Log("[TestInbox] " + m3d.GetActionDebugStatus());
+            }
+            else
+            {
+                bool ok = m3d.PlayAction(arg);
+                Debug.Log($"[TestInbox] 3D 动作触发 → {arg} (ok={ok})");
+            }
+            return true;
+        }
+
+        if (body.StartsWith("3drecord:", StringComparison.OrdinalIgnoreCase))
+        {
+            string spec = body.Substring("3drecord:".Length).Trim();
+            Model3DRenderer m3d = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            if (m3d == null)
+            {
+                Debug.LogWarning("[TestInbox] 3drecord 失败：未找到 Model3DRenderer");
+                return true;
+            }
+            string[] parts = spec.Split(',');
+            string prefix = parts.Length >= 1 && !string.IsNullOrWhiteSpace(parts[0]) ? parts[0].Trim() : "burst";
+            float dur = 7.0f;
+            int fps = 24;
+            if (parts.Length >= 2) float.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out dur);
+            if (parts.Length >= 3) int.TryParse(parts[2].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out fps);
+            m3d.StartSnapshotBurst(prefix, dur, fps);
+            Debug.Log($"[TestInbox] 3D 连拍录制已启动 → prefix={prefix}, dur={dur:F1}s, fps={fps}");
+            return true;
+        }
+
+        if (body.StartsWith("3dspeak:", StringComparison.OrdinalIgnoreCase))
+        {
+            string text = body.Substring("3dspeak:".Length).Trim();
+            Model3DRenderer m3d = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            if (m3d != null)
+            {
+                m3d.SpeakText(text);
+                Debug.Log($"[TestInbox] 3D 口型同步 → len={text.Length}");
+            }
+            return true;
+        }
+
+        if (body.StartsWith("3dgaze:", StringComparison.OrdinalIgnoreCase))
+        {
+            string spec = body.Substring("3dgaze:".Length).Trim();
+            Model3DRenderer m3d = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            if (m3d != null)
+            {
+                if (spec.Equals("clear", StringComparison.OrdinalIgnoreCase) || spec.Equals("reset", StringComparison.OrdinalIgnoreCase))
+                {
+                    m3d.SetEyeTarget(null, null);
+                    Debug.Log("[TestInbox] 3D 视线目标已重置");
+                }
+                else
+                {
+                    string[] parts = spec.Split(',');
+                    if (parts.Length == 2 &&
+                        float.TryParse(parts[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float gx) &&
+                        float.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float gy))
+                    {
+                        m3d.SetEyeTarget(gx, gy);
+                        Debug.Log($"[TestInbox] 3D 视线目标 → ({gx:F2}, {gy:F2})");
+                    }
+                    else
+                    {
+                        WarnFormat("3dgaze", spec, "x,y 或 clear");
+                    }
+                }
+            }
+            return true;
+        }
+
         if (body.StartsWith("walk:", StringComparison.OrdinalIgnoreCase))
         {
             string direction = body.Substring("walk:".Length).Trim();

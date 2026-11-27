@@ -21,6 +21,12 @@ public class SetExpressionTool : IPetTool
     {
         string exp = ToolHelpers.JsonRead(argsJson, "expression");
         if (string.IsNullOrEmpty(exp)) return "❌ 未指定表情";
+        var hybrid = GameObject.FindObjectOfType<HybridRenderer>();
+        if (hybrid != null)
+        {
+            hybrid.PlayExpression(exp);
+            return $"✅ 已切换表情为「{exp}」";
+        }
         var renderer = GameObject.FindObjectOfType<Live2DRenderer>();
         if (renderer == null) return "❌ 本座法身未现";
         renderer.PlayExpression(exp);
@@ -36,9 +42,9 @@ public class SetExpressionTool : IPetTool
 public class PlayActionTool : IPetTool
 {
     public string ToolName => "play_action";
-    public string ToolDescription => "【法身·演武】播放一段复合动作（挥手/点头/摇头/叉腰/跳舞等）。用户说「做个动作」「挥手」「跳个舞」时调用。";
+    public string ToolDescription => "【法身·演武】播放一段复合动作（挥手/点头/托腮思考/抱臂傲娇/坐下/伸懒腰/得吃舞等）。用户说「做个动作」「挥手」「跳个舞」「跳得吃舞」时调用。";
     public string ToolParametersJson => ToolSchema.Schema(
-        ToolSchema.Req("action", "string", "动作名称，如 wave/nod/shake_hands/bow/stretch/dance 等")
+        ToolSchema.Req("action", "string", "动作名称，如 wave_hello/nod_agree/think_chin/arms_crossed/sit_taskbar/giggle_shy/stretch_sleepy/surprise_recoil/dance_dechi 等")
     );
     public bool IsAsync => false;
 
@@ -46,6 +52,12 @@ public class PlayActionTool : IPetTool
     {
         string action = ToolHelpers.JsonRead(argsJson, "action");
         if (string.IsNullOrEmpty(action)) return "❌ 未指定动作";
+        var hybrid = GameObject.FindObjectOfType<HybridRenderer>();
+        if (hybrid != null)
+        {
+            hybrid.PlayAction(action);
+            return $"✅ 正在演武「{action}」";
+        }
         var renderer = GameObject.FindObjectOfType<Live2DRenderer>();
         if (renderer == null) return "❌ 本座法身未现";
         renderer.PlayAction(action);
@@ -67,6 +79,12 @@ public class StopActionTool : IPetTool
 
     public string Execute(string argsJson)
     {
+        var hybrid = GameObject.FindObjectOfType<HybridRenderer>();
+        if (hybrid != null)
+        {
+            hybrid.StopAllActions();
+            return "✅ 已归元，恢复常态";
+        }
         var renderer = GameObject.FindObjectOfType<Live2DRenderer>();
         if (renderer == null) return "❌ 本座法身未现";
         renderer.StopAllActionsAndExpressions();

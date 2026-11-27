@@ -1,0 +1,251 @@
+﻿using UnityEngine;
+
+/// <summary>
+/// 3D 符玄分层延迟视线追踪（LookAt IK · 眼 → 头 → 胸）：
+/// - 眼球（目.L / 目.R）最先响应（~0.055s），带极细微自然扫视微动；
+/// - 颈与头部（首 40% + 頭 60%）滞后约 0.14s 柔和跟随，并伴随俏皮轻歪头；
+/// - 上半身胸腔（上半身2 65% + 上半身 35%）滞后约 0.26s 轻微协同转向；
+/// - 无鼠标注视时开启温柔的自主好奇扫视（偶尔轻瞥四周后自然看回用户）；
+/// - 运行于 ExecutionOrder(12)，在基础/表演姿态（Order 5）之后、XPBD 头发裙摆物理（Order 20）之前叠加生效。
+/// </summary>
+[DefaultExecutionOrder(12)]
+public class FuXuanLookAtController : MonoBehaviour
+{
+    private Transform _modelRoot;
+    private Transform _spineBone;
+    private Transform _chestBone;
+    private Transform _neckBone;
+    private Transform _headBone;
+    private Transform _leftEyeBone;
+    private Transform _rightEyeBone;
+
+    private Quaternion _leftEyeRestLocal;
+    private Quaternion _rightEyeRestLocal;
+
+    // 角色解剖学基准方向（由 FuXuanProceduralMotion 校准注入）
+    private Vector3 _localCharUp = Vector3.up;
+    private Vector3 _localCharForward = Vector3.forward;
+
+    private bool _hasExternalTarget;
+    private Vector2 _externalTarget;
+    private float _dampingWeight = 1f;
+
+    // 自主好奇视线（无外部目标时启用）
+    public bool enableAmbientCuriosity = true;
+    private float _clock;
+    private float _nextAmbientSwitchAt = 2.5f;
+    private Vector2 _ambientTarget;
+    private float _saccadeTimer;
+    private Vector2 _saccadeOffset;
+
+    // 三级延迟响应状态
+    private Vector2 _eyeCurrent;
+    private Vector2 _headDelayedInput;
+    private Vector2 _headCurrent;
+    private Vector2 _chestDelayedInput;
+    private Vector2 _chestCurrent;
+
+    public Vector2 CurrentEyeAnglesDeg { get; private set; }
+    public Vector2 CurrentHeadAnglesDeg { get; private set; }
+    public Vector2 CurrentChestAnglesDeg { get; private set; }
+    public bool HasExternalTarget => _hasExternalTarget;
+
+    public void Initialize(GameObject modelRoot, FuXuanProceduralMotion proceduralMotion)
+    {
+        _modelRoot = modelRoot != null ? modelRoot.transform : null;
+        if (_modelRoot == null) return;
+
+        if (proceduralMotion != null)
+        {
+            _localCharUp = proceduralMotion.LocalCharacterUp;
+            _localCharForward = proceduralMotion.LocalCharacterForward;
+        }
+
+        _spineBone = FindRecursive(_modelRoot, "上半身");
+        _chestBone = FindRecursive(_modelRoot, "上半身2");
+        _neckBone = FindRecursive(_modelRoot, "首");
+        _headBone = FindRecursive(_modelRoot, "頭");
+        _leftEyeBone = FindRecursive(_modelRoot, "目.L");
+        _rightEyeBone = FindRecursive(_modelRoot, "目.R");
+
+        if (_leftEyeBone != null) _leftEyeRestLocal = _leftEyeBone.localRotation;
+        if (_rightEyeBone != null) _rightEyeRestLocal = _rightEyeBone.localRotation;
+
+        _clock = 0f;
+        _nextAmbientSwitchAt = 3.0f;
+        _ambientTarget = Vector2.zero;
+        _eyeCurrent = Vector2.zero;
+        _headDelayedInput = Vector2.zero;
+        _headCurrent = Vector2.zero;
+        _chestDelayedInput = Vector2.zero;
+        _chestCurrent = Vector2.zero;
+    }
+
+    public void SetGazeTarget(float? targetX, float? targetY)
+    {
+        if (targetX.HasValue || targetY.HasValue)
+        {
+            _hasExternalTarget = true;
+            _externalTarget = new Vector2(
+                Mathf.Clamp(targetX ?? 0f, -1f, 1f),
+                Mathf.Clamp(targetY ?? 0f, -1f, 1f)
+            );
+        }
+        else
+        {
+            _hasExternalTarget = false;
+            _externalTarget = Vector2.zero;
+        }
+    }
+
+    /// <summary>
+    /// 设置视线追踪的全局权重（待机=1.0，行走=0.45，全身舞蹈/拖拽=0.22）。
+    /// </summary>
+    public void SetDampingWeight(float weight)
+    {
+        _dampingWeight = Mathf.Clamp01(weight);
+    }
+
+    private void LateUpdate()
+    {
+        Step(Time.deltaTime);
+    }
+
+    public void Step(float rawDt)
+    {
+        if (_modelRoot == null || _headBone == null) return;
+
+        float dt = Mathf.Clamp(rawDt > 0f ? rawDt : 0.016f, 0.001f, 0.05f);
+        _clock += dt;
+
+        Vector2 desired = EvaluateDesiredTarget(dt) * _dampingWeight;
+
+        // Stage 1: 眼球最先到位（时间常数 ~0.055s）
+        float eyeAlpha = 1f - Mathf.Exp(-18.5f * dt);
+        _eyeCurrent = Vector2.Lerp(_eyeCurrent, desired + _saccadeOffset * _dampingWeight, eyeAlpha);
+
+        // Stage 2: 头部二阶延迟跟随（滞后 ~0.14s）
+        float headLagAlpha = 1f - Mathf.Exp(-9.5f * dt);
+        _headDelayedInput = Vector2.Lerp(_headDelayedInput, desired, headLagAlpha);
+        float headFollowAlpha = 1f - Mathf.Exp(-7.2f * dt);
+        _headCurrent = Vector2.Lerp(_headCurrent, _headDelayedInput, headFollowAlpha);
+
+        // Stage 3: 胸腔最缓跟随（滞后 ~0.26s）
+        float chestLagAlpha = 1f - Mathf.Exp(-5.5f * dt);
+        _chestDelayedInput = Vector2.Lerp(_chestDelayedInput, _headDelayedInput, chestLagAlpha);
+        float chestFollowAlpha = 1f - Mathf.Exp(-4.2f * dt);
+        _chestCurrent = Vector2.Lerp(_chestCurrent, _chestDelayedInput, chestFollowAlpha);
+
+        // 屏幕坐标约定：targetX > 0 表示目标在角色右侧（屏幕右），targetY > 0 表示目标偏下
+        float eyeYaw = _eyeCurrent.x * 11.0f;
+        float eyePitch = _eyeCurrent.y * 7.5f;
+        float headYaw = _headCurrent.x * 13.5f;
+        float headPitch = _headCurrent.y * 8.5f;
+        float headRoll = -_headCurrent.x * 3.4f; // 看向侧边时自然微歪头
+        float chestYaw = _chestCurrent.x * 6.2f;
+        float chestPitch = _chestCurrent.y * 3.2f;
+
+        CurrentEyeAnglesDeg = new Vector2(eyeYaw, eyePitch);
+        CurrentHeadAnglesDeg = new Vector2(headYaw, headPitch);
+        CurrentChestAnglesDeg = new Vector2(chestYaw, chestPitch);
+
+        Vector3 charUp = _modelRoot.TransformDirection(_localCharUp).normalized;
+        Vector3 charFwd = _modelRoot.TransformDirection(_localCharForward).normalized;
+        Vector3 pitchAxis = Vector3.Cross(charUp, charFwd).normalized;
+        if (pitchAxis.sqrMagnitude < 1e-4f) pitchAxis = _modelRoot.right;
+
+        // 叠加到基础姿态之上（不覆盖走路/表情动作，由胸→颈→头→眼逐层传播）
+        ApplyAdditiveRotation(_spineBone, charUp, chestYaw * 0.35f, pitchAxis, chestPitch * 0.35f, charFwd, 0f);
+        ApplyAdditiveRotation(_chestBone, charUp, chestYaw * 0.65f, pitchAxis, chestPitch * 0.65f, charFwd, 0f);
+        ApplyAdditiveRotation(_neckBone, charUp, headYaw * 0.40f, pitchAxis, headPitch * 0.40f, charFwd, headRoll * 0.35f);
+        ApplyAdditiveRotation(_headBone, charUp, headYaw * 0.60f, pitchAxis, headPitch * 0.60f, charFwd, headRoll * 0.65f);
+
+        // 眼球相对 RestLocal 旋转（避免每帧累积，始终贴合最新头部朝向）
+        ApplyEyeFromRest(_leftEyeBone, _leftEyeRestLocal, eyeYaw, eyePitch);
+        ApplyEyeFromRest(_rightEyeBone, _rightEyeRestLocal, eyeYaw, eyePitch);
+    }
+
+    private Vector2 EvaluateDesiredTarget(float dt)
+    {
+        // 微扫视（每 1.6~3.2s 轻跳一次极小幅度，让瞳孔有真实生命感）
+        _saccadeTimer -= dt;
+        if (_saccadeTimer <= 0f)
+        {
+            _saccadeTimer = UnityEngine.Random.Range(1.5f, 3.1f);
+            _saccadeOffset = new Vector2(
+                UnityEngine.Random.Range(-0.045f, 0.045f),
+                UnityEngine.Random.Range(-0.03f, 0.03f)
+            );
+        }
+
+        if (_hasExternalTarget)
+            return _externalTarget;
+
+        if (!enableAmbientCuriosity)
+            return Vector2.zero;
+
+        if (_clock >= _nextAmbientSwitchAt)
+        {
+            // 65% 概率回到温柔注视用户，35% 概率好奇轻瞥四周
+            if (_ambientTarget.sqrMagnitude > 0.04f || UnityEngine.Random.value < 0.55f)
+            {
+                _ambientTarget = Vector2.zero;
+                _nextAmbientSwitchAt = _clock + UnityEngine.Random.Range(2.8f, 5.4f);
+            }
+            else
+            {
+                _ambientTarget = new Vector2(
+                    UnityEngine.Random.Range(-0.55f, 0.55f),
+                    UnityEngine.Random.Range(-0.28f, 0.18f)
+                );
+                _nextAmbientSwitchAt = _clock + UnityEngine.Random.Range(1.3f, 2.5f);
+            }
+        }
+
+        return _ambientTarget;
+    }
+
+    private static void ApplyAdditiveRotation(
+        Transform bone,
+        Vector3 worldYawAxis, float yawDeg,
+        Vector3 worldPitchAxis, float pitchDeg,
+        Vector3 worldRollAxis, float rollDeg)
+    {
+        if (bone == null || bone.parent == null) return;
+        if (Mathf.Abs(yawDeg) < 0.005f && Mathf.Abs(pitchDeg) < 0.005f && Mathf.Abs(rollDeg) < 0.005f)
+            return;
+
+        Transform p = bone.parent;
+        Quaternion delta = Quaternion.identity;
+        if (Mathf.Abs(rollDeg) > 0.005f)
+            delta = Quaternion.AngleAxis(rollDeg, p.InverseTransformDirection(worldRollAxis)) * delta;
+        if (Mathf.Abs(pitchDeg) > 0.005f)
+            delta = Quaternion.AngleAxis(pitchDeg, p.InverseTransformDirection(worldPitchAxis)) * delta;
+        if (Mathf.Abs(yawDeg) > 0.005f)
+            delta = Quaternion.AngleAxis(yawDeg, p.InverseTransformDirection(worldYawAxis)) * delta;
+
+        bone.localRotation = delta * bone.localRotation;
+    }
+
+    private void ApplyEyeFromRest(Transform eye, Quaternion restLocal, float yawDeg, float pitchDeg)
+    {
+        if (eye == null || eye.parent == null || _headBone == null) return;
+        Vector3 localUp = eye.parent.InverseTransformDirection(_headBone.up);
+        Vector3 localRight = eye.parent.InverseTransformDirection(_headBone.right);
+        eye.localRotation = Quaternion.AngleAxis(yawDeg, localUp)
+                          * Quaternion.AngleAxis(pitchDeg, localRight)
+                          * restLocal;
+    }
+
+    private static Transform FindRecursive(Transform root, string targetName)
+    {
+        if (root == null) return null;
+        if (root.name == targetName) return root;
+        for (int i = 0; i < root.childCount; i++)
+        {
+            var found = FindRecursive(root.GetChild(i), targetName);
+            if (found != null) return found;
+        }
+        return null;
+    }
+}

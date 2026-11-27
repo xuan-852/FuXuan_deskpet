@@ -4,10 +4,12 @@ using UnityEngine;
 /// <summary>
 /// 3D 符玄基础骨骼姿态与运动驱动：
 /// - 在 Initialize 时根据模型实际骨骼几何（肩/眼方向）推导角色解剖学前向与左右向量，
-///   使用 Cross(boneRestVec, desiredDir) + AngleAxis 进行轴向无关的旋转，完全免疫 FBX 局部轴差异；
+///   使用 Cross(fromDir, toDir) + AngleAxis 进行轴向无关的旋转，完全免疫 FBX 局部轴差异；
 /// - 修正 MMD 默认宽张 A-Pose 为自然垂臂待机呼吸姿态；
-/// - 驱动真实权重腿骨（足D/ひざD/足首D/足先EX）实现贴底不滑步轻盈行走、滞空摆腿、落地缓冲与撞墙回弹。
+/// - 驱动真实权重腿骨（足D/ひざD/足首D/足先EX）实现贴底不滑步轻盈行走、滞空摆腿、落地缓冲与撞墙回弹；
+/// - Phase B：与 FuXuanMotionDirector（内置 11 套动漫表演 + 外部 VMD/FBX Humanoid Animator Clip）平滑融合。
 /// </summary>
+[DefaultExecutionOrder(5)]
 public class FuXuanProceduralMotion : MonoBehaviour
 {
     public enum MotionMode
@@ -25,7 +27,16 @@ public class FuXuanProceduralMotion : MonoBehaviour
 
     private Transform _modelRoot;
     private Transform _styledHairRoot;
+    private FuXuanMotionDirector _motionDirector;
     private readonly Dictionary<string, BoneBinding> _bones = new Dictionary<string, BoneBinding>();
+    private readonly Dictionary<string, Transform> _allTransforms = new Dictionary<string, Transform>(System.StringComparer.Ordinal);
+    private readonly Dictionary<string, Quaternion> _allRestRotations = new Dictionary<string, Quaternion>(System.StringComparer.Ordinal);
+    private bool _directClipWasActive;
+    private static readonly string[] SleeveAnchors =
+    {
+        "袖_0_1.L", "袖_0_1.R", "袖飄帶_0_1.L", "袖飄帶_0_1.R"
+    };
+    private readonly Quaternion[] _sleeveInChestSpace = new Quaternion[SleeveAnchors.Length];
 
     // 模型根局部坐标系下测得的角色基准方向（在 Initialize 时校准，避免 FBX 轴差异）
     private Vector3 _localCharForward = Vector3.forward;
@@ -48,8 +59,9 @@ public class FuXuanProceduralMotion : MonoBehaviour
     private Vector2 _dragSwingSpring;
     private Vector2 _dragSwingVel;
 
-    // 供 Model3DRenderer 同步模型上下微幅起伏（>= 0 保证鞋子不穿进任务栏）
+    // 供 Model3DRenderer 同步模型上下微幅起伏与舞蹈局部水平步幅
     public float CurrentVerticalBounceMeters { get; private set; }
+    public Vector3 CurrentRootLocalOffsetMeters { get; private set; }
     public MotionMode CurrentMode { get; private set; } = MotionMode.Idle;
 
     private static readonly string[] TrackedBones =
@@ -70,12 +82,31 @@ public class FuXuanProceduralMotion : MonoBehaviour
     };
 
     public Vector3 LocalCharacterForward => _localCharForward;
+    public Vector3 LocalCharacterUp => _localCharUp;
+    public Vector3 LocalCharacterLeft => _localCharLeft;
+
+    public void SetMotionDirector(FuXuanMotionDirector director)
+    {
+        _motionDirector = director;
+    }
 
     public void Initialize(GameObject modelRoot)
     {
         _bones.Clear();
+        _allTransforms.Clear();
+        _allRestRotations.Clear();
+        _directClipWasActive = false;
         _modelRoot = modelRoot != null ? modelRoot.transform : null;
         if (_modelRoot == null) return;
+
+        foreach (Transform tr in _modelRoot.GetComponentsInChildren<Transform>(true))
+        {
+            if (!_allTransforms.ContainsKey(tr.name))
+            {
+                _allTransforms[tr.name] = tr;
+                _allRestRotations[tr.name] = tr.localRotation;
+            }
+        }
 
         foreach (string name in TrackedBones)
         {
@@ -99,34 +130,34 @@ public class FuXuanProceduralMotion : MonoBehaviour
         }
     }
 
-    // 对齐 Live2D 符玄桌宠的 5 头身桌面比例：自然肩胯与胸前星盘、圆润头身比并适度收短腿长（保持腿部线条匀称修长感）
+    // 保持官方崩铁符玄原模匀称头身比与无剪切肢体比例（躯干/双腿严格 1.0 等比，杜绝抬臂拉长变形；头部仅做微幅等比 1.05 增强桌面清晰度）
     private void ApplyDesktopAnimeProportions()
     {
         if (_bones.TryGetValue("下半身", out var hips) && hips.Transform != null)
-            hips.Transform.localScale = new Vector3(1.12f, 0.96f, 1.10f);
+            hips.Transform.localScale = Vector3.one;
         if (_bones.TryGetValue("足D.L", out var legL) && legL.Transform != null)
-            legL.Transform.localScale = new Vector3(0.89f, 0.91f, 0.91f);
+            legL.Transform.localScale = Vector3.one;
         if (_bones.TryGetValue("足D.R", out var legR) && legR.Transform != null)
-            legR.Transform.localScale = new Vector3(0.89f, 0.91f, 0.91f);
+            legR.Transform.localScale = Vector3.one;
         if (_bones.TryGetValue("足首D.L", out var footL) && footL.Transform != null)
-            footL.Transform.localScale = new Vector3(1.00f, 1.09f, 1.00f);
+            footL.Transform.localScale = Vector3.one;
         if (_bones.TryGetValue("足首D.R", out var footR) && footR.Transform != null)
-            footR.Transform.localScale = new Vector3(1.00f, 1.09f, 1.00f);
+            footR.Transform.localScale = Vector3.one;
 
         if (_bones.TryGetValue("上半身", out var spine) && spine.Transform != null)
-            spine.Transform.localScale = new Vector3(1.11f, 0.96f, 1.08f);
+            spine.Transform.localScale = Vector3.one;
         if (_bones.TryGetValue("上半身2", out var chest) && chest.Transform != null)
-            chest.Transform.localScale = new Vector3(1.03f, 0.98f, 1.03f);
+            chest.Transform.localScale = Vector3.one;
         if (_bones.TryGetValue("胸星盤1", out var chestGem) && chestGem.Transform != null)
-            chestGem.Transform.localScale = new Vector3(1.20f, 1.22f, 1.15f);
+            chestGem.Transform.localScale = new Vector3(1.04f, 1.04f, 1.04f);
         if (_bones.TryGetValue("首", out var neck) && neck.Transform != null)
-            neck.Transform.localScale = new Vector3(0.92f, 0.92f, 0.92f);
+            neck.Transform.localScale = Vector3.one;
         if (_bones.TryGetValue("頭", out var head) && head.Transform != null)
-            head.Transform.localScale = new Vector3(1.13f, 1.29f, 1.15f);
+            head.Transform.localScale = new Vector3(1.05f, 1.05f, 1.05f);
         if (_bones.TryGetValue("目先.L", out var irisL) && irisL.Transform != null)
-            irisL.Transform.localScale = new Vector3(1.07f, 1.16f, 1.0f);
+            irisL.Transform.localScale = new Vector3(1.03f, 1.05f, 1.0f);
         if (_bones.TryGetValue("目先.R", out var irisR) && irisR.Transform != null)
-            irisR.Transform.localScale = new Vector3(1.07f, 1.16f, 1.0f);
+            irisR.Transform.localScale = new Vector3(1.03f, 1.05f, 1.0f);
     }
 
     public void ApplyVisualProfile(FuXuanVisualProfile profile)
@@ -134,14 +165,14 @@ public class FuXuanProceduralMotion : MonoBehaviour
         if (profile == null) return;
         _armIdleSpreadOffsetDeg = profile.armIdleSpreadOffsetDeg;
         if (_bones.TryGetValue("足D.L", out var legL) && legL.Transform != null)
-            legL.Transform.localScale = new Vector3(0.89f, profile.legHeightScale, 0.91f);
+            legL.Transform.localScale = new Vector3(1.0f, profile.legHeightScale, 1.0f);
         if (_bones.TryGetValue("足D.R", out var legR) && legR.Transform != null)
-            legR.Transform.localScale = new Vector3(0.89f, profile.legHeightScale, 0.91f);
+            legR.Transform.localScale = new Vector3(1.0f, profile.legHeightScale, 1.0f);
         if (_bones.TryGetValue("頭", out var head) && head.Transform != null)
             head.Transform.localScale = new Vector3(profile.headScaleX, profile.headScaleY, profile.headScaleZ);
     }
 
-    // 柔和整理前刘海，并将双马尾、侧发与后摆燕尾裙片舒展成接近 Live2D 立绘的柔和宽展廓形（在 SpringBone 绑定前执行）
+    // 柔和整理前刘海，并轻度舒展双马尾、侧发与后摆燕尾裙片（保留自然垂坠余量交由 SpringBone 物理驱动）
     private void ApplyDesktopHairPose()
     {
         Vector3 lift = _modelRoot.TransformVector(_localCharUp * 0.0005f);
@@ -153,21 +184,21 @@ public class FuXuanProceduralMotion : MonoBehaviour
         }
 
         Vector3 spreadAxis = _modelRoot.TransformDirection(Vector3.Cross(-_localCharUp, _localCharLeft));
-        SpreadHairRoot("馬尾_0_1.L", spreadAxis, 9f);
-        SpreadHairRoot("馬尾_0_1.R", -spreadAxis, 9f);
-        SpreadHairRoot("側長髮_0_1.L", spreadAxis, 2f);
-        SpreadHairRoot("側長髮_0_1.R", -spreadAxis, 2f);
+        SpreadHairRoot("馬尾_0_1.L", spreadAxis, 5.2f);
+        SpreadHairRoot("馬尾_0_1.R", -spreadAxis, 5.2f);
+        SpreadHairRoot("側長髮_0_1.L", spreadAxis, 1.8f);
+        SpreadHairRoot("側長髮_0_1.R", -spreadAxis, 1.8f);
 
-        // 轻度舒展后摆紫色长燕尾裙片（避免僵硬大三角，呈现自然外扩燕尾）
-        SpreadHairRoot("裙_0_6", spreadAxis, 5f);
-        SpreadHairRoot("裙_0_7", spreadAxis, 8f);
-        SpreadHairRoot("裙_0_8", spreadAxis, 8f);
-        SpreadHairRoot("裙_0_9", spreadAxis, 5f);
+        // 保留后摆紫色燕尾裙的柔和 A 字立体裙廓，避免贴腿塌瘪，便于舞蹈转体与踢腿时像芙宁娜燕尾一样自然荡开
+        SpreadHairRoot("裙_0_6", spreadAxis, 4.0f);
+        SpreadHairRoot("裙_0_7", spreadAxis, 6.5f);
+        SpreadHairRoot("裙_0_8", spreadAxis, 6.5f);
+        SpreadHairRoot("裙_0_9", spreadAxis, 4.0f);
 
-        SpreadHairRoot("裙_0_14", -spreadAxis, 5f);
-        SpreadHairRoot("裙_0_13", -spreadAxis, 8f);
-        SpreadHairRoot("裙_0_12", -spreadAxis, 8f);
-        SpreadHairRoot("裙_0_11", -spreadAxis, 5f);
+        SpreadHairRoot("裙_0_14", -spreadAxis, 4.0f);
+        SpreadHairRoot("裙_0_13", -spreadAxis, 6.5f);
+        SpreadHairRoot("裙_0_12", -spreadAxis, 6.5f);
+        SpreadHairRoot("裙_0_11", -spreadAxis, 4.0f);
     }
 
     private void SpreadHairRoot(string name, Vector3 axis, float degrees)
@@ -294,21 +325,29 @@ public class FuXuanProceduralMotion : MonoBehaviour
         _clickPulse = Mathf.MoveTowards(_clickPulse, 0f, dt * 3.0f);
         _wallHitPulse = Mathf.MoveTowards(_wallHitPulse, 0f, dt * 4.2f);
 
+        bool isMoving = CurrentMode != MotionMode.Idle;
+        _motionDirector?.Step(rawDt, !isMoving && _walkBlend < 0.05f && _airBlend < 0.05f, isMoving);
+
         // 统一将角色校准向量变到当前世界方向
         Vector3 charFwd = _modelRoot.TransformDirection(_localCharForward).normalized;
         Vector3 charUp = _modelRoot.TransformDirection(_localCharUp).normalized;
+        Vector3 charLeft = _modelRoot.TransformDirection(_localCharLeft).normalized;
         Vector3 armDownL = _modelRoot.TransformDirection(_localLeftArmLowerAxis).normalized;
         Vector3 armDownR = _modelRoot.TransformDirection(_localRightArmLowerAxis).normalized;
 
-        // 解剖学标准角速度轴（使用 Cross 绝对消除左右手定则歧义）：
-        // - legFwdAxis: +theta 使腿从 Down 向 charFwd（前）抬起
+        // 解剖学标准角速度轴（Cross(from, to) 绝对消除左右手定则歧义）：
         Vector3 legFwdAxis = Vector3.Cross(Vector3.down, charFwd).normalized;
         if (legFwdAxis.sqrMagnitude < 1e-4f) legFwdAxis = _modelRoot.right;
-        // - kneeBackAxis: +theta 使小腿从 Down 向 -charFwd（后）弯曲
         Vector3 kneeBackAxis = -legFwdAxis;
-        // - leanFwdAxis: +theta 使上身从 Up 向 charFwd（前）倾
         Vector3 leanFwdAxis = Vector3.Cross(charUp, charFwd).normalized;
         if (leanFwdAxis.sqrMagnitude < 1e-4f) leanFwdAxis = legFwdAxis;
+        Vector3 tiltLeftAxis = Vector3.Cross(charUp, charLeft).normalized;
+        if (tiltLeftAxis.sqrMagnitude < 1e-4f) tiltLeftAxis = charFwd;
+        Vector3 turnLeftAxis = Vector3.Cross(charFwd, charLeft).normalized;
+        if (turnLeftAxis.sqrMagnitude < 1e-4f) turnLeftAxis = charUp;
+        Vector3 armAcrossL = Vector3.Cross(charLeft, charFwd).normalized;
+        if (armAcrossL.sqrMagnitude < 1e-4f) armAcrossL = charUp;
+        Vector3 armAcrossR = -armAcrossL;
 
         float breath = Mathf.Sin(_idlePhase);
         float slowHeadSway = Mathf.Sin(_idlePhase * 0.55f);
@@ -324,9 +363,8 @@ public class FuXuanProceduralMotion : MonoBehaviour
         // —— 行走相位 ——
         float strideSin = Mathf.Sin(_walkPhase);
         float strideCos = Mathf.Cos(_walkPhase);
-        float doubleStride = Mathf.Abs(strideSin); // 每步 2 次轻微起伏，始终 >= 0 防穿地
+        float doubleStride = Mathf.Abs(strideSin);
 
-        // 双腿前后摆幅与膝盖微曲（确保摆脚时抬膝、撑地时稳直）
         float legSwingDeg = 22f * _walkBlend * strideSin;
         float leftKneeBend = _walkBlend * Mathf.Max(0f, -strideCos) * 28f + landSquash * 16f;
         float rightKneeBend = _walkBlend * Mathf.Max(0f, strideCos) * 28f + landSquash * 16f;
@@ -335,11 +373,10 @@ public class FuXuanProceduralMotion : MonoBehaviour
         float airKickR = _airBlend * (Mathf.Sin(_idlePhase * 2.8f + Mathf.PI) * 14f - dragPitch * 0.55f);
         float airKnee = _airBlend * (22f + Mathf.Abs(dragRoll) * 0.6f);
 
-        // 脚踝补偿保持鞋底近水平贴底，蹬地时微垫脚
         float leftAnkleDeg = (-legSwingDeg * 0.45f - leftKneeBend * 0.35f) * (1f - _airBlend) - _airBlend * 14f;
         float rightAnkleDeg = (legSwingDeg * 0.45f - rightKneeBend * 0.35f) * (1f - _airBlend) - _airBlend * 14f;
 
-        // 躯干与头部姿态（待机抬头直视前上方，含柔和少女微摆重心）
+        // 躯干与头部姿态
         float hipYaw = _walkBlend * strideSin * 5.5f + slowHeadSway * 2.2f * (1f - _walkBlend) + 2.5f * idleBlend;
         float hipPitch = _walkBlend * 3.5f + landSquash * 6.5f - _wallHitPulse * 8f + dragPitch;
         float chestPitch = breath * 1.4f * (1f - _walkBlend * 0.5f) - clickWave * 3.5f - dragPitch * 0.35f;
@@ -347,41 +384,122 @@ public class FuXuanProceduralMotion : MonoBehaviour
         float headPitch = 0.6f * idleBlend - breath * 0.9f + clickWave * 5.5f + _wallHitPulse * _wallHitSign * 6f - dragPitch * 0.45f;
         float headRoll = (1f - _walkBlend) * Mathf.Sin(_idlePhase * 0.38f) * 3.2f + clickWave * 6f - dragRoll * 0.45f;
 
-        // 上肢：待机维持约 20° 柔和 A 字立绘轮廓（支持视觉配置热调臂展微偏）
+        // 上肢基础待机轮廓
         float armLowerBase = (31.5f - _armIdleSpreadOffsetDeg) + 2.5f * idleBlend;
         float armSwing = 16f * _walkBlend * strideSin;
         float airArmLift = _airBlend * (16f + Mathf.Abs(dragRoll) * 0.35f);
         float armBreath = breath * 1.4f * (1f - _walkBlend);
         float lowerDegL = armLowerBase - armBreath - airArmLift;
         float lowerDegR = armLowerBase - armBreath - airArmLift;
+        float armFwdL = armSwing + 5f;
+        float armFwdR = -armSwing + 5f;
+        float armAcrossDegL = 0f;
+        float armAcrossDegR = 0f;
+        float elbowFwdL = 10f + Mathf.Max(0f, -armSwing) * 0.35f + clickWave * 10f + _airBlend * 8f;
+        float elbowFwdR = 10f + Mathf.Max(0f, armSwing) * 0.35f + clickWave * 10f + _airBlend * 8f;
+        float elbowAcrossL = 0f;
+        float elbowAcrossR = 0f;
+        float wristYawL = 0f, wristPitchL = 0f;
+        float wristYawR = 0f, wristPitchR = 0f;
+
+        // —— 融合 FuXuanMotionDirector 内置动漫表演状态 ——
+        var act = _motionDirector != null ? _motionDirector.CurrentPose : default;
+        float actW = act.Weight * idleBlend;
+        float actFullW = act.UpperBodyOnly ? 0f : actW;
+
+        float spinePitch = breath * 0.8f - clickWave * 2f;
+        float spineYaw = 0f;
+        float spineRoll = dragRoll * 0.25f;
+        float chestYaw = -hipYaw * 0.35f;
+        float chestRoll = dragRoll * 0.20f;
+        float hipRoll = _turnAngleTilt * 0.18f + dragRoll * 0.65f;
+        float neckPitch = headPitch * 0.4f;
+        float neckYaw = headYaw * 0.45f;
+        float neckRoll = headRoll * 0.4f;
+        float skullPitch = headPitch * 0.6f;
+        float skullYaw = headYaw * 0.55f;
+        float skullRoll = headRoll * 0.6f;
+
+        if (actW > 0.002f)
+        {
+            hipPitch = Mathf.Lerp(hipPitch, act.HipsDeg.x, actW);
+            hipYaw = Mathf.Lerp(hipYaw, act.HipsDeg.y, actW);
+            hipRoll = Mathf.Lerp(hipRoll, act.HipsDeg.z, actW);
+
+            spinePitch += act.SpineDeg.x * actW;
+            spineYaw += act.SpineDeg.y * actW;
+            spineRoll += act.SpineDeg.z * actW;
+
+            chestPitch = Mathf.Lerp(chestPitch, act.ChestDeg.x, actW);
+            chestYaw = Mathf.Lerp(chestYaw, act.ChestDeg.y, actW);
+            chestRoll = Mathf.Lerp(chestRoll, act.ChestDeg.z, actW);
+
+            neckPitch = Mathf.Lerp(neckPitch, act.NeckDeg.x, actW);
+            neckYaw = Mathf.Lerp(neckYaw, act.NeckDeg.y, actW);
+            neckRoll = Mathf.Lerp(neckRoll, act.NeckDeg.z, actW);
+
+            skullPitch = Mathf.Lerp(skullPitch, act.HeadDeg.x, actW);
+            skullYaw = Mathf.Lerp(skullYaw, act.HeadDeg.y, actW);
+            skullRoll = Mathf.Lerp(skullRoll, act.HeadDeg.z, actW);
+
+            if (act.OverrideArms)
+            {
+                lowerDegL = Mathf.Lerp(lowerDegL, act.LeftUpperArmDeg.x, actW);
+                armFwdL = Mathf.Lerp(armFwdL, act.LeftUpperArmDeg.y, actW);
+                armAcrossDegL = Mathf.Lerp(0f, act.LeftUpperArmDeg.z, actW);
+
+                lowerDegR = Mathf.Lerp(lowerDegR, act.RightUpperArmDeg.x, actW);
+                armFwdR = Mathf.Lerp(armFwdR, act.RightUpperArmDeg.y, actW);
+                armAcrossDegR = Mathf.Lerp(0f, act.RightUpperArmDeg.z, actW);
+
+                elbowFwdL = Mathf.Lerp(elbowFwdL, act.LeftElbowDeg.x, actW);
+                elbowAcrossL = Mathf.Lerp(0f, act.LeftElbowDeg.y, actW);
+                elbowFwdR = Mathf.Lerp(elbowFwdR, act.RightElbowDeg.x, actW);
+                elbowAcrossR = Mathf.Lerp(0f, act.RightElbowDeg.y, actW);
+
+                wristPitchL = act.LeftWristDeg.x * actW;
+                wristYawL = act.LeftWristDeg.y * actW;
+                wristPitchR = act.RightWristDeg.x * actW;
+                wristYawR = act.RightWristDeg.y * actW;
+            }
+        }
 
         // 1. 躯干与头部
-        ApplyAxisRotations("腰", leanFwdAxis, hipPitch, charUp, hipYaw, charFwd, _turnAngleTilt * 0.18f + dragRoll * 0.65f);
-        ApplyAxisRotations("下半身", leanFwdAxis, landSquash * 3.5f, charUp, -hipYaw * 0.3f, charFwd, dragRoll * 0.25f);
-        ApplyAxisRotations("上半身", leanFwdAxis, breath * 0.8f - clickWave * 2f, charUp, 0f, charFwd, dragRoll * 0.25f);
-        ApplyAxisRotations("上半身2", leanFwdAxis, chestPitch, charUp, -hipYaw * 0.35f, charFwd, dragRoll * 0.20f);
-        ApplyAxisRotations("首", leanFwdAxis, headPitch * 0.4f, charUp, headYaw * 0.45f, charFwd, headRoll * 0.4f);
-        ApplyAxisRotations("頭", leanFwdAxis, headPitch * 0.6f, charUp, headYaw * 0.55f, charFwd, headRoll * 0.6f);
+        ApplyAxisRotations("腰", leanFwdAxis, hipPitch, turnLeftAxis, hipYaw, tiltLeftAxis, hipRoll);
+        ApplyAxisRotations("下半身", leanFwdAxis, landSquash * 3.5f, turnLeftAxis, -hipYaw * 0.3f, tiltLeftAxis, dragRoll * 0.25f);
+        ApplyAxisRotations("上半身", leanFwdAxis, spinePitch, turnLeftAxis, spineYaw, tiltLeftAxis, spineRoll);
+        ApplyAxisRotations("上半身2", leanFwdAxis, chestPitch, turnLeftAxis, chestYaw, tiltLeftAxis, chestRoll);
+        ApplyAxisRotations("首", leanFwdAxis, neckPitch, turnLeftAxis, neckYaw, tiltLeftAxis, neckRoll);
+        ApplyAxisRotations("頭", leanFwdAxis, skullPitch, turnLeftAxis, skullYaw, tiltLeftAxis, skullRoll);
 
-        // 2. 双臂（对齐 Live2D 立绘优雅 A 字外展弧度，露肩花边袖与腰线充分展示）
-        ApplyAxisRotations("肩.L", armDownL, -armBreath * 0.4f - airArmLift * 0.2f, charUp, 0f, charFwd, 0f);
-        ApplyAxisRotations("肩.R", armDownR, -armBreath * 0.4f - airArmLift * 0.2f, charUp, 0f, charFwd, 0f);
+        // 2. 双臂
+        float shoulderLiftL = Mathf.Max(0f, -lowerDegL) * 0.22f;
+        float shoulderLiftR = Mathf.Max(0f, -lowerDegR) * 0.22f;
+        ApplyAxisRotations("肩.L", armDownL, -armBreath * 0.4f - airArmLift * 0.2f - shoulderLiftL, charUp, 0f, charFwd, 0f);
+        ApplyAxisRotations("肩.R", armDownR, -armBreath * 0.4f - airArmLift * 0.2f - shoulderLiftR, charUp, 0f, charFwd, 0f);
 
-        ApplyAxisRotations("腕.L", armDownL, lowerDegL, legFwdAxis, armSwing + 5f, charUp, 0f);
-        ApplyAxisRotations("腕.R", armDownR, lowerDegR, legFwdAxis, -armSwing + 5f, charUp, 0f);
+        ApplyAxisRotations("腕.L", armDownL, lowerDegL, legFwdAxis, armFwdL, armAcrossL, armAcrossDegL);
+        ApplyAxisRotations("腕.R", armDownR, lowerDegR, legFwdAxis, armFwdR, armAcrossR, armAcrossDegR);
 
-        // 背后袖摆（袖_0_1）与仙女飘带（袖飄帶_0_1）肩角补偿，随立绘自然舒展
-        Vector3 leftSpreadAxis = Vector3.Cross(-charUp, _modelRoot.TransformDirection(_localCharLeft));
+        // 背后袖摆（袖_0_1）与仙女飘带（袖飄帶_0_1）肩角补偿
+        Vector3 leftSpreadAxis = Vector3.Cross(-charUp, charLeft);
         float sleeveSpread = 8f * idleBlend;
         float ribbonSpread = 10f * idleBlend;
-        ApplyAxisRotations("袖_0_1.L", armDownL, -lowerDegL * 0.88f, legFwdAxis, 10f - _walkBlend * 4f, leftSpreadAxis, sleeveSpread);
-        ApplyAxisRotations("袖_0_1.R", armDownR, -lowerDegR * 0.88f, legFwdAxis, 10f - _walkBlend * 4f, -leftSpreadAxis, sleeveSpread);
-        ApplyAxisRotations("袖飄帶_0_1.L", armDownL, -lowerDegL * 0.94f, legFwdAxis, 14f - _walkBlend * 5f, leftSpreadAxis, ribbonSpread);
-        ApplyAxisRotations("袖飄帶_0_1.R", armDownR, -lowerDegR * 0.94f, legFwdAxis, 14f - _walkBlend * 5f, -leftSpreadAxis, ribbonSpread);
+        float sleeveCompL = Mathf.Clamp(lowerDegL, -18f, 38f);
+        float sleeveCompR = Mathf.Clamp(lowerDegR, -18f, 38f);
+        ApplyAxisRotations("袖_0_1.L", armDownL, -sleeveCompL * 0.88f, legFwdAxis, (10f - _walkBlend * 4f), leftSpreadAxis, sleeveSpread);
+        ApplyAxisRotations("袖_0_1.R", armDownR, -sleeveCompR * 0.88f, legFwdAxis, (10f - _walkBlend * 4f), -leftSpreadAxis, sleeveSpread);
+        ApplyAxisRotations("袖飄帶_0_1.L", armDownL, -sleeveCompL * 0.94f, legFwdAxis, (14f - _walkBlend * 5f), leftSpreadAxis, ribbonSpread);
+        ApplyAxisRotations("袖飄帶_0_1.R", armDownR, -sleeveCompR * 0.94f, legFwdAxis, (14f - _walkBlend * 5f), -leftSpreadAxis, ribbonSpread);
 
-        // 手肘轻柔微曲，手腕自然落在裙摆两侧外缘
-        ApplyAxisRotations("ひじ.L", legFwdAxis, 10f + Mathf.Max(0f, -armSwing) * 0.35f + clickWave * 10f + _airBlend * 8f, armDownL, 1f, charUp, 0f);
-        ApplyAxisRotations("ひじ.R", legFwdAxis, 10f + Mathf.Max(0f, armSwing) * 0.35f + clickWave * 10f + _airBlend * 8f, armDownR, 1f, charUp, 0f);
+        // 手肘与手腕（elbowAcross 改用 ±tiltLeftAxis = Cross(±charLeft, charUp)，
+        // 让抬臂时的前臂精确向头顶/下巴/胸前自然收折，绝不外撇）
+        Vector3 elbowInwardL = -tiltLeftAxis;
+        Vector3 elbowInwardR = tiltLeftAxis;
+        ApplyAxisRotations("ひじ.L", legFwdAxis, elbowFwdL, elbowInwardL, elbowAcrossL, armDownL, 1f);
+        ApplyAxisRotations("ひじ.R", legFwdAxis, elbowFwdR, elbowInwardR, elbowAcrossR, armDownR, 1f);
+        ApplyAxisRotations("手首.L", legFwdAxis, wristPitchL, elbowInwardL, wristYawL, charUp, 0f);
+        ApplyAxisRotations("手首.R", legFwdAxis, wristPitchR, elbowInwardR, wristYawR, charUp, 0f);
 
         // 手指柔顺微弯
         foreach (string f in new[] { "人指１.L", "中指１.L", "薬指１.L", "小指１.L" })
@@ -389,18 +507,142 @@ public class FuXuanProceduralMotion : MonoBehaviour
         foreach (string f in new[] { "人指１.R", "中指１.R", "薬指１.R", "小指１.R" })
             ApplyAxisRotations(f, armDownR, 14f, charUp, 0f, charFwd, 0f);
 
-        // 3. 真实蒙皮腿骨链（legFwdAxis +deg = 腿前摆；kneeBackAxis +deg = 膝盖后弯）
-        ApplyAxisRotations("足D.L", legFwdAxis, legSwingDeg + airKickL, armDownL, -2f, charFwd, dragLegTrail * 0.45f);
-        ApplyAxisRotations("足D.R", legFwdAxis, -legSwingDeg + airKickR, armDownR, -2f, charFwd, dragLegTrail * 0.45f);
+        // 3. 真实蒙皮腿骨链
+        float thighFwdL = legSwingDeg + airKickL;
+        float thighFwdR = -legSwingDeg + airKickR;
+        float thighOutL = -2f;
+        float thighOutR = -2f;
+        float thighRollL = dragLegTrail * 0.45f;
+        float thighRollR = dragLegTrail * 0.45f;
+        float kneeL = leftKneeBend + airKnee;
+        float kneeR = rightKneeBend + airKnee;
+        float ankleL = leftAnkleDeg;
+        float ankleR = rightAnkleDeg;
 
-        ApplyAxisRotations("ひざD.L", kneeBackAxis, leftKneeBend + airKnee, charUp, 0f, charFwd, 0f);
-        ApplyAxisRotations("ひざD.R", kneeBackAxis, rightKneeBend + airKnee, charUp, 0f, charFwd, 0f);
+        if (actFullW > 0.002f && act.OverrideLegs)
+        {
+            thighFwdL = Mathf.Lerp(thighFwdL, act.LeftThighDeg.x, actFullW);
+            thighOutL = Mathf.Lerp(thighOutL, act.LeftThighDeg.y, actFullW);
+            thighRollL = Mathf.Lerp(thighRollL, act.LeftThighDeg.z, actFullW);
 
-        ApplyAxisRotations("足首D.L", kneeBackAxis, leftAnkleDeg, charUp, 0f, charFwd, 0f);
-        ApplyAxisRotations("足首D.R", kneeBackAxis, rightAnkleDeg, charUp, 0f, charFwd, 0f);
+            thighFwdR = Mathf.Lerp(thighFwdR, act.RightThighDeg.x, actFullW);
+            thighOutR = Mathf.Lerp(thighOutR, act.RightThighDeg.y, actFullW);
+            thighRollR = Mathf.Lerp(thighRollR, act.RightThighDeg.z, actFullW);
 
-        // 垂直起伏（行走微抬 + 落地轻微缓冲），>= 0 确保脚底始终贴住或高于任务栏
-        CurrentVerticalBounceMeters = Mathf.Max(0f, _walkBlend * doubleStride * 0.026f - landSquash * 0.008f);
+            kneeL = Mathf.Lerp(kneeL, act.LeftKneeDeg, actFullW);
+            kneeR = Mathf.Lerp(kneeR, act.RightKneeDeg, actFullW);
+            ankleL = Mathf.Lerp(ankleL, act.LeftAnkleDeg, actFullW);
+            ankleR = Mathf.Lerp(ankleR, act.RightAnkleDeg, actFullW);
+        }
+
+        ApplyAxisRotations("足D.L", legFwdAxis, thighFwdL, armDownL, thighOutL, charFwd, thighRollL);
+        ApplyAxisRotations("足D.R", legFwdAxis, thighFwdR, armDownR, thighOutR, charFwd, thighRollR);
+        ApplyAxisRotations("ひざD.L", kneeBackAxis, kneeL, charUp, 0f, charFwd, 0f);
+        ApplyAxisRotations("ひざD.R", kneeBackAxis, kneeR, charUp, 0f, charFwd, 0f);
+        ApplyAxisRotations("足首D.L", kneeBackAxis, ankleL, charUp, 0f, charFwd, 0f);
+        ApplyAxisRotations("足首D.R", kneeBackAxis, ankleR, charUp, 0f, charFwd, 0f);
+
+        Vector3 directRootOffset = ApplyImportedMotion();
+
+        // 垂直起伏与舞蹈贴地根位移（走路/落地保持 >= 0 防穿地；坐姿/舞蹈保留精准位移）
+        float baseBounce = Mathf.Max(0f, _walkBlend * doubleStride * 0.026f - landSquash * 0.008f);
+        float actionOffset = actW > 0.002f ? act.VerticalOffsetM * actW : 0f;
+        CurrentVerticalBounceMeters = baseBounce + actionOffset + directRootOffset.y;
+        CurrentRootLocalOffsetMeters = new Vector3(directRootOffset.x, 0f, directRootOffset.z);
+    }
+
+    private Vector3 ApplyImportedMotion()
+    {
+        float directW = _motionDirector != null ? _motionDirector.DirectClipWeight : 0f;
+        float extW = _motionDirector != null ? _motionDirector.ExternalAnimatorWeight : 0f;
+        float weight = Mathf.Max(directW, extW);
+        Vector3 rootOffset = Vector3.zero;
+
+        if (weight <= 0.001f)
+        {
+            if (_directClipWasActive)
+            {
+                _directClipWasActive = false;
+                foreach (var kv in _allTransforms)
+                {
+                    if (!_bones.ContainsKey(kv.Key) && _allRestRotations.TryGetValue(kv.Key, out Quaternion restQ))
+                    {
+                        if (kv.Key.Contains("捩") || kv.Key.StartsWith("肩P") || kv.Key.StartsWith("肩C") || kv.Key.Contains("指"))
+                            kv.Value.localRotation = restQ;
+                    }
+                }
+                _motionDirector?.ApplyDirectMorphsIfActive(null);
+            }
+            return Vector3.zero;
+        }
+
+        bool hasChest = _bones.TryGetValue("上半身2", out var chest);
+        if (hasChest)
+        {
+            // Keep the sleeve silhouette hanging relative to the chest when a dance lifts either arm.
+            Quaternion inverseChest = Quaternion.Inverse(chest.Transform.rotation);
+            for (int i = 0; i < SleeveAnchors.Length; i++)
+            {
+                if (_bones.TryGetValue(SleeveAnchors[i], out var sleeve))
+                    _sleeveInChestSpace[i] = inverseChest * sleeve.Transform.rotation;
+            }
+        }
+
+        if (directW > 0.001f && _motionDirector.ActiveDirectClip != null)
+        {
+            _directClipWasActive = true;
+            foreach (string bName in _motionDirector.ActiveDirectClip.BoneNames)
+            {
+                if (!_bones.ContainsKey(bName) && _allTransforms.TryGetValue(bName, out Transform tr) &&
+                    _allRestRotations.TryGetValue(bName, out Quaternion restQ))
+                {
+                    tr.localRotation = restQ;
+                }
+            }
+            _motionDirector.ActiveDirectClip.SampleAndBlend(
+                _motionDirector.ActiveDirectClipTime,
+                directW,
+                _allTransforms,
+                out rootOffset,
+                out float[] morphFrame);
+            _motionDirector.ApplyDirectMorphsIfActive(morphFrame);
+        }
+        else if (extW > 0.001f)
+        {
+            _motionDirector.ApplyExternalPose();
+        }
+
+        if (hasChest)
+        {
+            Vector3 charLeftWorld = _modelRoot.TransformDirection(_localCharLeft).normalized;
+            for (int i = 0; i < SleeveAnchors.Length; i++)
+            {
+                if (_bones.TryGetValue(SleeveAnchors[i], out var sleeve))
+                {
+                    Quaternion drape = chest.Transform.rotation * _sleeveInChestSpace[i];
+                    // 舞蹈大幅侧倾胸腔或高抬臂时，让袖摆与长飘带根部顺着重力柔和垂落，消除侧向斜飞僵直感
+                    if (sleeve.Transform.childCount > 0)
+                    {
+                        Transform child = sleeve.Transform.GetChild(0);
+                        Vector3 localAxis = sleeve.Transform.InverseTransformPoint(child.position);
+                        if (localAxis.sqrMagnitude > 1e-6f)
+                        {
+                            Vector3 currentAim = (drape * localAxis.normalized).normalized;
+                            bool isLeft = SleeveAnchors[i].EndsWith(".L", System.StringComparison.Ordinal);
+                            bool isRibbon = SleeveAnchors[i].StartsWith("袖飄帶", System.StringComparison.Ordinal);
+                            Vector3 outward = (isLeft ? charLeftWorld : -charLeftWorld) * (isRibbon ? 0.15f : 0.10f);
+                            Vector3 gravityTarget = (Vector3.down + outward).normalized;
+                            float alignW = isRibbon ? 0.58f : 0.48f;
+                            Vector3 blendedAim = Vector3.Slerp(currentAim, gravityTarget, alignW).normalized;
+                            drape = Quaternion.FromToRotation(currentAim, blendedAim) * drape;
+                        }
+                    }
+                    sleeve.Transform.rotation = Quaternion.Slerp(sleeve.Transform.rotation, drape, weight);
+                }
+            }
+        }
+
+        return rootOffset;
     }
 
     private void ApplyAxisRotations(

@@ -97,6 +97,7 @@ public class FuXuanSpringBone : MonoBehaviour
         public float Radius;
         public int CollisionMask;
         public bool FollowsAnimatedPose;
+        public int ChainDepth;
         public string Category;
         public ColliderContact[] Contacts;
     }
@@ -116,7 +117,7 @@ public class FuXuanSpringBone : MonoBehaviour
     }
 
     [Header("物理整体参数")]
-    public float windStrength = 0.08f;
+    public float windStrength = 0.018f;
     public float inertiaScale = 0.48f;
     [Range(1, 3)] public int substeps = 2;
     [Range(1, 4)] public int solverIterations = 3;
@@ -130,6 +131,7 @@ public class FuXuanSpringBone : MonoBehaviour
     private Transform _modelRoot;
     private bool _warmedUp;
 
+    public float ImportedMotionWeight { get; set; }
     public bool IsGrounded { get; set; } = true;
     public float GroundHeight { get; set; }
     public bool HasOfficialPhysicsSpec { get; private set; }
@@ -244,7 +246,8 @@ public class FuXuanSpringBone : MonoBehaviour
                     // The primary capsules provide a conservative body guard for the desktop
                     // solver, which doesn't simulate the PMX dynamic-to-dynamic contact pairs.
                     IsHead = col.name == col.bone && (col.bone == "頭" || col.bone == "首"),
-                    IsBody = col.name == col.bone && (col.bone == "上半身" || col.bone == "上半身2"),
+                    IsBody = col.bone == "上半身" || col.bone == "上半身2" || col.bone == "M-上半身2"
+                          || col.bone == "下半身" || col.bone == "M-下半身",
                     IsLeg = col.name == "左足" || col.name == "右足" || col.name == "左ひざ" || col.name == "右ひざ",
                 });
             }
@@ -277,10 +280,32 @@ public class FuXuanSpringBone : MonoBehaviour
             GetCategoryTuning(bSpec.category, bSpec.linearDamping, bSpec.limitAngleDeg,
                 out float stiff, out float drag, out float grav, out float maxAngle);
 
+            // 胸前星盘/领后星盘紧贴胸领，避免强重力拉入胸口网格
+            bool isChestBrooch = tr.name.StartsWith("胸星盤", StringComparison.Ordinal)
+                              || tr.name.StartsWith("領後星盤", StringComparison.Ordinal);
+            string effectiveCategory = isChestBrooch ? "brooch" : bSpec.category;
+            if (isChestBrooch)
+            {
+                bool isBroochRoot = tr.name.EndsWith("1", StringComparison.Ordinal);
+                stiff = isBroochRoot ? 0.90f : 0.58f;
+                drag = 0.72f;
+                grav = isBroochRoot ? 0.45f : 1.40f;
+                maxAngle = isBroochRoot ? 4.0f : 8.0f;
+            }
+
             int depth = depthByBone.TryGetValue(tr.parent, out int parentDepth) ? parentDepth + 1 : 0;
             depthByBone[tr] = depth;
-            if (bSpec.category == "twintail" || bSpec.category == "ribbon" || bSpec.category == "sleeve")
-                maxAngle /= 1f + depth * 0.12f;
+            // 贴近真实 MMD Bullet 物理（官方 PMX springRot=0、质量 7~12）：
+            // 根节保持发冠/肩袖立体廓形，中末梢逐级降低回弹刚度并放宽锥角，使发丝/飘带/裙摆在地球重力下垂坠有分量、不发飘
+            if (effectiveCategory == "twintail" || effectiveCategory == "hair" || effectiveCategory == "ribbon"
+                || effectiveCategory == "sleeve" || effectiveCategory == "skirt")
+            {
+                bool isCloth = effectiveCategory == "skirt" || effectiveCategory == "ribbon" || effectiveCategory == "sleeve";
+                float maxCap = isCloth ? 23.0f : 24.0f;
+                float depthScale = depth == 0 ? 0.85f : Mathf.Min(isCloth ? 1.60f : 1.70f, 1f + depth * (isCloth ? 0.06f : 0.065f));
+                maxAngle = Mathf.Clamp(maxAngle * depthScale, 5.0f, maxCap);
+                stiff /= 1f + depth * (isCloth ? 0.40f : 0.55f);
+            }
             int nodeIdx = _nodes.Count;
             _nodes.Add(new ChainNode
             {
@@ -298,7 +323,8 @@ public class FuXuanSpringBone : MonoBehaviour
                 // PMX sets a bit to disable contact with that group.
                 CollisionMask = ~bSpec.mask & 0xffff,
                 FollowsAnimatedPose = IsAnimatedSleeveRoot(tr.name),
-                Category = bSpec.category,
+                ChainDepth = depth,
+                Category = effectiveCategory,
             });
             if (!tipControllerByChildBone.ContainsKey(child.name))
                 tipControllerByChildBone[child.name] = nodeIdx;
@@ -314,7 +340,8 @@ public class FuXuanSpringBone : MonoBehaviour
                 if (!tipControllerByChildBone.TryGetValue(link.boneB, out int nB)) continue;
                 if (nA == nB) continue;
 
-                float strength = link.name.Contains("裙横") ? 0.55f : 0.45f;
+                // 强横向织物约束（裙横/外袖横），确保高速侧步与转体时燕尾裙与宽袖作为整片丝绸联动，不撕裂成锯齿条
+                float strength = link.name.Contains("裙横") ? 0.78f : 0.68f;
                 _crossConstraints.Add(new CrossConstraint
                 {
                     NodeA = nA,
@@ -394,7 +421,9 @@ public class FuXuanSpringBone : MonoBehaviour
                     bool authored = (node.CollisionMask & col.GroupBit) != 0;
                     if (!authored && !NeedsBodyGuard(node.Category, col)) continue;
 
-                    float radius = authored ? col.Radius + node.Radius * 0.35f : col.Radius * 0.82f;
+                    float radius = authored
+                        ? col.Radius + node.Radius * (node.Category == "skirt" ? 0.65f : 0.35f)
+                        : col.Radius * (node.Category == "skirt" && col.IsLeg ? 1.02f : (node.Category == "skirt" ? 0.94f : 0.82f));
                     float clearance = DistancePointToSegment(node.CurTipWorld, col.WorldP0, col.WorldP1);
                     // Calibrate after the arms lower, preserving intentional overlaps in the dressed pose.
                     radius = Mathf.Min(radius, clearance * 0.97f);
@@ -464,8 +493,14 @@ public class FuXuanSpringBone : MonoBehaviour
 
         float dt = Mathf.Min(rawDt, 0.05f);
         _windClock += dt * 1.45f;
-        Vector3 breeze = _modelRoot.right * (Mathf.Sin(_windClock) * windStrength);
-        Vector3 impulse = Vector3.ClampMagnitude(_externalScreenImpulse, 0.65f);
+        float imported = Mathf.Clamp01(ImportedMotionWeight);
+        bool useRichAnimePhysics = HasOfficialPhysicsSpec;
+        float follow = useRichAnimePhysics ? Mathf.Lerp(1f, 0.88f, imported) : Mathf.Lerp(1f, 0.36f, imported);
+        float maxAimScale = useRichAnimePhysics ? Mathf.Lerp(1f, 1.12f, imported) : Mathf.Lerp(1f, 0.48f, imported);
+        float breezeWave = Mathf.Sin(_windClock) + 0.35f * Mathf.Sin(_windClock * 2.15f + 0.8f);
+        float breezeScale = useRichAnimePhysics ? (1f - 0.82f * imported) : 1f;
+        Vector3 breeze = _modelRoot.right * (breezeWave * windStrength * follow * breezeScale);
+        Vector3 impulse = Vector3.ClampMagnitude(_externalScreenImpulse, 0.65f) * follow;
         _externalScreenImpulse = Vector3.zero;
 
         // Keep integration near 120 Hz at lower frame rates, with a bounded catch-up cost.
@@ -488,7 +523,12 @@ public class FuXuanSpringBone : MonoBehaviour
                     continue;
                 }
 
-                Vector3 restDirection = bone.parent.rotation * node.RestLocalRot * node.LocalAimAxis;
+                bool isFlowingCloth = node.Category == "skirt" || node.Category == "ribbon"
+                                   || node.Category == "sleeve" || node.Category == "outer_sleeve";
+                Vector3 rawRestDirection = bone.parent.rotation * node.RestLocalRot * node.LocalAimAxis;
+                Vector3 restDirection = useRichAnimePhysics
+                    ? ComputeGravityDrapedDirection(node.Category, rawRestDirection, imported, node.ChainDepth)
+                    : rawRestDirection;
                 Vector3 restTip = anchor + restDirection * node.SegmentLength;
                 Vector3 anchorDelta = anchor - node.AnchorWorld;
                 node.AnchorWorld = anchor;
@@ -499,18 +539,64 @@ public class FuXuanSpringBone : MonoBehaviour
                 }
                 else
                 {
-                    // Leave only a fraction of attachment motion as lag. Short segments
-                    // need a proportionally smaller excursion to keep fine chains smooth.
-                    Vector3 lag = Vector3.ClampMagnitude(anchorDelta * inertiaScale, node.SegmentLength * 0.09f);
+                    // 发丝稳重弹跳，裙摆/宽袖/飘带保留整片流畅离心滞后（收束过激横向飞甩，兼顾动感与织物连续性）
+                    float lagRatio;
+                    float inertiaWeight;
+                    if (!useRichAnimePhysics)
+                    {
+                        lagRatio = 0.09f;
+                        inertiaWeight = inertiaScale * follow;
+                    }
+                    else if (isFlowingCloth)
+                    {
+                        lagRatio = node.Category == "ribbon" ? 0.28f : (node.Category == "skirt" ? 0.28f : 0.23f);
+                        inertiaWeight = Mathf.Lerp(0.66f, 0.75f, imported);
+                    }
+                    else if (node.Category == "ornament")
+                    {
+                        lagRatio = 0.30f;
+                        inertiaWeight = 0.80f;
+                    }
+                    else if (node.Category == "bangs" || node.Category == "brooch")
+                    {
+                        lagRatio = 0.06f;
+                        inertiaWeight = 0.32f;
+                    }
+                    else
+                    {
+                        lagRatio = 0.22f;
+                        inertiaWeight = Mathf.Lerp(0.56f, 0.66f, imported);
+                    }
+                    Vector3 lag = Vector3.ClampMagnitude(anchorDelta * inertiaWeight, node.SegmentLength * lagRatio);
                     node.CurTipWorld += anchorDelta - lag;
                 }
 
                 float lengthResponse = Mathf.Min(1f, node.SegmentLength / 0.09f);
                 if (step == 0)
                     node.VelocityWorld += impulse * lengthResponse;
-                float damping = Mathf.Exp(-(8f + 12f * node.Drag) * h);
-                Vector3 force = (restTip - node.CurTipWorld) * (node.Stiffness * 185f)
-                              + (Vector3.down * (node.Gravity * 3f) + breeze) * lengthResponse;
+
+                float damping;
+                Vector3 force;
+                if (useRichAnimePhysics)
+                {
+                    // 布料采用连贯柔顺丝绸阻尼（~9.5–12/s），移除上扬浮力，避免 06–10s 急停/侧步时裙片撕裂或袖摆横翘
+                    float dampRate = isFlowingCloth
+                        ? (5.6f + 8.5f * node.Drag + 1.8f * imported)
+                        : (node.Category == "ornament" ? (4.8f + 7.5f * node.Drag) : (7.8f + 9.2f * node.Drag + 2.2f * imported));
+                    damping = Mathf.Exp(-dampRate * h);
+                    float stiffScale = isFlowingCloth
+                        ? Mathf.Lerp(1f, 0.62f, imported)
+                        : (node.Category == "twintail" ? Mathf.Lerp(1f, 0.65f, imported) : 1f);
+                    force = (restTip - node.CurTipWorld) * (node.Stiffness * stiffScale * 78f)
+                          + Vector3.down * node.Gravity
+                          + breeze * lengthResponse;
+                }
+                else
+                {
+                    damping = Mathf.Exp(-(8f + 12f * node.Drag + 16f * imported) * h);
+                    force = (restTip - node.CurTipWorld) * (node.Stiffness * 185f)
+                          + (Vector3.down * (node.Gravity * 3.0f) + breeze) * lengthResponse;
+                }
                 node.VelocityWorld = node.VelocityWorld * damping + force * h;
                 node.StepStartTipWorld = node.CurTipWorld;
                 node.CurTipWorld += node.VelocityWorld * h;
@@ -518,16 +604,20 @@ public class FuXuanSpringBone : MonoBehaviour
 
             for (int iteration = 0; iteration < iterations; iteration++)
             {
-                foreach (CrossConstraint link in _crossConstraints)
+                // 双遍横向织物投影，保证裙摆与外袖在快速步态下维持整片丝绸连贯轮廓
+                for (int cPass = 0; cPass < 2; cPass++)
                 {
-                    ChainNode a = _nodes[link.NodeA];
-                    ChainNode b = _nodes[link.NodeB];
-                    Vector3 delta = b.CurTipWorld - a.CurTipWorld;
-                    float distance = delta.magnitude;
-                    if (distance < 1e-5f || link.RestDistance < 1e-5f) continue;
-                    Vector3 correction = delta * ((distance - link.RestDistance) / distance * link.Strength);
-                    if (!a.FollowsAnimatedPose) a.CurTipWorld += correction * (b.FollowsAnimatedPose ? 1f : 0.5f);
-                    if (!b.FollowsAnimatedPose) b.CurTipWorld -= correction * (a.FollowsAnimatedPose ? 1f : 0.5f);
+                    foreach (CrossConstraint link in _crossConstraints)
+                    {
+                        ChainNode a = _nodes[link.NodeA];
+                        ChainNode b = _nodes[link.NodeB];
+                        Vector3 delta = b.CurTipWorld - a.CurTipWorld;
+                        float distance = delta.magnitude;
+                        if (distance < 1e-5f || link.RestDistance < 1e-5f) continue;
+                        Vector3 correction = delta * ((distance - link.RestDistance) / distance * link.Strength);
+                        if (!a.FollowsAnimatedPose) a.CurTipWorld += correction * (b.FollowsAnimatedPose ? 1f : 0.5f);
+                        if (!b.FollowsAnimatedPose) b.CurTipWorld -= correction * (a.FollowsAnimatedPose ? 1f : 0.5f);
+                    }
                 }
 
                 // Apply each parent's constrained rotation before projecting its children.
@@ -551,14 +641,19 @@ public class FuXuanSpringBone : MonoBehaviour
                     tip.y = Mathf.Max(tip.y, floor);
 
                     Quaternion restRotation = bone.parent.rotation * node.RestLocalRot;
-                    Vector3 restDirection = restRotation * node.LocalAimAxis;
+                    Vector3 rawRestDirection = restRotation * node.LocalAimAxis;
+                    Vector3 coneCenter = useRichAnimePhysics
+                        ? ComputeGravityDrapedDirection(node.Category, rawRestDirection, imported, node.ChainDepth)
+                        : rawRestDirection;
                     Vector3 direction = tip - anchor;
-                    direction = direction.sqrMagnitude > 1e-9f ? direction.normalized : restDirection;
-                    if (Vector3.Dot(restDirection, direction) < node.MinAimDot)
-                        direction = Vector3.RotateTowards(restDirection, direction, node.MaxAngleRadians, 0f);
+                    direction = direction.sqrMagnitude > 1e-9f ? direction.normalized : coneCenter;
+                    float maxAim = node.MaxAngleRadians * maxAimScale;
+                    float minDot = (imported > 0f || useRichAnimePhysics) ? Mathf.Cos(maxAim) : node.MinAimDot;
+                    if (Vector3.Dot(coneCenter, direction) < minDot)
+                        direction = Vector3.RotateTowards(coneCenter, direction, maxAim, 0f);
 
                     node.CurTipWorld = anchor + direction * node.SegmentLength;
-                    bone.rotation = Quaternion.FromToRotation(restDirection, direction) * restRotation;
+                    bone.rotation = Quaternion.FromToRotation(rawRestDirection, direction) * restRotation;
                 }
             }
 
@@ -566,12 +661,50 @@ public class FuXuanSpringBone : MonoBehaviour
             {
                 if (!node.FollowsAnimatedPose)
                 {
-                    // Limit velocity reconstructed after contacts so a deep overlap cannot launch a strand.
+                    bool isFlowingCloth = node.Category == "skirt" || node.Category == "ribbon"
+                                       || node.Category == "sleeve" || node.Category == "outer_sleeve";
+                    float maxSpeedScale = useRichAnimePhysics
+                        ? (isFlowingCloth ? Mathf.Lerp(11f, 13f, imported) : Mathf.Lerp(9.5f, 11.5f, imported))
+                        : Mathf.Lerp(9f, 5f, imported);
                     node.VelocityWorld = Vector3.ClampMagnitude(
-                        (node.CurTipWorld - node.StepStartTipWorld) / h, node.SegmentLength * 9f);
+                        (node.CurTipWorld - node.StepStartTipWorld) / h, node.SegmentLength * maxSpeedScale);
                 }
             }
         }
+    }
+
+    private static Vector3 ComputeGravityDrapedDirection(string category, Vector3 rawRestDir, float imported, int depth)
+    {
+        float depthFactor = Mathf.Clamp01(depth / 3.5f);
+        float drape;
+        switch (category)
+        {
+            case "ribbon":
+                drape = Mathf.Lerp(Mathf.Lerp(0.42f, 0.66f, imported), 0.82f, depthFactor);
+                break;
+            case "sleeve":
+                drape = Mathf.Lerp(Mathf.Lerp(0.34f, 0.58f, imported), 0.76f, depthFactor);
+                break;
+            case "twintail":
+                drape = Mathf.Lerp(Mathf.Lerp(0.24f, 0.46f, imported), 0.86f, depthFactor);
+                break;
+            case "hair":
+                drape = Mathf.Lerp(Mathf.Lerp(0.18f, 0.36f, imported), 0.76f, depthFactor);
+                break;
+            case "skirt":
+                // 保持燕尾裙立体 A 字外形与自然下垂张力，既不贴腿塌瘪也不撕裂上翘
+                drape = Mathf.Lerp(0.12f, 0.34f, depthFactor);
+                break;
+            case "ornament":
+                drape = Mathf.Lerp(0.42f, 0.78f, depthFactor);
+                break;
+            case "outer_sleeve":
+                drape = Mathf.Lerp(0.12f, 0.28f, imported);
+                break;
+            default:
+                return rawRestDir;
+        }
+        return Vector3.Slerp(rawRestDir, Vector3.down, drape).normalized;
     }
 
     private static Vector3 PushPointOutOfSegment(Vector3 p, Vector3 a, Vector3 b, float radius)
@@ -608,72 +741,74 @@ public class FuXuanSpringBone : MonoBehaviour
         out float gravity,
         out float maxAngleDeg)
     {
-        float dampScale = Mathf.Clamp(0.54f + pmxLinearDamping * 0.14f, 0.56f, 0.76f);
+        float dampScale = Mathf.Clamp(0.40f + pmxLinearDamping * 0.16f, 0.42f, 0.62f);
         switch (category)
         {
             case "ribbon":
-                // 15 节飘带：较高阻尼与适度重力使其柔和垂坠，不在甩动或行走时向上挑翘
-                stiffness = 0.30f;
-                drag = Mathf.Max(0.70f, dampScale);
-                gravity = 0.45f;
-                maxAngleDeg = Mathf.Clamp(pmxLimitDeg > 0.5f ? pmxLimitDeg * 0.65f : 5.5f, 3.8f, 6.5f);
+                // 14 节仙女飘带：连贯丝绸质感，柔顺拖尾且不横甩翘直
+                stiffness = 0.14f;
+                drag = 0.52f;
+                gravity = 7.2f;
+                maxAngleDeg = 13.5f;
                 break;
 
             case "sleeve":
-                // 宽袖（袖_0..16 / 袖环 / 内袖）：收紧末梢上翻并贴合体侧柔和垂落
-                stiffness = 0.42f;
-                drag = Mathf.Max(0.72f, dampScale);
-                gravity = 0.34f;
-                maxAngleDeg = Mathf.Clamp(pmxLimitDeg > 0.5f ? pmxLimitDeg * 0.55f : 4.5f, 3.2f, 5.5f);
+                // 宽袖垂摆：自然随动与丝绸分量并重，放臂急停不翘直不折弯
+                stiffness = 0.20f;
+                drag = 0.56f;
+                gravity = 7.6f;
+                maxAngleDeg = 11.5f;
                 break;
 
             case "outer_sleeve":
-                stiffness = 0.54f;
-                drag = 0.68f;
-                gravity = 0.10f;
-                maxAngleDeg = Mathf.Clamp(pmxLimitDeg > 0.5f ? pmxLimitDeg : 7.0f, 4.5f, 10.0f);
+                stiffness = 0.40f;
+                drag = 0.58f;
+                gravity = 4.6f;
+                maxAngleDeg = Mathf.Clamp(pmxLimitDeg > 0.5f ? pmxLimitDeg : 10.5f, 7.5f, 13.0f);
                 break;
 
             case "skirt":
-                stiffness = 0.44f;
-                drag = Mathf.Max(0.64f, dampScale);
-                gravity = 0.22f;
-                maxAngleDeg = Mathf.Clamp(pmxLimitDeg > 0.5f ? pmxLimitDeg * 0.35f : 7.0f, 4.5f, 12.0f);
+                // 燕尾裙摆：搭配强裙横约束作为整片丝绸整体荡开与回落，杜绝锯齿撕裂
+                stiffness = 0.22f;
+                drag = 0.48f;
+                gravity = 6.8f;
+                maxAngleDeg = Mathf.Clamp(pmxLimitDeg > 0.5f ? pmxLimitDeg * 0.45f : 13.5f, 11.0f, 15.0f);
                 break;
 
             case "twintail":
-                stiffness = 0.38f;
-                drag = 0.60f;
-                gravity = 0.24f;
-                maxAngleDeg = 6.5f;
+                // 17 节双马尾：保持地球重力稳重坠感（杜绝歪头侧飘），同时保留随节拍律动弹跳
+                stiffness = 0.20f;
+                drag = 0.56f;
+                gravity = 7.4f;
+                maxAngleDeg = 13.5f;
                 break;
 
             case "bangs":
-                stiffness = 0.62f;
-                drag = 0.68f;
-                gravity = 0.06f;
-                maxAngleDeg = Mathf.Clamp(pmxLimitDeg > 0.5f ? pmxLimitDeg : 6.0f, 3.5f, 9.0f);
+                stiffness = 0.86f;
+                drag = 0.78f;
+                gravity = 1.4f;
+                maxAngleDeg = Mathf.Clamp(pmxLimitDeg > 0.5f ? pmxLimitDeg : 5.5f, 3.5f, 7.5f);
                 break;
 
             case "hair":
-                stiffness = 0.46f;
-                drag = 0.62f;
-                gravity = 0.14f;
-                maxAngleDeg = 7.5f;
+                stiffness = 0.26f;
+                drag = 0.58f;
+                gravity = 6.4f;
+                maxAngleDeg = 11.5f;
                 break;
 
             case "ornament":
-                stiffness = 0.38f;
-                drag = 0.56f;
-                gravity = 0.34f;
-                maxAngleDeg = Mathf.Clamp(pmxLimitDeg > 0.5f ? pmxLimitDeg : 12.0f, 6.0f, 18.0f);
+                stiffness = 0.16f;
+                drag = 0.36f;
+                gravity = 7.8f;
+                maxAngleDeg = Mathf.Clamp(pmxLimitDeg > 0.5f ? pmxLimitDeg : 20.0f, 12.0f, 24.0f);
                 break;
 
             default:
-                stiffness = 0.44f;
+                stiffness = 0.32f;
                 drag = dampScale;
-                gravity = 0.18f;
-                maxAngleDeg = Mathf.Clamp(pmxLimitDeg > 0.5f ? pmxLimitDeg * 0.5f : 8.0f, 4.0f, 14.0f);
+                gravity = 5.8f;
+                maxAngleDeg = Mathf.Clamp(pmxLimitDeg > 0.5f ? pmxLimitDeg * 0.55f : 12.0f, 7.0f, 16.0f);
                 break;
         }
     }

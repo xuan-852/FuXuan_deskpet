@@ -17,7 +17,7 @@ public static class FuXuanOfficialImporter
     public const string ResourcesPrefabPath = "Assets/Models/FuxuanOfficial/Resources/FuXuan_Official.prefab";
     public const string TextureDir = "Assets/Models/Fuxuan/星穹铁道—符玄_by_崩坏：星穹铁道_ec490043e06acfd189c43a5d5453c2d4";
 
-    private static readonly (string humanBone, string mmdBone)[] HumanBoneMap =
+    internal static readonly (string humanBone, string mmdBone)[] HumanBoneMap =
     {
         // 躯干与头部
         ("Hips", "腰"),
@@ -122,6 +122,7 @@ public static class FuXuanOfficialImporter
             ConfigureFbxImporter(materials);
             if (File.Exists("Assets/Models/FuxuanOfficial/Resources/FuXuan_Physics.json"))
                 AssetDatabase.ImportAsset("Assets/Models/FuxuanOfficial/Resources/FuXuan_Physics.json");
+            FuXuanAnimatorBuilder.BuildLayeredController();
             var prefab = BuildOfficialPrefab(materials);
             ValidateImportedAssets(prefab);
             AssetDatabase.SaveAssets();

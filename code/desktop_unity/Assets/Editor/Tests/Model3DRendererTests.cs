@@ -278,4 +278,209 @@ public class Model3DRendererTests
         Assert.AreEqual(1.0f, profile.cameraLightBlend, 0.001f);
         Assert.AreEqual(0.78f, profile.legHeightScale, 0.001f);
     }
+
+    [Test]
+    public void FourTrackExpressionLeadsWithBrowsAndDrivesFiveVowelLipSync()
+    {
+        _instance = UnityEngine.Object.Instantiate(LoadOfficialPrefabOrIgnore());
+        var smr = _instance.GetComponentInChildren<SkinnedMeshRenderer>(true);
+        var expr = _instance.AddComponent<FuXuanExpressionController>();
+        expr.Initialize(_instance);
+
+        // 眉毛提前 2 帧（0.04s）启动：切到 angry 后首帧眉已切换、眼/嘴仍处于滞后预备中
+        expr.PlayExpression("angry", 3.0f);
+        expr.Step(0.016f);
+        Assert.AreEqual("angry", expr.GetActiveTrackPreset(FuXuanExpressionController.FacialTrack.Brow));
+        Assert.AreEqual("neutral", expr.GetActiveTrackPreset(FuXuanExpressionController.FacialTrack.Eye));
+        Assert.AreEqual("neutral", expr.GetActiveTrackPreset(FuXuanExpressionController.FacialTrack.Mouth));
+
+        // 推进 0.05s 后眼/嘴同步到位
+        expr.Step(0.05f);
+        Assert.AreEqual("angry", expr.GetActiveTrackPreset(FuXuanExpressionController.FacialTrack.Eye));
+        Assert.AreEqual("angry", expr.GetActiveTrackPreset(FuXuanExpressionController.FacialTrack.Mouth));
+
+        // 文本驱动 あ/い/う/え/お 连续音节口型
+        expr.PlayExpression("neutral", 1.0f);
+        expr.SpeakText("aiueo，本座太卜符玄在此，今日吉凶已定！");
+        Assert.IsTrue(expr.IsSpeaking);
+        float maxA = 0f, maxI = 0f, maxU = 0f, maxE = 0f, maxO = 0f;
+        for (int f = 0; f < 160; f++)
+        {
+            expr.Step(0.016f);
+            maxA = Mathf.Max(maxA, expr.GetBlendShapeCurrentWeight("あ"));
+            maxI = Mathf.Max(maxI, expr.GetBlendShapeCurrentWeight("い"));
+            maxU = Mathf.Max(maxU, expr.GetBlendShapeCurrentWeight("う"));
+            maxE = Mathf.Max(maxE, expr.GetBlendShapeCurrentWeight("え"));
+            maxO = Mathf.Max(maxO, expr.GetBlendShapeCurrentWeight("お"));
+        }
+        Assert.Greater(maxA, 8f, "Vowel あ should animate");
+        Assert.Greater(maxI, 5f, "Vowel い should animate");
+        Assert.Greater(maxU, 5f, "Vowel う should animate");
+        Assert.Greater(maxE, 5f, "Vowel え should animate");
+        Assert.Greater(maxO, 5f, "Vowel お should animate");
+
+        // 始终绝不触碰 SDEF 辅助形态键
+        for (int i = 0; i < smr.sharedMesh.blendShapeCount; i++)
+        {
+            string name = smr.sharedMesh.GetBlendShapeName(i);
+            if (name.StartsWith("mmd_sdef_", StringComparison.OrdinalIgnoreCase))
+                Assert.AreEqual(0f, smr.GetBlendShapeWeight(i), 0.0001f, name);
+        }
+    }
+
+    [Test]
+    public void LookAtControllerFollowsHierarchicallyEyeThenHeadThenChest()
+    {
+        _instance = UnityEngine.Object.Instantiate(LoadOfficialPrefabOrIgnore());
+        var motion = _instance.AddComponent<FuXuanProceduralMotion>();
+        motion.Initialize(_instance);
+        var lookAt = _instance.AddComponent<FuXuanLookAtController>();
+        lookAt.enableAmbientCuriosity = false;
+        lookAt.Initialize(_instance, motion);
+
+        lookAt.SetGazeTarget(1.0f, 0.3f);
+        lookAt.Step(0.04f);
+
+        // 首拍响应：眼球最快，头部次之，胸腔最缓
+        float eyeRatio = Mathf.Abs(lookAt.CurrentEyeAnglesDeg.x) / 11.0f;
+        float headRatio = Mathf.Abs(lookAt.CurrentHeadAnglesDeg.x) / 13.5f;
+        float chestRatio = Mathf.Abs(lookAt.CurrentChestAnglesDeg.x) / 6.2f;
+        Assert.Greater(eyeRatio, headRatio, "Eye should lead head in LookAt IK");
+        Assert.Greater(headRatio, chestRatio, "Head should lead chest in LookAt IK");
+
+        for (int f = 0; f < 40; f++)
+            lookAt.Step(0.02f);
+
+        Assert.Greater(lookAt.CurrentEyeAnglesDeg.x, 8f);
+        Assert.Greater(lookAt.CurrentHeadAnglesDeg.x, 8f);
+        Assert.Greater(lookAt.CurrentChestAnglesDeg.x, 3f);
+    }
+
+    [Test]
+    public void MotionDirectorPlaysAllBuiltInAnimeActionsAndDechiDanceWithoutDrift()
+    {
+        _instance = UnityEngine.Object.Instantiate(LoadOfficialPrefabOrIgnore());
+        var animator = _instance.GetComponentInChildren<Animator>(true);
+        var motion = _instance.AddComponent<FuXuanProceduralMotion>();
+        motion.Initialize(_instance);
+        var expr = _instance.AddComponent<FuXuanExpressionController>();
+        expr.Initialize(_instance);
+        var director = _instance.AddComponent<FuXuanMotionDirector>();
+        director.enableAutonomousIdle = false;
+        director.Initialize(_instance, animator, expr);
+        motion.SetMotionDirector(director);
+        var spring = _instance.AddComponent<FuXuanSpringBone>();
+        spring.Initialize(_instance);
+
+        Transform head = Array.Find(_instance.GetComponentsInChildren<Transform>(true), t => t.name == "頭");
+        Transform armR = Array.Find(_instance.GetComponentsInChildren<Transform>(true), t => t.name == "腕.R");
+        Assert.IsNotNull(head);
+        Assert.IsNotNull(armR);
+        Vector3 initialHeadScale = head.localScale;
+
+        // 别名解析验证：得吃舞 -> dance_dechi
+        Assert.AreEqual("dance_dechi", FuXuanMotionDirector.NormalizeActionName("得吃舞"));
+        Assert.AreEqual("sit_taskbar", FuXuanMotionDirector.NormalizeActionName("坐任务栏"));
+        Assert.AreEqual("think_chin", FuXuanMotionDirector.NormalizeActionName("托腮"));
+
+        string[] actions =
+        {
+            "idle_sway", "idle_look_around", "sit_taskbar", "arms_crossed",
+            "think_chin", "wave_hello", "nod_agree", "giggle_shy",
+            "stretch_sleepy", "surprise_recoil", "dance_dechi"
+        };
+
+        foreach (string act in actions)
+        {
+            Assert.IsTrue(director.PlayAction(act), $"Failed to start action: {act}");
+            Assert.AreEqual(act, director.ActiveAction);
+            for (int f = 0; f < 25; f++)
+            {
+                motion.Step(0.02f);
+                expr.Step(0.02f);
+                spring.Step(0.02f);
+            }
+            Assert.IsFalse(float.IsNaN(armR.localRotation.x) || float.IsNaN(armR.localRotation.w), act);
+            Assert.AreEqual(initialHeadScale.y, head.localScale.y, 0.0001f, $"5-head scale drifted during {act}");
+            if (act == "sit_taskbar")
+                Assert.Less(motion.CurrentVerticalBounceMeters, -0.05f, "sit_taskbar should lower hips onto taskbar");
+        }
+    }
+
+    [Test]
+    public void ImportedDancePlaysThroughFinalBeatAndKeepsAccessoryBindTransforms()
+    {
+        var directClip = FuXuanDirectClip.LoadFromResources("dance_dechi");
+        var controller = Resources.Load<RuntimeAnimatorController>(FuXuanMotionDirector.AnimatorControllerResourceName);
+        var clip = controller != null ? Array.Find(controller.animationClips, candidate => candidate.name == "dance_dechi") : null;
+        if (directClip == null && clip == null) Assert.Ignore("Local Dechi dance asset is not installed.");
+        float clipLength = directClip != null ? directClip.Duration : clip.length;
+
+        _instance = UnityEngine.Object.Instantiate(LoadOfficialPrefabOrIgnore());
+        var animator = _instance.GetComponentInChildren<Animator>(true);
+        var motion = _instance.AddComponent<FuXuanProceduralMotion>();
+        motion.Initialize(_instance);
+        var director = _instance.AddComponent<FuXuanMotionDirector>();
+        director.enableAutonomousIdle = false;
+        director.Initialize(_instance, animator, null);
+        motion.SetMotionDirector(director);
+
+        Transform arm = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+        Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
+        Transform ornament = Array.Find(_instance.GetComponentsInChildren<Transform>(true),
+            bone => bone.name == "袖飄帶_0_1.L");
+        Assert.IsNotNull(ornament);
+        Vector3 bindOffset = ornament.localPosition;
+        Vector3 headScale = head.localScale;
+        motion.Step(1f / 30f);
+        Quaternion startArm = arm.localRotation;
+        Assert.IsTrue(director.PlayAction("dance_dechi"));
+        Assert.IsTrue(director.NeedsGroundAnchor);
+
+        float largestArmChange = 0f;
+        int frames = Mathf.FloorToInt((clipLength - 0.1f) * 30f);
+        for (int i = 0; i < frames; i++)
+        {
+            motion.Step(1f / 30f);
+            Assert.IsFalse(animator.enabled, "The visible rig must not be driven by Animator.");
+            Assert.AreEqual(bindOffset, ornament.localPosition, "Imported curves must not move the sleeve attachment.");
+            Assert.AreEqual(headScale, head.localScale);
+            largestArmChange = Mathf.Max(largestArmChange, Quaternion.Angle(startArm, arm.localRotation));
+        }
+
+        Assert.AreEqual("dance_dechi", director.ActiveAction);
+        Assert.Greater(largestArmChange, 30f, "The imported arm track must contribute visible motion.");
+        for (int i = 0; i < 16; i++) motion.Step(1f / 30f);
+        Assert.IsFalse(director.IsPlayingAction);
+        Assert.IsFalse(director.NeedsGroundAnchor);
+        Assert.AreEqual(bindOffset, ornament.localPosition);
+    }
+
+    [Test]
+    public void LayeredAnimatorControllerHasBaseAndMaskedUpperBodyLayers()
+    {
+        var ctrl = Resources.Load<RuntimeAnimatorController>(FuXuanMotionDirector.AnimatorControllerResourceName);
+        if (ctrl == null)
+            Assert.Ignore("FuXuanAnimatorController not generated yet.");
+        var editorCtrl = ctrl as UnityEditor.Animations.AnimatorController;
+        Assert.IsNotNull(editorCtrl);
+        Assert.AreEqual(2, editorCtrl.layers.Length, "Expected Base Layer + UpperBody Layer");
+        Assert.IsNotNull(editorCtrl.layers[1].avatarMask, "UpperBody Layer must have an AvatarMask");
+    }
+
+    [Test]
+    public void DirectClipPreservesLowerBodyAndElbowsAndNeverTouchesSdef()
+    {
+        FuXuanDirectClip clip = FuXuanDirectClip.LoadFromResources("dance_dechi");
+        if (clip == null)
+            Assert.Ignore("Local dance_dechi.fxanim.bytes not baked yet.");
+
+        Assert.Greater(clip.FrameCount, 700, "Expected full 27s dance_dechi DirectClip");
+        Assert.IsTrue(Array.Exists(clip.BoneNames, b => b == "下半身"), "DirectClip must preserve MMD 下半身 hip twist");
+        Assert.IsTrue(Array.Exists(clip.BoneNames, b => b == "ひじ.L"), "DirectClip must preserve ひじ.L");
+        Assert.IsTrue(Array.Exists(clip.BoneNames, b => b == "腕捩.L"), "DirectClip must preserve 腕捩.L");
+        Assert.IsFalse(Array.Exists(clip.BoneNames, b => b.StartsWith("馬尾_")), "Hair physics chains must stay live in SpringBone");
+        foreach (string m in clip.MorphNames)
+            Assert.IsFalse(m.StartsWith("mmd_sdef_", StringComparison.OrdinalIgnoreCase), $"DirectClip must never touch {m}");
+    }
 }

@@ -188,6 +188,33 @@ public class HybridRenderer : MonoBehaviour, IPetRenderer
             model3DRenderer.PulseSpeaking(duration);
     }
 
+    public void SpeakText(string text, float durationOverride = -1f)
+    {
+        if (IsUsing3D && model3DRenderer != null)
+            model3DRenderer.SpeakText(text, durationOverride);
+    }
+
+    public bool PlayAction(string actionName, float durationOverride = -1f)
+    {
+        if (string.IsNullOrWhiteSpace(actionName)) return false;
+        if (IsUsing3D && model3DRenderer != null)
+            return model3DRenderer.PlayAction(actionName, durationOverride);
+        if (live2DRenderer != null)
+        {
+            live2DRenderer.PlayAction(actionName);
+            return true;
+        }
+        return false;
+    }
+
+    public void StopAllActions()
+    {
+        if (IsUsing3D && model3DRenderer != null)
+            model3DRenderer.StopAction();
+        else if (live2DRenderer != null)
+            live2DRenderer.StopAllActionsAndExpressions();
+    }
+
     public void ForceAction(string actionKey)
     {
         if (string.IsNullOrEmpty(actionKey)) return;
@@ -195,7 +222,7 @@ public class HybridRenderer : MonoBehaviour, IPetRenderer
         {
             if (actionKey.StartsWith("exp:"))
                 model3DRenderer.PlayExpression(actionKey.Substring(4));
-            else
+            else if (!model3DRenderer.PlayAction(actionKey))
                 model3DRenderer.PlayExpression(actionKey);
             return;
         }

@@ -1660,7 +1660,10 @@ public partial class ChatManager : MonoBehaviour
         });
 
         // ★ 最终统一清洗：剥离 markdown 语法（**粗体**、`代码`、# 标题等）
-        return CleanDisplayText(result);
+        string cleaned = CleanDisplayText(result);
+        if (hybrid != null && hybrid.IsUsing3D && !string.IsNullOrWhiteSpace(cleaned))
+            hybrid.SpeakText(cleaned);
+        return cleaned;
     }
 
     /// <summary>中文/模糊表情名 → 标准英文名</summary>
