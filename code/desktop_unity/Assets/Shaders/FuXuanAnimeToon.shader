@@ -10,9 +10,12 @@ Shader "FuXuan/AnimeToon"
         _Warmth ("暖度偏移 (Warmth)", Range(-0.5, 0.5)) = 0.06
         _ValueScale ("明度 (Brightness)", Range(0.4, 1.6)) = 1.02
 
-        [Header(Official PMX MatCap)]
+        [Header(Official PMX MatCap and Toon Ramp)]
         _MatCapTex ("官方球面高光贴图 (MatCap)", 2D) = "black" {}
         _MatCapStrength ("MatCap 叠加强度", Range(0, 1.5)) = 0.0
+        _ToonRampTex ("官方阶调贴图 (toon2..5.png)", 2D) = "white" {}
+        _ToonRampStrength ("阶调贴图融合度", Range(0, 1)) = 0.55
+        _CameraLightBlend ("相机英雄光权重 (防转头暗脸)", Range(0, 1)) = 0.65
 
         [Header(Anime Cel Shading)]
         _FlatFace ("脸部平坦柔光 (0=衣裙二阶明暗, 1=脸部柔光)", Range(0, 1)) = 0.0
@@ -49,6 +52,10 @@ Shader "FuXuan/AnimeToon"
     float4 _MainTex_ST;
     sampler2D _MatCapTex;
     float _MatCapStrength;
+    sampler2D _ToonRampTex;
+    float _ToonRampStrength;
+    float _CameraLightBlend;
+
     fixed4 _Color;
     float _HueShift;
     float _Saturation;
@@ -96,7 +103,6 @@ Shader "FuXuan/AnimeToon"
     {
         float3 working = max(rgb, 0.0);
 
-        // 仅柔化原贴图极高饱和发尾蓝紫偏色，不抹平发丝明暗笔触
         if (_HairStylize > 0.001)
         {
             float violetTip = smoothstep(0.06, 0.28, working.b - working.g) * smoothstep(0.02, 0.20, working.b - working.r * 0.90);
@@ -104,7 +110,6 @@ Shader "FuXuan/AnimeToon"
             working = lerp(working, saturate(softSakuraTip), violetTip * _HairStylize);
         }
 
-        // 符玄星穹铁道虹膜精调：保住深紫霞上虹膜，下月牙柔和偏香槟粉金（避免惨白或刺眼橘红）
         if (_EyeGlow > 0.001)
         {
             float luma = dot(working, float3(0.299, 0.587, 0.114));
@@ -200,27 +205,37 @@ Shader "FuXuan/AnimeToon"
                 float signFace = facing > 0 ? 1.0 : -1.0;
                 float3 n = normalize(i.worldNormal) * signFace;
                 float3 vn = normalize(i.viewNormal) * signFace;
-                float3 l = (_WorldSpaceLightPos0.w == 0.0)
+
+                float3 worldLight = (_WorldSpaceLightPos0.w == 0.0)
                     ? normalize(_WorldSpaceLightPos0.xyz)
                     : normalize(_WorldSpaceLightPos0.xyz - i.worldPos);
-                if (dot(l, l) < 0.0001) l = normalize(float3(0.28, 0.36, -0.89));
+                if (dot(worldLight, worldLight) < 0.0001) worldLight = normalize(float3(0.28, 0.36, -0.89));
+
+                // 相机相对英雄光：角色转身或拖拽倾斜时维持干净一致的二次元受光
+                float3 camRight = UNITY_MATRIX_I_V._m00_m10_m20;
+                float3 camUp = UNITY_MATRIX_I_V._m01_m11_m21;
+                float3 camToViewer = UNITY_MATRIX_I_V._m02_m12_m22;
+                float3 heroLight = normalize(camRight * 0.20 + camUp * 0.36 + camToViewer * 0.91);
+                float3 l = normalize(lerp(worldLight, heroLight, saturate(_CameraLightBlend)));
 
                 float3 v = UNITY_MATRIX_P[3][3] > 0.5
-                    ? normalize(UNITY_MATRIX_I_V._m02_m12_m22)
+                    ? normalize(camToViewer)
                     : normalize(_WorldSpaceCameraPos - i.worldPos);
 
                 float3 baseCol = GradeAnimeColor(tex.rgb);
 
-                // 二次元清晰明暗分界色阶
+                // 结合官方 toon*.png 阶调贴图与二阶赛璐璐明暗
                 float ndotl = dot(n, l);
                 float halfLambert = ndotl * 0.5 + 0.5;
                 float celBand = smoothstep(_ShadowThreshold - _ShadowSmooth, _ShadowThreshold + _ShadowSmooth, halfLambert - 0.35);
-                float3 bodyLit = lerp(baseCol * _ShadowColor.rgb, baseCol * 1.01, celBand);
+                float3 rampShadow = tex2D(_ToonRampTex, float2(0.5, 0.06)).rgb;
+                float3 effShadow = lerp(_ShadowColor.rgb, rampShadow, saturate(_ToonRampStrength));
+                float3 bodyLit = lerp(baseCol * effShadow, baseCol * 1.01, celBand);
 
-                // 脸部柔光：消除生硬 3D 鼻影，同时保留极其轻微的下颌/唇瓣微立体过渡
+                // 脸部柔光
                 float chinSoft = saturate(dot(n, float3(0.0, 0.92, -0.38)) * 0.5 + 0.5);
                 float lipNook = smoothstep(0.15, 0.65, saturate(-vn.y));
-                float3 faceShade = lerp(float3(1.0, 1.0, 1.0), _ShadowColor.rgb, _FaceWarmShadow * (1.8 + 0.6 * lipNook));
+                float3 faceShade = lerp(float3(1.0, 1.0, 1.0), effShadow, _FaceWarmShadow * (1.8 + 0.6 * lipNook));
                 float3 faceLit = baseCol * lerp(faceShade, float3(1.01, 1.00, 1.00), chinSoft);
                 if (_FaceBlush > 0.001)
                 {
@@ -230,7 +245,6 @@ Shader "FuXuan/AnimeToon"
 
                 float3 finalCol = lerp(bodyLit, faceLit, saturate(_FlatFace));
 
-                // 官方 PMX Additive MatCap（眼睛 2342.jpg 星晶 / 金属 met5.png 等）
                 if (_MatCapStrength > 0.001)
                 {
                     float2 mcUv = saturate(vn.xy * 0.48 + 0.5);
@@ -238,7 +252,6 @@ Shader "FuXuan/AnimeToon"
                     finalCol = saturate(finalCol + mc * _MatCapStrength);
                 }
 
-                // 阶梯式二次元边缘提亮
                 float fresnel = 1.0 - saturate(dot(n, v));
                 float rimStep = smoothstep(0.68, 0.76, fresnel) * (1.0 - saturate(_FlatFace));
                 finalCol = saturate(finalCol + _RimColor.rgb * (rimStep * _RimStrength * (0.45 + 0.55 * celBand)));
@@ -249,6 +262,7 @@ Shader "FuXuan/AnimeToon"
             ENDCG
         }
 
+        // Pass 2: 平滑切线空间法线描边（防硬边断裂 + 相机距离自适应线宽）
         Pass
         {
             Name "ANIME_OUTLINE"
@@ -265,6 +279,8 @@ Shader "FuXuan/AnimeToon"
             {
                 float4 vertex : POSITION;
                 float3 normal : NORMAL;
+                float4 tangent : TANGENT;
+                float3 smoothNormalTS : TEXCOORD7;
             };
 
             struct v2f
@@ -275,8 +291,18 @@ Shader "FuXuan/AnimeToon"
             v2f vertOutline(appdata v)
             {
                 v2f o;
-                float width = (_OutlineEnable > 0.5) ? _OutlineWidth : 0.0;
-                float4 posObj = v.vertex + float4(normalize(v.normal) * width, 0.0);
+                float3 n = normalize(v.normal);
+                float3 extrudeNormal = n;
+                if (dot(v.smoothNormalTS, v.smoothNormalTS) > 0.01 && dot(v.tangent.xyz, v.tangent.xyz) > 0.01)
+                {
+                    float3 t = normalize(v.tangent.xyz);
+                    float3 b = normalize(cross(n, t) * (v.tangent.w >= 0.0 ? 1.0 : -1.0));
+                    extrudeNormal = normalize(t * v.smoothNormalTS.x + b * v.smoothNormalTS.y + n * v.smoothNormalTS.z);
+                }
+                float4 clipBase = UnityObjectToClipPos(v.vertex);
+                float distFactor = clamp(clipBase.w / 6.0, 0.60, 1.40);
+                float width = (_OutlineEnable > 0.5) ? (_OutlineWidth * distFactor) : 0.0;
+                float4 posObj = v.vertex + float4(extrudeNormal * width, 0.0);
                 o.pos = UnityObjectToClipPos(posObj);
                 return o;
             }

@@ -157,9 +157,17 @@ public static class FuXuanOfficialImporter
             // Clamp would flatten the entire island to a single strip of edge pixels.
             bool repeatsHorizontally = name == "裙.png" || name == "裙3.png"
                 || name == "下裙.png" || name == "下裙2.png";
+            bool clampAll = name == "1.png" || name == "2342.jpg" || name == "met5.png"
+                || name == "mc1.png" || name == "mc3.png"
+                || name.StartsWith("toon", StringComparison.OrdinalIgnoreCase);
             if (repeatsHorizontally && texImporter.wrapModeU != TextureWrapMode.Repeat)
             {
                 texImporter.wrapModeU = TextureWrapMode.Repeat;
+                needsReimport = true;
+            }
+            else if (clampAll && (texImporter.wrapModeU != TextureWrapMode.Clamp || texImporter.wrapModeV != TextureWrapMode.Clamp))
+            {
+                texImporter.wrapMode = TextureWrapMode.Clamp;
                 needsReimport = true;
             }
 
@@ -351,6 +359,9 @@ public static class FuXuanOfficialImporter
         if (mat.HasProperty("_EyeGlow")) mat.SetFloat("_EyeGlow", 0.0f);
         if (mat.HasProperty("_MatCapTex")) mat.SetTexture("_MatCapTex", null);
         if (mat.HasProperty("_MatCapStrength")) mat.SetFloat("_MatCapStrength", 0.0f);
+        if (mat.HasProperty("_ToonRampTex")) mat.SetTexture("_ToonRampTex", LoadOfficialTexture("toon2.png"));
+        if (mat.HasProperty("_ToonRampStrength")) mat.SetFloat("_ToonRampStrength", 0.50f);
+        if (mat.HasProperty("_CameraLightBlend")) mat.SetFloat("_CameraLightBlend", 0.65f);
         if (mat.HasProperty("_StencilRef")) mat.SetFloat("_StencilRef", 0.0f);
         if (mat.HasProperty("_DepthBias")) mat.SetFloat("_DepthBias", 0.0f);
         if (mat.HasProperty("_RimColor")) mat.SetColor("_RimColor", new Color(1.00f, 0.90f, 0.96f, 1f));
@@ -365,7 +376,7 @@ public static class FuXuanOfficialImporter
         switch (kind)
         {
             case MaterialPresetKind.Hair:
-                // HSR 标准头发：清透樱粉受光面（正面刘海不落入暗灰带）+ 保留 髪.png 发丝笔触 + 官方 1.png 分段天使环 + Stencil 额头柔影
+                // HSR 标准头发：清透樱粉受光面（正面刘海不落入暗灰带）+ 保留 髪.png 发丝笔触 + 官方 1.png 分段天使环 + toon2.png 阶调 + Stencil 额头柔影
                 mat.SetColor("_Color", new Color(1.00f, 0.86f, 0.93f, 1f));
                 mat.SetFloat("_HueShift", 0.005f);
                 mat.SetFloat("_Saturation", 1.24f);
@@ -374,6 +385,9 @@ public static class FuXuanOfficialImporter
                 if (mat.HasProperty("_HairStylize")) mat.SetFloat("_HairStylize", 0.65f);
                 if (mat.HasProperty("_MatCapTex")) mat.SetTexture("_MatCapTex", LoadOfficialTexture("1.png"));
                 if (mat.HasProperty("_MatCapStrength")) mat.SetFloat("_MatCapStrength", 1.15f);
+                if (mat.HasProperty("_ToonRampTex")) mat.SetTexture("_ToonRampTex", LoadOfficialTexture("toon2.png"));
+                if (mat.HasProperty("_ToonRampStrength")) mat.SetFloat("_ToonRampStrength", 0.55f);
+                if (mat.HasProperty("_CameraLightBlend")) mat.SetFloat("_CameraLightBlend", 0.70f);
                 mat.SetColor("_ShadowColor", new Color(0.86f, 0.65f, 0.81f, 1f));
                 mat.SetFloat("_ShadowThreshold", -0.02f);
                 mat.SetFloat("_ShadowSmooth", 0.045f);
@@ -386,13 +400,15 @@ public static class FuXuanOfficialImporter
                 break;
 
             case MaterialPresetKind.FaceSkin:
-                // 脸部写 Stencil=1 接收刘海额头投影，配合轻微水蜜桃颊红与细腻轮廓描边
+                // 脸部写 Stencil=1 接收刘海额头投影 + 官方 toon3.png 柔桃粉阴影 + 细腻轮廓描边
                 mat.SetColor("_Color", new Color(1.00f, 0.96f, 0.95f, 1f));
                 mat.SetFloat("_HueShift", -0.004f);
                 mat.SetFloat("_Saturation", 1.08f);
                 mat.SetFloat("_Warmth", 0.16f);
                 mat.SetFloat("_ValueScale", 1.00f);
                 mat.SetFloat("_FlatFace", 1.0f);
+                if (mat.HasProperty("_ToonRampTex")) mat.SetTexture("_ToonRampTex", LoadOfficialTexture("toon3.png"));
+                if (mat.HasProperty("_ToonRampStrength")) mat.SetFloat("_ToonRampStrength", 0.60f);
                 if (mat.HasProperty("_StencilRef")) mat.SetFloat("_StencilRef", 1.0f);
                 if (mat.HasProperty("_FaceBlush")) mat.SetFloat("_FaceBlush", 0.10f);
                 mat.SetColor("_ShadowColor", new Color(0.94f, 0.80f, 0.82f, 1f));
@@ -430,6 +446,8 @@ public static class FuXuanOfficialImporter
                 mat.SetFloat("_Saturation", 1.06f);
                 mat.SetFloat("_Warmth", 0.05f);
                 mat.SetFloat("_ValueScale", 1.10f);
+                if (mat.HasProperty("_ToonRampTex")) mat.SetTexture("_ToonRampTex", LoadOfficialTexture("toon4.png"));
+                if (mat.HasProperty("_ToonRampStrength")) mat.SetFloat("_ToonRampStrength", 0.60f);
                 mat.SetColor("_ShadowColor", new Color(0.92f, 0.84f, 0.92f, 1f));
                 mat.SetFloat("_ShadowThreshold", 0.01f);
                 mat.SetFloat("_ShadowSmooth", 0.022f);
@@ -525,6 +543,8 @@ public static class FuXuanOfficialImporter
                 mat.SetFloat("_ValueScale", 1.06f);
                 if (mat.HasProperty("_MatCapTex")) mat.SetTexture("_MatCapTex", LoadOfficialTexture("met5.png"));
                 if (mat.HasProperty("_MatCapStrength")) mat.SetFloat("_MatCapStrength", 0.55f);
+                if (mat.HasProperty("_ToonRampTex")) mat.SetTexture("_ToonRampTex", LoadOfficialTexture("toon5.png"));
+                if (mat.HasProperty("_ToonRampStrength")) mat.SetFloat("_ToonRampStrength", 0.65f);
                 mat.SetColor("_ShadowColor", new Color(0.86f, 0.74f, 0.86f, 1f));
                 mat.SetFloat("_RimStrength", 0.24f);
                 mat.SetFloat("_OutlineWidth", 0.0016f);
@@ -688,11 +708,15 @@ public static class FuXuanOfficialImporter
             ? (0.5f * (leftEye.position + rightEye.position) - head.position).ToString("F3")
             : "unknown";
 
+        var uv7 = new List<Vector3>();
+        if (mesh != null) mesh.GetUVs(7, uv7);
+
         Debug.Log(
             $"[FuXuanOfficialImporter] 校验结果: avatarValid={(avatar != null && avatar.isValid)}, " +
             $"avatarHuman={(avatar != null && avatar.isHuman)}, " +
             $"verts={(mesh != null ? mesh.vertexCount : -1)}, " +
             $"blendShapes={(mesh != null ? mesh.blendShapeCount : -1)}, " +
+            $"uv7SmoothNormals={uv7.Count}, " +
             $"materials={(smr != null ? smr.sharedMaterials.Length : -1)}, " +
             $"bounds={(smr != null ? smr.bounds.ToString() : "none")}, " +
             $"eyeFromHead={facingInfo}, " +
@@ -703,5 +727,105 @@ public static class FuXuanOfficialImporter
             throw new InvalidOperationException("Humanoid Avatar 构建失败，请检查骨骼映射日志！");
         if (mesh == null || mesh.blendShapeCount < 60)
             throw new InvalidOperationException($"BlendShape 数量异常: {(mesh != null ? mesh.blendShapeCount : -1)}");
+        if (uv7.Count != mesh.vertexCount)
+            throw new InvalidOperationException($"平滑法线 UV7 烘焙缺失: {uv7.Count}/{mesh.vertexCount}");
+    }
+}
+
+/// <summary>
+/// 每次导入 FuXuan_Official.fbx 时自动烘焙切线空间平滑法线至 UV7（TEXCOORD7），
+/// 解决硬边接缝处倒置外壳描边断裂与噪点问题（兼容蒙皮与 BlendShape 变形）。
+/// </summary>
+public class FuXuanSmoothNormalPostprocessor : AssetPostprocessor
+{
+    private void OnPostprocessModel(GameObject root)
+    {
+        if (root == null || string.IsNullOrEmpty(assetPath)) return;
+        if (!assetPath.EndsWith("FuXuan_Official.fbx", StringComparison.OrdinalIgnoreCase)) return;
+
+        int bakedMeshes = 0;
+        foreach (var smr in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            if (smr != null && smr.sharedMesh != null)
+            {
+                BakeTangentSpaceSmoothNormalsToUv7(smr.sharedMesh);
+                bakedMeshes++;
+            }
+        }
+        foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (mf != null && mf.sharedMesh != null)
+            {
+                BakeTangentSpaceSmoothNormalsToUv7(mf.sharedMesh);
+                bakedMeshes++;
+            }
+        }
+        if (bakedMeshes > 0)
+            Debug.Log($"[FuXuanSmoothNormalPostprocessor] 已为 {assetPath} 烘焙切线空间平滑法线至 UV7 (meshes={bakedMeshes})");
+    }
+
+    public static void BakeTangentSpaceSmoothNormalsToUv7(Mesh mesh)
+    {
+        if (mesh == null) return;
+        Vector3[] verts = mesh.vertices;
+        Vector3[] normals = mesh.normals;
+        if (verts == null || normals == null || verts.Length == 0 || normals.Length != verts.Length) return;
+
+        Vector4[] tangents = mesh.tangents;
+        if (tangents == null || tangents.Length != verts.Length)
+        {
+            mesh.RecalculateTangents();
+            tangents = mesh.tangents;
+        }
+        if (tangents == null || tangents.Length != verts.Length) return;
+
+        // 按 0.1mm 量化位置聚合共享顶点法线，计算平滑外扩方向
+        var sumByPos = new Dictionary<(int, int, int), Vector3>(verts.Length / 2);
+        for (int i = 0; i < verts.Length; i++)
+        {
+            var key = (
+                Mathf.RoundToInt(verts[i].x * 10000f),
+                Mathf.RoundToInt(verts[i].y * 10000f),
+                Mathf.RoundToInt(verts[i].z * 10000f)
+            );
+            if (sumByPos.TryGetValue(key, out Vector3 acc))
+                sumByPos[key] = acc + normals[i];
+            else
+                sumByPos[key] = normals[i];
+        }
+
+        var uv7 = new List<Vector3>(verts.Length);
+        for (int i = 0; i < verts.Length; i++)
+        {
+            var key = (
+                Mathf.RoundToInt(verts[i].x * 10000f),
+                Mathf.RoundToInt(verts[i].y * 10000f),
+                Mathf.RoundToInt(verts[i].z * 10000f)
+            );
+            Vector3 n = normals[i].sqrMagnitude > 1e-8f ? normals[i].normalized : Vector3.up;
+            Vector3 smoothOS = sumByPos[key].sqrMagnitude > 1e-8f ? sumByPos[key].normalized : n;
+
+            Vector4 tan = tangents[i];
+            Vector3 t = new Vector3(tan.x, tan.y, tan.z);
+            if (t.sqrMagnitude < 1e-8f)
+            {
+                uv7.Add(Vector3.forward);
+                continue;
+            }
+            t.Normalize();
+            // Gram-Schmidt 正交化保证 TBN 严格正交
+            t = (t - n * Vector3.Dot(n, t));
+            t = t.sqrMagnitude > 1e-8f ? t.normalized : Vector3.right;
+            Vector3 b = Vector3.Cross(n, t) * (tan.w >= 0f ? 1f : -1f);
+
+            Vector3 smoothTS = new Vector3(
+                Vector3.Dot(smoothOS, t),
+                Vector3.Dot(smoothOS, b),
+                Vector3.Dot(smoothOS, n)
+            );
+            uv7.Add(smoothTS.sqrMagnitude > 1e-8f ? smoothTS.normalized : Vector3.forward);
+        }
+
+        mesh.SetUVs(7, uv7);
     }
 }

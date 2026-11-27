@@ -224,4 +224,58 @@ public class Model3DRendererTests
         Assert.Greater(floor, 100);
         Assert.LessOrEqual(floor, Screen.height);
     }
+
+    [Test]
+    public void OfficialMeshHasSmoothNormalsBakedInUv7AndOfficialToonRampsBound()
+    {
+        _instance = UnityEngine.Object.Instantiate(LoadOfficialPrefabOrIgnore());
+        var smr = _instance.GetComponentInChildren<SkinnedMeshRenderer>(true);
+        Assert.IsNotNull(smr);
+        Mesh mesh = smr.sharedMesh;
+        Assert.IsNotNull(mesh);
+
+        var uv7 = new System.Collections.Generic.List<Vector3>();
+        mesh.GetUVs(7, uv7);
+        Assert.AreEqual(mesh.vertexCount, uv7.Count, "Expected tangent-space smooth normals baked in UV7");
+        int nonZero = 0;
+        for (int i = 0; i < uv7.Count; i++)
+            if (uv7[i].sqrMagnitude > 0.5f) nonZero++;
+        Assert.Greater(nonZero, mesh.vertexCount * 9 / 10, "Most UV7 smooth normals should be unit-length");
+
+        Material hairMat = Array.Find(smr.sharedMaterials, m => m != null && m.name == "髪");
+        Material faceMat = Array.Find(smr.sharedMaterials, m => m != null && m.name == "顏");
+        Material eyeMat = Array.Find(smr.sharedMaterials, m => m != null && m.name == "眼");
+        Material browMat = Array.Find(smr.sharedMaterials, m => m != null && m.name == "眉目");
+        Assert.IsNotNull(hairMat);
+        Assert.IsNotNull(faceMat);
+        Assert.IsNotNull(eyeMat);
+        Assert.IsNotNull(browMat);
+        Assert.AreEqual("FuXuan/AnimeHair", hairMat.shader.name);
+        Assert.IsNotNull(hairMat.GetTexture("_MatCapTex"), "Hair should bind official 1.png angel-ring MatCap");
+        Assert.IsNotNull(hairMat.GetTexture("_ToonRampTex"), "Hair should bind official toon2.png ramp");
+        Assert.AreEqual(1f, faceMat.GetFloat("_StencilRef"), 0.01f, "Face should mark Stencil=1 for bangs shadow");
+        Assert.IsNotNull(eyeMat.GetTexture("_MatCapTex"), "Eye should bind official 2342.jpg MatCap");
+        Assert.AreEqual("FuXuan/AnimeEyebrowThroughHair", browMat.shader.name);
+    }
+
+    [Test]
+    public void VisualProfileClampsInvalidValuesSafely()
+    {
+        var profile = new FuXuanVisualProfile
+        {
+            modelScale = 99f,
+            cameraFov = 2f,
+            msaaLevel = 8,
+            outlineWidthScale = -1f,
+            cameraLightBlend = 5f,
+            legHeightScale = 0.2f
+        };
+        profile.ClampSafe();
+        Assert.AreEqual(3.0f, profile.modelScale, 0.001f);
+        Assert.AreEqual(10f, profile.cameraFov, 0.001f);
+        Assert.AreEqual(4, profile.msaaLevel);
+        Assert.AreEqual(0.25f, profile.outlineWidthScale, 0.001f);
+        Assert.AreEqual(1.0f, profile.cameraLightBlend, 0.001f);
+        Assert.AreEqual(0.78f, profile.legHeightScale, 0.001f);
+    }
 }

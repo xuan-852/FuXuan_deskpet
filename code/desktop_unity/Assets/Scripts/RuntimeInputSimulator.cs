@@ -595,6 +595,22 @@ public static class RuntimeInputSimulator
             return true;
         }
 
+        if (body.StartsWith("3dprofile:", StringComparison.OrdinalIgnoreCase))
+        {
+            string sub = body.Substring("3dprofile:".Length).Trim().ToLowerInvariant();
+            Model3DRenderer m3d = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            if (m3d == null)
+            {
+                Debug.LogWarning("[TestInbox] 3dprofile 失败：未找到 Model3DRenderer");
+                return true;
+            }
+            if (sub == "reload")
+                m3d.ReloadVisualProfile();
+            else
+                Debug.Log("[TestInbox] " + m3d.GetVisualProfileSummary());
+            return true;
+        }
+
         if (body.StartsWith("walk:", StringComparison.OrdinalIgnoreCase))
         {
             string direction = body.Substring("walk:".Length).Trim();

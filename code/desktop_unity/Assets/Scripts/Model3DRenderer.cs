@@ -74,9 +74,11 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
     private bool _overlayOwnerActive;
     private NativeLive2DOverlay _nativeOverlay;
 
-    // 材质缓存（保留每个槽位独立的基础 Alpha，避免目影 0.30 / 薄纱 0.92 被统一样式覆盖）
+    // 材质缓存（保留每个槽位独立的基础 Alpha 与描边基准宽，避免热调时覆盖各材质差异）
     private readonly List<Material> _runtimeMaterials = new List<Material>();
     private readonly List<float> _baseMaterialAlphas = new List<float>();
+    private readonly List<float> _baseOutlineWidths = new List<float>();
+    private FuXuanVisualProfile _visualProfile = new FuXuanVisualProfile();
     private float _currentFadeAlpha = 1f;
 
     // 模型物理规格与朝向
@@ -202,6 +204,8 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
                 _runtimeMaterials.Add(m);
                 float baseA = (m != null && m.HasProperty("_AlphaScale")) ? m.GetFloat("_AlphaScale") : 1f;
                 _baseMaterialAlphas.Add(baseA);
+                float baseW = (m != null && m.HasProperty("_OutlineWidth")) ? m.GetFloat("_OutlineWidth") : 0f;
+                _baseOutlineWidths.Add(baseW);
             }
         }
 
@@ -221,9 +225,11 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         _springBone.Initialize(_modelRoot);
 
         _loaded = true;
+        ApplyVisualProfile(FuXuanVisualProfile.LoadOrDefault(out bool loadedProfile, out _), rebuildRt: false);
         Debug.Log(
             $"[Model3DRenderer] 官方 3D 符玄就绪 | height={_modelHeightMeters:F2}m | frontYaw={_frontFacingYaw:F1}° | " +
-            $"mats={_runtimeMaterials.Count} | physSpec={_springBone.HasOfficialPhysicsSpec} " +
+            $"mats={_runtimeMaterials.Count} | msaa={GetEffectiveMsaaSamples()}x | profileDisk={loadedProfile} | " +
+            $"physSpec={_springBone.HasOfficialPhysicsSpec} " +
             $"cols={_springBone.ColliderCount} dyn={_springBone.DynamicNodeCount} xlinks={_springBone.CrossLinkCount}"
         );
     }
@@ -240,7 +246,8 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         _overlayCamera.clearFlags = CameraClearFlags.SolidColor;
         _overlayCamera.backgroundColor = new Color(0f, 0f, 0f, 0f);
         _overlayCamera.orthographic = false;
-        _overlayCamera.fieldOfView = TELE_FOV_DEG;
+        _overlayCamera.fieldOfView = _visualProfile != null ? _visualProfile.cameraFov : TELE_FOV_DEG;
+        _overlayCamera.allowMSAA = true;
         _overlayCamera.nearClipPlane = 0.2f;
         _overlayCamera.farClipPlane = 40f;
         _overlayCamera.allowHDR = false;
@@ -370,7 +377,8 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
             inputWidth, Mathf.Max(0f, inputBottom - inputTop));
 
         float visibleWorldH = actualCropH / pixelsPerMeter;
-        float tanHalf = Mathf.Tan(TELE_FOV_DEG * 0.5f * Mathf.Deg2Rad);
+        float activeFov = _overlayCamera != null ? _overlayCamera.fieldOfView : TELE_FOV_DEG;
+        float tanHalf = Mathf.Tan(activeFov * 0.5f * Mathf.Deg2Rad);
         float camDist = visibleWorldH / (2f * tanHalf);
         float camCenterYFromFeet = (projectedFootY - _overlayDrawRect.center.y) / pixelsPerMeter;
 
@@ -432,6 +440,70 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
             if (m.HasProperty("_OutlineWidth") && m.HasProperty("_OutlineEnable") && m.GetFloat("_OutlineEnable") > 0.5f)
                 m.SetFloat("_OutlineWidth", globalOutlineWidth);
         }
+    }
+
+    public void ReloadVisualProfile()
+    {
+        FuXuanVisualProfile loaded = FuXuanVisualProfile.LoadOrDefault(out bool fromDisk, out string path);
+        ApplyVisualProfile(loaded, rebuildRt: true);
+        Debug.Log($"[Model3DRenderer] 已重载视觉配置 (fromDisk={fromDisk}, path={path}) | {GetVisualProfileSummary()}");
+    }
+
+    public string GetVisualProfileSummary()
+    {
+        FuXuanVisualProfile p = _visualProfile ?? new FuXuanVisualProfile();
+        return $"3dprofile: scale={p.modelScale:F2}, yOff={p.verticalOffset:F0}, fov={p.cameraFov:F1}, " +
+               $"msaa={GetEffectiveMsaaSamples()}x, outlineScale={p.outlineWidthScale:F2}, " +
+               $"heroLight={p.cameraLightBlend:F2}, head=({p.headScaleX:F2},{p.headScaleY:F2},{p.headScaleZ:F2}), " +
+               $"legY={p.legHeightScale:F2}";
+    }
+
+    private int GetEffectiveMsaaSamples()
+    {
+        int requested = _visualProfile != null ? _visualProfile.msaaLevel : 4;
+        if (SystemInfo.supportsMultisampledTextures == 0) return 1;
+        return requested >= 4 ? 4 : (requested >= 2 ? 2 : 1);
+    }
+
+    private void ApplyVisualProfile(FuXuanVisualProfile profile, bool rebuildRt)
+    {
+        if (profile == null) return;
+        profile.ClampSafe();
+        int prevMsaa = GetEffectiveMsaaSamples();
+        _visualProfile = profile;
+
+        modelScale = profile.modelScale;
+        verticalOffset = profile.verticalOffset;
+        if (_overlayCamera != null)
+            _overlayCamera.fieldOfView = profile.cameraFov;
+
+        _proceduralMotion?.ApplyVisualProfile(profile);
+
+        for (int i = 0; i < _runtimeMaterials.Count; i++)
+        {
+            Material m = _runtimeMaterials[i];
+            if (m == null) continue;
+            if (m.HasProperty("_CameraLightBlend"))
+                m.SetFloat("_CameraLightBlend", profile.cameraLightBlend);
+            if (i < _baseOutlineWidths.Count && _baseOutlineWidths[i] > 0f && m.HasProperty("_OutlineWidth"))
+                m.SetFloat("_OutlineWidth", _baseOutlineWidths[i] * profile.outlineWidthScale);
+
+            if (profile.overrideColors)
+            {
+                bool isHair = m.name.StartsWith("髪") || m.name.StartsWith("馬尾");
+                bool isFace = m.name == "顏";
+                if (isHair)
+                {
+                    if (m.HasProperty("_HueShift")) m.SetFloat("_HueShift", profile.hairHueShift);
+                    if (m.HasProperty("_ValueScale")) m.SetFloat("_ValueScale", profile.hairBrightness);
+                }
+                if (isFace && m.HasProperty("_Warmth"))
+                    m.SetFloat("_Warmth", profile.skinWarmth);
+            }
+        }
+
+        if (rebuildRt && _overlayCamera != null && prevMsaa != GetEffectiveMsaaSamples() && _overlayWidth > 0 && _overlayHeight > 0)
+            RebuildOverlayRT(_overlayWidth, _overlayHeight);
     }
 
     public void PlayExpression(string expressionName, float duration = 4.5f)
@@ -508,16 +580,19 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         };
         _overlayRT.Create();
 
-        // Bilinear downsampling from exactly twice the size averages four samples per desktop pixel.
+        // 4x 硬件 MSAA + 2x 超采样（等效 16x 覆盖），经预乘安全 Resolve Shader 缩回桌面像素，彻底消除发饰/描边锯齿且零黑边
+        int msaaSamples = GetEffectiveMsaaSamples();
         _supersampledRT = new RenderTexture(_overlayWidth * SUPERSAMPLE_SCALE,
             _overlayHeight * SUPERSAMPLE_SCALE, 24, RenderTextureFormat.ARGB32)
         {
             name = "FuXuan3DSupersampledRT",
+            antiAliasing = msaaSamples,
             filterMode = FilterMode.Bilinear,
             useMipMap = false
         };
         _supersampledRT.Create();
         _overlayCamera.targetTexture = _supersampledRT;
+        _overlayCamera.allowMSAA = msaaSamples > 1;
         if (_resolveMaterial == null)
         {
             Shader resolveShader = Shader.Find("FuXuan/AnimeOverlayResolve");

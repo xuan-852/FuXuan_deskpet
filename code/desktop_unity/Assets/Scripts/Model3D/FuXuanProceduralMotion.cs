@@ -36,6 +36,7 @@ public class FuXuanProceduralMotion : MonoBehaviour
 
     private float _walkBlend;
     private float _airBlend;
+    private float _armIdleSpreadOffsetDeg;
     private float _walkPhase;
     private float _idlePhase;
     private float _landPulse;
@@ -126,6 +127,18 @@ public class FuXuanProceduralMotion : MonoBehaviour
             irisL.Transform.localScale = new Vector3(1.07f, 1.16f, 1.0f);
         if (_bones.TryGetValue("目先.R", out var irisR) && irisR.Transform != null)
             irisR.Transform.localScale = new Vector3(1.07f, 1.16f, 1.0f);
+    }
+
+    public void ApplyVisualProfile(FuXuanVisualProfile profile)
+    {
+        if (profile == null) return;
+        _armIdleSpreadOffsetDeg = profile.armIdleSpreadOffsetDeg;
+        if (_bones.TryGetValue("足D.L", out var legL) && legL.Transform != null)
+            legL.Transform.localScale = new Vector3(0.89f, profile.legHeightScale, 0.91f);
+        if (_bones.TryGetValue("足D.R", out var legR) && legR.Transform != null)
+            legR.Transform.localScale = new Vector3(0.89f, profile.legHeightScale, 0.91f);
+        if (_bones.TryGetValue("頭", out var head) && head.Transform != null)
+            head.Transform.localScale = new Vector3(profile.headScaleX, profile.headScaleY, profile.headScaleZ);
     }
 
     // 柔和整理前刘海，并将双马尾、侧发与后摆燕尾裙片舒展成接近 Live2D 立绘的柔和宽展廓形（在 SpringBone 绑定前执行）
@@ -334,8 +347,8 @@ public class FuXuanProceduralMotion : MonoBehaviour
         float headPitch = 0.6f * idleBlend - breath * 0.9f + clickWave * 5.5f + _wallHitPulse * _wallHitSign * 6f - dragPitch * 0.45f;
         float headRoll = (1f - _walkBlend) * Mathf.Sin(_idlePhase * 0.38f) * 3.2f + clickWave * 6f - dragRoll * 0.45f;
 
-        // 上肢：待机维持约 20° 柔和 A 字立绘轮廓（手自然垂落于裙摆外侧约 0.41H 处，既露花边袖又不显得过于外撇）
-        float armLowerBase = 31.5f + 2.5f * idleBlend;
+        // 上肢：待机维持约 20° 柔和 A 字立绘轮廓（支持视觉配置热调臂展微偏）
+        float armLowerBase = (31.5f - _armIdleSpreadOffsetDeg) + 2.5f * idleBlend;
         float armSwing = 16f * _walkBlend * strideSin;
         float airArmLift = _airBlend * (16f + Mathf.Abs(dragRoll) * 0.35f);
         float armBreath = breath * 1.4f * (1f - _walkBlend);
