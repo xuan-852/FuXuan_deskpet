@@ -100,10 +100,10 @@ flowchart TB
     end
 
     subgraph PHYS[物理渲染层]
-        E1[Live2DRenderer 4262行]
+        E1[Live2DRenderer 4262行 回退]
         E2[WindowOverlay DWM透明窗]
-        E3[HybridRenderer ★3D不可用]
-        E4[Model3DRenderer ★黑底]
+        E3[HybridRenderer ★默认Live2D+可选3D]
+        E4[Model3DRenderer ★3D赛璐璐/Layer30]
         E5[DragHandler 拖拽]
     end
 
@@ -278,8 +278,8 @@ flowchart TB
 |---|---|
 | `KnowledgeBaseManager.GetFormattedContext()` 提供同步上下文 | ~~是 STUB，恒返回 ""~~ → **已修复（N39）**：新增 `LastFormattedContext` 缓存，由协程 `SearchAndFormat` 填充，同步 API 返回最近检索结果 |
 | `ChatManager.OnReflectRequest` 驱动反思 | ~~回调恒 null，反思未实际驱动~~ → **已修复（N39）**：反思经 `SendRequestCoroutine → CheckReflection → DoReflection → CommitReflection` 接线，死回调字段已删除 |
-| `HybridRenderer` 3D 模式可用 | **3D 模式不可用** — TODO 注释，强制走 Live2D |
-| `Model3DRenderer` 绿幕抠像（Color Key） | **实际设置纯黑背景**（黑色=透明，供 DWM 玻璃层抠像；代码注释已说明该设计，非矛盾，2026-08-14 澄清） |
+| `HybridRenderer` 3D 模式可用 | **默认优先 `prefer3D=true`**（3D 赛璐璐为主，缺失回退或按 `1`/`2` 热切换 Live2D，当前会话保持） |
+| `Model3DRenderer` 绿幕抠像（Color Key） | **已升级为独立 Layer 30 + `NativeLive2DOverlay` 分层透明窗口**（Built-in RP `FuXuan/AnimeToon` 暖调赛璐璐 + `Model3D/*` 表情/物理） |
 | `VisualHeartbeat` 默认表情 "curious" | **实际默认 "surprise"** |
 | README "36 个核心脚本" | **实际顶层 67 + 子目录 55（共 122 个 .cs，2026-08-29 复核）** |
 | `PerformanceMonitor.GetResolutionScale()` 动态降分辨率 | **恒返回 1.0f**（仅性能档位调节目标帧率；Live2D 已改用角色局部 RT，局部区域仍保持全分辨率，防放大马赛克） |
@@ -380,7 +380,7 @@ flowchart TB
 | 7 | 36 个核心脚本 | 顶层 66 + 子目录 55（实测 **121** 个 .cs，2026-08-27） | 中 | ✅ 已更新 |
 | 8 | 知识库同步上下文 | ~~`GetFormattedContext()` 是 STUB~~ → **N39 已修复**（`LastFormattedContext` 缓存） | 高 | ✅ N39 已修复 |
 | 9 | 反思机制驱动 | ~~`OnReflectRequest` 恒 null~~ → **N39 已接线**（CheckReflection → DoReflection → CommitReflection） | 高 | ✅ N39 已修复 |
-| 10 | 3D 渲染可用 | HybridRenderer TODO，强制 Live2D | 中 | ⚠️ 保持现状（规划中） |
+| 10 | 3D 渲染可用 | `HybridRenderer` + `Model3DRenderer` 3D 赛璐璐主线已默认启用（可热切回 Live2D） | 中 | ✅ 2026-11-27 已实现并视觉验证（见 `modules/live2d-rendering.md`） |
 | 11 | 绿幕抠像 | 纯黑背景（黑色=透明，DWM 玻璃层） | 低 | ✅ 2026-08-14 注释已澄清 |
 | 12 | 多屏支持 | `isMultiMonitor` 恒 false | 中 | ✅ P4.4 已实现（2026-08-12，`SM_CXVIRTUALSCREEN` 差值法） |
 | 13 | 动态分辨率降级 | `GetResolutionScale` 恒 1.0 | 低 | ✅ 有意设计（防放大马赛克），文档已澄清 |
@@ -405,4 +405,4 @@ flowchart TB
 ### 建议
 - 以本文档为基准更新 README / docs 中的过时章节（**本次 2026-08-29 已复核并修正关键过期项**；后续代码变更仍必须按文档同步门禁更新）
 - 清理死代码（AutoMotionCollector 已删）、修正注释与代码矛盾（Model3DRenderer、VisualHeartbeat）
-- 跨屏行走策略与 3D 模式仍为规划中能力；`isMultiMonitor` 多屏检测已实现，勿把“检测能力”误写成“跨屏行走已完成”
+- 跨屏行走策略仍为规划中能力；`isMultiMonitor` 多屏检测已实现，勿把“检测能力”误写成“跨屏行走已完成”；默认 Live2D 与可选 3D 赛璐璐已接入 `HybridRenderer`（见 `docs/modules/live2d-rendering.md` §2.26）

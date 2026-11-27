@@ -556,6 +556,45 @@ public static class RuntimeInputSimulator
             return true;
         }
 
+        if (body.StartsWith("renderer:", StringComparison.OrdinalIgnoreCase))
+        {
+            string mode = body.Substring("renderer:".Length).Trim().ToLowerInvariant();
+            HybridRenderer hybrid = UnityEngine.Object.FindObjectOfType<HybridRenderer>();
+            if (hybrid == null)
+            {
+                Debug.LogWarning("[TestInbox] renderer 切换失败：未找到 HybridRenderer");
+                return true;
+            }
+            if (mode == "3d" || mode == "model3d")
+            {
+                bool ok = hybrid.SwitchMode(true);
+                Debug.Log($"[TestInbox] 渲染模式切换 → 3D (ok={ok})");
+            }
+            else if (mode == "live2d" || mode == "2d")
+            {
+                bool ok = hybrid.SwitchMode(false);
+                Debug.Log($"[TestInbox] 渲染模式切换 → Live2D (ok={ok})");
+            }
+            else
+            {
+                WarnFormat("renderer", mode, "3d 或 live2d");
+            }
+            return true;
+        }
+
+        if (body.StartsWith("3dexp:", StringComparison.OrdinalIgnoreCase))
+        {
+            string exp = body.Substring("3dexp:".Length).Trim();
+            HybridRenderer hybrid = UnityEngine.Object.FindObjectOfType<HybridRenderer>();
+            if (hybrid != null)
+            {
+                hybrid.PlayExpression(exp);
+                hybrid.PulseSpeaking(1.2f);
+                Debug.Log($"[TestInbox] 3D 表情切换 → {exp}");
+            }
+            return true;
+        }
+
         if (body.StartsWith("walk:", StringComparison.OrdinalIgnoreCase))
         {
             string direction = body.Substring("walk:".Length).Trim();

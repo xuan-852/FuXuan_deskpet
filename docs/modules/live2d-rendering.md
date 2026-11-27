@@ -1,9 +1,9 @@
 # Live2D 渲染管道 — 渲染、参数映射与硬编码迁移
 
-> **文档作用**: 本模块文档描述桌宠「Live2D 渲染」子系统的**代码真相**——模型加载双保险、80+ 参数映射、Perlin 噪声微动、天气↔表情联动、以及 `Live2DRenderer.cs` 约 427 处 `SetParameter`/`SetParameterValue` 匹配的迁移清单（P0-P4 分级）。改渲染/表情/动作参数相关代码前必读。
-> **基本架构**: `HybridRenderer` → `Live2DRenderer`（恒走 Live2D，3D 分支不可用）→ Cubism SDK 5-r.4。当前渲染器是固定 Fuxuan fixture 的适配实现，不是通用模型 provider：编辑器优先读取 `Assets/Live2D/Models/Fuxuan/符玄.prefab`，构建运行时从 `StreamingAssets/Live2D/Fuxuan/符玄.model3.json` 读取，`Resources.Load("Fuxuan")` 仅作回退。参数映射：`Live2DParameterMapper`（语义名 ↔ Cubism 参数 ID）双向映射，核心入口 `Live2DRenderer.SetParameterValue(string, float)`。渲染器现由 `Live2DRenderer.cs`（模型加载、动作与参数）+ `Live2DRenderer.OverlayRendering.cs`（置顶叠加相机、RT、OnGUI 和性能档位）组成同一 partial 类。执行顺序：DesktopPet.Update（0）→ CubismPhysicsController.LateUpdate（800）→ Live2DRenderer.LateUpdate（801，覆盖物理重置参数）。
-> **开发历史迭代**: N38（2026-08-02）完成硬编码动作迁移清单（历史基线 379+ 处调用、15 方法、P0-P4 分级）；7 个 legacy 方法（~270 行）已删除由 JSON + IdleActionScheduler 替代，仅保留星辉（#4）与法阵（#7）硬编码；N40 空闲动作 9 种 JSON 驱动；2026-08-29 复核当前 `Live2DRenderer.cs` 仍有约 427 处参数写入匹配，普通参数数据化尚未完成。
-> **编写注意事项**: ①`LateUpdate`（801）必须晚于 Cubism Physics（800）执行，否则物理覆盖关键参数；②P0 安全网（Param132-71 眼睛保护等）每帧强制清零，**永远不应迁移**；③3D 分支恒不可用（HybridRenderer TODO / Model3DRenderer 注释与实现矛盾），勿修 3D；④默认空闲表情是 "surprise" 非 "curious"；⑤迁移 P1-P3 动作时保持「动作时冻结行走」（_pet.Pause/Resume）。
+> **文档作用**: 本模块文档描述桌宠「渲染引擎（3D 赛璐璐默认 + Live2D 热切换/回退）」子系统的**代码真相**——包括 3D 官方符玄 Blender 导出/Humanoid 装配/暖调赛璐璐材质/2x 超采样锐化/程序化落地步态/SpringBone 管线，以及 Live2D 模型加载双保险、80+ 参数映射、Perlin 噪声微动、天气↔表情联动与 `Live2DRenderer.cs` 迁移清单（P0-P4 分级）。改渲染/表情/动作参数相关代码前必读。
+> **基本架构**: `HybridRenderer` 默认优先启用 `Model3DRenderer`（官方 `.pmx` 经 Blender 规范导出 `FuXuan_Official.fbx`，Unity Humanoid + `FuXuan/AnimeToon` 暖调赛璐璐 Shader + `FuXuan/AnimeOverlayResolve` 2x 锐化下采样 + `FuXuanProceduralMotion` / `FuXuanExpressionController` / `FuXuanSpringBone`，Layer 30 局部 RT + `NativeLive2DOverlay`），3D 资产缺失时自动回退或按 `1`/`2` 热切到 `Live2DRenderer` → Cubism SDK 5-r.4。Live2D 编辑器优先读取 `Assets/Live2D/Models/Fuxuan/符玄.prefab`，构建运行时从 `StreamingAssets/Live2D/Fuxuan/符玄.model3.json` 读取，`Resources.Load("Fuxuan")` 仅作回退；`Live2DRenderer.LateUpdate`（801）晚于 CubismPhysicsController（800）。
+> **开发历史迭代**: N38（2026-08-02）完成 Live2D 硬编码动作迁移清单；2026-08-29 复核 `Live2DRenderer.cs` 仍有约 427 处参数写入匹配；2026-11-27 全面接通并打磨 **3D 赛璐璐二次元（3D-to-2D Anime）符玄主线**（Blender 4.2 + `mmd_tools` 导出、`FuXuan/AnimeToon` 紫霞暖金虹膜+樱粉天使环 Shader、`FuXuan/AnimeOverlayResolve` 超采样解析、Layer 30 分层透明输出、`SPI_GETWORKAREA` 完整双鞋贴底站立与 `*D` 骨骼行走、5.5 头身桌面比例与自然待机表情、68 有效面部 BlendShape 表情与自动眨眼、`FuXuanSpringBone` XPBD 物理，保留 Live2D 热切换回退）。
+> **编写注意事项**: ①Live2D `LateUpdate`（801）必须晚于 Cubism Physics（800），3D `FuXuanSpringBone`（20）必须晚于 `FuXuanProceduralMotion`（默认顺序）；②P0 安全网（Param132-71 眼睛保护等）每帧强制清零，**永远不应迁移**；③官方 3D 原始 `.pmx`/`.fbx`/贴图/Prefab 已列入 `.gitignore`，仅限本地非商用、严禁入库；④`HybridRenderer` 默认 `prefer3D=true`，3D 就绪时接管 `NativeLive2DOverlay` 并关闭 Live2D 叠加，3D 缺失或按 `1` 切回 Live2D；⑤长链骨骼（`馬尾_`/`袖飄帶_`等）按链深收紧单节角度上限，碰撞余量在首帧降臂后校准。
 
 ---
 
@@ -25,9 +25,13 @@
 ### 2.1 渲染链路
 
 ```
-HybridRenderer → Live2DRenderer (恒走 Live2D)
-  → Cubism SDK 5-r.4 (CubismPhysicsController 物理模拟)
-  → SetParameterValue(name, value) ← Live2DParameterMapper 双向映射 (语义名 ↔ 参数 ID)
+HybridRenderer (prefer3D=true)
+  ├─ 3D 主线（默认启用，按 2 切入，需 Model3DRenderer 就绪）
+  │    → FuXuan_Official Prefab (Humanoid Avatar, Layer 30)
+  │    → FuXuanProceduralMotion (default order) → FuXuanSpringBone (order 20) + FuXuanExpressionController
+  │    → 18° 长焦 2x 超采样叠加相机 → FuXuan/AnimeOverlayResolve 锐化缩回 → NativeLive2DOverlay (Player) / OnGUI (Editor)
+  └─ Live2D 回退/对比（按 1 切换，或 3D 资源缺失时自动使用，测试命令 @@sim:renderer:live2d）
+       → Live2DRenderer (Layer 31) → Cubism SDK 5-r.4 (Physics order 800 → LateUpdate order 801)
 ```
 
 ### 2.1.1 Windows 透明桌面叠加（2026-09-13）
@@ -328,12 +332,29 @@ Set-Content "$env:TEMP\fuxuan_smoke_test\inbox.txt" '@@sim:drag:offset:120,20,12
 | 2026-08-29 | 2026-08-29 | 普通空闲动作配置改用语义参数名；修复 `JsonUtility` 无法读取 `Dictionary` 导致目标为空；复用目标/冷却缓冲并修复重复尾段的 `star_spin.json`；Quick/完整构建、隔离冒烟和 `@@idle:1` 截图闭环通过 |
 | 2026-08-30 | 2026-08-30 | 走路停止过渡期间跳过普通路径的额外 `ForceUpdateNow()`，避免物理重复推进造成停下瞬间头部剧烈抖动；Quick/完整构建/隔离冒烟通过，真实观感待可见播放器确认 |
 | 2026-09-06 | 2026-09-06 | 审查并收束预设、旧式动作、AI 关键帧和表情的参数写入权；修复预设淡出遗留协程、普通动作同帧重复 Cubism Core 更新、法阵重复 PropertyBlock 遍历，以及动作结束时局部 RT 在相邻量化尺寸间反复重建导致的头发闪烁；Quick、隔离 EditMode 与 #4/#7 临时播放器复测通过 |
+| 2026-11-27 | 2026-11-27 | 接通 **3D 赛璐璐二次元符玄** 主线与官方 `.pmx` 全量 XPBD 物理模型：`scripts/blender/export_fuxuan_fbx.py` 同步导出 `FuXuan_Official.fbx` 与 `FuXuan_Physics.json`（52 运动学碰撞体 + 440 动态刚体元数据 + 248 横向约束，运行时绑定 `cols=52 / dyn=420 / xlinks=212`）；`FuXuan/AnimeToon` 暖调赛璐璐材质；`FuXuanSpringBone` 升级为带 `collision_group_mask` 推离与横向裙/袖约束（`裙横`/`外袖横`）的 XPBD 求解器；`FuXuanProceduralMotion` 新增袖根/飘带肩部解耦及拖拽悬空摆动/落地反弹 |
+| 2026-11-27 | 2026-11-27 | **3D 二次元观感与 5 头身比例重构**：恢复 `HybridRenderer` 默认 `prefer3D=true` 并保留 `1`/`2` 热切 Live2D；移除 24% 小腿裁切改为 `BASE_PIXEL_HEIGHT=294f` 完整双鞋贴齐任务栏上沿；校准 Live2D 对齐 5 头身骨骼比例（拓宽 `下半身`/`上半身`/`胸星盤1`、略短腿长、`頭 (1.13,1.29,1.15)`、`目先 (1.07,1.16)`、约 `20°` 舒展 A 字臂姿与 `8°` 燕尾裙片预舒展，待机 `W/H` 从 `0.330` 提升至 `0.440` 对齐 Live2D `0.468`）；改用 `びっくり(22)/口角上げ(10)` 自然注视并重做 `FuXuanAnimeToon.shader` `_EyeGlow`（紫霞暖金虹膜）、`_HairStylize`、`_HairHaloStrength`、`Offset 1.5, 1.5` 与 `MouthInner`/`LegGoldAccent` 禁描边；`FuXuanAnimeOverlayResolve.shader` 加入 `GraphicsSettings.asset`；通过 EditMode `411/407 通过（0 失败，4 跳过）`、完整构建、`runtime_smoke.cjs --startup-only` 与 Live2D/3D 并排截图验收 |
+
+### 2.26 3D 赛璐璐符玄主线与物理模型落地（2026-11-27）
+
+- **资产与物理图谱导出（`scripts/blender/export_fuxuan_fbx.py` + `FuXuanOfficialImporter.cs`）**：Blender 4.2.16（`mmd_tools`）剔除刚体代理网格、保留 69 原始 ShapeKey（Unity 导入 68 非空 BlendShape）并将鞋底原点置于 `Z=0`，同时按 `.pmx` → FBX 骨骼映射提取 `FuXuanOfficial/Resources/FuXuan_Physics.json`（52 运动学胶囊/球碰撞体、440 动态刚体链、248 横向约束）。`FuXuanOfficialImporter` 建立标准 Unity Humanoid 骨架（脚腿映射加权 `*D` 骨骼 `足D/ひざD/足首D/足先EX`）并绑定 52 个暖调赛璐璐材质槽位，输出 `FuXuan_Official.prefab` 及 `Resources/FuXuan_Official.prefab`。版权模型与 `.json/.fbx/.prefab` 列入 `.gitignore`，不入 Git 仓库。
+- **服饰贴图取色**：鞋、袜、下裙及部分外袖的原始 UV 使用第二个横向贴图单元。导入器为裙、下裙及其叠层贴图设置 U 轴 Repeat，避免 Clamp 将鞋面、裙摆花样压成同一条边缘颜色。EditMode 回归覆盖鞋面 UV 与四份服饰贴图的采样设置。
+
+- **暖调赛璐璐与 HSR NPR 着色管线（`Assets/Shaders/FuXuanAnimeToon*.shader` + `FuXuanAnimeHair.shader` + `FuXuanAnimeEyebrowThroughHair.shader` + `FuXuanAnimeOverlayResolve.shader`）**：Built-in RP + Gamma 管线参考开源 `HoyoToon` / `StarRailNPRShader` / `lilToon` 方案并复用官方 `.pmx` 随附贴图：
+  - `FuXuan/AnimeToon`（`Queue=Geometry`）：`FaceSkin`（`顏`）写入 `Stencil Ref=1`；`Eye`（`眼`）结合紫霞→香槟粉金虹膜对比与官方 `2342.jpg` 星晶 Additive MatCap；`MetalOrOrnament` 绑定官方 `met5.png` 金属高光；`MouthInner`（`口齒`）采用 `0.8mm` 视角前推防 Z-fighting 并加深暖红棕唇线；`MouthInner`/`LegGoldAccent`（`足七星`）禁描边、`ANIME_OUTLINE` 加 `Offset 1.5, 1.5` 消除黑点噪点；`FacialDecalTransparent`（`表情`）调为淡玫瑰粉且待机移除 `照れ` 避免橘红块。
+  - `FuXuan/AnimeHair`（`Queue=Geometry+10`）：先经 `Stencil Comp Equal 1` 将刘海向下微偏投射柔影到额头（`Blend DstColor Zero, Zero One` 不污染透明 Alpha），再以 `髪.png` + 官方 `1.png` 分段天使环 Additive MatCap 渲染清透樱粉发丝并写入 `Stencil Ref=2`。
+  - `FuXuan/AnimeEyebrowThroughHair`（`Queue=Geometry+15`，用于 `眉目`/`二重`）：未遮挡处实色渲染，被头发（`Stencil=2`）遮挡时通过 `ZTest Greater + Stencil Equal 2` 以 `56%` 半透明穿透刘海显形。
+  - `FuXuan/AnimeOverlayResolve`（写入 `GraphicsSettings.asset` `m_AlwaysIncludedShaders`）：将 `2x` 超采样 `D24S8` RT 以 `2x2` Box-Alpha + RGB 轻微反锐化解析至桌面尺寸，向 Windows 直接提交预乘 Alpha、导出 PNG 还原直通 Alpha。
+
+- **次级骨骼物理与交互运动学（`Model3DRenderer.cs` + `Assets/Scripts/Model3D/`）**：`DesktopPet.GetGroundFloor()` 按 Windows `SPI_GETWORKAREA` `rcWork.Bottom` 贴齐任务栏上沿，取消了此前 24% 小腿下沉裁切，采用 `BASE_PIXEL_HEIGHT=294f` 与 `FOOT_BOTTOM_MARGIN_PX=8f` 令完整紫色系带鞋自然踩实任务栏上沿，点击/拖拽矩形跟随投影范围，`modelScale` / `verticalOffset` 可调；`FuXuanExpressionController` 负责自动眨眼/口型脉动/中英文情绪映射（排除 `mmd_sdef_*`），待机使用轻抬上睑 `びっくり (18)` + 温和微笑 `口角上げ (36)` + `にこり2 (14)`（移除待机 `照れ` 避免橘红腮红块）；`FuXuanProceduralMotion` 负责对齐 Live2D 的 5 头身桌面比例（`下半身 (1.12,0.96,1.10)`、`足D (0.89,0.91,0.91)`、`足首D (1.00,1.09,1.00)`、`上半身 (1.11,0.96,1.08)`、`上半身2 (1.03,0.98,1.03)`、`胸星盤1 (1.20,1.22,1.15)`、`首 0.92`、`頭 (1.13,1.29,1.15)`、`目先.L/R (1.07,1.16,1.0)`）、约 `20°` 柔和 A 字臂姿、仅 `0.002m` 轻拢刘海、`9°` 双马尾及 `5°–8°` 后摆燕尾裙片预舒展（待机轮廓实测 `W/H=0.440` 对齐 Live2D `0.468`）、`*D` 腿骨贴底步态、背后 `袖_0_1`/`袖飄帶_0_1` 肩角补偿及拖拽悬空钟摆/落地压缩/撞墙反弹；`FuXuanSpringBone` 优先载入 `FuXuan_Physics.json`（52 碰撞体、420 运行时动态链节点、212 横向约束，~120Hz XPBD 投影）。测试模式可用 `@@sim:renderer:3d|live2d` 切换渲染器，并用 `@@sim:3dexp:<expr>` 与 `@@shot:<name>` 抓帧。
+
+- **已验证边界（2026-11-27 二次元观感精调后最新基线）**：EditMode `411 total / 407 passed / 0 failed / 4 skipped`，`Build/DesktopPet.exe` 全量构建通过，`runtime_smoke.cjs --startup-only --verbose` 通过且生产记忆零污染；实机独立玩家确认默认启动 `3D 赛璐璐符玄`、`physSpec=True cols=52 dyn=420 xlinks=212`，并经 Live2D 与 3D 并排及头部放大实机截图验证 `3d_idle`/`3d_happy`/`3d_blush`/`3d_walk_right`/`3d_drag`/`live2d_idle`（ActionAgent/Ollama 大模型对 3D 情绪动作的高频自动联调属下一阶段工作）。
 
 ## 四、编写注意事项
 
-1. **LateUpdate 顺序铁则**：任何在 LateUpdate 里写参数的新逻辑必须在 Order 801 之后（或并入 Live2DRenderer.LateUpdate），否则被 Cubism Physics 覆盖
+1. **LateUpdate 顺序铁则**：Live2D 任何写参数逻辑必须在 Order 801 之后（避免被 Cubism Physics 800 覆盖）；3D `FuXuanSpringBone`（order 20）必须晚于 `FuXuanProceduralMotion`（默认顺序）。
 2. **P0 安全网永不迁移**：Param132-71 眼睛保护、poseLock 清零、_clickSavedParams 摸头锁定——这些是基础守卫不是动画，迁移=事故
-3. **3D 分支勿修**：`HybridRenderer` 3D 分支 TODO、`Model3DRenderer` 注释与实现矛盾（注释称绿幕抠像、实际纯黑背景）——3D 未落地，改它浪费工时
+3. **渲染模式与资源**：`HybridRenderer` 启动时默认 `prefer3D=true`（3D 缺失自动回退 Live2D），`1`/`2` 手动切换仅对当前会话生效；`FuXuan_Official` 原始 `.pmx`/`.fbx`/贴图/材质/Prefab 严禁移出 `.gitignore` 公开入库，`FuXuanExpressionController` 不得驱动 `mmd_sdef_*` 辅助变形键。
 4. **默认空闲表情是 "surprise"**，不是文档所称 "curious"——写默认表情逻辑时以代码为准
 5. **迁移动作时**：保持「动作时冻结行走」（`_pet.Pause/Resume()`）；迁移后跑动作回归（play_action + 肉眼验证）
 6. **测试模式**：涉及表情/动作的自动化测试须开 `.test_mode`，且 `set_expression`/`play_action` 属 operation 意图白名单

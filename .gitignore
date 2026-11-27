@@ -98,6 +98,9 @@ installer/dist/
 /code/desktop_unity/Assets/StreamingAssets/Live2D/
 /code/desktop_unity/Assets/Resources/Live2D/
 /code/desktop_unity/Assets/Models/FuXuan.fbx
+/code/desktop_unity/Assets/Models/Fuxuan/
+/code/desktop_unity/Assets/Models/FuxuanOfficial/
+/code/desktop_unity/Assets/Models/FuxuanOfficial.meta
 
 # Raw model sources and generated Cubism exports in local workspaces.
 /model-workspaces/**/third-party/

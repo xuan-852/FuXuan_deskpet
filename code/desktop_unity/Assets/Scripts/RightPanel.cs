@@ -1069,8 +1069,11 @@ public partial class RightPanel : MonoBehaviour
             string rawName = content.Substring("@@shot:".Length).Trim();
             string safeName = rawName.Replace("..", "_").Replace("\\", "_").Replace("/", "_");
             if (string.IsNullOrEmpty(safeName)) safeName = "capture";
+            var hybrid = GameObject.FindObjectOfType<HybridRenderer>();
             var renderer = GameObject.FindObjectOfType<Live2DRenderer>();
-            byte[] png = renderer?.CaptureModelSnapshot();
+            byte[] png = hybrid != null
+                ? hybrid.CaptureModelSnapshot()
+                : renderer?.CaptureModelSnapshot();
             if (png == null || png.Length == 0)
             {
                 Debug.LogWarning("[TestInbox] @@shot failed: empty model snapshot");
@@ -1135,9 +1138,15 @@ public partial class RightPanel : MonoBehaviour
             var pet = GameObject.FindObjectOfType<DesktopPet>();
             if (pet != null)
             {
-                var renderer = GameObject.FindObjectOfType<Live2DRenderer>();
-                if (renderer != null)
-                    renderer.PrepareForTestExit();
+                var hybrid = GameObject.FindObjectOfType<HybridRenderer>();
+                if (hybrid != null)
+                    hybrid.PrepareForTestExit();
+                else
+                {
+                    var renderer = GameObject.FindObjectOfType<Live2DRenderer>();
+                    if (renderer != null)
+                        renderer.PrepareForTestExit();
+                }
                 // 先关外置窗口线程，再走托盘退出回调（OnDestroy 会释放互斥体 + Application.Quit）
                 if (ExternalChatWindow.IsCreated) ExternalChatWindow.Shutdown();
                 pet.QuitFromTestCommand();

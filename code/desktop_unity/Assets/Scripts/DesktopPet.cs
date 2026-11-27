@@ -74,10 +74,35 @@ public class DesktopPet : MonoBehaviour
     [DllImport("kernel32.dll")]
     private static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX lpBuffer);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WorkAreaRect { public int Left, Top, Right, Bottom; }
+
+    [DllImport("user32.dll")]
+    private static extern bool SystemParametersInfoW(uint action, uint param, ref WorkAreaRect workArea, uint flags);
+    private const uint SPI_GETWORKAREA = 0x0030;
+
     // ================ 可调参数（改这里）================
-    const int GROUND_Y_MARGIN     = 0;       // 地面距屏幕底部距离（像素），负数=往下调，正数=往上调
+    const int GROUND_Y_MARGIN     = 0;       // 地面距贴底基准偏移（像素），负数=往下调，正数=往上调
     const float WALK_SPEED_FACTOR = 24f;     // 移动速度（像素/秒，帧率无关）
     // ==================================================
+
+    [Tooltip("脚贴桌面工作区底边（任务栏上沿）；关闭或存在非零 GROUND_Y_MARGIN 时退回屏幕底边")]
+    public bool alignGroundToWorkArea = true;
+
+    /// <summary>获取贴底地面 Y 坐标（默认对齐 Windows 任务栏上沿；测试或隐藏任务栏时安全回退屏幕底边）</summary>
+    public int GetGroundFloor()
+    {
+        if (alignGroundToWorkArea && GROUND_Y_MARGIN == 0)
+        {
+            var work = new WorkAreaRect();
+            if (SystemParametersInfoW(SPI_GETWORKAREA, 0, ref work, 0)
+                && work.Bottom > 120 && work.Bottom <= _screenHeight)
+            {
+                return work.Bottom;
+            }
+        }
+        return _screenHeight + GROUND_Y_MARGIN;
+    }
 
     #region 物理状态
 
@@ -586,13 +611,13 @@ public class DesktopPet : MonoBehaviour
 #endif
 
         // 初始化物理状态
+        petWidth = 110;
+        petHeight = 200;
         petX = startX;
-        int groundFloor = _screenHeight + GROUND_Y_MARGIN;
+        int groundFloor = GetGroundFloor();
         petY = startY >= 0 ? startY : (groundFloor - petHeight);
         petVx = 0;
         petVy = 0;
-        petWidth = 100;
-        petHeight = 170;
         RestorePetPosition();
 
         // 强制落地检测
@@ -931,8 +956,8 @@ public class DesktopPet : MonoBehaviour
                 petVy = -petVy;
         }
 
-        // 5. 底部落地检测（地面位置 = 屏幕底部 + GROUND_Y_MARGIN）
-        int groundFloor = _screenHeight + GROUND_Y_MARGIN;
+        // 5. 底部落地检测（默认对齐工作区底边/任务栏上沿）
+        int groundFloor = GetGroundFloor();
         if (petY + petHeight >= groundFloor)
         {
             petY = groundFloor - petHeight;
@@ -1137,6 +1162,12 @@ public class DesktopPet : MonoBehaviour
 
     private void OnPerformanceTierChanged(PerformanceTier tier)
     {
+        var hybrid = GetComponent<HybridRenderer>();
+        if (hybrid != null)
+        {
+            hybrid.OnPerformanceTierChanged(tier);
+            return;
+        }
         var renderer = GetComponent<Live2DRenderer>();
         if (renderer != null)
         {
@@ -1322,7 +1353,7 @@ public class DesktopPet : MonoBehaviour
     internal void SetAirborneZeroVelocityForTest()
     {
         petX = Mathf.Clamp(petX, 0, Mathf.Max(0, _screenWidth - petWidth));
-        petY = Mathf.Max(0, _screenHeight + GROUND_Y_MARGIN - petHeight - 100);
+        petY = Mathf.Max(0, GetGroundFloor() - petHeight - 100);
         petVx = 0;
         petVy = 0;
         onGround = false;
@@ -1431,7 +1462,7 @@ public class DesktopPet : MonoBehaviour
             int maxX = Mathf.Max(0, Screen.width - petWidth);
             petX = Mathf.Clamp(Mathf.RoundToInt(state.normalizedX * maxX), 0, maxX);
             // 桌宠的既定行为是地面行走，重启后始终落在地面，避免保存一个不会保持的“空中位置”。
-            petY = _screenHeight + GROUND_Y_MARGIN - petHeight;
+            petY = GetGroundFloor() - petHeight;
             Debug.Log($"[DesktopPet] 已恢复桌宠水平位置: x={petX}，屏幕 {Screen.width}x{Screen.height}");
         }
         catch (Exception ex) { Debug.LogWarning($"[DesktopPet] 恢复桌宠位置失败，使用默认位置: {ex.Message}"); }
@@ -1441,7 +1472,7 @@ public class DesktopPet : MonoBehaviour
     public void ResetPetPosition()
     {
         petX = Mathf.Clamp(startX, 0, Mathf.Max(0, Screen.width - petWidth));
-        petY = _screenHeight + GROUND_Y_MARGIN - petHeight;
+        petY = GetGroundFloor() - petHeight;
         petVx = 0;
         petVy = 0;
         SavePetPosition();

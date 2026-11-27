@@ -43,6 +43,7 @@ public class VisualHeartbeat : MonoBehaviour
     public string staticExpression = "surprise";
 
     // ===== 内部状态 =====
+    private HybridRenderer _hybridRenderer;
     private Live2DRenderer _renderer;
     private float _captureTimer = 0f;
     private float _lastEventTime = -999f;
@@ -59,9 +60,10 @@ public class VisualHeartbeat : MonoBehaviour
 
     void Start()
     {
+        _hybridRenderer = GetComponent<HybridRenderer>();
         _renderer = GetComponent<Live2DRenderer>();
-        if (_renderer == null)
-            Debug.LogWarning("[VisualHeartbeat] 找不到 Live2DRenderer，视觉反应将无效");
+        if (_hybridRenderer == null && _renderer == null)
+            Debug.LogWarning("[VisualHeartbeat] 找不到渲染器，视觉反应将无效");
 
         Debug.Log($"[VisualHeartbeat] 👁️ 法眼启动，采集间隔={captureInterval}s，变化阈值={changeThreshold}");
     }
@@ -177,7 +179,12 @@ public class VisualHeartbeat : MonoBehaviour
         if (now - _lastEventTime < eventCooldown) return;
         _lastEventTime = now;
 
-        if (_renderer != null)
+        if (_hybridRenderer != null)
+        {
+            _hybridRenderer.ForceAction($"exp:{expression}");
+            Debug.Log($"[VisualHeartbeat] ⚡ 触发表情: {expression} (变化幅度={magnitude:F3})");
+        }
+        else if (_renderer != null)
         {
             _renderer.ForceAction($"exp:{expression}");
             Debug.Log($"[VisualHeartbeat] ⚡ 触发表情: {expression} (变化幅度={magnitude:F3})");

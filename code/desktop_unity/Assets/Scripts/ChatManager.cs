@@ -269,6 +269,7 @@ public partial class ChatManager : MonoBehaviour
         _fullReplyText = display;
         OnExpressionTag?.Invoke(mapped); // 徽章
         OnNewReply?.Invoke(display);      // 形象跳跃 + HistoryCount 变化 → RebuildLog
+        PlayExpressionUnified(mapped, pulseMouth: true);
         Debug.Log($"[ChatManager] 🎭 测试注入表情: {expName} → {mapped}（{display}）");
     }
 
@@ -1590,12 +1591,27 @@ public partial class ChatManager : MonoBehaviour
     ///   【动作:伸懒腰】   → PlayAction("stretch")
     ///   （自然动作描述）  → 尝试匹配已知动作/表情，未知则忽略
     /// </summary>
+    private void PlayExpressionUnified(string expName, bool pulseMouth = false)
+    {
+        var hybrid = FindObjectOfType<HybridRenderer>();
+        if (hybrid != null)
+        {
+            hybrid.PlayExpression(expName);
+            if (pulseMouth) hybrid.PulseSpeaking(1.5f);
+            return;
+        }
+        var renderer = FindObjectOfType<Live2DRenderer>();
+        if (renderer != null)
+            renderer.PlayExpression(expName);
+    }
+
     private string StripAndExecuteActions(string text)
     {
         if (string.IsNullOrEmpty(text)) return text;
 
+        var hybrid = FindObjectOfType<HybridRenderer>();
         var renderer = FindObjectOfType<Live2DRenderer>();
-        if (renderer == null) return CleanDisplayText(text); // 无渲染器：仅做纯文本清理
+        if (hybrid == null && renderer == null) return CleanDisplayText(text); // 无渲染器：仅做纯文本清理
 
         string result = text;
 
@@ -1607,7 +1623,7 @@ public partial class ChatManager : MonoBehaviour
         {
             string expName = match.Groups[1].Value.Trim();
             string mapped = MapExpName(expName);
-            renderer.PlayExpression(mapped);
+            PlayExpressionUnified(mapped, pulseMouth: true);
             OnExpressionTag?.Invoke(mapped); // ★ 广播表情，供 UI 显示符号徽章
             Debug.Log($"[ChatManager] 🎭 言出法随·表情: {expName} → {mapped}");
             return ""; // 从文本中移除
@@ -1631,7 +1647,7 @@ public partial class ChatManager : MonoBehaviour
             {
                 if (mapped.StartsWith("exp:"))
                 {
-                    renderer.PlayExpression(mapped.Substring(4));
+                    PlayExpressionUnified(mapped.Substring(4), pulseMouth: true);
                     OnExpressionTag?.Invoke(mapped.Substring(4)); // ★ 广播表情
                     Debug.Log($"[ChatManager] 🎭 言出法随·自然表情: {desc} → {mapped}");
                 }
@@ -1722,7 +1738,6 @@ public partial class ChatManager : MonoBehaviour
     private string StripKaomoji(string text)
     {
         if (string.IsNullOrEmpty(text)) return text;
-        var renderer = FindObjectOfType<Live2DRenderer>();
         string result = text;
         foreach (var (patterns, emote) in KAOMOJI_MAP)
         {
@@ -1731,7 +1746,7 @@ public partial class ChatManager : MonoBehaviour
                 string cleaned = result.Replace(p, "");
                 if (cleaned.Length != result.Length)
                 {
-                    if (renderer != null) renderer.PlayExpression(emote);
+                    PlayExpressionUnified(emote, pulseMouth: true);
                     OnExpressionTag?.Invoke(emote); // ★ 广播表情：像素画表情帧 + 徽章
                     Debug.Log($"[ChatManager] 🎭 颜文字兜底: {p} → {emote}");
                     result = cleaned;

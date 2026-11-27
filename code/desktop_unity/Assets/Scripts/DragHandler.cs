@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Runtime.InteropServices;
 using UnityEngine;
 
@@ -101,7 +101,7 @@ public class DragHandler : MonoBehaviour
         _window = GetComponent<WindowOverlay>();
         if (_window == null)
             _window = FindObjectOfType<WindowOverlay>();
-        _renderer = GetComponent<IPetRenderer>();
+        _renderer = (IPetRenderer)GetComponent<HybridRenderer>() ?? GetComponent<IPetRenderer>();
         _inputCoordinatorHost = Live2DInputCoordinatorHost.GetOrCreate(gameObject);
 
         _ballPanel = GetComponent<BallPanel>();
@@ -248,12 +248,9 @@ public class DragHandler : MonoBehaviour
 
         Vector2 mousePos = GetMousePos();
 
-        // 宠物中心
-        float centerX = _pet.petX + _pet.petWidth / 2f;
-        float centerY = _pet.petY + _pet.petHeight / 2f;
-
-        float dx = mousePos.x - centerX;
-        float dy = mousePos.y - centerY;
+        Vector2 petCenter = GetPetInputRect().center;
+        float dx = mousePos.x - petCenter.x;
+        float dy = mousePos.y - petCenter.y;
         float dist = Mathf.Sqrt(dx * dx + dy * dy);
 
         if (dist <= eyeFollowDistance && dist > 0.1f)
@@ -286,9 +283,16 @@ public class DragHandler : MonoBehaviour
     /// <summary>
     /// 供测试命令使用的宠物屏幕区域（左上角原点，与 inbox 坐标一致）。
     /// </summary>
-    public Rect GetDebugPetRect()
+    public Rect GetDebugPetRect() => GetPetInputRect();
+
+    private Rect GetPetInputRect()
     {
-        if (_pet == null) return new Rect();
+        if (_pet == null) return default;
+        Model3DRenderer model = _renderer as Model3DRenderer;
+        if (_renderer is HybridRenderer hybrid && hybrid.IsUsing3D)
+            model = hybrid.model3DRenderer;
+        if (model != null && model.TryGetInputBounds(out Rect bounds))
+            return bounds;
         return new Rect(_pet.petX, _pet.petY, _pet.petWidth, _pet.petHeight);
     }
 
@@ -405,6 +409,8 @@ public class DragHandler : MonoBehaviour
         if (!_isDragging && deltaFromStart.magnitude >= dragThreshold)
         {
             Live2DRenderer live2DRenderer = _renderer as Live2DRenderer;
+            if (_renderer is HybridRenderer hybrid && !hybrid.IsUsing3D)
+                live2DRenderer = hybrid.live2DRenderer;
             bool handedOffWalking = live2DRenderer != null
                 && live2DRenderer.TryHandoffWalkingToDragResponse(
                     DragInputOwner, out _dragInputLease);
@@ -623,10 +629,7 @@ public class DragHandler : MonoBehaviour
 
     private bool IsPointInPet(Vector2 mousePos)
     {
-        return mousePos.x >= _pet.petX &&
-               mousePos.x < _pet.petX + _pet.petWidth &&
-               mousePos.y >= _pet.petY &&
-               mousePos.y < _pet.petY + _pet.petHeight;
+        return GetPetInputRect().Contains(mousePos);
     }
 
     private System.IntPtr GetUnityWindowHandle()

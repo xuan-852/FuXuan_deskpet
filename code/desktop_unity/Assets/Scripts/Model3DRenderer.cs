@@ -1,209 +1,610 @@
+﻿using System;
+using System.Collections.Generic;
 using UnityEngine;
-
-// ===================================================================
-//  调大小 → 改下面三个数值即可（改完保存，Unity 自动重编译）
-// ===================================================================
-//  模型缩放:     MODEL3D_SCALE     (默认 0.01, 改大→变大)
-//  垂直偏移:     MODEL3D_OFFSET_Y  (默认 50,   正=下移, 负=上移)
-//  相机大小:     MODEL3D_ORTHO     (默认 5,    改大→画面显小)
-// ===================================================================
+using UnityEngine.Rendering;
 
 /// <summary>
-/// 3D 模型渲染器 — 用 Unity Animator 控制符玄 3D 模型
-/// 负责走路、飞行等需要骨骼动画的动作
+/// 3D 符玄渲染器 — 暖调二次元赛璐璐官方模型渲染、贴底定位与表情/动作调度。
 ///
-/// ⚠️ 启动时自动设置：
-///   - Main Camera → Orthographic（自动计算 Size）
-///   - 添加 Directional Light（如果没有）
-///   - 背景保持绿色 #00FF00 用于 Color Key 抠图
+/// 渲染与透明窗设计：
+/// - 独立使用 MODEL3D_LAYER (Layer 30) 与局部 RenderTexture，从 Camera.main 剔除，
+///   不篡改主相机 orthographicSize (200)，保证 Live2D 与 UI/拖拽坐标链路完好无损。
+/// - Windows 独立播放器复用 NativeLive2DOverlay 逐像素 Alpha 分层窗口合成，
+///   消除 DWM 色键黑洞与抗锯齿边缘锯齿；Unity Editor 内通过 OnGUI 预览叠加。
+/// - 脚底（模型本地 Y=0）直接锚定屏幕 groundFloor（默认贴齐桌面工作区/任务栏上沿），
+///   保留清晰的缩放比例（modelScale）与 Y 像素偏移（verticalOffset）调参口。
 /// </summary>
+[DefaultExecutionOrder(-10)]
 [RequireComponent(typeof(DesktopPet))]
 public class Model3DRenderer : MonoBehaviour, IPetRenderer
 {
-    // ===================================================================
-    // ===== 🎛️ 调参区 — 改这里 =====
-    // ===================================================================
-    const float MODEL3D_SCALE      = 1f;   // 模型缩放（越大→模型越大）
-    const float MODEL3D_OFFSET_Y   = 50f;     // 垂直偏移（正数=下移，负数=上移）
-    const float MODEL3D_ORTHO      = 50f;      // 相机大小（越大→画面里东西越小）
-    // ===================================================================
+    public const string OfficialPrefabResourceName = "FuXuan_Official";
+    public const string OfficialPrefabEditorPath = "Assets/Models/FuxuanOfficial/FuXuan_Official.prefab";
+    private const int MODEL3D_LAYER = 30;
+    private const float BASE_PIXEL_HEIGHT = 294f; // 配合 5 头身骨骼缩比后完整双鞋高度与 Live2D 高度对齐
+    private const int SUPERSAMPLE_SCALE = 2;
+    private const float OVERLAY_PADDING_PX = 72f;
+    private const float OVERLAY_MIN_WIDTH_PX = 320f;
+    private const float OVERLAY_MIN_HEIGHT_PX = 384f;
+    private const int OVERLAY_SIZE_QUANTUM = 32;
+    private const float FOOT_BOTTOM_MARGIN_PX = 8f;
+    private const float TELE_FOV_DEG = 18f; // 接近长焦插画透视，减弱近大远小畸变
 
-    [Header("模型 Prefab")]
-    [Tooltip("FuXuan.fbx 生成的预制体（拖拽到这里）")]
+    [Header("模型 Prefab（留空时自动从 Resources/Editor 加载）")]
     public GameObject modelPrefab;
 
-    [Header("🔧 显示调整（改顶部 MODEL3D_ 宏）")]
-    [Tooltip("模型整体大小 | 太大→改小 | 太小→改大")]
-    public float modelScale = MODEL3D_SCALE;
+    [Header("显示尺寸与贴底调参（实机可微调）")]
+    [Tooltip("整体视觉缩放倍率（1.0 对应 330px 取景基准）")]
+    [Range(0.5f, 3.0f)]
+    public float modelScale = 1.0f;
 
-    [Tooltip("模型上下位置偏移（像素，正=下移，负=上移）")]
-    public float verticalOffset = MODEL3D_OFFSET_Y;
+    [Tooltip("垂直 Y 偏移（像素：正值往下沉，负值往上抬）")]
+    public float verticalOffset = 0f;
 
-    [Tooltip("相机远近：越小模型显得越大，越大模型显得越小")]
-    public float orthoSize = MODEL3D_ORTHO;
+    [Tooltip("模型站立隔离世界 Y 原点（远离 0,0,0 防止与 Live2D/相机近裁面碰撞）")]
+    public Vector3 isolatedWorldOrigin = new Vector3(0f, -200f, 0f);
 
-    // ===================================================================
-    // ===== 下面的不用改 =====
-    // ===================================================================
+    [Header("暖调赛璐璐材质实时微调（不开启则保留 52 套材质独立预设）")]
+    public bool overrideShaderTuning = false;
+    [Range(-0.15f, 0.15f)] public float hairHueShift = 0.008f;
+    [Range(-0.5f, 0.5f)] public float skinWarmth = 0.20f;
+    public Color globalShadowTint = new Color(0.80f, 0.67f, 0.82f, 1f);
+    public Color globalOutlineColor = new Color(0.24f, 0.11f, 0.19f, 1f);
+    [Range(0f, 0.015f)] public float globalOutlineWidth = 0.0024f;
 
+    private DesktopPet _pet;
     private GameObject _modelRoot;
     private Animator _animator;
-    private DesktopPet _pet;
+    private SkinnedMeshRenderer _meshRenderer;
+    private FuXuanExpressionController _expressionController;
+    private FuXuanProceduralMotion _proceduralMotion;
+    private FuXuanSpringBone _springBone;
+    private Light _keyLight;
 
-    // Animator 参数 Hash
-    private static readonly int SpeedParam = Animator.StringToHash("Speed");
+    // 局部叠加相机与 RT
+    private Camera _overlayCamera;
+    private RenderTexture _overlayRT;
+    private RenderTexture _supersampledRT;
+    private CommandBuffer _resolveOverlay;
+    private Material _resolveMaterial;
+    private int _overlayWidth;
+    private int _overlayHeight;
+    private Rect _overlayDrawRect;
+    private Rect _inputBounds;
+    private bool _overlayOwnerActive;
+    private NativeLive2DOverlay _nativeOverlay;
 
-    private bool _loaded = false;
+    // 材质缓存（保留每个槽位独立的基础 Alpha，避免目影 0.30 / 薄纱 0.92 被统一样式覆盖）
+    private readonly List<Material> _runtimeMaterials = new List<Material>();
+    private readonly List<float> _baseMaterialAlphas = new List<float>();
+    private float _currentFadeAlpha = 1f;
+
+    // 模型物理规格与朝向
+    private float _modelHeightMeters = 1.48f;
+    private float _frontFacingYaw = 180f;
+    private float _smoothYaw = 180f;
+    private float _lastWalkFacingSign = 0f; // 0 = 正对屏幕，1 = 向右，-1 = 向左
+    private Vector2 _previousScreenAnchor;
+    private Vector2 _screenVelocity;
+    private bool _hasScreenAnchor;
+    private bool _initialized;
+    private bool _loaded;
+
+    public bool IsReady => _loaded && _modelRoot != null;
+    public float CurrentAlpha => _currentFadeAlpha;
 
     private void Start()
     {
-        _pet = GetComponent<DesktopPet>();
-
-        // ★ 强制从宏读取（忽略场景中序列化的旧值，改宏立即生效）
-        modelScale = MODEL3D_SCALE;
-        verticalOffset = MODEL3D_OFFSET_Y;
-        orthoSize = MODEL3D_ORTHO;
-
-        SetupCameraAndLighting();
-        TryLoadModel();
+        EnsureInitialized();
     }
 
-    /// <summary>
-    /// 自动配置相机为 Orthographic + 添加灯光 + 保持绿色背景
-    /// </summary>
-    private void SetupCameraAndLighting()
+    public bool EnsureInitialized()
+    {
+        if (_initialized) return IsReady;
+        _initialized = true;
+        _pet = GetComponent<DesktopPet>();
+
+        ExcludeModelLayerFromMainCamera();
+        EnsureAnimeKeyLight();
+        TryLoadModel();
+        if (_loaded)
+            SetupOverlayRendering();
+        return IsReady;
+    }
+
+    private void ExcludeModelLayerFromMainCamera()
     {
         Camera cam = Camera.main;
-        if (cam == null)
-        {
-            Debug.LogError("[Model3DRenderer] 找不到 Main Camera");
-            return;
-        }
-
-        // 1. 强制 Orthographic
-        cam.orthographic = true;
-        cam.orthographicSize = orthoSize;
-
-        // 2. 纯黑背景（DWM 玻璃层透明用，黑色=透明）
-        cam.backgroundColor = new Color(0f, 0f, 0f, 0f);
-
-        // 3. 清除标记设为纯色（不画天空盒）
+        if (cam == null) return;
+        cam.cullingMask &= ~(1 << MODEL3D_LAYER);
         cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0f, 0f, 0f, 0f);
+    }
 
-        // 4. 近远裁剪面
-        cam.nearClipPlane = 0.1f;
-        cam.farClipPlane = 100f;
-
-        // 5. 相机位置（Z 负方向看向场景）
-        cam.transform.position = new Vector3(0, 0, -10f);
-        cam.transform.rotation = Quaternion.identity;
-
-        Debug.Log($"[Model3DRenderer] 相机已设为 Orthographic, Size={orthoSize}");
-
-        // 6. 如果没有 Directional Light，自动添加一个
-        Light existingLight = FindObjectOfType<Light>();
-        if (existingLight == null)
+    private void EnsureAnimeKeyLight()
+    {
+        // 3D 模型独占 Layer 30，避免受场景原有强俯射平行光干扰（把白袜和白裙压成暗灰）
+        int modelMask = 1 << MODEL3D_LAYER;
+        foreach (Light l in FindObjectsOfType<Light>())
         {
-            GameObject lightGO = new GameObject("Directional Light (Auto)");
-            Light light = lightGO.AddComponent<Light>();
-            light.type = LightType.Directional;
-            light.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
-            light.intensity = 1.2f;
-            Debug.Log("[Model3DRenderer] 已自动添加 Directional Light");
+            if (l == null || l.type != LightType.Directional) continue;
+            if (l.gameObject.name == "FuXuan_AnimeKeyLight")
+            {
+                _keyLight = l;
+            }
+            else
+            {
+                l.cullingMask &= ~modelMask;
+            }
         }
+
+        if (_keyLight == null)
+        {
+            var lightGo = new GameObject("FuXuan_AnimeKeyLight");
+            lightGo.transform.SetParent(transform, false);
+            _keyLight = lightGo.AddComponent<Light>();
+            _keyLight.type = LightType.Directional;
+        }
+
+        // 平缓前上方补光：照亮前裙摆与白袜高光面，只在侧面与褶皱转折处留轻柔赛璐璐影
+        _keyLight.cullingMask = modelMask;
+        _keyLight.transform.rotation = Quaternion.Euler(14f, 18f, 0f);
+        _keyLight.color = new Color(1.0f, 0.985f, 0.97f, 1f);
+        _keyLight.intensity = 1.15f;
+        _keyLight.shadows = LightShadows.None;
     }
 
     private void TryLoadModel()
     {
-        Debug.Log($"[Model3DRenderer] TryLoadModel called, modelPrefab={(modelPrefab != null ? modelPrefab.name : "NULL")}");
+        if (modelPrefab == null)
+            modelPrefab = Resources.Load<GameObject>(OfficialPrefabResourceName);
 
-        if (modelPrefab != null)
+#if UNITY_EDITOR
+        if (modelPrefab == null)
+            modelPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(OfficialPrefabEditorPath);
+#endif
+
+        if (modelPrefab == null)
         {
-            _modelRoot = Instantiate(modelPrefab, transform);
-            Debug.Log($"[Model3DRenderer] Model instantiated: {_modelRoot.name}, Position: {_modelRoot.transform.position}");
-
-            _animator = _modelRoot.GetComponentInChildren<Animator>();
-            Debug.Log($"[Model3DRenderer] Animator found: {_animator != null}");
-
-            var renderers = _modelRoot.GetComponentsInChildren<Renderer>(true);
-            Debug.Log($"[Model3DRenderer] Renderers count: {renderers.Length}");
-
-            _loaded = true;
-            Debug.Log($"[Model3DRenderer] 模型实例化完成, Animator={_animator != null}");
+            Debug.LogWarning("[Model3DRenderer] 未找到官方 3D 符玄 Prefab，将允许回退 Live2D");
+            return;
         }
 
-        if (!_loaded)
+        _modelRoot = Instantiate(modelPrefab);
+        _modelRoot.name = "FuXuan_3D_Instance";
+        _modelRoot.transform.position = isolatedWorldOrigin;
+        _modelRoot.transform.localScale = Vector3.one;
+        SetLayerRecursively(_modelRoot, MODEL3D_LAYER);
+
+        _animator = _modelRoot.GetComponentInChildren<Animator>(true);
+        if (_animator != null)
         {
-            Debug.LogError("[Model3DRenderer] 没有设置 modelPrefab");
-            enabled = false;
+            _animator.applyRootMotion = false;
+            if (_animator.runtimeAnimatorController == null)
+                _animator.enabled = false;
         }
+
+        _meshRenderer = _modelRoot.GetComponentInChildren<SkinnedMeshRenderer>(true);
+        if (_meshRenderer != null)
+        {
+            // 始终更新离屏包围盒，防止切视角或动画微摆时部分网格被裁剪
+            _meshRenderer.updateWhenOffscreen = true;
+            Bounds localB = _meshRenderer.localBounds;
+            if (localB.size.y > 0.3f && localB.size.y < 3.0f)
+                _modelHeightMeters = localB.size.y;
+
+            _runtimeMaterials.Clear();
+            _baseMaterialAlphas.Clear();
+            Material[] mats = _meshRenderer.materials; // 实例化运行时可调材质副本
+            for (int i = 0; i < mats.Length; i++)
+            {
+                Material m = mats[i];
+                _runtimeMaterials.Add(m);
+                float baseA = (m != null && m.HasProperty("_AlphaScale")) ? m.GetFloat("_AlphaScale") : 1f;
+                _baseMaterialAlphas.Add(baseA);
+            }
+        }
+
+        _proceduralMotion = _modelRoot.AddComponent<FuXuanProceduralMotion>();
+        _proceduralMotion.Initialize(_modelRoot);
+
+        // 根据校准到的本地前向量计算面向屏幕相机(-Z)所需 Yaw 角
+        Vector3 localFwd = _proceduralMotion.LocalCharacterForward;
+        _frontFacingYaw = Mathf.Atan2(-localFwd.x, -localFwd.z) * Mathf.Rad2Deg;
+        _smoothYaw = _frontFacingYaw;
+        _modelRoot.transform.rotation = Quaternion.Euler(0f, _smoothYaw, 0f);
+
+        _expressionController = _modelRoot.AddComponent<FuXuanExpressionController>();
+        _expressionController.Initialize(_modelRoot);
+
+        _springBone = _modelRoot.AddComponent<FuXuanSpringBone>();
+        _springBone.Initialize(_modelRoot);
+
+        _loaded = true;
+        Debug.Log(
+            $"[Model3DRenderer] 官方 3D 符玄就绪 | height={_modelHeightMeters:F2}m | frontYaw={_frontFacingYaw:F1}° | " +
+            $"mats={_runtimeMaterials.Count} | physSpec={_springBone.HasOfficialPhysicsSpec} " +
+            $"cols={_springBone.ColliderCount} dyn={_springBone.DynamicNodeCount} xlinks={_springBone.CrossLinkCount}"
+        );
     }
 
-    private void Update()
-    {
-        if (!_loaded || _modelRoot == null) return;
-        UpdateModelPosition();
-    }
-
-    /// <summary>
-    /// 屏幕像素坐标 → Unity 世界坐标（Orthographic 专用）
-    /// </summary>
-    private void UpdateModelPosition()
+    private void SetupOverlayRendering()
     {
         if (_modelRoot == null) return;
 
-        Camera cam = Camera.main;
-        if (cam == null) return;
+        float scale = GetRTScale();
+        var camGo = new GameObject("FuXuan3D_OverlayCamera");
+        camGo.transform.SetParent(transform, false);
+        _overlayCamera = camGo.AddComponent<Camera>();
+        _overlayCamera.cullingMask = 1 << MODEL3D_LAYER;
+        _overlayCamera.clearFlags = CameraClearFlags.SolidColor;
+        _overlayCamera.backgroundColor = new Color(0f, 0f, 0f, 0f);
+        _overlayCamera.orthographic = false;
+        _overlayCamera.fieldOfView = TELE_FOV_DEG;
+        _overlayCamera.nearClipPlane = 0.2f;
+        _overlayCamera.farClipPlane = 40f;
+        _overlayCamera.allowHDR = false;
+        _overlayCamera.allowMSAA = false;
+        _overlayCamera.enabled = _overlayOwnerActive;
+        _resolveOverlay = new CommandBuffer { name = "Resolve FuXuan 3D overlay" };
+        _overlayCamera.AddCommandBuffer(CameraEvent.AfterEverything, _resolveOverlay);
+        RebuildOverlayRT(QuantizeSize(Mathf.CeilToInt(OVERLAY_MIN_WIDTH_PX * scale)),
+            QuantizeSize(Mathf.CeilToInt(OVERLAY_MIN_HEIGHT_PX * scale)));
 
-        // 左上原点 Y向下 → Unity 屏幕坐标 Y向上
-        float centerX = _pet.petX + _pet.petWidth / 2f;
-        float centerY = _pet.petY + _pet.petHeight / 2f + verticalOffset;
-
-        // Orthographic 下 Z 值不重要，统一用 0
-        Vector3 screenPos = new Vector3(centerX, Screen.height - centerY, 0f);
-        Vector3 worldPos = cam.ScreenToWorldPoint(screenPos);
-
-        // Z 稍微往前推，确保在相机前面且不被其他物体遮挡
-        worldPos.z = 0f;
-
-        _modelRoot.transform.position = worldPos;
-
-        // 根据朝向翻转
-        bool faceRight = _pet.petVx >= 0;
-        Vector3 scale = new Vector3(modelScale, modelScale, modelScale);
-        scale.x *= (faceRight ? 1 : -1);
-        _modelRoot.transform.localScale = scale;
+#if !UNITY_EDITOR
+        _nativeOverlay = gameObject.GetComponent<NativeLive2DOverlay>();
+        if (_nativeOverlay == null)
+            _nativeOverlay = gameObject.AddComponent<NativeLive2DOverlay>();
+#endif
     }
 
-    /// <summary>
-    /// 设置 Animator 的 Speed 参数，控制 Idle ↔ Walk 过渡
-    /// </summary>
-    private void SetSpeed(float speed)
+    public void SetOverlayActive(bool active)
     {
-        if (_animator != null && _animator.isActiveAndEnabled)
-            _animator.SetFloat(SpeedParam, speed);
+        if (_overlayOwnerActive != active)
+            _hasScreenAnchor = false;
+        _overlayOwnerActive = active;
+        if (_modelRoot != null)
+            _modelRoot.SetActive(active);
+        if (_overlayCamera != null)
+            _overlayCamera.enabled = active;
+#if !UNITY_EDITOR
+        if (active && _overlayRT != null)
+        {
+            if (_nativeOverlay == null)
+                _nativeOverlay = gameObject.GetComponent<NativeLive2DOverlay>() ?? gameObject.AddComponent<NativeLive2DOverlay>();
+            _nativeOverlay.SetSource(_overlayRT, _overlayDrawRect, premultipliedAlpha: true);
+        }
+#endif
     }
 
-    /// <summary>
-    /// 给 HybridRenderer 用的：获取模型根物体
-    /// </summary>
-    public GameObject GetModelRoot()
-    {
-        return _modelRoot;
-    }
-
-    /// <summary>
-    /// 设置模型所有 Renderer 的透明度（HybridRenderer 交叉淡入淡出用）
-    /// </summary>
     public void SetAlpha(float alpha)
     {
-        if (_modelRoot == null) return;
-        var renderers = _modelRoot.GetComponentsInChildren<Renderer>(true);
-        foreach (var r in renderers)
+        _currentFadeAlpha = Mathf.Clamp01(alpha);
+        for (int i = 0; i < _runtimeMaterials.Count; i++)
         {
-            Color c = r.material.color;
-            c.a = Mathf.Clamp01(alpha);
-            r.material.color = c;
+            Material m = _runtimeMaterials[i];
+            if (m == null) continue;
+            if (m.HasProperty("_AlphaScale"))
+                m.SetFloat("_AlphaScale", _baseMaterialAlphas[i] * _currentFadeAlpha);
+            else if (m.HasProperty("_Color"))
+            {
+                Color c = m.color;
+                c.a = _baseMaterialAlphas[i] * _currentFadeAlpha;
+                m.color = c;
+            }
+        }
+    }
+
+    private void LateUpdate()
+    {
+        if (!_loaded || _modelRoot == null || !_overlayOwnerActive) return;
+
+        if (overrideShaderTuning)
+            ApplyRuntimeColorTuning();
+
+        UpdateWorldPoseAndFraming();
+    }
+
+    private void UpdateWorldPoseAndFraming()
+    {
+        if (_pet == null || _overlayCamera == null) return;
+
+        float dt = Mathf.Min(Time.deltaTime, 0.05f);
+        float userScale = Mathf.Max(0.25f, modelScale);
+        float targetHeightPx = BASE_PIXEL_HEIGHT * userScale;
+        float pixelsPerMeter = targetHeightPx / Mathf.Max(0.5f, _modelHeightMeters);
+
+        // 平滑转身：待机正对相机（或保留最后轻斜视角），行走时采用优雅 3/4 侧身朝向
+        bool isWalking = _pet.onGround && !_pet.isDragging && Mathf.Abs(_pet.petVx) > 0;
+        if (isWalking)
+            _lastWalkFacingSign = _pet.petVx > 0 ? 1f : -1f;
+        else if (!_pet.isDragging && _pet.onGround)
+            _lastWalkFacingSign = 0f;
+
+        float desiredYawOffset = _lastWalkFacingSign * -32f; // ±32° 让走路兼顾侧面步态与正脸表情
+        float targetYaw = _frontFacingYaw + desiredYawOffset;
+        float prevYaw = _smoothYaw;
+        _smoothYaw = Mathf.LerpAngle(_smoothYaw, targetYaw, dt * 8f);
+        float yawRateTilt = Mathf.Clamp(Mathf.DeltaAngle(prevYaw, _smoothYaw) * 0.45f, -10f, 10f);
+
+        _proceduralMotion?.UpdateState(isWalking, _pet.onGround, _pet.isDragging, yawRateTilt);
+        float bounceM = _proceduralMotion != null ? _proceduralMotion.CurrentVerticalBounceMeters : 0f;
+
+        // 将角色本地 Y=0 脚底锚定在 isolatedWorldOrigin + 行走轻微起伏
+        _modelRoot.transform.position = isolatedWorldOrigin + Vector3.up * bounceM;
+        _modelRoot.transform.rotation = Quaternion.Euler(0f, _smoothYaw, 0f);
+        _modelRoot.transform.localScale = Vector3.one;
+
+        // 局部叠加相机尺寸：覆盖角色身高 + 双侧发饰/裙摆留白
+        float cropWidthPx = Mathf.Max(OVERLAY_MIN_WIDTH_PX, targetHeightPx * 0.92f + OVERLAY_PADDING_PX * 2f);
+        float cropHeightPx = Mathf.Max(OVERLAY_MIN_HEIGHT_PX, targetHeightPx + FOOT_BOTTOM_MARGIN_PX + OVERLAY_PADDING_PX);
+
+        float rtScale = GetRTScale();
+        int texW = QuantizeSize(Mathf.CeilToInt(cropWidthPx * rtScale));
+        int texH = QuantizeSize(Mathf.CeilToInt(cropHeightPx * rtScale));
+        if (!(_pet.isDragging && _overlayRT != null) &&
+            (_overlayWidth != texW || _overlayHeight != texH))
+        {
+            if (Mathf.Abs(texW - _overlayWidth) > OVERLAY_SIZE_QUANTUM ||
+                Mathf.Abs(texH - _overlayHeight) > OVERLAY_SIZE_QUANTUM)
+                RebuildOverlayRT(texW, texH);
+        }
+
+        float footScreenX = _pet.petX + _pet.petWidth * 0.5f;
+        float footScreenY = _pet.petY + _pet.petHeight + verticalOffset;
+        UpdateSpringBoneScreenMotion(new Vector2(footScreenX, -footScreenY), pixelsPerMeter, dt);
+
+        // 完整保留双脚与紫色系带鞋贴齐任务栏上沿，不再向下沉没裁剪小腿
+        float actualCropW = _overlayWidth / Mathf.Max(0.1f, rtScale);
+        float actualCropH = _overlayHeight / Mathf.Max(0.1f, rtScale);
+        float drawX = Mathf.Clamp(footScreenX - actualCropW * 0.5f, 0f, Mathf.Max(0f, Screen.width - actualCropW));
+        float idealDrawY = footScreenY - actualCropH + FOOT_BOTTOM_MARGIN_PX;
+        float drawY = Mathf.Clamp(idealDrawY, 0f, Mathf.Max(0f, Screen.height - actualCropH));
+        _overlayDrawRect = new Rect(drawX, drawY, actualCropW, actualCropH);
+
+        float projectedFootY = drawY + actualCropH - FOOT_BOTTOM_MARGIN_PX;
+        float inputTop = Mathf.Max(0f, projectedFootY - targetHeightPx);
+        float inputBottom = Mathf.Min(projectedFootY, Screen.height);
+        float inputWidth = targetHeightPx * 0.5f;
+        _inputBounds = new Rect(footScreenX - inputWidth * 0.5f, inputTop,
+            inputWidth, Mathf.Max(0f, inputBottom - inputTop));
+
+        float visibleWorldH = actualCropH / pixelsPerMeter;
+        float tanHalf = Mathf.Tan(TELE_FOV_DEG * 0.5f * Mathf.Deg2Rad);
+        float camDist = visibleWorldH / (2f * tanHalf);
+        float camCenterYFromFeet = (projectedFootY - _overlayDrawRect.center.y) / pixelsPerMeter;
+
+        // 水平方向跟随 drawRect 裁切偏移，防止贴屏幕最左/最右边缘时角色偏出 RT
+        float localAnchorPxX = footScreenX - drawX;
+        float worldOffsetX = (actualCropW * 0.5f - localAnchorPxX) / pixelsPerMeter;
+
+        _overlayCamera.aspect = (float)_overlayWidth / Mathf.Max(1, _overlayHeight);
+        _overlayCamera.transform.position = isolatedWorldOrigin + new Vector3(worldOffsetX, camCenterYFromFeet, -camDist);
+        _overlayCamera.transform.rotation = Quaternion.identity;
+
+#if !UNITY_EDITOR
+        _nativeOverlay?.SetSource(_overlayRT, _overlayDrawRect, premultipliedAlpha: true);
+#endif
+    }
+
+    internal bool TryGetInputBounds(out Rect bounds)
+    {
+        bounds = _inputBounds;
+        return _overlayOwnerActive && bounds.height > 0f;
+    }
+
+    private void UpdateSpringBoneScreenMotion(Vector2 anchor, float pixelsPerMeter, float dt)
+    {
+        if (_springBone == null || dt <= 0f) return;
+
+        _springBone.IsGrounded = _pet.onGround && !_pet.isDragging;
+        _springBone.GroundHeight = isolatedWorldOrigin.y;
+        Vector2 delta = (anchor - _previousScreenAnchor) / pixelsPerMeter;
+        _previousScreenAnchor = anchor;
+        if (!_hasScreenAnchor || delta.sqrMagnitude > 0.36f)
+        {
+            // Renderer switches and screen relocations should not fling the cloth.
+            _hasScreenAnchor = true;
+            _screenVelocity = Vector2.zero;
+            return;
+        }
+
+        // The overlay moves on screen while the model stays in its private world.
+        // Feed the change in screen velocity once, including acceleration and braking.
+        Vector2 measuredVelocity = Vector2.ClampMagnitude(delta / dt, 4f);
+        Vector2 smoothedVelocity = Vector2.Lerp(_screenVelocity, measuredVelocity, 1f - Mathf.Exp(-dt * 18f));
+        _springBone.AddExternalImpulse(Vector2.ClampMagnitude(_screenVelocity - smoothedVelocity, 0.42f));
+        _screenVelocity = smoothedVelocity;
+    }
+
+    private void ApplyRuntimeColorTuning()
+    {
+        foreach (Material m in _runtimeMaterials)
+        {
+            if (m == null) continue;
+            bool isHair = m.name.StartsWith("髪") || m.name.StartsWith("馬尾");
+            bool isFace = m.name == "顏" || m.name == "口齒" || m.name == "眉目" || m.name == "二重";
+
+            if (isHair && m.HasProperty("_HueShift")) m.SetFloat("_HueShift", hairHueShift);
+            if (isFace && m.HasProperty("_Warmth")) m.SetFloat("_Warmth", skinWarmth);
+            if (!isFace && m.HasProperty("_ShadowColor")) m.SetColor("_ShadowColor", globalShadowTint);
+            if (m.HasProperty("_OutlineColor")) m.SetColor("_OutlineColor", globalOutlineColor);
+            if (m.HasProperty("_OutlineWidth") && m.HasProperty("_OutlineEnable") && m.GetFloat("_OutlineEnable") > 0.5f)
+                m.SetFloat("_OutlineWidth", globalOutlineWidth);
+        }
+    }
+
+    public void PlayExpression(string expressionName, float duration = 4.5f)
+    {
+        if (!IsReady) return;
+        _expressionController?.PlayExpression(expressionName, duration);
+    }
+
+    public void PulseSpeaking(float duration = 1.2f)
+    {
+        if (!IsReady) return;
+        _expressionController?.PulseSpeaking(duration);
+    }
+
+    public byte[] CaptureModelSnapshot(bool cropToModelArea = true)
+    {
+        if (_overlayRT == null || !_overlayRT.IsCreated()) return null;
+        RenderTexture saved = RenderTexture.active;
+        Texture2D tex = null;
+        try
+        {
+            int w = _overlayRT.width;
+            int h = _overlayRT.height;
+            RenderTexture.active = _overlayRT;
+            tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
+
+            // The render target contains premultiplied RGB, while PNG readers expect straight alpha.
+            var pixels = tex.GetRawTextureData<Color32>();
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                Color32 pixel = pixels[i];
+                if (pixel.a == 0 || pixel.a == 255) continue;
+                pixel.r = UnpremultiplyChannel(pixel.r, pixel.a);
+                pixel.g = UnpremultiplyChannel(pixel.g, pixel.a);
+                pixel.b = UnpremultiplyChannel(pixel.b, pixel.a);
+                pixels[i] = pixel;
+            }
+            return tex.EncodeToPNG();
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogWarning($"[Model3DRenderer] 截图失败: {ex.Message}");
+            return null;
+        }
+        finally
+        {
+            RenderTexture.active = saved;
+            if (tex != null) Destroy(tex);
+        }
+    }
+
+    private static byte UnpremultiplyChannel(byte channel, byte alpha)
+    {
+        return (byte)Mathf.Min(255, (channel * 255 + alpha / 2) / alpha);
+    }
+
+    public void OnPerformanceTierChanged(PerformanceTier tier)
+    {
+        Debug.Log($"[Model3DRenderer] 性能档位同步: {tier}");
+    }
+
+    private void RebuildOverlayRT(int width, int height)
+    {
+        _overlayWidth = Mathf.Max(64, width);
+        _overlayHeight = Mathf.Max(64, height);
+        _resolveOverlay.Clear();
+        ReleaseOverlayTextures();
+
+        _overlayRT = new RenderTexture(_overlayWidth, _overlayHeight, 0, RenderTextureFormat.ARGB32)
+        {
+            name = "FuXuan3DOverlayRT",
+            useMipMap = false
+        };
+        _overlayRT.Create();
+
+        // Bilinear downsampling from exactly twice the size averages four samples per desktop pixel.
+        _supersampledRT = new RenderTexture(_overlayWidth * SUPERSAMPLE_SCALE,
+            _overlayHeight * SUPERSAMPLE_SCALE, 24, RenderTextureFormat.ARGB32)
+        {
+            name = "FuXuan3DSupersampledRT",
+            filterMode = FilterMode.Bilinear,
+            useMipMap = false
+        };
+        _supersampledRT.Create();
+        _overlayCamera.targetTexture = _supersampledRT;
+        if (_resolveMaterial == null)
+        {
+            Shader resolveShader = Shader.Find("FuXuan/AnimeOverlayResolve");
+            if (resolveShader != null)
+                _resolveMaterial = new Material(resolveShader) { hideFlags = HideFlags.HideAndDontSave };
+        }
+        if (_resolveMaterial != null)
+            _resolveOverlay.Blit(_supersampledRT, _overlayRT, _resolveMaterial);
+        else
+            _resolveOverlay.Blit(_supersampledRT, _overlayRT);
+    }
+
+    private void ReleaseOverlayTextures()
+    {
+        if (_overlayRT != null)
+        {
+            _overlayRT.Release();
+            Destroy(_overlayRT);
+            _overlayRT = null;
+        }
+        if (_supersampledRT != null)
+        {
+            _supersampledRT.Release();
+            Destroy(_supersampledRT);
+            _supersampledRT = null;
+        }
+    }
+
+    private float GetRTScale()
+    {
+        var pm = _pet != null ? _pet.GetPerformanceMonitor() : null;
+        return pm != null ? Mathf.Clamp(pm.rtResolutionScale, 0.5f, 1.0f) : 1.0f;
+    }
+
+    private static int QuantizeSize(int value)
+    {
+        int safe = Mathf.Max(OVERLAY_SIZE_QUANTUM, value);
+        return ((safe + OVERLAY_SIZE_QUANTUM - 1) / OVERLAY_SIZE_QUANTUM) * OVERLAY_SIZE_QUANTUM;
+    }
+
+    private static void SetLayerRecursively(GameObject go, int layer)
+    {
+        if (go == null) return;
+        go.layer = layer;
+        foreach (Transform child in go.transform)
+            SetLayerRecursively(child.gameObject, layer);
+    }
+
+#if UNITY_EDITOR
+    private void OnGUI()
+    {
+        if (!_overlayOwnerActive || _overlayRT == null || !_overlayRT.IsCreated()) return;
+        if (_overlayDrawRect.width <= 1f || _overlayDrawRect.height <= 1f) return;
+        GUI.depth = 1;
+        GUI.DrawTexture(_overlayDrawRect, _overlayRT, ScaleMode.StretchToFill, true);
+    }
+#endif
+
+    private void OnDestroy()
+    {
+        foreach (Material m in _runtimeMaterials)
+            if (m != null) Destroy(m);
+        _runtimeMaterials.Clear();
+        _baseMaterialAlphas.Clear();
+
+        if (_resolveOverlay != null)
+        {
+            if (_overlayCamera != null)
+                _overlayCamera.RemoveCommandBuffer(CameraEvent.AfterEverything, _resolveOverlay);
+            _resolveOverlay.Release();
+            _resolveOverlay = null;
+        }
+        if (_resolveMaterial != null)
+        {
+            Destroy(_resolveMaterial);
+            _resolveMaterial = null;
+        }
+        ReleaseOverlayTextures();
+        if (_overlayCamera != null)
+        {
+            Destroy(_overlayCamera.gameObject);
+            _overlayCamera = null;
+        }
+        if (_modelRoot != null)
+        {
+            Destroy(_modelRoot);
+            _modelRoot = null;
         }
     }
 
@@ -211,62 +612,67 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     public void ShowDragPose()
     {
-        // 拖拽时保持 Idle
-        SetSpeed(0f);
+        _proceduralMotion?.UpdateState(false, false, true, 0f);
+        _expressionController?.PlayExpression("surprise", 1.8f);
     }
 
     public void ShowClickPose(Vector2 screenPos)
     {
-        SetSpeed(0f);
+        _proceduralMotion?.TriggerClick();
+        _expressionController?.PlayExpression("smile", 2.8f);
     }
 
     public void ShowLandPose()
     {
-        SetSpeed(0f);
+        _proceduralMotion?.TriggerLand();
+        _springBone?.AddExternalImpulse(Vector3.down * 0.18f);
     }
 
     public void ShowWalkPose()
     {
-        SetSpeed(1f);
+        _proceduralMotion?.UpdateState(true, true, false, 0f);
     }
 
     public void ShowStopPose(float lockSeconds)
     {
-        SetSpeed(0f);
+        _proceduralMotion?.UpdateState(false, true, false, 0f);
     }
 
     public void ShowWallHitPose(int direction)
     {
-        // 3D 模型暂不实现
+        _proceduralMotion?.TriggerWallHit(direction);
+        _expressionController?.PlayExpression("confused", 1.8f);
     }
 
     public void SetEyeTarget(float? targetX, float? targetY)
     {
-        // 3D 模型暂不实现
+        _expressionController?.SetEyeTarget(targetX, targetY);
     }
 
     public void OnDragPointer(Vector2 screenPosition, Vector2 delta)
     {
-        // 3D 模型暂不实现；接口保留给 Live2D 物理输入链路。
+        _proceduralMotion?.ApplyDragDelta(delta);
     }
 
     public void OnPetUpdate(int petX, int petY, int petWidth, int petHeight,
                             int petVx, int petVy, bool onGround, bool isDragging, bool isPaused)
     {
-        if (!_loaded || _animator == null) return;
+        if (!IsReady) return;
 
-        if (isDragging) return;
-
-        if (onGround)
+        if (isPaused)
         {
-            // 地面：有水平速度就走路，否则待机
-            SetSpeed(Mathf.Abs(petVx) > 0 ? 1f : 0f);
+            _proceduralMotion?.SetMotionKinematics(Vector2.zero, onGround, false);
+            _proceduralMotion?.UpdateState(false, onGround, false, 0f);
+            return;
         }
-        else
+        if (isDragging)
         {
-            // 空中：待机（下落姿态后续添加）
-            SetSpeed(0f);
+            _proceduralMotion?.SetMotionKinematics(new Vector2(petVx, petVy), false, true);
+            _proceduralMotion?.UpdateState(false, false, true, 0f);
+            return;
         }
+        _proceduralMotion?.SetMotionKinematics(new Vector2(petVx, petVy), onGround, false);
+        _proceduralMotion?.UpdateState(onGround && Mathf.Abs(petVx) > 0, onGround, false, 0f);
     }
 
     #endregion

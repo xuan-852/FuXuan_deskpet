@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using UnityEngine;
 
@@ -36,10 +36,16 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     private static bool s_registered; private static WndProc s_proc;
     private IntPtr _hwnd, _dc, _bitmap, _oldBitmap, _bits;
     private int _width, _height;
+    private bool _premultipliedAlpha;
     private RenderTexture _source; private Rect _screenRect; private Texture2D _readback; private byte[] _bgraBuffer;
     private float _nextFrame, _lastSuccessfulPresentAt = -1f; private bool _visibleDiagnosticLogged, _failed; private string _lastFailure = "";
 
-    public void SetSource(RenderTexture source, Rect screenRect) { _source = source; _screenRect = screenRect; }
+    public void SetSource(RenderTexture source, Rect screenRect, bool premultipliedAlpha = false)
+    {
+        _source = source;
+        _screenRect = screenRect;
+        _premultipliedAlpha = premultipliedAlpha;
+    }
     private void LateUpdate()
     {
         if (_failed || _source == null || !_source.IsCreated() || Time.unscaledTime < _nextFrame) return;
@@ -58,8 +64,11 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
         for (int y = 0; y < height; y++) for (int x = 0; x < width; x++)
         {
             Color32 color = pixels[y * width + x]; int destination = ((height - 1 - y) * width + x) * 4; byte alpha = color.a;
-            _bgraBuffer[destination] = (byte)(color.b * alpha / 255); _bgraBuffer[destination + 1] = (byte)(color.g * alpha / 255);
-            _bgraBuffer[destination + 2] = (byte)(color.r * alpha / 255); _bgraBuffer[destination + 3] = alpha;
+            int rgbMultiplier = _premultipliedAlpha ? 255 : alpha;
+            _bgraBuffer[destination] = (byte)(color.b * rgbMultiplier / 255);
+            _bgraBuffer[destination + 1] = (byte)(color.g * rgbMultiplier / 255);
+            _bgraBuffer[destination + 2] = (byte)(color.r * rgbMultiplier / 255);
+            _bgraBuffer[destination + 3] = alpha;
         }
         PresentBgra(width, height);
     }
@@ -98,7 +107,7 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     private void DisposeWindow() { if (_dc != IntPtr.Zero && _oldBitmap != IntPtr.Zero) SelectObject(_dc, _oldBitmap); if (_bitmap != IntPtr.Zero) DeleteObject(_bitmap); if (_dc != IntPtr.Zero) DeleteDC(_dc); if (_hwnd != IntPtr.Zero) DestroyWindow(_hwnd); _hwnd = _dc = _bitmap = _oldBitmap = _bits = IntPtr.Zero; _width = _height = 0; }
     private static IntPtr WindowProc(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam) { if (message == WM_NCHITTEST) return new IntPtr(HTTRANSPARENT); if (message == WM_DESTROY) return IntPtr.Zero; return DefWindowProcW(hwnd, message, wParam, lParam); }
 #else
-    public void SetSource(RenderTexture source, Rect screenRect) { }
+    public void SetSource(RenderTexture source, Rect screenRect, bool premultipliedAlpha = false) { }
     public void DisposeOverlay() { }
     public string GetDiagnostics() { return "editor-no-native-overlay"; }
 #endif
