@@ -19,12 +19,12 @@ namespace FuXuanPet.Core.M0
             _shinLength = Vector3.Distance(shin.position, foot.position);
         }
 
-        public float Solve(Vector3 ankle, Vector3 forward, float weight)
+        public float Solve(Vector3 ankle, Vector3 forward, float weight, Quaternion? plantedRotation = null)
         {
             Vector3 hip = _thigh.position;
             Vector3 previousKnee = _shin.position;
             Vector3 previousAnkle = _foot.position;
-            Quaternion footRotation = _foot.rotation;
+            Quaternion footRotation = plantedRotation ?? _foot.rotation;
             Vector3 target = Vector3.Lerp(previousAnkle, ankle, weight);
             Vector3 line = target - hip;
             if (line.sqrMagnitude < 1e-8f || _thighLength < 0.001f || _shinLength < 0.001f)

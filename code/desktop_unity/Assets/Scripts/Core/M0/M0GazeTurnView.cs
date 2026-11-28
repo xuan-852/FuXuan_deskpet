@@ -28,12 +28,16 @@ namespace FuXuanPet.Core.M0
         private readonly M0TwoBoneLeg[] _legs = new M0TwoBoneLeg[2];
         private readonly Vector3[] _planted = new Vector3[2];
         private readonly Vector3[] _rest = new Vector3[2];
+        private readonly Quaternion[] _plantRotation = new Quaternion[2];
+        private readonly Quaternion[] _restRotation = new Quaternion[2];
         private readonly float[] _footYaw = new float[2];
         private int _swing = -1;
         private int _lastSwing = 1;
         private float _phase;
         private Vector3 _from;
         private Vector3 _to;
+        private Quaternion _fromRotation;
+        private Quaternion _toRotation;
         private float _stepYaw;
         private double _started;
         private float _initialYaw;
@@ -93,6 +97,8 @@ namespace FuXuanPet.Core.M0
             _legs[index] = new M0TwoBoneLeg(rig.GetBoneTransform(thigh), rig.GetBoneTransform(shin), ankle);
             _planted[index] = ankle.position;
             _rest[index] = _root.InverseTransformPoint(ankle.position);
+            _plantRotation[index] = ankle.rotation;
+            _restRotation[index] = Quaternion.Inverse(_root.rotation) * ankle.rotation;
         }
 
         private LineRenderer CreateLine(string label, Color color, float width)
@@ -114,12 +120,14 @@ namespace FuXuanPet.Core.M0
 
             JObject feet = StepFeet(Time.deltaTime);
             float turned = Mathf.Abs(Mathf.DeltaAngle(_initialYaw, _root.eulerAngles.y));
-            bool tracking = _hasGaze() && turned > 43f;
-            if (tracking)
+            bool hasGaze = _hasGaze();
+            bool tracking = hasGaze && turned > 43f;
+            if (hasGaze && turned > 26f)
             {
-                Aim(_head, _headForward, 32f);
-                Aim(_leftEye, _leftForward, 30f);
-                Aim(_rightEye, _rightForward, 30f);
+                float blend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(26f, 44f, turned));
+                Aim(_head, _headForward, 42f * blend);
+                Aim(_leftEye, _leftForward, 30f * blend);
+                Aim(_rightEye, _rightForward, 30f * blend);
             }
 
             Vector3 eyes = (_leftEye.position + _rightEye.position) * 0.5f;
@@ -170,6 +178,8 @@ namespace FuXuanPet.Core.M0
                     _from = _planted[index];
                     _to = _root.TransformPoint(_rest[index]);
                     _to.y = _from.y;
+                    _fromRotation = _plantRotation[index];
+                    _toRotation = _root.rotation * _restRotation[index];
                     _stepYaw = yaw;
                     _stepEvent = "swing_started";
                 }
@@ -177,15 +187,28 @@ namespace FuXuanPet.Core.M0
 
             Vector3 left = _planted[0];
             Vector3 right = _planted[1];
+            Quaternion leftRotation = _plantRotation[0];
+            Quaternion rightRotation = _plantRotation[1];
             if (_swing >= 0)
             {
                 _phase = Mathf.Min(1f, _phase + dt / 0.30f);
                 Vector3 target = Vector3.Lerp(_from, _to, Mathf.SmoothStep(0f, 1f, _phase)) +
                     Vector3.up * (Mathf.Sin(_phase * Mathf.PI) * 0.055f);
-                if (_swing == 0) left = target; else right = target;
+                Quaternion rotation = Quaternion.Slerp(_fromRotation, _toRotation, Mathf.SmoothStep(0f, 1f, _phase));
+                if (_swing == 0)
+                {
+                    left = target;
+                    leftRotation = rotation;
+                }
+                else
+                {
+                    right = target;
+                    rightRotation = rotation;
+                }
                 if (_phase >= 1f)
                 {
                     _planted[_swing] = _to;
+                    _plantRotation[_swing] = _toRotation;
                     _footYaw[_swing] = _stepYaw;
                     _lastSwing = _swing;
                     _swing = -1;
@@ -194,8 +217,8 @@ namespace FuXuanPet.Core.M0
             }
 
             Vector3 forward = Quaternion.Euler(0f, yaw - _initialYaw, 0f) * Vector3.back;
-            float leftError = _legs[0].Solve(left, forward, 1f);
-            float rightError = _legs[1].Solve(right, forward, 1f);
+            float leftError = _legs[0].Solve(left, forward, 1f, leftRotation);
+            float rightError = _legs[1].Solve(right, forward, 1f, rightRotation);
             return new JObject { ["swing"] = _swing, ["event"] = _stepEvent,
                 ["leftAnkleErrorM"] = leftError, ["rightAnkleErrorM"] = rightError };
         }
