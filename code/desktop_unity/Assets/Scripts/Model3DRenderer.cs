@@ -379,12 +379,23 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
         // 将角色本地 Y=0 脚底锚定在 isolatedWorldOrigin + 行走/舞蹈贴地偏移
         bool grabProbeActive = _m0GrabProbe != null;
+        bool mouseGrabActive = grabProbeActive && _m0GrabProbe.IsMouse;
         if (grabProbeActive)
         {
             bool finished = _m0GrabProbe.Step(Time.realtimeSinceStartupAsDouble, dt);
             _m0GrabProbe.Present();
+            if (_m0GrabProbe.IsMouse && _m0GrabProbe.LimitReason != null && !_m0ReportedRefusal)
+            {
+                _m0ReportedRefusal = true;
+                FindObjectOfType<DragHandler>()?.ReportM0Refusal(_m0GrabProbe.LimitReason);
+            }
             if (finished)
             {
+                if (_m0GrabProbe.IsMouse)
+                {
+                    _pet.petX += Mathf.RoundToInt((_m0GrabProbe.Current?.RootPose.position.x ?? 0f) * pixelsPerMeter);
+                    _pet.isDragging = false;
+                }
                 _m0GrabProbe.Dispose();
                 _m0GrabProbe = null;
             }
@@ -402,7 +413,12 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
             calfSinkPx = 0f;
             visibleBodyHeightPx = targetHeightPx * 1.75f;
         }
-        float widthFactor = grabProbeActive ? 1.6f :
+        if (_m0GazeTurn != null)
+        {
+            calfSinkPx = 0f;
+            visibleBodyHeightPx = targetHeightPx * 1.28f;
+        }
+        float widthFactor = grabProbeActive || _m0GazeTurn != null ? 1.6f :
             ((_motionDirector != null && _motionDirector.IsPlayingAction) ? 1.48f : 0.96f);
         float cropWidthPx = Mathf.Max(OVERLAY_MIN_WIDTH_PX, targetHeightPx * widthFactor + OVERLAY_PADDING_PX * 2f);
         float cropHeightPx = Mathf.Max(OVERLAY_MIN_HEIGHT_PX, targetHeightPx + FOOT_BOTTOM_MARGIN_PX + OVERLAY_PADDING_PX + 28f);
@@ -420,7 +436,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
         float footScreenX = _pet.petX + _pet.petWidth * 0.5f;
         float footScreenY = _pet.petY + _pet.petHeight + verticalOffset;
-        if (grabProbeActive)
+        if ((grabProbeActive && !mouseGrabActive) || _m0GazeTurn != null)
         {
             footScreenX = Screen.width * 0.5f;
             footScreenY = _pet.GetGroundFloor() - Mathf.Max(36f, targetHeightPx * 0.18f);
@@ -892,7 +908,84 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
     }
 
     private FuXuanPet.Core.M0.M0AttentionProbe _m0AttentionProbe;
+    private FuXuanPet.Core.M0.M0GazeTurnView _m0GazeTurn;
     private FuXuanPet.Core.M0.M0GrabProbe _m0GrabProbe;
+    private bool _m0ReportedRefusal;
+    private Vector2 _m0MouseStart;
+    private float _m0PixelsPerMeter;
+
+    internal bool IsM0MouseGrabActive => _m0GrabProbe != null && _m0GrabProbe.IsMouse;
+
+    internal bool UsesM0MouseGrab => ChatManager.IsTestMode &&
+        System.Environment.GetEnvironmentVariable("FU_XUAN_M0_MOUSE") == "1";
+
+    private Vector3[] M0MouseAnchors()
+    {
+        Transform chest = _animator.GetBoneTransform(HumanBodyBones.Chest);
+        Transform left = _animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+        Transform right = _animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+        Vector3 shoulder = left != null && right != null ? Vector3.Lerp(right.position, chest.position, 0.24f) : chest.position;
+        Vector3 back = _modelRoot.transform.TransformDirection(_proceduralMotion.LocalCharacterForward);
+        Vector3 collar = chest.position + Vector3.up * 0.09f - back * 0.045f;
+        return new[] { shoulder, collar };
+    }
+
+    private Vector2 M0AnchorScreenPoint(Vector3 world)
+    {
+        Vector3 viewport = _overlayCamera.WorldToViewportPoint(world);
+        return new Vector2(_overlayDrawRect.x + viewport.x * _overlayDrawRect.width,
+            _overlayDrawRect.y + (1f - viewport.y) * _overlayDrawRect.height);
+    }
+
+    internal bool TryResolveM0MouseAnchor(Vector2 start, out Vector3 localAnchor)
+    {
+        localAnchor = Vector3.zero;
+        if (!UsesM0MouseGrab || !IsReady || _m0GrabProbe != null || _m0AttentionProbe != null ||
+            !FuXuanPet.Core.M0.M0GrabProbe.CanBind(_animator))
+            return false;
+
+        float radius = 0.036f * BASE_PIXEL_HEIGHT * modelScale;
+        foreach (Vector3 anchor in M0MouseAnchors())
+        {
+            if ((M0AnchorScreenPoint(anchor) - start).sqrMagnitude > radius * radius)
+                continue;
+            localAnchor = _modelRoot.transform.InverseTransformPoint(anchor);
+            return true;
+        }
+        return false;
+    }
+
+    internal bool TryStartM0MouseGrab(Vector2 start, Vector3 localAnchor)
+    {
+        if (!UsesM0MouseGrab || !IsReady || _m0GrabProbe != null || _m0AttentionProbe != null)
+            return false;
+
+        _m0MouseStart = start;
+        _m0PixelsPerMeter = BASE_PIXEL_HEIGHT * Mathf.Max(0.25f, modelScale) / Mathf.Max(0.5f, _modelHeightMeters);
+        _m0ReportedRefusal = false;
+        _pet.isDragging = true;
+        StartM0Grab(FuXuanPet.Core.M0.M0GrabProbe.Scenario.Mouse, _modelRoot.transform.TransformPoint(localAnchor));
+        return true;
+    }
+
+    internal bool TryGetM0MouseReplay(bool limit, out Vector2 start, out Vector2 end)
+    {
+        start = end = Vector2.zero;
+        if (!UsesM0MouseGrab || !IsReady || !FuXuanPet.Core.M0.M0GrabProbe.CanBind(_animator))
+            return false;
+        start = M0AnchorScreenPoint(M0MouseAnchors()[limit ? 1 : 0]);
+        float pixelsPerMeter = BASE_PIXEL_HEIGHT * Mathf.Max(0.25f, modelScale) / Mathf.Max(0.5f, _modelHeightMeters);
+        end = start + new Vector2(0.025f, limit ? -0.72f : -0.24f) * pixelsPerMeter;
+        return true;
+    }
+
+    internal void MoveM0MouseGrab(Vector2 screen)
+    {
+        Vector2 delta = (screen - _m0MouseStart) / Mathf.Max(1f, _m0PixelsPerMeter);
+        _m0GrabProbe?.MoveMouse(new Vector3(delta.x, -delta.y, 0f));
+    }
+
+    internal void ReleaseM0MouseGrab() => _m0GrabProbe?.ReleaseMouse();
 
     internal bool StartM0GrabProbe(string scenario)
     {
@@ -902,20 +995,34 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
             !System.Enum.IsDefined(typeof(FuXuanPet.Core.M0.M0GrabProbe.Scenario), mode))
             return false;
 
+        if (mode == FuXuanPet.Core.M0.M0GrabProbe.Scenario.Mouse)
+            return false;
+        StartM0Grab(mode, null);
+        return true;
+    }
+
+    private void StartM0Grab(FuXuanPet.Core.M0.M0GrabProbe.Scenario mode, Vector3? mouseAnchor)
+    {
         string name = "m0-grab-" + mode.ToString().ToLowerInvariant() + "-" + System.Guid.NewGuid().ToString("N").Substring(0, 8);
         string directory = System.IO.Path.Combine(DataPathConfig.DataRoot, "action_captures", name);
         System.IO.Directory.CreateDirectory(directory);
         string trace = System.IO.Path.Combine(directory, "trace.jsonl");
         _m0GrabProbe = new FuXuanPet.Core.M0.M0GrabProbe(_modelRoot.transform, _animator, mode,
-            Time.realtimeSinceStartupAsDouble, line => System.IO.File.AppendAllText(trace, line + "\n"));
-        StartSnapshotBurst(name, 7.4f, 15);
+            Time.realtimeSinceStartupAsDouble, line => System.IO.File.AppendAllText(trace, line + "\n"),
+            line => System.IO.File.AppendAllText(System.IO.Path.Combine(directory, "pose.jsonl"), line + "\n"), mouseAnchor);
+        if (_springBone != null)
+        {
+            string clothTrace = System.IO.Path.Combine(directory, "cloth.jsonl");
+            _springBone.M0ClothMeasurement = line => System.IO.File.AppendAllText(clothTrace, line + "\n");
+        }
+        StartSnapshotBurst(name, mode == FuXuanPet.Core.M0.M0GrabProbe.Scenario.Mouse ? 6f : 7.4f, 15);
         StartCoroutine(RunM0GrabProbe());
-        return true;
     }
 
     private System.Collections.IEnumerator RunM0GrabProbe()
     {
-        Behaviour[] poseWriters = { _animator, _proceduralMotion, _lookAtController, _springBone, _motionDirector };
+        Behaviour[] poseWriters = { _animator, _proceduralMotion, _lookAtController, _motionDirector };
+        if (_springBone != null) _springBone.M0SkirtGuard = true;
         var prior = new bool[poseWriters.Length];
         for (int i = 0; i < poseWriters.Length; i++)
         {
@@ -932,6 +1039,11 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         }
         finally
         {
+            if (_springBone != null)
+            {
+                _springBone.M0SkirtGuard = false;
+                _springBone.M0ClothMeasurement = null;
+            }
             for (int i = 0; i < poseWriters.Length; i++)
                 if (poseWriters[i] != null) poseWriters[i].enabled = prior[i];
         }
@@ -955,6 +1067,14 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         var probe = new FuXuanPet.Core.M0.M0AttentionProbe(interrupt, Time.realtimeSinceStartupAsDouble,
             line => System.IO.File.AppendAllText(trace, line + "\n"));
         _m0AttentionProbe = probe;
+        var stage = _modelRoot.AddComponent<FuXuanPet.Core.M0.M0GazeTurnView>();
+        string spatialTrace = System.IO.Path.Combine(directory, "space.jsonl");
+        if (stage.Initialize(_modelRoot.transform, _animator, _overlayCamera, _proceduralMotion.LocalCharacterForward,
+            () => _m0AttentionProbe != null && _m0AttentionProbe.HasGaze, () => _overlayDrawRect.size,
+            line => System.IO.File.AppendAllText(spatialTrace, line + "\n")))
+            _m0GazeTurn = stage;
+        else
+            Destroy(stage);
         StartSnapshotBurst(name, 5.5f, 15);
         StartCoroutine(FinishM0AttentionProbe(probe));
         return true;
@@ -965,7 +1085,13 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         while (!probe.Complete)
             yield return null;
 
+        float stepDeadline = Time.realtimeSinceStartup + 1f;
+        while (_m0GazeTurn != null && _m0GazeTurn.HasPendingStep && Time.realtimeSinceStartup < stepDeadline)
+            yield return null;
+
         _m0AttentionProbe = null;
+        if (_m0GazeTurn != null) Destroy(_m0GazeTurn);
+        _m0GazeTurn = null;
         SetEyeTarget(null, null);
     }
 

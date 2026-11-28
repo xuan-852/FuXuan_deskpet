@@ -8,7 +8,7 @@ namespace FuXuanPet.Core.M0
     // An isolated articulated PhysX fixture. The rendered rig reads the proxies after each step.
     internal sealed class M0GrabProbe : IDisposable
     {
-        internal enum Scenario { Side, Lift, Leg }
+        internal enum Scenario { Side, Lift, Leg, Mouse }
 
         private const float StepSeconds = 1f / 120f;
         private const double GrabAt = 0.65;
@@ -32,6 +32,22 @@ namespace FuXuanPet.Core.M0
         private readonly M0Trace _trace;
         private readonly BodyControl _control = new BodyControl();
         private readonly double _startTime;
+        private readonly M0TwoBoneLeg _leftIk;
+        private readonly M0TwoBoneLeg _rightIk;
+        private readonly Transform _chest;
+        private readonly Transform _leftArm;
+        private readonly Transform _rightArm;
+        private readonly Quaternion _chestRest;
+        private readonly Quaternion _leftArmRest;
+        private readonly Quaternion _rightArmRest;
+        private readonly Action<string> _poseMeasurements;
+        private float? _touchdownHeight;
+        private Vector3 _mouseDelta;
+        private bool _mouseRelease;
+        private double _mouseReleasedAt;
+        private string _releaseReason;
+        public bool IsMouse => _scenario == Scenario.Mouse;
+        public string LimitReason => _releaseReason;
         private readonly Vector3 _torsoStart;
 
         private GrabConstraint? _grab;
@@ -67,7 +83,7 @@ namespace FuXuanPet.Core.M0
             return true;
         }
 
-        public M0GrabProbe(Transform root, Animator animator, Scenario scenario, double now, Action<string> log)
+        public M0GrabProbe(Transform root, Animator animator, Scenario scenario, double now, Action<string> log, Action<string> poseMeasurements = null, Vector3? mouseAnchor = null)
         {
             _root = root;
             _origin = root.position;
@@ -75,12 +91,19 @@ namespace FuXuanPet.Core.M0
             _scenario = scenario;
             _startTime = now;
             _trace = new M0Trace(log);
+            _poseMeasurements = poseMeasurements;
             _scene = SceneManager.CreateScene("FuXuan M0 Physics " + Guid.NewGuid().ToString("N"),
                 new CreateSceneParameters(LocalPhysicsMode.Physics3D));
             _physics = _scene.GetPhysicsScene();
 
             Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
             Transform chest = animator.GetBoneTransform(HumanBodyBones.Chest);
+            _chest = chest;
+            _leftArm = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            _rightArm = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+            _chestRest = chest.localRotation;
+            _leftArmRest = _leftArm != null ? _leftArm.localRotation : Quaternion.identity;
+            _rightArmRest = _rightArm != null ? _rightArm.localRotation : Quaternion.identity;
             Transform leftFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
             Transform rightFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
             float ankleHeight = Mathf.Min(leftFoot.position.y, rightFoot.position.y) - _origin.y;
@@ -106,7 +129,11 @@ namespace FuXuanPet.Core.M0
             }
 
             _torsoStart = _torso.Body.position;
+            _leftIk = new M0TwoBoneLeg(_leftThigh.BoneTransform, _leftShin.BoneTransform, _leftFoot.BoneTransform);
+            _rightIk = new M0TwoBoneLeg(_rightThigh.BoneTransform, _rightShin.BoneTransform, _rightFoot.BoneTransform);
             _grabbed = scenario == Scenario.Leg ? _leftShin : _torso;
+            if (mouseAnchor.HasValue)
+                BeginGrab(mouseAnchor.Value - _origin, 0.0);
         }
 
         public bool Step(double now, float dt)
@@ -118,32 +145,49 @@ namespace FuXuanPet.Core.M0
                 _simulationTime += StepSeconds;
                 Tick(_simulationTime);
             }
-            return now - _startTime >= 7.5;
+            return IsMouse ? _released && (_recovered || _simulationTime - _mouseReleasedAt > 4.5)
+                : now - _startTime >= 7.5;
+        }
+
+        public void MoveMouse(Vector3 delta) { _mouseDelta = delta; }
+        public void ReleaseMouse() { _mouseRelease = true; }
+
+        private void BeginGrab(Vector3 anchor, double age)
+        {
+            _control.TryTakeControl(ControlAuthority.UserGrab);
+            Vector3 local = _grabbed.Body.transform.InverseTransformPoint(anchor);
+            _targetStart = anchor;
+            _liftTargetY = _torso.Body.worldCenterOfMass.y + 0.82f;
+            _grab = new GrabConstraint(1, _grabbed.Bone, local, new StagePoint(_targetStart, 1));
+            _controlEvent = _trace.Record("Arbiter", "grab_engaged", age, _control.Current.Epoch, _version,
+                $"point constraint on {_grabbed.Bone}", new[] { _previousCommit });
         }
 
         private void Tick(double age)
         {
-            if (!_grab.HasValue && !_released && age >= GrabAt)
+            if (!IsMouse && !_grab.HasValue && !_released && age >= GrabAt)
+                BeginGrab(_scenario == Scenario.Leg ? _leftFoot.Body.position :
+                    _torso.Body.worldCenterOfMass + Vector3.up * 0.12f, age);
+
+            if (IsMouse && !_released)
             {
-                _control.TryTakeControl(ControlAuthority.UserGrab);
-                Vector3 local = _scenario == Scenario.Leg
-                    ? _grabbed.Body.transform.InverseTransformPoint(_leftFoot.Body.position)
-                    : _grabbed.Body.transform.InverseTransformPoint(_torso.Body.worldCenterOfMass + Vector3.up * 0.12f);
-                _targetStart = _grabbed.Body.transform.TransformPoint(local);
-                _liftTargetY = _torso.Body.worldCenterOfMass.y + 0.82f;
-                _grab = new GrabConstraint(1, _grabbed.Bone, local, new StagePoint(_targetStart, 1));
-                _controlEvent = _trace.Record("Arbiter", "grab_engaged", age, _control.Current.Epoch, _version,
-                    $"point constraint on {_grabbed.Bone}", new[] { _previousCommit });
+                float tilt = Vector3.Angle(_torso.Body.rotation * Vector3.up, Vector3.up);
+                if (_mouseDelta.y > 0.55f)
+                    _releaseReason = "grab_height_limit";
+                else if (tilt > 38f)
+                    _releaseReason = "grab_tilt_limit";
             }
-            if (!_released && age >= ReleaseAt)
+            if (!_released && (IsMouse ? _mouseRelease || _releaseReason != null : age >= ReleaseAt))
             {
                 _grab = null;
                 _released = true;
+                _mouseReleasedAt = age;
                 if (_previousDrive >= 0.99f && (_leftFoot.Contacts.HasContact || _rightFoot.Contacts.HasContact))
                     _supportAge = LandingDriveRampSeconds;
                 _control.TryRelease(_control.Current);
                 _controlEvent = _trace.Record("Arbiter", "grab_released", age, _control.Current.Epoch, _version,
-                    "point constraint removed; linear and angular momentum retained", new[] { _controlEvent, _previousCommit });
+                    _releaseReason ?? "point constraint removed; linear and angular momentum retained",
+                    new[] { _controlEvent, _previousCommit });
             }
 
             _lastGrabForce = Vector3.zero;
@@ -166,7 +210,39 @@ namespace FuXuanPet.Core.M0
             _leftFoot.Contacts.Clear();
             _rightFoot.Contacts.Clear();
             _physics.Simulate(StepSeconds);
+            if (_released && Quaternion.Angle(_torso.Body.rotation, _torso.InitialRotation) < 55f)
+            {
+                FootContact left = _leftFoot.Contacts.Read(_leftFoot.Body);
+                FootContact right = _rightFoot.Contacts.Read(_rightFoot.Body);
+                if (left.HasContact || right.HasContact)
+                    _touchdownHeight ??= _torso.Body.position.y;
+                PinContact(_leftFoot, left);
+                PinContact(_rightFoot, right);
+            }
+            UpdateAerialBias(!_leftFoot.Contacts.HasContact && !_rightFoot.Contacts.HasContact);
             Publish(age, drive, incomingVerticalSpeed);
+        }
+
+        private static void PinContact(Segment foot, FootContact contact)
+        {
+            if (!contact.HasContact || foot.Pin != null)
+                return;
+
+            ConfigurableJoint pin = foot.Body.gameObject.AddComponent<ConfigurableJoint>();
+            pin.autoConfigureConnectedAnchor = false;
+            pin.anchor = foot.Body.transform.InverseTransformPoint(contact.Point);
+            pin.connectedAnchor = contact.Point;
+            pin.xMotion = pin.yMotion = pin.zMotion = ConfigurableJointMotion.Locked;
+            pin.angularXMotion = pin.angularYMotion = pin.angularZMotion = ConfigurableJointMotion.Free;
+            foot.Pin = pin;
+        }
+
+        private void UpdateAerialBias(bool airborne)
+        {
+            _leftThigh.Joint.targetRotation = airborne ? Quaternion.Euler(0f, 0f, 3f) : Quaternion.identity;
+            _rightThigh.Joint.targetRotation = airborne ? Quaternion.Euler(0f, 0f, -3f) : Quaternion.identity;
+            _leftShin.Joint.targetRotation = airborne ? Quaternion.Euler(-8f, 0f, 0f) : Quaternion.identity;
+            _rightShin.Joint.targetRotation = _leftShin.Joint.targetRotation;
         }
 
         private static float LandingSupportStrength(float supportAge)
@@ -188,7 +264,7 @@ namespace FuXuanPet.Core.M0
             Vector3 delta = _scenario == Scenario.Side
                 ? new Vector3(0.045f, 0f, 0f)
                 : new Vector3(0.09f, _liftTargetY - _targetStart.y, 0f);
-            Vector3 target = _targetStart + delta * progress;
+            Vector3 target = _targetStart + (IsMouse ? _mouseDelta : delta * progress);
             _grab = new GrabConstraint(constraint.Id, constraint.Bone, constraint.LocalAnchor, new StagePoint(target, 1));
             Vector3 anchor = _grabbed.Body.transform.TransformPoint(constraint.LocalAnchor);
             _lastGrabForce = Vector3.ClampMagnitude((target - anchor) * 3800f -
@@ -321,6 +397,31 @@ namespace FuXuanPet.Core.M0
                         _origin + computed.position + computed.rotation * state.LocalPose.position,
                         computed.rotation * state.LocalPose.rotation * segment.RigRotation);
             }
+
+            float leftError = ApplyFootIk(_leftIk, _leftFoot);
+            float rightError = ApplyFootIk(_rightIk, _rightFoot);
+            float compression = _touchdownHeight.HasValue
+                ? Mathf.Clamp01((_touchdownHeight.Value - _torso.Body.position.y) / 0.14f) : 0f;
+            _chest.localRotation = Quaternion.AngleAxis(7f * compression, _chest.parent.InverseTransformDirection(_root.right)) * _chestRest;
+            if (_leftArm != null)
+                _leftArm.localRotation = Quaternion.AngleAxis(5f * compression, _leftArm.parent.InverseTransformDirection(_root.forward)) * _leftArmRest;
+            if (_rightArm != null)
+                _rightArm.localRotation = Quaternion.AngleAxis(-5f * compression, _rightArm.parent.InverseTransformDirection(_root.forward)) * _rightArmRest;
+
+            _poseMeasurements?.Invoke(new JObject
+            {
+                ["bodyVersion"] = Current.Version, ["time"] = Current.Timestamp,
+                ["leftPinned"] = _leftFoot.Pin != null, ["rightPinned"] = _rightFoot.Pin != null,
+                ["leftAnkleErrorM"] = leftError, ["rightAnkleErrorM"] = rightError, ["compression"] = compression
+            }.ToString(Newtonsoft.Json.Formatting.None));
+        }
+
+        private float ApplyFootIk(M0TwoBoneLeg ik, Segment foot)
+        {
+            if (foot.Pin == null)
+                return 0f;
+            Vector3 ankle = foot.Pin.connectedAnchor - foot.Body.rotation * foot.Pin.anchor;
+            return ik.Solve(_origin + ankle, _rootRotation * Vector3.forward, 1f);
         }
 
         public void Dispose()
@@ -413,6 +514,7 @@ namespace FuXuanPet.Core.M0
             public readonly Quaternion RigRotation;
             public Collider Collider;
             public ConfigurableJoint Joint;
+            public ConfigurableJoint Pin;
             public M0FootContacts Contacts;
 
             public Segment(CanonicalBone bone, Transform boneTransform, Rigidbody body)

@@ -132,6 +132,8 @@ public class FuXuanSpringBone : MonoBehaviour
     private bool _warmedUp;
 
     public float ImportedMotionWeight { get; set; }
+    internal bool M0SkirtGuard { get; set; }
+    internal System.Action<string> M0ClothMeasurement { get; set; }
     public bool IsGrounded { get; set; } = true;
     public float GroundHeight { get; set; }
     public bool HasOfficialPhysicsSpec { get; private set; }
@@ -652,6 +654,20 @@ public class FuXuanSpringBone : MonoBehaviour
                     if (Vector3.Dot(coneCenter, direction) < minDot)
                         direction = Vector3.RotateTowards(coneCenter, direction, maxAim, 0f);
 
+                    if (M0SkirtGuard && node.Category == "skirt")
+                    {
+                        foreach (ColliderContact contact in node.Contacts)
+                        {
+                            if (!contact.Collider.IsLeg) continue;
+                            direction = ProjectHairContact(anchor, direction, node.SegmentLength * 0.5f, contact, contact.MidpointRadius);
+                            direction = ProjectHairContact(anchor, direction, node.SegmentLength, contact, contact.Radius);
+                        }
+                        if (direction.y > 0f)
+                        {
+                            Vector3 horizontal = Vector3.ProjectOnPlane(direction, Vector3.up);
+                            direction = horizontal.sqrMagnitude > 1e-8f ? horizontal.normalized : Vector3.down;
+                        }
+                    }
                     node.CurTipWorld = anchor + direction * node.SegmentLength;
                     bone.rotation = Quaternion.FromToRotation(rawRestDirection, direction) * restRotation;
                 }
@@ -671,6 +687,33 @@ public class FuXuanSpringBone : MonoBehaviour
                 }
             }
         }
+        ReportM0Cloth();
+    }
+
+    private void ReportM0Cloth()
+    {
+        if (!M0SkirtGuard || M0ClothMeasurement == null)
+            return;
+        float maxUp = -1f;
+        float maxLegPenetration = 0f;
+        int legPairs = 0;
+        foreach (ChainNode node in _nodes)
+        {
+            if (node.Category != "skirt" || node.FollowsAnimatedPose) continue;
+            Vector3 anchor = node.Bone.position;
+            Vector3 tip = node.CurTipWorld;
+            maxUp = Mathf.Max(maxUp, (tip - anchor).normalized.y);
+            foreach (ColliderContact contact in node.Contacts)
+            {
+                if (!contact.Collider.IsLeg) continue;
+                legPairs++;
+                maxLegPenetration = Mathf.Max(maxLegPenetration,
+                    Vector3.Distance(tip, PushPointOutOfSegment(tip, contact.Collider.WorldP0, contact.Collider.WorldP1, contact.Radius)));
+            }
+        }
+        M0ClothMeasurement(new Newtonsoft.Json.Linq.JObject { ["time"] = Time.realtimeSinceStartupAsDouble,
+            ["maxSkirtUpDot"] = maxUp, ["legPairs"] = legPairs, ["maxLegTipPenetrationM"] = maxLegPenetration }
+            .ToString(Newtonsoft.Json.Formatting.None));
     }
 
     private static Vector3 ComputeGravityDrapedDirection(string category, Vector3 rawRestDir, float imported, int depth)

@@ -386,7 +386,14 @@ public class DragHandler : MonoBehaviour
     {
         _isClickCandidate = true;
         _isDragging = false;
-        _pet.isDragging = false;
+        _m0Anchor = null;
+        Model3DRenderer model = _renderer as Model3DRenderer;
+        if (_renderer is HybridRenderer hybrid && hybrid.IsUsing3D)
+            model = hybrid.model3DRenderer;
+        if (model == null || !model.IsM0MouseGrabActive)
+            _pet.isDragging = false;
+        if (model != null && model.TryResolveM0MouseAnchor(mousePos, out Vector3 anchor))
+            _m0Anchor = anchor;
         _dragStartMouse = mousePos;
         _lastMousePos = mousePos;
         _dragPosition = new Vector2(_pet.petX, _pet.petY);
@@ -401,11 +408,39 @@ public class DragHandler : MonoBehaviour
         _window?.SetClickThrough(false);
     }
 
+    private Model3DRenderer _m0PointerModel;
+    private Vector3? _m0Anchor;
+
+    internal void ReportM0Refusal(string reason)
+    {
+        OnInteraction?.Invoke("grab-refused:" + reason);
+    }
+
     private void ApplyPointerPosition(Vector2 mousePos)
     {
         if (!_isClickCandidate) return;
 
         Vector2 deltaFromStart = mousePos - _dragStartMouse;
+        if (_m0PointerModel != null)
+        {
+            _m0PointerModel.MoveM0MouseGrab(mousePos);
+            return;
+        }
+        if (!_isDragging && deltaFromStart.magnitude >= dragThreshold)
+        {
+            Model3DRenderer model = _renderer as Model3DRenderer;
+            if (_renderer is HybridRenderer m0Hybrid && m0Hybrid.IsUsing3D)
+                model = m0Hybrid.model3DRenderer;
+            if (model != null && model.UsesM0MouseGrab)
+            {
+                if (_m0Anchor.HasValue && model.TryStartM0MouseGrab(_dragStartMouse, _m0Anchor.Value))
+                {
+                    _m0PointerModel = model;
+                    model.MoveM0MouseGrab(mousePos);
+                }
+                return;
+            }
+        }
         if (!_isDragging && deltaFromStart.magnitude >= dragThreshold)
         {
             Live2DRenderer live2DRenderer = _renderer as Live2DRenderer;
@@ -480,6 +515,13 @@ public class DragHandler : MonoBehaviour
 
     private void EndPointerInteraction(bool applyThrow)
     {
+        if (_m0PointerModel != null)
+        {
+            _m0PointerModel.ReleaseM0MouseGrab();
+            _m0PointerModel = null;
+            _isClickCandidate = false;
+            return;
+        }
         if (_isDragging)
         {
             if (_pet != null)
@@ -538,6 +580,13 @@ public class DragHandler : MonoBehaviour
 
     private void AbortPointerInteraction()
     {
+        if (_m0PointerModel != null)
+        {
+            _m0PointerModel.ReleaseM0MouseGrab();
+            _m0PointerModel = null;
+            _isClickCandidate = false;
+            return;
+        }
         // Stop the simulated producer before clearing state or its next frame can
         // write through after the drag lease has been released.
         if (_simulatedDragRoutine != null)
