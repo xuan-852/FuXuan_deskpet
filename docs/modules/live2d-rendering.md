@@ -325,6 +325,12 @@ Set-Content "$env:TEMP\fuxuan_smoke_test\inbox.txt" '@@sim:drag:offset:120,20,12
 
 - `grab-lift` 的隔离物理场景仍按固定步长求解。呈现层在相邻物理快照间插值，再执行锁脚 IK 和衣发更新。落地的侧倾扶正由骨盆马达承担，脚锁只在呈现层使用，屈膝和髋部后坐由垂直下沉驱动，恢复时平滑交还 IK 权重。
 
+### M1.1 物理落地与动画切片（隔离验证）
+
+- 用独立测试数据目录启动 3D 桌宠，经 inbox 发送 `@@sim:m1:landing` 连续复现低、高两次释放。原 M0 探针、DAG 和控制权协议独立保留。
+- M1 测试体由 Unity 固定步和 Rigidbody 插值驱动。实际支撑碰撞发布 `OnLanded`、冲击强度、垂直速度和相对落差。`Update` 采样并混合动画层，随后由既有 `LateUpdate` 顺序完成注视和衣发更新。M1 的落地骨骼姿态由切片驱动。
+- 在 `Assets/Resources/M1/LandingProfile.asset` 的 Landing Cushion Clip 槽可替换默认 0.6 秒切片，并调节淡入、淡出和曲线。同骨架路径的 Generic 切片和可重定向的 Humanoid 切片分别走对应的采样模式。切片首帧作为混合参考，模型根位置由物理保留。编辑器菜单 `Tools/Fu Xuan/M1/Regenerate landing placeholder` 只再生占位切片并在首次生成时创建默认配置。
+
 ## 三、开发历史迭代
 
 | 版本 | 日期 | 变更 |

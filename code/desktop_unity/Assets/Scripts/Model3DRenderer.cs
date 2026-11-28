@@ -316,6 +316,55 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         }
     }
 
+    [Header("M1 landing animation")]
+    [SerializeField] private FuXuanPet.Core.M1.M1LandingProfile landingProfile;
+
+    private FuXuanPet.Core.M1.M1LandingDemo _m1LandingDemo;
+    private FuXuanPet.Core.M1.M1AnimationBridge _m1LandingBridge;
+    private bool _m1RestoreProcedural;
+    private Quaternion _m1LandingFacing;
+    private Color _m1PriorCameraColor;
+
+    internal bool StartM1LandingProbe()
+    {
+        if (!ChatManager.IsTestMode || !IsReady || !_overlayOwnerActive || _m1LandingDemo != null ||
+            _m0GrabProbe != null || _m0AttentionProbe != null || _animator == null || !_animator.isHuman)
+            return false;
+
+        var profile = landingProfile != null ? landingProfile :
+            Resources.Load<FuXuanPet.Core.M1.M1LandingProfile>("M1/LandingProfile");
+        AnimationClip clip = profile != null ? profile.landingCushionClip : null;
+        if (clip == null || clip.legacy || clip.length <= 0f)
+            return false;
+
+        _m1LandingFacing = _modelRoot.transform.rotation;
+        _m1PriorCameraColor = _overlayCamera.backgroundColor;
+        _overlayCamera.backgroundColor = new Color(0.12f, 0.105f, 0.145f, 1f);
+        _m1RestoreProcedural = _proceduralMotion.enabled;
+        _proceduralMotion.enabled = false;
+        _m1LandingDemo = FuXuanPet.Core.M1.M1LandingDemo.Create();
+        _m1LandingBridge = new FuXuanPet.Core.M1.M1AnimationBridge(_animator,
+            _m1LandingDemo.Contact, clip, profile.fadeIn, profile.fadeOut, profile.blendCurve);
+        return true;
+    }
+
+    private void Update()
+    {
+        _m1LandingBridge?.UpdatePose(Time.deltaTime);
+    }
+
+    private void FinishM1LandingProbe()
+    {
+        if (_m1LandingBridge == null && _m1LandingDemo == null) return;
+        _m1LandingBridge?.Dispose();
+        _m1LandingBridge = null;
+        if (_overlayCamera != null) _overlayCamera.backgroundColor = _m1PriorCameraColor;
+        if (_proceduralMotion != null)
+            _proceduralMotion.enabled = _m1RestoreProcedural;
+        if (_m1LandingDemo != null) Destroy(_m1LandingDemo.gameObject);
+        _m1LandingDemo = null;
+    }
+
     private void LateUpdate()
     {
         if (!_loaded || _modelRoot == null || !_overlayOwnerActive) return;
@@ -378,6 +427,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         Vector3 worldRootXZ = Quaternion.Euler(0f, _smoothYaw, 0f) * localRootXZ;
 
         // 将角色本地 Y=0 脚底锚定在 isolatedWorldOrigin + 行走/舞蹈贴地偏移
+        bool m1LandingActive = _m1LandingDemo != null;
         bool grabProbeActive = _m0GrabProbe != null;
         bool mouseGrabActive = grabProbeActive && _m0GrabProbe.IsMouse;
         if (grabProbeActive)
@@ -400,6 +450,16 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
                 _m0GrabProbe = null;
             }
         }
+        else if (m1LandingActive)
+        {
+            _modelRoot.transform.SetPositionAndRotation(
+                isolatedWorldOrigin + Vector3.up * _m1LandingDemo.VisualHeight, _m1LandingFacing);
+            if (_m1LandingDemo.Finished)
+            {
+                Debug.Log("[M1Landing] low/high comparison complete");
+                FinishM1LandingProbe();
+            }
+        }
         else
         {
             _modelRoot.transform.position = isolatedWorldOrigin + worldRootXZ + Vector3.up * bounceM;
@@ -408,7 +468,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         _modelRoot.transform.localScale = Vector3.one;
 
         // 局部叠加相机尺寸：舞蹈/动作期间适当放宽左右边距，防止宽展挥手、踢腿与长飘带被 RT 裁切
-        if (grabProbeActive)
+        if (grabProbeActive || m1LandingActive)
         {
             calfSinkPx = 0f;
             visibleBodyHeightPx = targetHeightPx * 1.75f;
@@ -418,7 +478,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
             calfSinkPx = 0f;
             visibleBodyHeightPx = targetHeightPx * 1.28f;
         }
-        float widthFactor = grabProbeActive || _m0GazeTurn != null ? 1.6f :
+        float widthFactor = grabProbeActive || m1LandingActive || _m0GazeTurn != null ? 1.6f :
             ((_motionDirector != null && _motionDirector.IsPlayingAction) ? 1.48f : 0.96f);
         float cropWidthPx = Mathf.Max(OVERLAY_MIN_WIDTH_PX, targetHeightPx * widthFactor + OVERLAY_PADDING_PX * 2f);
         float cropHeightPx = Mathf.Max(OVERLAY_MIN_HEIGHT_PX, targetHeightPx + FOOT_BOTTOM_MARGIN_PX + OVERLAY_PADDING_PX + 28f);
@@ -436,12 +496,14 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
         float footScreenX = _pet.petX + _pet.petWidth * 0.5f;
         float footScreenY = _pet.petY + _pet.petHeight + verticalOffset;
-        if ((grabProbeActive && !mouseGrabActive) || _m0GazeTurn != null)
+        if ((grabProbeActive && !mouseGrabActive) || m1LandingActive || _m0GazeTurn != null)
         {
             footScreenX = Screen.width * 0.5f;
             footScreenY = _pet.GetGroundFloor() - Mathf.Max(36f, targetHeightPx * 0.18f);
         }
         UpdateSpringBoneScreenMotion(new Vector2(footScreenX, -footScreenY), pixelsPerMeter, dt);
+        if (_m1LandingDemo != null && _springBone != null)
+            _springBone.IsGrounded = _m1LandingDemo.Contact.IsGrounded;
 
         if (_motionDirector != null && _motionDirector.NeedsGroundAnchor)
         {
@@ -480,7 +542,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         _overlayCamera.aspect = (float)_overlayWidth / Mathf.Max(1, _overlayHeight);
         _overlayCamera.transform.position = isolatedWorldOrigin + new Vector3(worldOffsetX, camCenterYFromFeet, -camDist);
         _overlayCamera.transform.rotation = Quaternion.identity;
-        if (_m0GrabProbe != null && _m0GrabProbe.IsLift && CaptureLiftExternally)
+        if (m1LandingActive || (_m0GrabProbe != null && _m0GrabProbe.IsLift && CaptureLiftExternally))
         {
             Quaternion inspectionAngle = Quaternion.Euler(0f, -23f, 0f);
             _overlayCamera.transform.SetPositionAndRotation(
@@ -843,6 +905,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     private void OnDestroy()
     {
+        FinishM1LandingProbe();
         _m0GrabProbe?.Dispose();
         _m0GrabProbe = null;
         _overlayOwnerActive = false;

@@ -673,6 +673,14 @@ public static class RuntimeInputSimulator
             return true;
         }
 
+        if (body.Equals("m1:landing", StringComparison.OrdinalIgnoreCase))
+        {
+            Model3DRenderer m1Renderer = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            bool started = m1Renderer != null && m1Renderer.StartM1LandingProbe();
+            Debug.Log($"[TestInbox] {body} started={started}");
+            return true;
+        }
+
         if (body.Equals("m0:mouse:normal", StringComparison.OrdinalIgnoreCase) ||
             body.Equals("m0:mouse:limit", StringComparison.OrdinalIgnoreCase))
         {
