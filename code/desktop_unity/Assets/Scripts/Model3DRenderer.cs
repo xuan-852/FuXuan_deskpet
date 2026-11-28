@@ -347,6 +347,18 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
             _lastWalkFacingSign = 0f;
 
         float desiredYawOffset = _lastWalkFacingSign * -32f; // ±32° 让走路兼顾侧面步态与正脸表情
+        if (_m0AttentionProbe != null)
+        {
+            _m0AttentionProbe.Step(Time.realtimeSinceStartupAsDouble, dt,
+                _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg,
+                Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw));
+            Vector2 gaze = _m0AttentionProbe.Gaze;
+            _lookAtController.SetGazeTarget(_m0AttentionProbe.HasGaze ? (float?)gaze.x : null,
+                _m0AttentionProbe.HasGaze ? (float?)gaze.y : null);
+            _expressionController?.SetEyeTarget(_m0AttentionProbe.HasGaze ? (float?)gaze.x : null,
+                _m0AttentionProbe.HasGaze ? (float?)gaze.y : null);
+            desiredYawOffset = _m0AttentionProbe.YawOffset;
+        }
         float targetYaw = _frontFacingYaw + desiredYawOffset;
         float prevYaw = _smoothYaw;
         _smoothYaw = Mathf.LerpAngle(_smoothYaw, targetYaw, dt * 8f);
@@ -852,8 +864,43 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         _expressionController?.PlayExpression("confused", 1.8f);
     }
 
+    private FuXuanPet.Core.M0.M0AttentionProbe _m0AttentionProbe;
+
+    internal bool StartM0AttentionProbe(bool interrupt)
+    {
+        if (!ChatManager.IsTestMode || !IsReady || _lookAtController == null ||
+            _m0AttentionProbe != null)
+            return false;
+
+        string name = interrupt ? "m0-attention-interrupt" : "m0-attention-control";
+        string directory = System.IO.Path.Combine(DataPathConfig.DataRoot, "action_captures", name);
+        if (System.IO.Directory.Exists(directory))
+        {
+            directory += "-" + System.Guid.NewGuid().ToString("N");
+            name = System.IO.Path.GetFileName(directory);
+        }
+        System.IO.Directory.CreateDirectory(directory);
+        string trace = System.IO.Path.Combine(directory, "trace.jsonl");
+        var probe = new FuXuanPet.Core.M0.M0AttentionProbe(interrupt, Time.realtimeSinceStartupAsDouble,
+            line => System.IO.File.AppendAllText(trace, line + "\n"));
+        _m0AttentionProbe = probe;
+        StartSnapshotBurst(name, 5.5f, 15);
+        StartCoroutine(FinishM0AttentionProbe(probe));
+        return true;
+    }
+
+    private System.Collections.IEnumerator FinishM0AttentionProbe(FuXuanPet.Core.M0.M0AttentionProbe probe)
+    {
+        while (!probe.Complete)
+            yield return null;
+
+        _m0AttentionProbe = null;
+        SetEyeTarget(null, null);
+    }
+
     public void SetEyeTarget(float? targetX, float? targetY)
     {
+        if (_m0AttentionProbe != null) return;
         _lookAtController?.SetGazeTarget(targetX, targetY);
         _expressionController?.SetEyeTarget(targetX, targetY);
     }

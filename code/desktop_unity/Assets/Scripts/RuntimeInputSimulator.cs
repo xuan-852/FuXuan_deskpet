@@ -673,6 +673,16 @@ public static class RuntimeInputSimulator
             return true;
         }
 
+        if (body.Equals("m0:attention:control", StringComparison.OrdinalIgnoreCase) ||
+            body.Equals("m0:attention:interrupt", StringComparison.OrdinalIgnoreCase))
+        {
+            Model3DRenderer renderer = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            bool started = renderer != null &&
+                renderer.StartM0AttentionProbe(body.EndsWith(":interrupt", StringComparison.OrdinalIgnoreCase));
+            Debug.Log($"[TestInbox] {body} started={started}");
+            return true;
+        }
+
         if (body.StartsWith("3dgaze:", StringComparison.OrdinalIgnoreCase))
         {
             string spec = body.Substring("3dgaze:".Length).Trim();
