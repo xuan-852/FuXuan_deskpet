@@ -45,9 +45,11 @@ namespace FuXuanPet.Core.M0
         private double _simulationTime;
         private bool _released;
         private bool _recovered;
-        private bool _recoversUpright;
+        private const float LandingDriveRampSeconds = 0.32f;
+        private float _supportAge;
         private float _settledSeconds;
-        private bool? _braced;
+        private float _previousDrive = -1f;
+        private bool _landingLogged;
 
         public BodyStateSnapshot Current { get; private set; }
 
@@ -88,6 +90,7 @@ namespace FuXuanPet.Core.M0
             ground.center = new Vector3(0f, floor - 0.25f, 0f);
 
             _torso = MakeSegment(CanonicalBone.Hips, hips, chest.position - hips.position, 35f, 0.115f);
+            _torso.Body.maxAngularVelocity = 4f;
             _leftThigh = MakeLeg(animator, CanonicalBone.UpperLegLeft, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, 5f, 0.06f, _torso);
             _rightThigh = MakeLeg(animator, CanonicalBone.UpperLegRight, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, 5f, 0.06f, _torso);
             _leftShin = MakeLeg(animator, CanonicalBone.LowerLegLeft, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, 3f, 0.045f, _leftThigh);
@@ -136,6 +139,8 @@ namespace FuXuanPet.Core.M0
             {
                 _grab = null;
                 _released = true;
+                if (_previousDrive >= 0.99f && (_leftFoot.Contacts.HasContact || _rightFoot.Contacts.HasContact))
+                    _supportAge = LandingDriveRampSeconds;
                 _control.TryRelease(_control.Current);
                 _controlEvent = _trace.Record("Arbiter", "grab_released", age, _control.Current.Epoch, _version,
                     "point constraint removed; linear and angular momentum retained", new[] { _controlEvent, _previousCommit });
@@ -146,26 +151,40 @@ namespace FuXuanPet.Core.M0
                 ApplyGrab((float)(age - GrabAt));
 
             bool stands = _leftFoot.Contacts.HasContact || _rightFoot.Contacts.HasContact;
-            bool nearFloor = _torso.Body.position.y <= _torsoStart.y + 0.055f;
-            if (_released && (stands || nearFloor))
-                _recoversUpright = true;
+            if (_released)
+                _supportAge = stands ? _supportAge + StepSeconds : 0f;
             bool supportCompatibleGrab = _grab.HasValue && stands &&
                 _grab.Value.Target.Position.y <= _targetStart.y + 0.035f;
-            bool brace = (!_released && !_grab.HasValue) || _recoversUpright || supportCompatibleGrab;
-            UpdateLegDrive(brace);
-            if (brace)
-                ApplyBalance();
+            float drive = _released
+                ? LandingSupportStrength(_supportAge)
+                : (!_grab.HasValue || supportCompatibleGrab ? 1f : 0f);
+            UpdateLegDrive(drive);
+            if (drive > 0f)
+                ApplyBalance(drive, _released);
 
+            float incomingVerticalSpeed = _torso.Body.velocity.y;
             _leftFoot.Contacts.Clear();
             _rightFoot.Contacts.Clear();
             _physics.Simulate(StepSeconds);
-            Publish(age);
+            Publish(age, drive, incomingVerticalSpeed);
+        }
+
+        private static float LandingSupportStrength(float supportAge)
+        {
+            // Catch the first loaded step with a compliant drive, then build up standing strength.
+            const float catchSeconds = 0.065f;
+            const float catchStrength = 0.40f;
+            if (supportAge <= catchSeconds)
+                return Mathf.SmoothStep(0f, catchStrength, supportAge / catchSeconds);
+
+            return Mathf.SmoothStep(catchStrength, 1f,
+                Mathf.Clamp01((supportAge - catchSeconds) / (LandingDriveRampSeconds - catchSeconds)));
         }
 
         private void ApplyGrab(float elapsed)
         {
             GrabConstraint constraint = _grab.Value;
-            float progress = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / 0.72f));
+            float progress = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / 1.05f));
             Vector3 delta = _scenario == Scenario.Side
                 ? new Vector3(0.045f, 0f, 0f)
                 : new Vector3(0.09f, _liftTargetY - _targetStart.y, 0f);
@@ -177,13 +196,23 @@ namespace FuXuanPet.Core.M0
             _grabbed.Body.AddForceAtPosition(_lastGrabForce, anchor);
         }
 
-        private void ApplyBalance()
+        private void ApplyBalance(float drive, bool recovering)
         {
             Quaternion correction = _torso.InitialRotation * Quaternion.Inverse(_torso.Body.rotation);
             correction.ToAngleAxis(out float angle, out Vector3 axis);
-            angle = Mathf.DeltaAngle(0f, angle);
-            Vector3 torque = axis * (angle * Mathf.Deg2Rad * 180f) - _torso.Body.angularVelocity * 24f;
-            _torso.Body.AddTorque(Vector3.ClampMagnitude(torque, 230f));
+            Vector3 error = axis * (Mathf.DeltaAngle(0f, angle) * Mathf.Deg2Rad);
+            if (recovering)
+            {
+                // Ease in the supporting torque and bound the desired rate. Physics still owns momentum.
+                Vector3 desiredRate = Vector3.ClampMagnitude(error * 3.5f, 2.4f);
+                Vector3 torque = (desiredRate - _torso.Body.angularVelocity) * (65f * drive);
+                _torso.Body.AddTorque(Vector3.ClampMagnitude(torque, 180f));
+            }
+            else
+            {
+                Vector3 torque = error * 180f - _torso.Body.angularVelocity * 24f;
+                _torso.Body.AddTorque(Vector3.ClampMagnitude(torque, 230f));
+            }
 
             int support = (_leftFoot.Contacts.HasContact ? 1 : 0) + (_rightFoot.Contacts.HasContact ? 1 : 0);
             if (support == 0)
@@ -191,7 +220,7 @@ namespace FuXuanPet.Core.M0
 
             // An extension motor pushes against the measured supporting feet. It cannot lift an airborne body.
             float extension = Mathf.Clamp((_torsoStart.y - _torso.Body.position.y) * 3100f -
-                _torso.Body.velocity.y * 230f, 0f, 800f);
+                _torso.Body.velocity.y * 230f, 0f, 800f) * drive;
             Vector3 force = Vector3.up * extension;
             _torso.Body.AddForce(force);
             if (_leftFoot.Contacts.HasContact)
@@ -200,19 +229,22 @@ namespace FuXuanPet.Core.M0
                 _rightFoot.Body.AddForce(-force / support);
         }
 
-        private void UpdateLegDrive(bool brace)
+        private void UpdateLegDrive(float strength)
         {
-            if (_braced == brace)
+            if (Mathf.Approximately(_previousDrive, strength))
                 return;
-            _braced = brace;
-            JointDrive drive = brace
-                ? new JointDrive { positionSpring = 900f, positionDamper = 45f, maximumForce = 600f }
-                : new JointDrive { positionSpring = 35f, positionDamper = 7f, maximumForce = 70f };
+            _previousDrive = strength;
+            var drive = new JointDrive
+            {
+                positionSpring = Mathf.Lerp(35f, 900f, strength),
+                positionDamper = Mathf.Lerp(7f, 45f, strength),
+                maximumForce = Mathf.Lerp(70f, 600f, strength)
+            };
             foreach (Segment segment in _legs)
                 segment.Joint.slerpDrive = drive;
         }
 
-        private void Publish(double age)
+        private void Publish(double age, float drive, float incomingVerticalSpeed)
         {
             FootContact left = _leftFoot.Contacts.Read(_leftFoot.Body);
             FootContact right = _rightFoot.Contacts.Read(_rightFoot.Body);
@@ -234,7 +266,7 @@ namespace FuXuanPet.Core.M0
                 weighted / totalMass, left, right, _grab, joints);
             if (_released && !_recovered)
             {
-                bool steady = left.HasContact && right.HasContact &&
+                bool steady = _supportAge >= LandingDriveRampSeconds && left.HasContact && right.HasContact &&
                     _torso.Body.velocity.sqrMagnitude < 0.12f &&
                     Quaternion.Angle(_torso.Body.rotation, _torso.InitialRotation) < 15f;
                 _settledSeconds = steady ? _settledSeconds + StepSeconds : 0f;
@@ -244,8 +276,19 @@ namespace FuXuanPet.Core.M0
                 committedVersion: next,
                 sample: new JObject { ["left"] = ContactSample(left), ["right"] = ContactSample(right),
                     ["torsoY"] = _torso.Body.position.y, ["uprightAngle"] = Quaternion.Angle(_torso.Body.rotation, _torso.InitialRotation),
-                    ["forceX"] = _lastGrabForce.x, ["forceY"] = _lastGrabForce.y, ["activeGrab"] = _grab.HasValue });
+                    ["verticalSpeed"] = _torso.Body.velocity.y,
+                    ["angularSpeedDeg"] = _torso.Body.angularVelocity.magnitude * Mathf.Rad2Deg,
+                    ["supportDrive"] = drive, ["forceX"] = _lastGrabForce.x, ["forceY"] = _lastGrabForce.y,
+                    ["activeGrab"] = _grab.HasValue });
             _version = next;
+            if (_released && !_landingLogged && (left.HasContact || right.HasContact))
+            {
+                _landingLogged = true;
+                _trace.Record("GrabProbeRuntime", "supported_after_release", age, _control.Current.Epoch,
+                    _version, "foot contact sampled after the physics step", new[] { _previousCommit, _controlEvent },
+                    sample: new JObject { ["leftContact"] = left.HasContact, ["rightContact"] = right.HasContact,
+                        ["incomingVerticalSpeed"] = incomingVerticalSpeed });
+            }
             if (!_recovered && _settledSeconds >= 0.22f && _control.TryCompleteRecovery(_control.Current))
             {
                 _recovered = true;
