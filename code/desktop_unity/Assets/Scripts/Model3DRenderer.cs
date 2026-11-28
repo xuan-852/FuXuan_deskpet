@@ -378,12 +378,32 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         Vector3 worldRootXZ = Quaternion.Euler(0f, _smoothYaw, 0f) * localRootXZ;
 
         // 将角色本地 Y=0 脚底锚定在 isolatedWorldOrigin + 行走/舞蹈贴地偏移
-        _modelRoot.transform.position = isolatedWorldOrigin + worldRootXZ + Vector3.up * bounceM;
-        _modelRoot.transform.rotation = Quaternion.Euler(0f, _smoothYaw, 0f);
+        bool grabProbeActive = _m0GrabProbe != null;
+        if (grabProbeActive)
+        {
+            bool finished = _m0GrabProbe.Step(Time.realtimeSinceStartupAsDouble, dt);
+            _m0GrabProbe.Present();
+            if (finished)
+            {
+                _m0GrabProbe.Dispose();
+                _m0GrabProbe = null;
+            }
+        }
+        else
+        {
+            _modelRoot.transform.position = isolatedWorldOrigin + worldRootXZ + Vector3.up * bounceM;
+            _modelRoot.transform.rotation = Quaternion.Euler(0f, _smoothYaw, 0f);
+        }
         _modelRoot.transform.localScale = Vector3.one;
 
         // 局部叠加相机尺寸：舞蹈/动作期间适当放宽左右边距，防止宽展挥手、踢腿与长飘带被 RT 裁切
-        float widthFactor = (_motionDirector != null && _motionDirector.IsPlayingAction) ? 1.48f : 0.96f;
+        if (grabProbeActive)
+        {
+            calfSinkPx = 0f;
+            visibleBodyHeightPx = targetHeightPx * 1.75f;
+        }
+        float widthFactor = grabProbeActive ? 1.6f :
+            ((_motionDirector != null && _motionDirector.IsPlayingAction) ? 1.48f : 0.96f);
         float cropWidthPx = Mathf.Max(OVERLAY_MIN_WIDTH_PX, targetHeightPx * widthFactor + OVERLAY_PADDING_PX * 2f);
         float cropHeightPx = Mathf.Max(OVERLAY_MIN_HEIGHT_PX, targetHeightPx + FOOT_BOTTOM_MARGIN_PX + OVERLAY_PADDING_PX + 28f);
 
@@ -400,6 +420,11 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
         float footScreenX = _pet.petX + _pet.petWidth * 0.5f;
         float footScreenY = _pet.petY + _pet.petHeight + verticalOffset;
+        if (grabProbeActive)
+        {
+            footScreenX = Screen.width * 0.5f;
+            footScreenY = _pet.GetGroundFloor() - Mathf.Max(36f, targetHeightPx * 0.18f);
+        }
         UpdateSpringBoneScreenMotion(new Vector2(footScreenX, -footScreenY), pixelsPerMeter, dt);
 
         if (_motionDirector != null && _motionDirector.NeedsGroundAnchor)
@@ -795,6 +820,8 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     private void OnDestroy()
     {
+        _m0GrabProbe?.Dispose();
+        _m0GrabProbe = null;
         _overlayOwnerActive = false;
         UpdateImportedMovementLock();
         foreach (Material m in _runtimeMaterials)
@@ -865,11 +892,55 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
     }
 
     private FuXuanPet.Core.M0.M0AttentionProbe _m0AttentionProbe;
+    private FuXuanPet.Core.M0.M0GrabProbe _m0GrabProbe;
+
+    internal bool StartM0GrabProbe(string scenario)
+    {
+        if (!ChatManager.IsTestMode || !IsReady || _m0AttentionProbe != null || _m0GrabProbe != null ||
+            !FuXuanPet.Core.M0.M0GrabProbe.CanBind(_animator) ||
+            !System.Enum.TryParse(scenario, ignoreCase: true, out FuXuanPet.Core.M0.M0GrabProbe.Scenario mode) ||
+            !System.Enum.IsDefined(typeof(FuXuanPet.Core.M0.M0GrabProbe.Scenario), mode))
+            return false;
+
+        string name = "m0-grab-" + mode.ToString().ToLowerInvariant() + "-" + System.Guid.NewGuid().ToString("N").Substring(0, 8);
+        string directory = System.IO.Path.Combine(DataPathConfig.DataRoot, "action_captures", name);
+        System.IO.Directory.CreateDirectory(directory);
+        string trace = System.IO.Path.Combine(directory, "trace.jsonl");
+        _m0GrabProbe = new FuXuanPet.Core.M0.M0GrabProbe(_modelRoot.transform, _animator, mode,
+            Time.realtimeSinceStartupAsDouble, line => System.IO.File.AppendAllText(trace, line + "\n"));
+        StartSnapshotBurst(name, 7.4f, 15);
+        StartCoroutine(RunM0GrabProbe());
+        return true;
+    }
+
+    private System.Collections.IEnumerator RunM0GrabProbe()
+    {
+        Behaviour[] poseWriters = { _animator, _proceduralMotion, _lookAtController, _springBone, _motionDirector };
+        var prior = new bool[poseWriters.Length];
+        for (int i = 0; i < poseWriters.Length; i++)
+        {
+            if (poseWriters[i] == null) continue;
+            prior[i] = poseWriters[i].enabled;
+            poseWriters[i].enabled = false;
+        }
+
+        try
+        {
+            // Keep the previous pose writers disabled until the last diagnostic frame.
+            while (_m0GrabProbe != null)
+                yield return null;
+        }
+        finally
+        {
+            for (int i = 0; i < poseWriters.Length; i++)
+                if (poseWriters[i] != null) poseWriters[i].enabled = prior[i];
+        }
+    }
 
     internal bool StartM0AttentionProbe(bool interrupt)
     {
         if (!ChatManager.IsTestMode || !IsReady || _lookAtController == null ||
-            _m0AttentionProbe != null)
+            _m0AttentionProbe != null || _m0GrabProbe != null)
             return false;
 
         string name = interrupt ? "m0-attention-interrupt" : "m0-attention-control";
@@ -900,7 +971,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     public void SetEyeTarget(float? targetX, float? targetY)
     {
-        if (_m0AttentionProbe != null) return;
+        if (_m0AttentionProbe != null || _m0GrabProbe != null) return;
         _lookAtController?.SetGazeTarget(targetX, targetY);
         _expressionController?.SetEyeTarget(targetX, targetY);
     }

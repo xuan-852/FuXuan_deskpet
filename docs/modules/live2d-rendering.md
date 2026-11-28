@@ -314,6 +314,12 @@ Set-Content "$env:TEMP\fuxuan_smoke_test\inbox.txt" '@@sim:drag:offset:120,20,12
 - 时间线中出现过的参数不会因后续帧省略而丢失；转换器使用 Cubism type-0 linear segments，并在末尾将每个参数显式回填到 Profile neutral/default 或 catalog baseline。候选只进入本地特征与 survivor 白名单，不进入 `Resources`、正式映射、运行时动作库或 LLM。
 - 当前公开 `@soullink-emotion/engine` 包尚未验证同时导出可 set 的 `createManualClock()` 与所需 runtime 边界；fixture 通过不等同真实 engine、语义自然度或 Unity 播放验收。详见 [L3 SoulLink 离线批量动作 PoC](../truth/l3-soullink-offline-poc.md)。
 
+### 3D M0 隔离探针（2026-11-29）
+
+- 使用临时 `FU_XUAN_DATA` 和 `.test_mode` 启动 3D 桌宠。待模型就绪后用 `@@sim:pause:120` 暂停日常移动，再经测试 inbox 分别触发 `@@sim:m0:attention:control`、`@@sim:m0:attention:interrupt` 或 `@@sim:m0:grab:side|lift|leg`。每轮将角色叠加层连拍和 `trace.jsonl` 写入隔离数据目录的 `action_captures`。
+- 注意力探针记录由测试呈现适配器提交的目标状态版本。迟到命令的拒绝事件同时引用旧提案和接管事件，接管、释放、恢复自治分别记录。屏幕空间注视误差和转身落脚另行验收。
+- 抓取探针在独立 PhysX 场景中使用同一个点力约束驱动躯干或小腿。脚底接触和承重来自碰撞回调。隔离运行时提交身体快照，由官方模型读取呈现。探针用脚本输入从站立开始，真实鼠标命中、行走中接管及衣发效果仍需在产品路径复测。
+
 ## 三、开发历史迭代
 
 | 版本 | 日期 | 变更 |

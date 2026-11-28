@@ -673,6 +673,15 @@ public static class RuntimeInputSimulator
             return true;
         }
 
+        if (body.StartsWith("m0:grab:", StringComparison.OrdinalIgnoreCase))
+        {
+            string scenario = body.Substring("m0:grab:".Length).Trim();
+            Model3DRenderer renderer = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            bool started = renderer != null && renderer.StartM0GrabProbe(scenario);
+            Debug.Log($"[TestInbox] {body} started={started}");
+            return true;
+        }
+
         if (body.Equals("m0:attention:control", StringComparison.OrdinalIgnoreCase) ||
             body.Equals("m0:attention:interrupt", StringComparison.OrdinalIgnoreCase))
         {
