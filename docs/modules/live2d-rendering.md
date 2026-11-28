@@ -323,6 +323,8 @@ Set-Content "$env:TEMP\fuxuan_smoke_test\inbox.txt" '@@sim:drag:offset:120,20,12
 - M0 落地探针使用 PhysX 接触锁定脚底点，呈现层用两骨 IK 保持腿段长度。隔离裙摆在求解末步限制朝上方向，并输出裙摆胶囊诊断。`pose.jsonl`、`cloth.jsonl` 和注意力探针的 `space.jsonl` 独立于原 DAG 日志。
 - 在隔离启动环境加 `FU_XUAN_M0_MOUSE=1` 可走真实鼠标的 `DragHandler` 回调，仅肩部和后衣领的投影锚点接受抓取。测试 inbox 的 `@@sim:m0:mouse:normal` 和 `@@sim:m0:mouse:limit` 重放同一输入处理路径。超限沿既有接管协议释放约束。
 
+- `grab-lift` 的隔离物理场景仍按固定步长求解。呈现层在相邻物理快照间插值，再执行锁脚 IK 和衣发更新。落地的侧倾扶正由骨盆马达承担，脚锁只在呈现层使用，屈膝和髋部后坐由垂直下沉驱动，恢复时平滑交还 IK 权重。
+
 ## 三、开发历史迭代
 
 | 版本 | 日期 | 变更 |

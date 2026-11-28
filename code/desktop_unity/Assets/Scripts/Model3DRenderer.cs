@@ -480,6 +480,13 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         _overlayCamera.aspect = (float)_overlayWidth / Mathf.Max(1, _overlayHeight);
         _overlayCamera.transform.position = isolatedWorldOrigin + new Vector3(worldOffsetX, camCenterYFromFeet, -camDist);
         _overlayCamera.transform.rotation = Quaternion.identity;
+        if (_m0GrabProbe != null && _m0GrabProbe.IsLift && CaptureLiftExternally)
+        {
+            Quaternion inspectionAngle = Quaternion.Euler(0f, -23f, 0f);
+            _overlayCamera.transform.SetPositionAndRotation(
+                isolatedWorldOrigin + new Vector3(worldOffsetX, camCenterYFromFeet, 0f) +
+                inspectionAngle * (Vector3.back * camDist), inspectionAngle);
+        }
 
 #if !UNITY_EDITOR
         _nativeOverlay?.SetSource(_overlayRT, _overlayDrawRect, premultipliedAlpha: true);
@@ -1001,6 +1008,9 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         return true;
     }
 
+    private static readonly bool CaptureLiftExternally =
+        System.Environment.GetEnvironmentVariable("FU_XUAN_M0_LIFT_EXTERNAL_CAPTURE") == "1";
+
     private void StartM0Grab(FuXuanPet.Core.M0.M0GrabProbe.Scenario mode, Vector3? mouseAnchor)
     {
         string name = "m0-grab-" + mode.ToString().ToLowerInvariant() + "-" + System.Guid.NewGuid().ToString("N").Substring(0, 8);
@@ -1015,7 +1025,9 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
             string clothTrace = System.IO.Path.Combine(directory, "cloth.jsonl");
             _springBone.M0ClothMeasurement = line => System.IO.File.AppendAllText(clothTrace, line + "\n");
         }
-        StartSnapshotBurst(name, mode == FuXuanPet.Core.M0.M0GrabProbe.Scenario.Mouse ? 6f : 7.4f, 15);
+        // Let the lift close-up be captured from the desktop without synchronous PNG readback.
+        if (mode != FuXuanPet.Core.M0.M0GrabProbe.Scenario.Lift || !CaptureLiftExternally)
+            StartSnapshotBurst(name, mode == FuXuanPet.Core.M0.M0GrabProbe.Scenario.Mouse ? 6f : 7.4f, 15);
         StartCoroutine(RunM0GrabProbe());
     }
 

@@ -47,6 +47,7 @@ namespace FuXuanPet.Core.M0
         private double _mouseReleasedAt;
         private string _releaseReason;
         public bool IsMouse => _scenario == Scenario.Mouse;
+        public bool IsLift => _scenario == Scenario.Lift;
         public string LimitReason => _releaseReason;
         private readonly Vector3 _torsoStart;
 
@@ -66,6 +67,13 @@ namespace FuXuanPet.Core.M0
         private float _settledSeconds;
         private float _previousDrive = -1f;
         private bool _landingLogged;
+        private float _liftPlantWeight;
+        private float _liftPlantVelocity;
+        private float _liftIkWeight;
+        private float _liftIkVelocity;
+        private float _liftCompression;
+        private float _liftCompressionVelocity;
+        private double _lastLiftPresentation;
 
         public BodyStateSnapshot Current { get; private set; }
 
@@ -90,6 +98,7 @@ namespace FuXuanPet.Core.M0
             _rootRotation = root.rotation;
             _scenario = scenario;
             _startTime = now;
+            _lastLiftPresentation = now;
             _trace = new M0Trace(log);
             _poseMeasurements = poseMeasurements;
             _scene = SceneManager.CreateScene("FuXuan M0 Physics " + Guid.NewGuid().ToString("N"),
@@ -132,6 +141,8 @@ namespace FuXuanPet.Core.M0
             _leftIk = new M0TwoBoneLeg(_leftThigh.BoneTransform, _leftShin.BoneTransform, _leftFoot.BoneTransform);
             _rightIk = new M0TwoBoneLeg(_rightThigh.BoneTransform, _rightShin.BoneTransform, _rightFoot.BoneTransform);
             _grabbed = scenario == Scenario.Leg ? _leftShin : _torso;
+            if (scenario == Scenario.Lift)
+                SampleLiftBodies();
             if (mouseAnchor.HasValue)
                 BeginGrab(mouseAnchor.Value - _origin, 0.0);
         }
@@ -206,6 +217,13 @@ namespace FuXuanPet.Core.M0
             if (drive > 0f)
                 ApplyBalance(drive, _released);
 
+            if (_scenario == Scenario.Lift && (_grab.HasValue || _released))
+            {
+                ApplyLiftRollControl(stands);
+                if (stands && _leftFoot.LiftPlant.HasValue && _rightFoot.LiftPlant.HasValue)
+                    ApplyLiftStanceBalance();
+            }
+
             float incomingVerticalSpeed = _torso.Body.velocity.y;
             _leftFoot.Contacts.Clear();
             _rightFoot.Contacts.Clear();
@@ -216,11 +234,21 @@ namespace FuXuanPet.Core.M0
                 FootContact right = _rightFoot.Contacts.Read(_rightFoot.Body);
                 if (left.HasContact || right.HasContact)
                     _touchdownHeight ??= _torso.Body.position.y;
-                PinContact(_leftFoot, left);
-                PinContact(_rightFoot, right);
+                if (_scenario == Scenario.Lift)
+                {
+                    CaptureLiftPlant(_leftFoot, left);
+                    CaptureLiftPlant(_rightFoot, right);
+                }
+                else
+                {
+                    PinContact(_leftFoot, left);
+                    PinContact(_rightFoot, right);
+                }
             }
             UpdateAerialBias(!_leftFoot.Contacts.HasContact && !_rightFoot.Contacts.HasContact);
             Publish(age, drive, incomingVerticalSpeed);
+            if (_scenario == Scenario.Lift)
+                SampleLiftBodies();
         }
 
         private static void PinContact(Segment foot, FootContact contact)
@@ -282,6 +310,7 @@ namespace FuXuanPet.Core.M0
                 // Ease in the supporting torque and bound the desired rate. Physics still owns momentum.
                 Vector3 desiredRate = Vector3.ClampMagnitude(error * 3.5f, 2.4f);
                 Vector3 torque = (desiredRate - _torso.Body.angularVelocity) * (65f * drive);
+                if (_scenario == Scenario.Lift) torque.z = 0f;
                 _torso.Body.AddTorque(Vector3.ClampMagnitude(torque, 180f));
             }
             else
@@ -303,6 +332,59 @@ namespace FuXuanPet.Core.M0
                 _leftFoot.Body.AddForce(-force / support);
             if (_rightFoot.Contacts.HasContact)
                 _rightFoot.Body.AddForce(-force / support);
+        }
+
+        private void ApplyLiftRollControl(bool supported)
+        {
+            Rigidbody hips = _torso.Body;
+            Vector3 up = hips.rotation * Vector3.up;
+            float bank = Mathf.Atan2(-up.x, up.y);
+            // Act before impact as well so the first supporting foot does not inherit a sideways fall.
+            float desiredRate = Mathf.Clamp(-bank * (supported ? 12f : 8f), -1.8f, 1.8f);
+            float torque = (desiredRate - hips.angularVelocity.z) * (supported ? 85f : 38f);
+            hips.AddTorque(Vector3.forward * Mathf.Clamp(torque, -130f, 130f));
+        }
+
+        private Vector3 LiftSupportCenter()
+        {
+            return 0.5f * (_leftFoot.LiftPlant.Value.position + _rightFoot.LiftPlant.Value.position);
+        }
+
+        private Vector3 LiftPelvisOverSupport()
+        {
+            Vector3 neutralCenter = 0.5f * (_leftFoot.InitialPosition + _rightFoot.InitialPosition);
+            return LiftSupportCenter() + _torso.InitialPosition - neutralCenter;
+        }
+
+        private void ApplyLiftStanceBalance()
+        {
+            Rigidbody hips = _torso.Body;
+            Vector3 offset = Vector3.ProjectOnPlane(LiftPelvisOverSupport() - hips.position, Vector3.up);
+            Vector3 velocity = Vector3.ProjectOnPlane(hips.velocity, Vector3.up);
+            Vector3 force = Vector3.ClampMagnitude(offset * 900f - velocity * 300f, 120f);
+            hips.AddForce(force);
+            int contacts = (_leftFoot.Contacts.HasContact ? 1 : 0) + (_rightFoot.Contacts.HasContact ? 1 : 0);
+            if (_leftFoot.Contacts.HasContact)
+                _leftFoot.Body.AddForce(-force / contacts);
+            if (_rightFoot.Contacts.HasContact)
+                _rightFoot.Body.AddForce(-force / contacts);
+        }
+
+        private void SampleLiftBodies()
+        {
+            // The isolated scene is stepped explicitly; sample the authoritative physics poses here.
+            // Its engine interpolation clock is not the clock used by this accumulator.
+            foreach (Segment segment in _segments)
+            {
+                segment.Previous = segment.Latest;
+                segment.Latest = new Pose(segment.Body.position, segment.Body.rotation);
+            }
+        }
+
+        private static void CaptureLiftPlant(Segment foot, FootContact contact)
+        {
+            if (contact.HasContact && !foot.LiftPlant.HasValue)
+                foot.LiftPlant = new Pose(foot.Body.position, foot.RigRotation);
         }
 
         private void UpdateLegDrive(float strength)
@@ -388,6 +470,12 @@ namespace FuXuanPet.Core.M0
         {
             if (Current == null)
                 return;
+            if (_scenario == Scenario.Lift)
+            {
+                PresentLift();
+                return;
+            }
+
             Pose computed = Current.RootPose;
             _root.SetPositionAndRotation(_origin + computed.position, computed.rotation);
             foreach (Segment segment in _legs)
@@ -414,6 +502,79 @@ namespace FuXuanPet.Core.M0
                 ["leftPinned"] = _leftFoot.Pin != null, ["rightPinned"] = _rightFoot.Pin != null,
                 ["leftAnkleErrorM"] = leftError, ["rightAnkleErrorM"] = rightError, ["compression"] = compression
             }.ToString(Newtonsoft.Json.Formatting.None));
+        }
+
+        private void PresentLift()
+        {
+            float alpha = Mathf.Clamp01(_accumulator / StepSeconds);
+            double now = Time.realtimeSinceStartupAsDouble;
+            float dt = Mathf.Clamp((float)(now - _lastLiftPresentation), 0.001f, 0.05f);
+            _lastLiftPresentation = now;
+
+            Pose pelvis = _torso.Interpolated(alpha);
+            bool planted = _leftFoot.LiftPlant.HasValue || _rightFoot.LiftPlant.HasValue;
+            bool bothPlanted = _leftFoot.LiftPlant.HasValue && _rightFoot.LiftPlant.HasValue;
+            _liftPlantWeight = Mathf.SmoothDamp(_liftPlantWeight, bothPlanted ? 1f : 0f,
+                ref _liftPlantVelocity, 0.13f, Mathf.Infinity, dt);
+            _liftIkWeight = Mathf.SmoothDamp(_liftIkWeight, planted && !_recovered ? 1f : 0f,
+                ref _liftIkVelocity, _recovered ? 0.20f : 0.065f, Mathf.Infinity, dt);
+            float compression = _touchdownHeight.HasValue && !_recovered
+                ? Mathf.Clamp01((_touchdownHeight.Value - pelvis.position.y) / 0.115f) : 0f;
+            _liftCompression = Mathf.SmoothDamp(_liftCompression, compression, ref _liftCompressionVelocity,
+                0.085f, Mathf.Infinity, dt);
+
+            Quaternion physicalRotation = pelvis.rotation * Quaternion.Inverse(_torso.InitialRotation) * _rootRotation;
+            // Keep the standing reference over the planted feet as the additional IK weight fades.
+            Quaternion rootRotation = Quaternion.Slerp(physicalRotation, _rootRotation, _liftPlantWeight);
+            Quaternion alignment = rootRotation * Quaternion.Inverse(physicalRotation);
+            Vector3 presentedPelvis = pelvis.position;
+            if (bothPlanted)
+            {
+                Vector3 centered = LiftPelvisOverSupport();
+                centered.y = pelvis.position.y;
+                presentedPelvis = Vector3.Lerp(pelvis.position, centered, _liftPlantWeight);
+            }
+            Vector3 forward = Vector3.ProjectOnPlane(_rootRotation * Vector3.forward, Vector3.up).normalized;
+            // Let the hips sit back as they descend, with no lateral offset from the cushioning pose.
+            presentedPelvis -= forward * (0.085f * _liftCompression * _liftPlantWeight);
+            Vector3 rootPosition = _origin + presentedPelvis -
+                rootRotation * Quaternion.Inverse(_rootRotation) * _torso.InitialPosition;
+            _root.SetPositionAndRotation(rootPosition, rootRotation);
+
+            foreach (Segment segment in _legs)
+            {
+                Pose pose = segment.Interpolated(alpha);
+                segment.BoneTransform.SetPositionAndRotation(
+                    _origin + presentedPelvis + alignment * (pose.position - pelvis.position),
+                    alignment * pose.rotation * segment.RigRotation);
+            }
+
+            float leftError = ApplyLiftFootIk(_leftIk, _leftFoot, forward);
+            float rightError = ApplyLiftFootIk(_rightIk, _rightFoot, forward);
+            _chest.localRotation = Quaternion.AngleAxis(10f * _liftCompression,
+                _chest.parent.InverseTransformDirection(_root.right)) * _chestRest;
+            if (_leftArm != null)
+                _leftArm.localRotation = Quaternion.AngleAxis(5f * _liftCompression,
+                    _leftArm.parent.InverseTransformDirection(_root.forward)) * _leftArmRest;
+            if (_rightArm != null)
+                _rightArm.localRotation = Quaternion.AngleAxis(-5f * _liftCompression,
+                    _rightArm.parent.InverseTransformDirection(_root.forward)) * _rightArmRest;
+
+            _poseMeasurements?.Invoke(new JObject
+            {
+                ["bodyVersion"] = Current.Version, ["time"] = Current.Timestamp,
+                ["leftPinned"] = _leftFoot.LiftPlant.HasValue, ["rightPinned"] = _rightFoot.LiftPlant.HasValue,
+                ["leftAnkleErrorM"] = leftError, ["rightAnkleErrorM"] = rightError, ["compression"] = _liftCompression
+            }.ToString(Newtonsoft.Json.Formatting.None));
+        }
+
+        private float ApplyLiftFootIk(M0TwoBoneLeg ik, Segment foot, Vector3 forward)
+        {
+            if (!foot.LiftPlant.HasValue || _liftIkWeight < 0.001f)
+                return 0f;
+            Pose plant = foot.LiftPlant.Value;
+            Quaternion rotation = Quaternion.Slerp(foot.BoneTransform.rotation, plant.rotation, _liftIkWeight);
+            return ik.Solve(_origin + plant.position, forward, _liftIkWeight, rotation);
         }
 
         private float ApplyFootIk(M0TwoBoneLeg ik, Segment foot)
@@ -516,6 +677,15 @@ namespace FuXuanPet.Core.M0
             public ConfigurableJoint Joint;
             public ConfigurableJoint Pin;
             public M0FootContacts Contacts;
+            public Pose Previous;
+            public Pose Latest;
+            public Pose? LiftPlant;
+
+            public Pose Interpolated(float alpha)
+            {
+                return new Pose(Vector3.Lerp(Previous.position, Latest.position, alpha),
+                    Quaternion.Slerp(Previous.rotation, Latest.rotation, alpha));
+            }
 
             public Segment(CanonicalBone bone, Transform boneTransform, Rigidbody body)
             {
@@ -525,6 +695,7 @@ namespace FuXuanPet.Core.M0
                 InitialPosition = body.position;
                 InitialRotation = body.rotation;
                 RigRotation = boneTransform.rotation;
+                Previous = Latest = new Pose(body.position, body.rotation);
             }
         }
     }
