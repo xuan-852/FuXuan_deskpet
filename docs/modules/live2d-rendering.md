@@ -337,6 +337,13 @@ Set-Content "$env:TEMP\fuxuan_smoke_test\inbox.txt" '@@sim:drag:offset:120,20,12
 - `Assets/Resources/M1/LocomotionProfile.asset` 提供左右转身、起步、循环和停步五个切片槽，以及步幅、步速、朝向和混合参数。可直接替换同骨架路径的 Generic 或可重定向的 Humanoid `.anim`。三个默认走路槽位优先使用本机已安装的动捕，替换槽位后使用配置的切片。编辑器菜单 `Tools/Fu Xuan/M1/Create locomotion defaults` 补齐缺失的默认资源。
 - 固定步规划角色根位移与落脚点。`Update` 对轨迹插值并采样切片，摆动脚叠加切片的抬脚幅度，支撑脚保持既定世界空间接触点。`LateUpdate` 依序处理注视和衣发二级物理。
 
+### M1.3 程序化微生命
+
+- `Assets/Resources/M1/MicroLifeProfile.asset` 配置眨眼和连眨、呼吸和肩臂随动、低频重心漂移、眼球微扫视及通道淡入淡出。骨骼用 `CharacterRigProfile` 的 Humanoid 语义枚举寻址，眨眼形态键用 `RigMorph.Blink` 绑定资产。
+- 普通稳定待机在 `Update` 采样基础姿态。微生命在 LateUpdate Order 8 叠加，后续视线控制和衣发物理沿用既有顺序。骨盆微动补偿双腿根部，保留基础姿态的双脚接触位置。
+- 目标注视或用户交互使空闲扫视淡出。行走、转身、落地或抓取使重心漂移淡出。眨眼沿既有面部表现规则合成，剧烈动作按配置降低呼吸权重。
+- 在隔离测试模式下，`@@sim:m1:microlife:<seed>` 启用全身近景并重置随机源，`gaze` / `clear` 注入和清除注视目标。配合既有 M1.2 入口复验走位接管，`end` 退出近景。录制无输入待机前，需等待桌宠落地后暂停背景移动。
+
 ## 三、开发历史迭代
 
 | 版本 | 日期 | 变更 |

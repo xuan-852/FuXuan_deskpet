@@ -473,6 +473,22 @@ public class FuXuanExpressionController : MonoBehaviour
         return 0f;
     }
 
+    private bool _microLifeBlinkOwner;
+
+    internal void SetMicroLifeBlinkOwner(bool owned) => _microLifeBlinkOwner = owned;
+
+    internal void PresentMicroLifeBlink(int index, float closure)
+    {
+        if (_meshRenderer == null || !_currentWeights.TryGetValue(index, out float baseWeight) ||
+            SuppressesAutomaticBlink(_tracks[(int)FacialTrack.Eye].ActivePreset))
+            return;
+
+        _meshRenderer.SetBlendShapeWeight(index, Mathf.Max(baseWeight, 100f * closure));
+    }
+
+    private static bool SuppressesAutomaticBlink(string eyePreset) =>
+        eyePreset == "happy" || eyePreset == "wink" || eyePreset == "wink_right";
+
     private void Update()
     {
         Step(Time.deltaTime);
@@ -526,11 +542,11 @@ public class FuXuanExpressionController : MonoBehaviour
         if (dirtyTargets)
             RebuildTrackTargets();
 
-        float blinkWeight = EvaluateBlinkWeight(dt);
+        float blinkWeight = _microLifeBlinkOwner ? 0f : EvaluateBlinkWeight(dt);
         EvaluateSpeakingVowels(dt);
 
         string activeEyePreset = _tracks[(int)FacialTrack.Eye].ActivePreset;
-        bool suppressFullBlink = activeEyePreset == "happy" || activeEyePreset == "wink" || activeEyePreset == "wink_right";
+        bool suppressFullBlink = SuppressesAutomaticBlink(activeEyePreset);
 
         for (int i = 0; i < _managedIndices.Count; i++)
         {

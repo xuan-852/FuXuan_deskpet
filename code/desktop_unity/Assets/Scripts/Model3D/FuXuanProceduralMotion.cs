@@ -301,9 +301,21 @@ public class FuXuanProceduralMotion : MonoBehaviour
     public void TriggerClick() { _clickPulse = 1f; }
     public void TriggerWallHit(int direction) { _wallHitPulse = 1f; _wallHitSign = direction >= 0 ? 1f : -1f; }
 
+    internal bool MicroLifeIdleInUpdate { private get; set; }
+    internal bool HasMicroLifeBodyMotion => CurrentMode != MotionMode.Idle ||
+        _walkBlend > 0.02f || _airBlend > 0.02f || _landPulse > 0f;
+    private int _microLifePoseFrame = -1;
+
+    private void Update()
+    {
+        if (!MicroLifeIdleInUpdate || HasMicroLifeBodyMotion) return;
+        Step(Time.deltaTime);
+        _microLifePoseFrame = Time.frameCount;
+    }
+
     private void LateUpdate()
     {
-        Step(Time.deltaTime);
+        if (_microLifePoseFrame != Time.frameCount) Step(Time.deltaTime);
     }
 
     public void Step(float rawDt)
@@ -349,8 +361,8 @@ public class FuXuanProceduralMotion : MonoBehaviour
         if (armAcrossL.sqrMagnitude < 1e-4f) armAcrossL = charUp;
         Vector3 armAcrossR = -armAcrossL;
 
-        float breath = Mathf.Sin(_idlePhase);
-        float slowHeadSway = Mathf.Sin(_idlePhase * 0.55f);
+        float breath = MicroLifeIdleInUpdate ? 0f : Mathf.Sin(_idlePhase);
+        float slowHeadSway = MicroLifeIdleInUpdate ? 0f : Mathf.Sin(_idlePhase * 0.55f);
         float idleBlend = (1f - _walkBlend) * (1f - _airBlend);
         float clickWave = Mathf.Sin(_clickPulse * Mathf.PI);
         float landSquash = Mathf.Sin(_landPulse * Mathf.PI);
@@ -382,7 +394,7 @@ public class FuXuanProceduralMotion : MonoBehaviour
         float chestPitch = breath * 1.4f * (1f - _walkBlend * 0.5f) - clickWave * 3.5f - dragPitch * 0.35f;
         float headYaw = -hipYaw * 0.4f + _turnAngleTilt * 0.25f + slowHeadSway * 2.5f * idleBlend;
         float headPitch = 0.6f * idleBlend - breath * 0.9f + clickWave * 5.5f + _wallHitPulse * _wallHitSign * 6f - dragPitch * 0.45f;
-        float headRoll = (1f - _walkBlend) * Mathf.Sin(_idlePhase * 0.38f) * 3.2f + clickWave * 6f - dragRoll * 0.45f;
+        float headRoll = (1f - _walkBlend) * (MicroLifeIdleInUpdate ? 0f : Mathf.Sin(_idlePhase * 0.38f) * 3.2f) + clickWave * 6f - dragRoll * 0.45f;
 
         // 上肢基础待机轮廓
         float armLowerBase = (31.5f - _armIdleSpreadOffsetDeg) + 2.5f * idleBlend;

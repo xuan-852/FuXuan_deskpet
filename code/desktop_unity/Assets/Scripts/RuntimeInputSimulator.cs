@@ -673,6 +673,19 @@ public static class RuntimeInputSimulator
             return true;
         }
 
+        if (body.StartsWith("m1:microlife:", StringComparison.OrdinalIgnoreCase))
+        {
+            Model3DRenderer renderer = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            string spec = body.Substring("m1:microlife:".Length).ToLowerInvariant();
+            bool accepted = renderer != null && (spec == "gaze" ? renderer.SetMicroLifeInspectionGaze(true) :
+                spec == "clear" ? renderer.SetMicroLifeInspectionGaze(false) :
+                spec == "end" ? renderer.EndMicroLifeInspection() :
+                int.TryParse(spec, NumberStyles.Integer, CultureInfo.InvariantCulture, out int seed) &&
+                renderer.StartMicroLifeInspection(seed));
+            Debug.Log($"[TestInbox] {body} accepted={accepted}");
+            return true;
+        }
+
         if (body.StartsWith("m1:locomotion:", StringComparison.OrdinalIgnoreCase))
         {
             Model3DRenderer m12Renderer = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();

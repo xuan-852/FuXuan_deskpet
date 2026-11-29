@@ -50,6 +50,27 @@ public class FuXuanLookAtController : MonoBehaviour
     public Vector2 CurrentChestAnglesDeg { get; private set; }
     public bool HasExternalTarget => _hasExternalTarget;
 
+    private bool _microLifeEyes;
+    private Vector2 _microLifeEyeOffset;
+    private Transform _microLifeLeftEye;
+    private Transform _microLifeRightEye;
+    private Quaternion _microLifeLeftRest;
+    private Quaternion _microLifeRightRest;
+
+    internal void BindMicroLifeEyes(Transform leftEye, Transform rightEye)
+    {
+        _microLifeLeftEye = leftEye;
+        _microLifeRightEye = rightEye;
+        _microLifeLeftRest = leftEye.localRotation;
+        _microLifeRightRest = rightEye.localRotation;
+    }
+
+    internal void SetMicroLifeEyeOffset(bool owned, Vector2 degrees)
+    {
+        _microLifeEyes = owned;
+        _microLifeEyeOffset = degrees;
+    }
+
     public void Initialize(GameObject modelRoot, FuXuanProceduralMotion proceduralMotion)
     {
         _modelRoot = modelRoot != null ? modelRoot.transform : null;
@@ -118,11 +139,15 @@ public class FuXuanLookAtController : MonoBehaviour
         float dt = Mathf.Clamp(rawDt > 0f ? rawDt : 0.016f, 0.001f, 0.05f);
         _clock += dt;
 
-        Vector2 desired = EvaluateDesiredTarget(dt) * _dampingWeight;
+        Vector2 target = _microLifeEyes
+            ? (_hasExternalTarget ? _externalTarget : Vector2.zero)
+            : EvaluateDesiredTarget(dt);
+        Vector2 desired = target * _dampingWeight;
+        Vector2 legacySaccade = _microLifeEyes ? Vector2.zero : _saccadeOffset;
 
         // Stage 1: 眼球最先到位（时间常数 ~0.055s）
         float eyeAlpha = 1f - Mathf.Exp(-18.5f * dt);
-        _eyeCurrent = Vector2.Lerp(_eyeCurrent, desired + _saccadeOffset * _dampingWeight, eyeAlpha);
+        _eyeCurrent = Vector2.Lerp(_eyeCurrent, desired + legacySaccade * _dampingWeight, eyeAlpha);
 
         // Stage 2: 头部二阶延迟跟随（滞后 ~0.14s）
         float headLagAlpha = 1f - Mathf.Exp(-9.5f * dt);
@@ -145,6 +170,11 @@ public class FuXuanLookAtController : MonoBehaviour
         float chestYaw = _chestCurrent.x * 6.2f;
         float chestPitch = _chestCurrent.y * 3.2f;
 
+        if (_microLifeEyes)
+        {
+            eyeYaw += _microLifeEyeOffset.x * _dampingWeight;
+            eyePitch += _microLifeEyeOffset.y * _dampingWeight;
+        }
         CurrentEyeAnglesDeg = new Vector2(eyeYaw, eyePitch);
         CurrentHeadAnglesDeg = new Vector2(headYaw, headPitch);
         CurrentChestAnglesDeg = new Vector2(chestYaw, chestPitch);
@@ -161,8 +191,10 @@ public class FuXuanLookAtController : MonoBehaviour
         ApplyAdditiveRotation(_headBone, charUp, headYaw * 0.60f, pitchAxis, headPitch * 0.60f, charFwd, headRoll * 0.65f);
 
         // 眼球相对 RestLocal 旋转（避免每帧累积，始终贴合最新头部朝向）
-        ApplyEyeFromRest(_leftEyeBone, _leftEyeRestLocal, eyeYaw, eyePitch);
-        ApplyEyeFromRest(_rightEyeBone, _rightEyeRestLocal, eyeYaw, eyePitch);
+        ApplyEyeFromRest(_microLifeEyes ? _microLifeLeftEye : _leftEyeBone,
+            _microLifeEyes ? _microLifeLeftRest : _leftEyeRestLocal, eyeYaw, eyePitch);
+        ApplyEyeFromRest(_microLifeEyes ? _microLifeRightEye : _rightEyeBone,
+            _microLifeEyes ? _microLifeRightRest : _rightEyeRestLocal, eyeYaw, eyePitch);
     }
 
     private Vector2 EvaluateDesiredTarget(float dt)

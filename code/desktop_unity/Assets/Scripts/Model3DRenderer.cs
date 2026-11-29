@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using FuXuanPet.Core.M1;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -229,6 +230,16 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         _lookAtController = _modelRoot.AddComponent<FuXuanLookAtController>();
         _lookAtController.Initialize(_modelRoot, _proceduralMotion);
         _expressionController.SetExternalLookAtActive(true);
+        var microProfile = microLifeProfile != null ? microLifeProfile :
+            Resources.Load<MicroLifeProfile>("M1/MicroLifeProfile");
+        var rigProfile = characterRigProfile != null ? characterRigProfile :
+            Resources.Load<CharacterRigProfile>("M1/CharacterRigProfile");
+        if (microProfile != null && rigProfile != null)
+        {
+            _microLife = _modelRoot.AddComponent<MicroLifeLayer>();
+            _microLife.Initialize(microProfile, rigProfile, _animator, _meshRenderer,
+                _expressionController, _lookAtController, localFwd, _proceduralMotion.LocalCharacterUp);
+        }
 
         _motionDirector = _modelRoot.AddComponent<FuXuanMotionDirector>();
         _motionDirector.Initialize(_modelRoot, _animator, _expressionController);
@@ -381,6 +392,81 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     internal bool StopM12Locomotion() => _m12Locomotion != null && _m12Locomotion.RequestStop();
 
+    [Header("M1 micro-life")]
+    [SerializeField] private MicroLifeProfile microLifeProfile;
+    [SerializeField] private CharacterRigProfile characterRigProfile;
+    private MicroLifeLayer _microLife;
+    private bool _microLifeInspection;
+    private bool _microLifeGaze;
+    private Color _microLifePriorBackground;
+    private bool _microLifePriorAutonomousIdle;
+
+    internal bool StartMicroLifeInspection(int seed)
+    {
+        if (!ChatManager.IsTestMode || !IsReady || !_overlayOwnerActive || _microLifeInspection ||
+            _m0AttentionProbe != null || _m0GrabProbe != null || _m1LandingDemo != null || _m12Locomotion != null ||
+            _microLife == null || !_microLife.ResetSignals(seed, true))
+            return false;
+        _microLifeInspection = true;
+        if (_motionDirector != null)
+        {
+            _microLifePriorAutonomousIdle = _motionDirector.enableAutonomousIdle;
+            _motionDirector.enableAutonomousIdle = false;
+            StopAction(immediate: true);
+        }
+        _microLifePriorBackground = _overlayCamera.backgroundColor;
+        _overlayCamera.backgroundColor = new Color(0.12f, 0.105f, 0.145f, 1f);
+        _hasScreenAnchor = false;
+        return true;
+    }
+
+    internal bool SetMicroLifeInspectionGaze(bool active)
+    {
+        if (!_microLifeInspection) return false;
+        _microLifeGaze = active;
+        _lookAtController.SetGazeTarget(active ? 0.82f : (float?)null, active ? -0.30f : (float?)null);
+        return true;
+    }
+
+    internal bool EndMicroLifeInspection()
+    {
+        if (!_microLifeInspection) return false;
+        SetMicroLifeInspectionGaze(false);
+        FinishM12Locomotion();
+        if (_motionDirector != null) _motionDirector.enableAutonomousIdle = _microLifePriorAutonomousIdle;
+        _microLifeInspection = false;
+        _overlayCamera.backgroundColor = _microLifePriorBackground;
+        _hasScreenAnchor = false;
+        return true;
+    }
+
+    private void PrepareMicroLifeFrame()
+    {
+        if (_microLife == null || _pet == null) return;
+        _microLife.BeginFrame(_m0AttentionProbe != null || _m0GazeTurn != null ||
+            (_m0GrabProbe != null && !_m0GrabProbe.IsMouse));
+        _proceduralMotion.MicroLifeIdleInUpdate = _microLife.OwnsIdle &&
+            _m1LandingDemo == null && _m12Locomotion == null &&
+            _pet.onGround && !_pet.isDragging && (_pet.isPaused || _pet.petVx == 0) &&
+            !(_motionDirector?.IsPlayingAction ?? false);
+    }
+
+    private void UpdateMicroLifeOccupancy(bool walking)
+    {
+        if (_microLife == null) return;
+        bool interacting = _pet.isDragging || (_expressionController?.IsSpeaking ?? false) ||
+            (_motionDirector?.IsPlayingAction ?? false);
+        bool vigorous = _pet.isDragging || !_pet.onGround || _m1LandingDemo != null;
+        bool bodyBusy = vigorous || walking || interacting || _debugYawOffsetDeg.HasValue ||
+            (_m12Locomotion != null && !_m12Locomotion.Finished) ||
+            (_proceduralMotion != null && _proceduralMotion.enabled && _proceduralMotion.HasMicroLifeBodyMotion);
+        MicroLifeOccupancy occupancy = MicroLifeOccupancy.Free;
+        if (interacting) occupancy |= MicroLifeOccupancy.Gaze;
+        if (bodyBusy) occupancy |= MicroLifeOccupancy.Body;
+        if (vigorous) occupancy |= MicroLifeOccupancy.Vigorous;
+        _microLife.SetOccupancy(occupancy);
+    }
+
     private void FixedUpdate()
     {
         _m12Locomotion?.AdvanceFixed(Time.fixedDeltaTime);
@@ -388,6 +474,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     private void Update()
     {
+        PrepareMicroLifeFrame();
         _m1LandingBridge?.UpdatePose(Time.deltaTime);
         if (_m12Locomotion != null)
         {
@@ -435,7 +522,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         if (_pet == null || _overlayCamera == null) return;
 
         float dt = Mathf.Min(Time.deltaTime, 0.05f);
-        float userScale = Mathf.Max(0.25f, modelScale);
+        float userScale = Mathf.Max(0.25f, modelScale) * (_microLifeInspection ? 1.18f : 1f);
         float targetHeightPx = BASE_PIXEL_HEIGHT * userScale;
         float pixelsPerMeter = targetHeightPx / Mathf.Max(0.5f, _modelHeightMeters);
 
@@ -444,6 +531,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
         // 平滑转身：表演/待机正对相机，行走时采用优雅 3/4 侧身朝向
         bool isWalking = !_ownsImportedMovementLock && _pet.onGround && !_pet.isDragging && Mathf.Abs(_pet.petVx) > 0;
+        UpdateMicroLifeOccupancy(isWalking);
         if (isWalking)
             _lastWalkFacingSign = _pet.petVx > 0 ? 1f : -1f;
         else if (!_pet.isDragging && _pet.onGround)
@@ -484,6 +572,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         bool m1LandingActive = _m1LandingDemo != null;
         bool m12Active = _m12Locomotion != null;
         bool m12Full = m12Active && _m12Locomotion.FullBody;
+        bool fullBodyInspection = m12Full || _microLifeInspection;
         bool grabProbeActive = _m0GrabProbe != null;
         bool mouseGrabActive = grabProbeActive && _m0GrabProbe.IsMouse;
         if (grabProbeActive)
@@ -524,7 +613,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         _modelRoot.transform.localScale = Vector3.one;
 
         // 局部叠加相机尺寸：舞蹈/动作期间适当放宽左右边距，防止宽展挥手、踢腿与长飘带被 RT 裁切
-        if (grabProbeActive || m1LandingActive || m12Full)
+        if (grabProbeActive || m1LandingActive || fullBodyInspection)
         {
             calfSinkPx = 0f;
             visibleBodyHeightPx = targetHeightPx * 1.75f;
@@ -534,10 +623,10 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
             calfSinkPx = 0f;
             visibleBodyHeightPx = targetHeightPx * 1.28f;
         }
-        float widthFactor = m12Active ? 2.55f : (grabProbeActive || m1LandingActive || _m0GazeTurn != null ? 1.6f :
+        float widthFactor = (m12Active || _microLifeInspection) ? 2.55f : (grabProbeActive || m1LandingActive || _m0GazeTurn != null ? 1.6f :
             ((_motionDirector != null && _motionDirector.IsPlayingAction) ? 1.48f : 0.96f));
         float cropWidthPx = Mathf.Max(OVERLAY_MIN_WIDTH_PX, targetHeightPx * widthFactor + OVERLAY_PADDING_PX * 2f);
-        float cropHeightBasis = m12Active ? visibleBodyHeightPx : targetHeightPx;
+        float cropHeightBasis = (m12Active || _microLifeInspection) ? visibleBodyHeightPx : targetHeightPx;
         float cropHeightPx = Mathf.Max(OVERLAY_MIN_HEIGHT_PX, cropHeightBasis + FOOT_BOTTOM_MARGIN_PX + OVERLAY_PADDING_PX + 28f);
 
         float rtScale = GetRTScale();
@@ -558,10 +647,10 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
             footScreenX = Screen.width * 0.5f;
             footScreenY = _pet.GetGroundFloor() - Mathf.Max(36f, targetHeightPx * 0.18f);
         }
-        if (m12Active)
+        if (m12Active || _microLifeInspection)
         {
-            footScreenX = Screen.width * (m12Full ? 0.5f : 0.68f);
-            footScreenY = _pet.GetGroundFloor() - (m12Full ? targetHeightPx * 0.28f : 0f);
+            footScreenX = Screen.width * (fullBodyInspection ? 0.5f : 0.68f);
+            footScreenY = _pet.GetGroundFloor() - (fullBodyInspection ? targetHeightPx * 0.28f : 0f);
         }
         UpdateSpringBoneScreenMotion(new Vector2(footScreenX, -footScreenY), pixelsPerMeter, dt);
         if (_m1LandingDemo != null && _springBone != null)
@@ -580,9 +669,9 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         float actualCropW = _overlayWidth / Mathf.Max(0.1f, rtScale);
         float actualCropH = _overlayHeight / Mathf.Max(0.1f, rtScale);
         float drawX = Mathf.Clamp(footScreenX - actualCropW * 0.5f, 0f, Mathf.Max(0f, Screen.width - actualCropW));
-        float footBottomMargin = m12Full ? targetHeightPx * 0.15f : FOOT_BOTTOM_MARGIN_PX;
+        float footBottomMargin = fullBodyInspection ? targetHeightPx * 0.15f : FOOT_BOTTOM_MARGIN_PX;
         float desiredFootY = footScreenY;
-        if (m12Active)
+        if (m12Active || _microLifeInspection)
             desiredFootY += Mathf.Max(0f, Screen.height - _pet.GetGroundFloor()) + calfSinkPx;
         float idealDrawY = desiredFootY - actualCropH + footBottomMargin;
         float drawY = Mathf.Clamp(idealDrawY, 0f, Mathf.Max(0f, Screen.height - actualCropH));
@@ -1242,6 +1331,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
     public void SetEyeTarget(float? targetX, float? targetY)
     {
         if (_m0AttentionProbe != null || _m0GrabProbe != null) return;
+        if (_microLifeGaze) return;
         _lookAtController?.SetGazeTarget(targetX, targetY);
         _expressionController?.SetEyeTarget(targetX, targetY);
     }
