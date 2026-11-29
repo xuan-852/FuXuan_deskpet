@@ -1,0 +1,163 @@
+{
+  "clips": [
+    {
+      "name": "idle_upright",
+      "kind": "idle",
+      "dataset": "1",
+      "file": "dataset-1_bow_masculinity_001.bvh",
+      "start": 57,
+      "end": 69,
+      "speed": 0.55,
+      "sha256": "197bb1ad63bd63c7d1e67514b16de1cb55925fd9d152ad231751243c3fdb4a20"
+    },
+    {
+      "name": "idle_settled",
+      "kind": "idle",
+      "dataset": "1",
+      "file": "dataset-1_guide_angry_001.bvh",
+      "start": 98,
+      "end": 109,
+      "speed": 0.62,
+      "sha256": "049efe4527b6659f1c9b7fbae10a4eb574b95552ad3dbf90279f5e7eeb7dfd6c"
+    },
+    {
+      "name": "slow_straight",
+      "kind": "walk",
+      "dataset": "2",
+      "file": "dataset-2_walk_feminine_004.bvh",
+      "start": 75,
+      "end": 174,
+      "speed": 0.72,
+      "sha256": "e30ea5ea271d271d0a0d69cd8171e0714555df350d9516b842264ecb87d9f9da",
+      "transitions": true,
+      "startTurn": -18
+    },
+    {
+      "name": "steady_straight",
+      "kind": "walk",
+      "dataset": "2",
+      "file": "dataset-2_walk_feminine_008.bvh",
+      "start": 100,
+      "end": 204,
+      "speed": 0.88,
+      "sha256": "87a236026dc4ebacf6d1e9c88096a07cad9fa488b2cc719fd8d36eb984e6c21e",
+      "transitions": true,
+      "startTurn": 18
+    },
+    {
+      "name": "tight_step",
+      "kind": "walk",
+      "dataset": "2",
+      "file": "dataset-2_walk_feminine_009.bvh",
+      "start": 48,
+      "end": 142,
+      "speed": 0.77,
+      "sha256": "4fb6db8d2f640dbe47f0bedeeb9442b9d7c47dc1f520781f381899188cf14a9c",
+      "transitions": true,
+      "startTurn": 26
+    },
+    {
+      "name": "soft_left_arc",
+      "kind": "walk",
+      "dataset": "2",
+      "file": "dataset-2_walk_feminine_004.bvh",
+      "start": 180,
+      "end": 240,
+      "speed": 0.81,
+      "sha256": "e30ea5ea271d271d0a0d69cd8171e0714555df350d9516b842264ecb87d9f9da"
+    },
+    {
+      "name": "soft_right_arc",
+      "kind": "walk",
+      "dataset": "2",
+      "file": "dataset-2_walk_feminine_003.bvh",
+      "start": 144,
+      "end": 204,
+      "speed": 0.82,
+      "sha256": "1b31f2bd56593a07402711a24925d2a4b5b6e6171e84e0a7e536aaac2968c228"
+    },
+    {
+      "name": "left_corner_1",
+      "kind": "left",
+      "dataset": "2",
+      "file": "dataset-2_walk-turn-left_feminine_001.bvh",
+      "start": 43,
+      "end": 123,
+      "speed": 0.79,
+      "sha256": "a790f2577c7444be609aa7a77fbb456e7d3d040b66b065167b8083f434c66c90"
+    },
+    {
+      "name": "left_corner_2",
+      "kind": "left",
+      "dataset": "2",
+      "file": "dataset-2_walk-turn-left_feminine_002.bvh",
+      "start": 49,
+      "end": 137,
+      "speed": 0.85,
+      "sha256": "b8561e5b92a7f2c2a6a3a6296f8c2a3881b22f3c94b75ada143722026b9158b0"
+    },
+    {
+      "name": "left_corner_3",
+      "kind": "left",
+      "dataset": "2",
+      "file": "dataset-2_walk-turn-left_feminine_003.bvh",
+      "start": 42,
+      "end": 133,
+      "speed": 0.78,
+      "sha256": "93c8c7e173853f5073706a88e8b5e46ea32739188e1ecd13da87a510c4efa21f"
+    },
+    {
+      "name": "right_corner_1",
+      "kind": "right",
+      "dataset": "2",
+      "file": "dataset-2_walk-turn-right_feminine_001.bvh",
+      "start": 47,
+      "end": 135,
+      "speed": 0.79,
+      "sha256": "7e54a2ef46102c112f3fe494ef2b134a1ce3d155c9366d41d4ce155ed5a43268"
+    },
+    {
+      "name": "right_corner_2",
+      "kind": "right",
+      "dataset": "2",
+      "file": "dataset-2_walk-turn-right_feminine_002.bvh",
+      "start": 43,
+      "end": 131,
+      "speed": 0.84,
+      "sha256": "78248788a9bc26078efc0f364305fb8ae294db405b12a61a7c754949979fb579"
+    },
+    {
+      "name": "right_corner_3",
+      "kind": "right",
+      "dataset": "2",
+      "file": "dataset-2_walk-turn-right_feminine_003.bvh",
+      "start": 52,
+      "end": 145,
+      "speed": 0.78,
+      "sha256": "ac995fd116a2819a5ffe964bf522fa041fd9fc91bdd75c2d15e90fa6d7578b98"
+    },
+    {
+      "name": "left_shallow",
+      "kind": "left",
+      "dataset": "2",
+      "file": "dataset-2_walk-turn-left_feminine_001.bvh",
+      "start": 76,
+      "end": 108,
+      "speed": 0.79,
+      "sha256": "a790f2577c7444be609aa7a77fbb456e7d3d040b66b065167b8083f434c66c90"
+    },
+    {
+      "name": "right_shallow",
+      "kind": "right",
+      "dataset": "2",
+      "file": "dataset-2_walk-turn-right_feminine_003.bvh",
+      "start": 85,
+      "end": 126,
+      "speed": 0.78,
+      "sha256": "ac995fd116a2819a5ffe964bf522fa041fd9fc91bdd75c2d15e90fa6d7578b98"
+    }
+  ],
+  "repository": "https://github.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset",
+  "revision": "74ead3ba1ae4696404e6086233779f60de8bf9ef",
+  "license": "CC-BY-NC-4.0"
+}

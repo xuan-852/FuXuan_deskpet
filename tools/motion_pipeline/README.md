@@ -38,3 +38,20 @@ python tools/motion_pipeline/scripts/validate.py
 ```
 
 运行独立播放器时，`-m41capture <目录>` 导出实机画面，`-m41view front` 显示正面头、肩臂与手，`-m41view side` 显示侧面全身和地面，`-m41view hands` 近看手型。姿态验收以正面和侧面实际播放为准。
+
+## M4.2 本地 Motion Matching
+
+```powershell
+.\tools\motion_pipeline\run_m42.ps1 -UnityExe 'D:\Unity\editor\2022.3.62t7\Editor\Tuanjie.exe' -DatasetRoot '<Bandai Namco 数据目录>'
+```
+
+用 M4.1 的站姿基准与重定向解算生成原生 C# 加权 KD-Tree 索引。样本选择、授权来源和校验 SHA-256 记录在 `config/m42_samples.json`。建库把采集的站姿、直线与微弧线行走、左右转身和由实拍步相派生的起步/停步分开列在 `processed_npz/m42/database_manifest.json`。统一特征文件保留 60 fps 骨骼四元数、角速度、双脚接触和 0.2/0.4/0.6 秒根轨迹。
+
+`MotionMatching.bytes` 生成到 Unity 的 `Assets/Resources/M4/`。Bandai Namco 的派生数据留在本地，参数资产 `MotionBrainProfile.asset` 随代码版本管理。脚本支持 `-UseStagedOnly` 复用已校验 BVH，参数资产默认由调用方显式启用。
+
+- `MotionMatchingProvider` 依据目标速度、未来朝向、双脚姿态与速度、骨盆及接触特征检索。检索间隔、权重、节点预算、切换冷却、惯性半衰期和支撑校正均从 Profile 读取。速度变化通过旋转与位移的衰减偏差传入连续姿态。
+- `ActionChunkBridge` 经 `IActionChunkSource` 换入动作源，并沿用上一帧姿态。宿主先应用 `ActionChunk` 的世界平面位移与偏航，再提交 Humanoid 身体和手指。腿部支撑使用有限的水平校正，头发和衣物由原有二级物理接管。
+- 独立的 `Build/M42MotionReview/M42MotionReview.exe` 显式启用该 Profile。脚本序列经 M0 `BodyControl` 触发呼唤，Provider 消费最新 `ControlEpoch`，旧请求被拒绝，当前目标切换到减速和回正。姿态在 Update 输出，晚帧继续运行微生命、LookAt 和衣发物理。
+- 运行独立播放器时，`-m42capture <目录>` 导出连续 30 fps 画面与 `performance.json`。性能分别记录发生检索的帧和全部 Provider 更新帧，统计范围为 Unity 本地检索、惯性姿态计算与根运动输出。
+
+索引特征与搜索方案参考 Ubisoft 的 [Motion Matching 原始论文](https://static-wordpress.ubisoft.com/montreal.ubisoft.com/wp-content/uploads/2020/07/09154101/Learned_Motion_Matching.pdf)。
