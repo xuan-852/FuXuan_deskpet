@@ -220,6 +220,8 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         _frontFacingYaw = Mathf.Atan2(-localFwd.x, -localFwd.z) * Mathf.Rad2Deg;
         _smoothYaw = _frontFacingYaw;
         _modelRoot.transform.rotation = Quaternion.Euler(0f, _smoothYaw, 0f);
+        if (ChatManager.IsTestMode && FuXuanPet.Core.M0.M0GrabProbe.CanBind(_animator))
+            _m12RestFeet = FuXuanPet.Core.M1.M1LocomotionDemo.CaptureRestFeet(_modelRoot.transform, _animator);
 
         _expressionController = _modelRoot.AddComponent<FuXuanExpressionController>();
         _expressionController.Initialize(_modelRoot);
@@ -348,9 +350,61 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         return true;
     }
 
+    [SerializeField] private FuXuanPet.Core.M1.LocomotionProfile locomotionProfile;
+    private FuXuanPet.Core.M1.M1LocomotionDemo _m12Locomotion;
+    private Pose[] _m12RestFeet;
+    private bool _m12PriorProcedural;
+    private Color _m12PriorCameraColor;
+
+    internal bool StartM12Locomotion(bool fullBody)
+    {
+        if (!ChatManager.IsTestMode || !IsReady || !_overlayOwnerActive || _m12Locomotion != null ||
+            _m1LandingDemo != null || _m0GrabProbe != null || _m0AttentionProbe != null ||
+            _m12RestFeet == null)
+            return false;
+
+        var profile = locomotionProfile != null ? locomotionProfile :
+            Resources.Load<FuXuanPet.Core.M1.LocomotionProfile>("M1/LocomotionProfile");
+        if (profile == null || profile.turnLeftClip == null || profile.turnRightClip == null ||
+            profile.walkStartClip == null || profile.walkLoopClip == null || profile.walkStopClip == null)
+            return false;
+
+        _m12PriorProcedural = _proceduralMotion.enabled;
+        _m12PriorCameraColor = _overlayCamera.backgroundColor;
+        _hasScreenAnchor = false;
+        _proceduralMotion.enabled = false;
+        if (fullBody) _overlayCamera.backgroundColor = new Color(0.12f, 0.105f, 0.145f, 1f);
+        _m12Locomotion = new FuXuanPet.Core.M1.M1LocomotionDemo(_modelRoot.transform,
+            _animator, profile, fullBody, _proceduralMotion.LocalCharacterForward, _m12RestFeet);
+        return true;
+    }
+
+    internal bool StopM12Locomotion() => _m12Locomotion != null && _m12Locomotion.RequestStop();
+
+    private void FixedUpdate()
+    {
+        _m12Locomotion?.AdvanceFixed(Time.fixedDeltaTime);
+    }
+
     private void Update()
     {
         _m1LandingBridge?.UpdatePose(Time.deltaTime);
+        if (_m12Locomotion != null)
+        {
+            float remainder = Mathf.Clamp((float)(Time.timeAsDouble - Time.fixedTimeAsDouble), 0f, Time.fixedDeltaTime);
+            _m12Locomotion.Present(remainder, Time.realtimeSinceStartupAsDouble);
+        }
+    }
+
+    internal bool FinishM12Locomotion()
+    {
+        if (_m12Locomotion == null) return false;
+        _m12Locomotion.Dispose();
+        _m12Locomotion = null;
+        if (_proceduralMotion != null) _proceduralMotion.enabled = _m12PriorProcedural;
+        if (_overlayCamera != null) _overlayCamera.backgroundColor = _m12PriorCameraColor;
+        _hasScreenAnchor = false;
+        return true;
     }
 
     private void FinishM1LandingProbe()
@@ -428,6 +482,8 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
         // 将角色本地 Y=0 脚底锚定在 isolatedWorldOrigin + 行走/舞蹈贴地偏移
         bool m1LandingActive = _m1LandingDemo != null;
+        bool m12Active = _m12Locomotion != null;
+        bool m12Full = m12Active && _m12Locomotion.FullBody;
         bool grabProbeActive = _m0GrabProbe != null;
         bool mouseGrabActive = grabProbeActive && _m0GrabProbe.IsMouse;
         if (grabProbeActive)
@@ -460,7 +516,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
                 FinishM1LandingProbe();
             }
         }
-        else
+        else if (!m12Active)
         {
             _modelRoot.transform.position = isolatedWorldOrigin + worldRootXZ + Vector3.up * bounceM;
             _modelRoot.transform.rotation = Quaternion.Euler(0f, _smoothYaw, 0f);
@@ -468,7 +524,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         _modelRoot.transform.localScale = Vector3.one;
 
         // 局部叠加相机尺寸：舞蹈/动作期间适当放宽左右边距，防止宽展挥手、踢腿与长飘带被 RT 裁切
-        if (grabProbeActive || m1LandingActive)
+        if (grabProbeActive || m1LandingActive || m12Full)
         {
             calfSinkPx = 0f;
             visibleBodyHeightPx = targetHeightPx * 1.75f;
@@ -478,10 +534,11 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
             calfSinkPx = 0f;
             visibleBodyHeightPx = targetHeightPx * 1.28f;
         }
-        float widthFactor = grabProbeActive || m1LandingActive || _m0GazeTurn != null ? 1.6f :
-            ((_motionDirector != null && _motionDirector.IsPlayingAction) ? 1.48f : 0.96f);
+        float widthFactor = m12Active ? 2.55f : (grabProbeActive || m1LandingActive || _m0GazeTurn != null ? 1.6f :
+            ((_motionDirector != null && _motionDirector.IsPlayingAction) ? 1.48f : 0.96f));
         float cropWidthPx = Mathf.Max(OVERLAY_MIN_WIDTH_PX, targetHeightPx * widthFactor + OVERLAY_PADDING_PX * 2f);
-        float cropHeightPx = Mathf.Max(OVERLAY_MIN_HEIGHT_PX, targetHeightPx + FOOT_BOTTOM_MARGIN_PX + OVERLAY_PADDING_PX + 28f);
+        float cropHeightBasis = m12Active ? visibleBodyHeightPx : targetHeightPx;
+        float cropHeightPx = Mathf.Max(OVERLAY_MIN_HEIGHT_PX, cropHeightBasis + FOOT_BOTTOM_MARGIN_PX + OVERLAY_PADDING_PX + 28f);
 
         float rtScale = GetRTScale();
         int texW = QuantizeSize(Mathf.CeilToInt(cropWidthPx * rtScale));
@@ -501,6 +558,11 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
             footScreenX = Screen.width * 0.5f;
             footScreenY = _pet.GetGroundFloor() - Mathf.Max(36f, targetHeightPx * 0.18f);
         }
+        if (m12Active)
+        {
+            footScreenX = Screen.width * (m12Full ? 0.5f : 0.68f);
+            footScreenY = _pet.GetGroundFloor() - (m12Full ? targetHeightPx * 0.28f : 0f);
+        }
         UpdateSpringBoneScreenMotion(new Vector2(footScreenX, -footScreenY), pixelsPerMeter, dt);
         if (_m1LandingDemo != null && _springBone != null)
             _springBone.IsGrounded = _m1LandingDemo.Contact.IsGrounded;
@@ -518,11 +580,17 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         float actualCropW = _overlayWidth / Mathf.Max(0.1f, rtScale);
         float actualCropH = _overlayHeight / Mathf.Max(0.1f, rtScale);
         float drawX = Mathf.Clamp(footScreenX - actualCropW * 0.5f, 0f, Mathf.Max(0f, Screen.width - actualCropW));
-        float idealDrawY = footScreenY - actualCropH + FOOT_BOTTOM_MARGIN_PX;
+        float footBottomMargin = m12Full ? targetHeightPx * 0.15f : FOOT_BOTTOM_MARGIN_PX;
+        float desiredFootY = footScreenY;
+        if (m12Active)
+            desiredFootY += Mathf.Max(0f, Screen.height - _pet.GetGroundFloor()) + calfSinkPx;
+        float idealDrawY = desiredFootY - actualCropH + footBottomMargin;
         float drawY = Mathf.Clamp(idealDrawY, 0f, Mathf.Max(0f, Screen.height - actualCropH));
         _overlayDrawRect = new Rect(drawX, drawY, actualCropW, actualCropH);
 
-        float projectedFootY = drawY + actualCropH - FOOT_BOTTOM_MARGIN_PX;
+        float projectedFootY = drawY + actualCropH - footBottomMargin;
+        if (m12Active && idealDrawY >= 0f && desiredFootY >= Screen.height)
+            projectedFootY = desiredFootY;
         float inputTop = Mathf.Max(0f, projectedFootY - targetHeightPx);
         float inputBottom = Mathf.Min(projectedFootY, Screen.height);
         float inputWidth = targetHeightPx * 0.5f;
@@ -905,6 +973,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     private void OnDestroy()
     {
+        FinishM12Locomotion();
         FinishM1LandingProbe();
         _m0GrabProbe?.Dispose();
         _m0GrabProbe = null;

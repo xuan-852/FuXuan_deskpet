@@ -331,6 +331,12 @@ Set-Content "$env:TEMP\fuxuan_smoke_test\inbox.txt" '@@sim:drag:offset:120,20,12
 - M1 测试体由 Unity 固定步和 Rigidbody 插值驱动。实际支撑碰撞发布 `OnLanded`、冲击强度、垂直速度和相对落差。`Update` 采样并混合动画层，随后由既有 `LateUpdate` 顺序完成注视和衣发更新。M1 的落地骨骼姿态由切片驱动。
 - 在 `Assets/Resources/M1/LandingProfile.asset` 的 Landing Cushion Clip 槽可替换默认 0.6 秒切片，并调节淡入、淡出和曲线。同骨架路径的 Generic 切片和可重定向的 Humanoid 切片分别走对应的采样模式。切片首帧作为混合参考，模型根位置由物理保留。编辑器菜单 `Tools/Fu Xuan/M1/Regenerate landing placeholder` 只再生占位切片并在首次生成时创建默认配置。
 
+### M1.2 转身与走位切片（隔离验证）
+
+- 在 `.test_mode` 下用 `@@sim:m1:locomotion:full` 或 `@@sim:m1:locomotion:desktop` 启动同一序列。角色依次大角度转身、短距走位、回正、长距走位。途中注入 `@@sim:m1:locomotion:call` 或 `@@sim:m1:locomotion:stop`，等待摆动脚落地后接停步和回正，最后保持待机。用 `@@sim:m1:locomotion:end` 退出验证。
+- `Assets/Resources/M1/LocomotionProfile.asset` 提供左右转身、起步、循环和停步五个切片槽，以及步幅、步速、朝向和混合参数。可直接替换同骨架路径的 Generic 或可重定向的 Humanoid `.anim`。三个默认走路槽位优先使用本机已安装的动捕，替换槽位后使用配置的切片。编辑器菜单 `Tools/Fu Xuan/M1/Create locomotion defaults` 补齐缺失的默认资源。
+- 固定步规划角色根位移与落脚点。`Update` 对轨迹插值并采样切片，摆动脚叠加切片的抬脚幅度，支撑脚保持既定世界空间接触点。`LateUpdate` 依序处理注视和衣发二级物理。
+
 ## 三、开发历史迭代
 
 | 版本 | 日期 | 变更 |

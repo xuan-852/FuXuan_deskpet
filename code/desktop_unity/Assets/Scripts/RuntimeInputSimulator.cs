@@ -673,6 +673,19 @@ public static class RuntimeInputSimulator
             return true;
         }
 
+        if (body.StartsWith("m1:locomotion:", StringComparison.OrdinalIgnoreCase))
+        {
+            Model3DRenderer m12Renderer = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            string command = body.Substring("m1:locomotion:".Length).ToLowerInvariant();
+            bool accepted = m12Renderer != null &&
+                (command == "full" ? m12Renderer.StartM12Locomotion(true) :
+                 command == "desktop" ? m12Renderer.StartM12Locomotion(false) :
+                 command == "end" ? m12Renderer.FinishM12Locomotion() :
+                 (command == "stop" || command == "call") && m12Renderer.StopM12Locomotion());
+            Debug.Log($"[TestInbox] {body} accepted={accepted}");
+            return true;
+        }
+
         if (body.Equals("m1:landing", StringComparison.OrdinalIgnoreCase))
         {
             Model3DRenderer m1Renderer = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();

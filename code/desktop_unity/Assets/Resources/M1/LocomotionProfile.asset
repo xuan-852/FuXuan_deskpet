@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d25d20efe2b04b4881ec5b43787a0709, type: 3}
+  m_Name: LocomotionProfile
+  m_EditorClassIdentifier: 
+  turnLeftClip: {fileID: 7400000, guid: 4cf647cdcf48a584a90492cae28044f8, type: 2}
+  turnRightClip: {fileID: 7400000, guid: 8846114e76ca923428832501a50cc78f, type: 2}
+  walkStartClip: {fileID: 7400000, guid: 384fb32b9df588e4a861f568b617abae, type: 2}
+  walkLoopClip: {fileID: 7400000, guid: 840f48da273c9df4c99c83a296795322, type: 2}
+  walkStopClip: {fileID: 7400000, guid: 03774ab7a9afe87428327cc3931a31fa, type: 2}
+  turnThreshold: 12
+  turnStepAngle: 32
+  travelFacing: 36
+  shortTravelDistance: 0.27
+  strideLength: 0.19
+  walkSpeed: 0.36
+  rootMotionMatch: 1
+  turnStepSeconds: 0.39
+  stopStepSeconds: 0.48
+  stopStrideFraction: 0.29
+  leadFootFraction: 0.28
+  swingHeight: 0.044
+  clipSwingInfluence: 0.35
+  supportPelvisDip: 0.024
+  supportSway: 0.015
+  fadeIn: 0.14
+  fadeOut: 0.21
+  armAndTorsoWeight: 0.64
+  preferInstalledMocap: 1
