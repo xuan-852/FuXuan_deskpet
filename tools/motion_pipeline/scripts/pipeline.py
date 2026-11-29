@@ -27,7 +27,7 @@ PIPELINE_ROOT = REPO_ROOT / "tools/motion_pipeline"
 
 from bvh import parse_bvh  # noqa: E402
 from fetch_samples import checked_source, sha256, source_path
-from clean import find_loop_window, process_clip, sample_source  # noqa: E402
+from clean import find_loop_window, process_clip, sample_source, standing_reference  # noqa: E402
 from rig import load_rig  # noqa: E402
 
 
@@ -64,6 +64,8 @@ def _save_npz(path: Path, clip: dict) -> None:
         local_quaternions=clip["local_quaternions"],
         local_rotations_6d=clip["local_rotations_6d"],
         hips_position=clip["hips_position"],
+        leg_scale=np.float32(clip["leg_scale"]),
+        source_hip_height=clip["source_hip_height"],
         root_translation=clip["root_translation"],
         root_source_translation=clip["root_source_translation"],
         root_velocity=clip["root_velocity"],
@@ -123,8 +125,14 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     clips_dir.mkdir(parents=True, exist_ok=True)
 
+    neutral = next((sample for sample in config["clips"] if sample["category"] == "idle"), None)
+    if neutral is None:
+        parser.error("The sample set needs a fixed neutral standing reference")
+    neutral_source = checked_source(config, neutral, args.dataset_root, args.download)
+    reference = standing_reference(neutral_source, int(neutral["start"]), int(neutral["end"]))
+
     manifest = {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "coordinateSystem": "Unity left-handed Y-up +Z forward; metres, radians, xyzw",
         "rootTrajectory": "support-adjusted; root_source_translation holds the original path",
         "dataset": config["repository"],
@@ -153,6 +161,7 @@ def main() -> int:
             end=int(end),
             loop=bool(sample.get("loop", False)),
             category=sample.get("category", "unknown"),
+            reference=reference,
             playback_speed=float(sample.get("playbackSpeed", 1.0)),
             loop_blend_seconds=float(sample.get("loopBlend", 0.25)),
         )
@@ -170,6 +179,7 @@ def main() -> int:
             "source": config["repository"] + "/blob/" + config["revision"] + "/" + source_path(sample),
             "selection": sample.get("selection", sample["category"]),
             "sourceFps": clip["sourceFps"],
+            "targetToSourceLegScale": round(clip["leg_scale"], 6),
             "playbackSpeed": sample.get("playbackSpeed", 1.0),
             "sourceSha256": sha256(source),
             "trim": clip["trim"],

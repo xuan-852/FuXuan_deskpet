@@ -1,0 +1,44 @@
+from __future__ import annotations
+
+import unittest
+
+import numpy as np
+
+from clean import alignment_matrix, anatomical_leg_length
+from retarget import axis_rotation, bend_leg, rotation_delta, yaw_basis
+
+
+class RetargetTests(unittest.TestCase):
+    def test_reflected_head_delta_keeps_pitch_and_changes_yaw_sign(self):
+        reflect = alignment_matrix(np.array([1., 0., 0.]))
+        left_pitch = axis_rotation(np.array([1., 0., 0.]), np.radians(13))
+        left_yaw = yaw_basis(np.radians(10))
+        np.testing.assert_allclose(rotation_delta(left_pitch, np.eye(3), reflect, reflect), left_pitch)
+        np.testing.assert_allclose(rotation_delta(left_yaw, np.eye(3), reflect, reflect), left_yaw.T)
+
+    def test_neutral_head_does_not_inherit_rest_euler_or_character_turn(self):
+        reference_basis = alignment_matrix(np.array([1., 0., 0.]))
+        swivel = yaw_basis(np.radians(68))
+        neutral = axis_rotation(np.array([.4, .3, 1.]), np.radians(-49))
+        actual = swivel @ neutral
+        moving_basis = reference_basis @ swivel.T
+        np.testing.assert_allclose(rotation_delta(actual, neutral, moving_basis, reference_basis), np.eye(3), atol=1e-7)
+
+    def test_leg_fits_ground_height_without_moving_hip(self):
+        requested = np.array([.01, -.61, .52])
+        knee, ankle = bend_leg(requested, .33, .365, np.array([0., 0., 1.]))
+        self.assertAlmostEqual(ankle[1], requested[1])
+        self.assertLess(ankle[2], requested[2])
+        self.assertAlmostEqual(np.linalg.norm(knee), .33)
+        self.assertAlmostEqual(np.linalg.norm(ankle - knee), .365)
+        projected = knee - ankle * np.dot(knee, ankle) / np.dot(ankle, ankle)
+        self.assertGreater(projected[2], 0)
+
+    def test_leg_lengths_are_taken_from_both_complete_chains(self):
+        points = np.array([[0., .9, 0.], [0., .5, 0.], [0., .12, 0.],
+                           [.2, .9, 0.], [.2, .52, 0.], [.2, .18, 0.]])
+        self.assertAlmostEqual(anatomical_leg_length(points, [(0, 1, 2), (3, 4, 5)]), .75)
+
+
+if __name__ == "__main__":
+    unittest.main()

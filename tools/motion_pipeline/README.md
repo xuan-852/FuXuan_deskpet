@@ -1,42 +1,40 @@
 # M4.1 本地动作管线
 
-Python 3.10+、NumPy 和本项目使用的团结引擎 2022.3.62t7。Unity 项目需已有可加载的官方符玄 Humanoid Prefab。
+需要 Python 3.10+、NumPy、团结引擎 2022.3.62t7 和项目中的官方符玄 Humanoid Prefab。
 
 ```powershell
 python -m pip install -r tools/motion_pipeline/requirements.txt
 .\tools\motion_pipeline\run.ps1 -UnityExe 'D:\Unity\editor\2022.3.62t7\Editor\Tuanjie.exe'
 ```
 
-默认从固定 Git 提交下载配置中的四段 BVH，并按原始 Git 的 LF 行尾校验 SHA-256。已有官方数据副本时，可加 `-DatasetRoot <克隆目录>`。加 `-UseStagedOnly` 可只读 `raw_bvh/` 中已校验的文件。单独验证或补齐原始数据可运行 `python tools/motion_pipeline/scripts/fetch_samples.py --download`。无需安装 Blender、训练框架或启动桌宠主程序。
+脚本默认从固定的上游 Git 提交下载四段 BVH，并按标准化为 LF 的文件内容校验 SHA-256。已有数据副本可传 `-DatasetRoot <克隆目录>`，也可加 `-UseStagedOnly` 读取已经暂存的 BVH。单独补齐源文件可运行 `python tools/motion_pipeline/scripts/fetch_samples.py --download`。
 
-| 目录 | 产物 |
+| 位置 | 产物 |
 |---|---|
 | `raw_bvh/` | 固定版本的 BVH 输入 |
-| `processed_npz/` | 60 fps 特征及记录来源、裁剪帧号、哈希、接触比例和转角的 `manifest.json` |
-| `exported_anim/` | Python 至 Unity 的逐帧 JSON，以及 Unity 导出的 `.anim` |
-| `Assets/MotionPipeline/M4/MotionClips/` | Unity 内可直接引用的同一批切片 |
-| `Build/M41RetargetVerify/` | 播放四段切片的独立验证程序 |
+| `processed_npz/` | 四段 60 fps 特征和来源、帧范围、哈希清单 `manifest.json` |
+| `exported_anim/` | 四份逐帧 JSON 和 Unity 导出的四个 `.anim` |
+| `Assets/MotionPipeline/M4/MotionClips/` | Unity 中同批导出的切片，更新时保留资源 GUID |
+| `Build/M41RetargetVerifyV2/` | 播放四段切片的独立验证程序 |
 
-数据来自 Bandai Namco Research Inc. 上游以 CC BY-NC 4.0 提供动作数据。仓库保存取样和校验配置，原始素材及派生动作保存在本地，供非商业验证。数据集没有独立 Idle 标签，本批待机取自 `call_normal_001` 的安静站立尾段。两段转身取自带走动的转身原片。[官方仓库及许可](https://github.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset#license)
+## 样本来源
 
-## 特征和动作槽
+Bandai Namco Research 数据集中没有独立的 Idle 标签。待机用 `dataset-1_bow_masculinity_001` 第 57–69 帧，选取鞠躬已经结束、双手下垂并平视的站立部分。慢走用 `dataset-2_walk_feminine_004` 第 86–153 帧，选取直线行走中脊柱直立、步伐与摆臂克制的一段，以源速的 0.78 倍播放。左右转沿用各自的行走转身原片。仓库记录选样和校验配置，原始素材与派生切片保存于本地供非商业验证。[官方仓库及许可](https://github.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset#license)
 
-- 时间严格按 `1/60` 秒采样。转换采用 Unity 左手坐标，Y 朝上、正面 +Z，根平移和速度以米和米每秒记录，偏航和角速度以弧度和弧度每秒记录。角速度与根平面轨迹独立于人体局部姿态。根轨迹按连续支撑脚校正水平滑动，原始平移另存为 `root_source_translation`。慢走采用配置中的 0.72 倍源速后重采样，其他样本沿用源速。
-- `local_quaternions` 按 `human_names` 排列，四元数顺序为 xyzw。`local_rotations_6d` 由旋转矩阵前两列拼接。左右脚的接触是布尔标签，脚踝与脚尖使用同一地面估计和各自的速度。导出用目标骨架重新计算鞋跟与鞋尖的贴地偏移。
-- `.anim` 只含官方 `CharacterRigProfile` 所解析的身体骨骼；Unity 导入时逐条核对语义角色与变换路径。根平面运动另存，骨盆保留竖直校正。待机和慢走循环，转身单次。Unity 高度设置使用 Feet。
-- 三段走位切片对应 `LocomotionProfile` 的 `WalkLoopClip`、`TurnLeftClip`、`TurnRightClip`。`Idle` 切片供独立预览和后续动作系统使用，当前 Profile 没有待机槽。批导入复用已有 asset 的 GUID，验证程序只引用隔离场景内的产物。
+## 骨架与输出
 
-## 原提交审查
+- 全部数据按 `1/60` 秒采样，采用 Unity 左手坐标，Y 朝上、正面为 +Z。头部使用静止站姿基准下的源骨旋转差，经坐标基变换传递到符玄绑定姿态。脊柱和颈部分别保留目标角色的站姿和源动作的躯干变化。
+- 骨盆相对站姿基准的高度和源平面位移按目标腿长与源腿长的比值缩放。离线解算从该骨盆位置定位脚掌，维持支撑脚贴地所需的关节伸展。脚接触由源脚踝、脚尖速度和离地高度判定。支撑校正前的平面轨迹单独保存在 `root_source_translation`，`leg_scale` 和 `source_hip_height` 用于追溯缩放。
+- 上臂、前臂和手腕分别用绑定姿态的解剖轴补偿。手指使用符玄左右掌面和指节局部轴生成微曲手型。导出白名单包含 21 根身体骨骼与 30 根手指骨骼，Unity 逐条按 `CharacterRigProfile` 验证绑定路径。衣发继续由项目的二级物理驱动。
+- `local_quaternions` 按 `human_names` 排列，采用 xyzw。6D 表示由旋转矩阵的前两列拼接。待机与慢走循环，转身单次。Unity 切片的高度基准为 Feet。慢走和两段转身可放入 `WalkLoopClip`、`TurnLeftClip` 和 `TurnRightClip`，待机供独立预览。
+- `run.ps1` 在忽略提交的生成目录临时装载离线 Editor 桥接与近景相机，生成独立播放器后移除临时脚本。验证场景在构建后恢复为原有相机。
 
-| 问题 | 修正 |
-|---|---|
-| 把目标角色的正面判成 −Z，并把偏航弧度传入 Unity 欧拉角接口 | 固定重力方向并转换左右手坐标，播放器转成度，同时展示左右转向 |
-| 以世界关节角外推骨架，每只脚用自己的最低高度做地面基准 | 局部变换插值后执行 FK，按关节方向适配目标比例，左右脚共用地面，转到目标骨架后校正鞋底 |
-| 为闭合步态复制第一帧的根位移，新导入会删除旧资产 | 仅闭合身体姿态，保留累计位移，更新动画时保留 GUID |
-| 用关键词猜测衣发骨骼，人物背对镜头且缺少地面参照 | 使用 Humanoid 角色和完整路径的白名单，独立播放器增加带尺度的地面并启用项目衣发物理 |
+## 验证
 
 ```powershell
 $env:PYTHONPATH = (Resolve-Path 'tools/motion_pipeline/scripts').Path
 python -m unittest discover -s tools/motion_pipeline/tests -v
 python tools/motion_pipeline/scripts/validate.py
 ```
+
+运行独立播放器时，`-m41capture <目录>` 导出实机画面，`-m41view front` 显示正面头、肩臂与手，`-m41view side` 显示侧面全身和地面，`-m41view hands` 近看手型。姿态验收以正面和侧面实际播放为准。

@@ -39,4 +39,25 @@ Invoke-MotionEditor 'M41RigExporter.Export' 'm41-rig-build.log'
 if ($LASTEXITCODE -ne 0) { throw 'BVH normalization failed.' }
 & $Python $validator
 if ($LASTEXITCODE -ne 0) { throw 'Feature validation failed.' }
-Invoke-MotionEditor 'M41RetargetVerifyBuilder.BuildPlayer' 'm41-verify-build.log'
+$generated = Join-Path $project 'Assets/MotionPipeline/M4/Generated/PoseV2'
+$temporary = @(
+    'M41PoseReviewCamera.cs',
+    'Editor/M41PoseV2Bridge.cs'
+)
+foreach ($relative in $temporary) {
+    $target = Join-Path $generated $relative
+    if (Test-Path -LiteralPath $target) { throw "Temporary tool has already been staged: $target" }
+}
+try {
+    foreach ($relative in $temporary) {
+        $target = Join-Path $generated $relative
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot "unity/$relative") -Destination $target
+    }
+    Invoke-MotionEditor 'M41PoseV2Bridge.Build' 'm41-v2-verify-build.log'
+} finally {
+    foreach ($relative in $temporary) {
+        $target = Join-Path $generated $relative
+        Remove-Item -LiteralPath $target, "$target.meta" -ErrorAction SilentlyContinue
+    }
+}
