@@ -355,7 +355,7 @@ Set-Content "$env:TEMP\fuxuan_smoke_test\inbox.txt" '@@sim:drag:offset:120,20,12
 
 - 观察期间用 `Ctrl+Alt+F8` 或点击符玄触发本地预设回应。逐字输出中的再次呼唤替换当前台词，同一用户控制代次内的台词可用 `dialogueTurn` 区分。抓取或取消结束当前台词并淡出气泡、口型和表情。
 - `Assets/Resources/M2/ExpressionProfile.asset` 配置首字延迟、打字速度、各类标点停顿、气泡停留和淡出、屏幕边距、口型幅度及表情时序。`DialogueCharacterRig.asset` 将 `CanonicalExpression` 映射到当前网格的形态键。末字出现时即释放口型目标。
-- 气泡使用独立的透明分层窗口，跟随 3D 头顶投影并在屏幕边缘收进。表情叠加在微生命眨眼之后，眯眼权重用于降低眨眼叠加。
+- 原有 `ChatBubble` 消费同一个 `DialoguePerformance` 的可见文本和透明度，随 3D 头顶投影并在屏幕边缘收进。它通过项目已有的 Win32 逐像素呈现器显示。微生命、注视、表情和衣发依次在 `LateUpdate` Order 8、12、14、20 处理。
 - 隔离实机入口为 `@@sim:m2:dialogue`，用 `@@sim:m2:dialogue:cancel` 触发取消。对话起止、打断与末字事件沿用同一 DAG，可追溯到控制代次与状态版本。
 
 ### M3 桌面边缘与露出命中
@@ -363,6 +363,13 @@ Set-Content "$env:TEMP\fuxuan_smoke_test\inbox.txt" '@@sim:drag:offset:120,20,12
 - `StageBoundaryProfile` 定义主屏左右逻辑边界、越界行走最大深度、随角色缩放的停留深度，以及越界时的上身侧倾和注视偏移上限。`DesktopStageSpace` 为行走、裁切和命中提供同一桌面坐标。透明层叠窗口通过 Win32 区域约束裁切角色、衣发与阴影，点击和抓取还要求当前位置为可见的角色像素。
 - 重心越界后，当前注意力目标驱动上身向可见侧探出。目标过期后侧倾淡回，收到露出区域的用户呼唤后，现有回身回应结束再走回舞台。衣发依然在基础姿态、侧倾和注视之后更新。
 - 隔离验证用 `@@sim:m3:ready:left|right` 与 `@@sim:m3:walk:left|right`。验证配置把逻辑边界内移，使系统可在同一物理屏幕展示裁切线两侧的点击，并沿用 DAG 事件的因果父节点、控制纪元和读取版本。
+
+### V1 主运行路径
+
+- 正常启动优先装配官方 3D 模型。肩部、后衣领抓取直接进入固定步 PhysX，超限继续使用既有释放契约。落地以支撑快照发布一次冲击事件，由 `DesktopActionChunks` 交给 `M1AnimationBridge`，并保留物理解算的根位置。
+- 主路径移动将桌面任务的目标点交给 M1.2 已有的转身与落脚规划，同步提交到 M3 左右边界。走位和落地切片在 `Update` 取样，空档交还待机姿态。边缘裁切和可见 alpha 判定同时用于真实输入与测试入口。
+- 资源引用分布于 `M1/LandingProfile`、`M1/LocomotionProfile`、`M1/MicroLifeProfile`、`M1/CharacterRigProfile`、`M2/ScreenPerceptionProfile`、`M2/ExpressionProfile`、`M2/DialogueCharacterRig` 和 `M3/StageBoundaryProfile`。肩部、后衣领锚点和上提限制读取 `LandingProfile`。
+- `@@sim:v1:position` 只设置隔离验收起点和背景自主移动，`@@sim:v1:lift` 复用 `DragHandler`，`@@sim:v1:edge:left|right` 复用常规走向边缘任务。验收仍使用真实 Windows 的 F9 授权、F8 呼唤和 F10 撤权组合键，边缘仍是主屏物理边界。
 
 ## 三、开发历史迭代
 

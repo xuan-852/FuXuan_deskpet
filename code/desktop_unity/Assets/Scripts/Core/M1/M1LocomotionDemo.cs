@@ -53,6 +53,9 @@ namespace FuXuanPet.Core.M1
         private readonly Quaternion _facing;
         private readonly Vector3 _forward;
         private readonly M1LocomotionSampler _sampler;
+        private readonly bool _ownsSampler;
+        private readonly bool _traceDesktop;
+        private bool TraceSteps => !_desktopCommand || _traceDesktop;
         private readonly Queue<Goal> _goals = new Queue<Goal>();
         private readonly Foot[] _feet = new Foot[2];
         private Vector3 _position;
@@ -71,6 +74,11 @@ namespace FuXuanPet.Core.M1
         private int _plantCount;
 
         public bool FullBody { get; }
+        private bool _desktopCommand;
+        private bool _desktopStopping;
+        public float DesktopFixedX => PelvisX(_step, _step?.Age ?? 0f);
+        public float DesktopVisualX(float remainder) => PelvisX(_previousStep ?? _step,
+            (_previousStep ?? _step)?.Age + remainder - Time.fixedDeltaTime ?? 0f);
         public bool Finished { get; private set; }
         public static Pose[] CaptureRestFeet(Transform root, Animator rig)
         {
@@ -85,7 +93,8 @@ namespace FuXuanPet.Core.M1
             new Pose(root.InverseTransformPoint(ankle.position), Quaternion.Inverse(root.rotation) * ankle.rotation);
 
         public M1LocomotionDemo(Transform root, Animator rig, LocomotionProfile profile, bool full,
-            Vector3 localForward, Pose[] restFeet)
+            Vector3 localForward, Pose[] restFeet, float? desktopTravel = null,
+            M1LocomotionSampler sharedSampler = null, bool traceDesktop = false)
         {
             _profile = profile;
             _root = root;
@@ -97,7 +106,16 @@ namespace FuXuanPet.Core.M1
                 HumanBodyBones.LeftFoot, restFeet[0]);
             _feet[1] = Bind(rig, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg,
                 HumanBodyBones.RightFoot, restFeet[1]);
-            _sampler = new M1LocomotionSampler(rig, profile);
+            _sampler = sharedSampler ?? new M1LocomotionSampler(rig, profile);
+            _ownsSampler = sharedSampler == null;
+            _traceDesktop = traceDesktop;
+            if (desktopTravel.HasValue)
+            {
+                _desktopCommand = true;
+                _goals.Enqueue(new Goal(Operation.Travel, desktopTravel.Value));
+                _goals.Enqueue(new Goal(Operation.Turn, 0f));
+                return;
+            }
             _goals.Enqueue(new Goal(Operation.Hold, 0.55f));
             _goals.Enqueue(new Goal(Operation.Turn, -71f));
             _goals.Enqueue(new Goal(Operation.Travel, 0.15f));
@@ -137,6 +155,16 @@ namespace FuXuanPet.Core.M1
             return true;
         }
 
+        public void StopDesktop()
+        {
+            if (!_desktopCommand || Finished || _desktopStopping) return;
+            _desktopStopping = true;
+            _goals.Clear();
+            _goals.Enqueue(new Goal(Operation.Turn, 0f));
+            if (_goal.HasValue && _goal.Value.Kind == Operation.Travel)
+                _stopping = true;
+        }
+
         public void AdvanceFixed(float dt)
         {
             if (Finished) return;
@@ -163,7 +191,7 @@ namespace FuXuanPet.Core.M1
                     if (_goals.Count == 0)
                     {
                         Finished = true;
-                        Debug.Log($"[M1.2] comparison complete plants={_plantCount} supportErrorMm={_error * 1000f:F2}");
+                        if (TraceSteps) Debug.Log($"[M1.2] comparison complete plants={_plantCount} supportErrorMm={_error * 1000f:F2}");
                         return;
                     }
                     _goal = _goals.Dequeue();
@@ -200,7 +228,7 @@ namespace FuXuanPet.Core.M1
             {
                 _travelAnnounced = true;
                 _remaining = Mathf.Abs(goal.Value) / Mathf.Max(0.35f, Mathf.Abs(heading.x));
-                Debug.Log($"[M1.2] travel start={(_profile.shortTravelDistance >= Mathf.Abs(goal.Value) ? "short" : "long")}");
+                if (TraceSteps) Debug.Log($"[M1.2] travel start={(_profile.shortTravelDistance >= Mathf.Abs(goal.Value) ? "short" : "long")}");
             }
 
             if (_stopApplied)
@@ -267,8 +295,11 @@ namespace FuXuanPet.Core.M1
         private void StartStep(Shot shot, int swing, Vector3 next, float yaw, float seconds, Vector3 lead, bool shortMove)
         {
             // This fixture reserves a small stage volume inside the overlay camera.
-            next.x = Mathf.Clamp(next.x, _origin.x - 0.98f, _origin.x + 0.98f);
-            next.z = Mathf.Clamp(next.z, _origin.z - 1.15f, _origin.z + 1.15f);
+            if (!_desktopCommand)
+            {
+                next.x = Mathf.Clamp(next.x, _origin.x - 0.98f, _origin.x + 0.98f);
+                next.z = Mathf.Clamp(next.z, _origin.z - 1.15f, _origin.z + 1.15f);
+            }
             Pose landing = AnkleAt(swing, next, yaw);
             landing.position += lead;
             float fixedStep = Time.fixedDeltaTime;
@@ -289,8 +320,18 @@ namespace FuXuanPet.Core.M1
             _plantCount++;
             _previousStep = done;
             _step = null;
-            Debug.Log($"[M1.2] foot planted step={done.Clip} side={(done.Swing == 0 ? "left" : "right")} yaw={_yaw:F1}");
+            if (TraceSteps) Debug.Log($"[M1.2] foot planted step={done.Clip} side={(done.Swing == 0 ? "left" : "right")} yaw={_yaw:F1}");
         }
+
+        private float PelvisX(Step step, float age)
+        {
+            if (step == null) return _position.x;
+            float u = Mathf.Clamp01(age / step.Duration);
+            return Mathf.Lerp(step.FromRoot.x, step.ToRoot.x, TravelProgress(step, u, Mathf.SmoothStep(0f, 1f, u)));
+        }
+
+        private static float TravelProgress(Step step, float u, float ease) => step.Clip == Shot.WalkLoop ? u :
+            step.Clip == Shot.WalkStart && !step.ShortTravel ? u * u * (2f - u) : ease;
 
         public void Present(float fixedRemainder, double now)
         {
@@ -303,8 +344,7 @@ namespace FuXuanPet.Core.M1
             {
                 float u = Mathf.Clamp01((step.Age - (Time.fixedDeltaTime - fixedRemainder)) / step.Duration);
                 float ease = Mathf.SmoothStep(0f, 1f, u);
-                float travel = step.Clip == Shot.WalkLoop ? u :
-                    step.Clip == Shot.WalkStart && !step.ShortTravel ? u * u * (2f - u) : ease;
+                float travel = TravelProgress(step, u, ease);
                 pelvis = Vector3.Lerp(step.FromRoot, step.ToRoot, travel);
                 yaw = Mathf.LerpAngle(step.FromYaw, step.ToYaw, ease);
                 float transfer = Mathf.Sin(Mathf.PI * u);
@@ -321,6 +361,15 @@ namespace FuXuanPet.Core.M1
             else
             {
                 _sampler.Apply(Shot.Idle, 0f, now);
+            }
+
+            if (_desktopCommand)
+            {
+                // Desktop X is committed separately. Rebase the pose and both supports into the local render camera.
+                Vector3 shift = Vector3.ProjectOnPlane(pelvis - _origin, Vector3.up);
+                pelvis -= shift;
+                left.position -= shift;
+                right.position -= shift;
             }
 
             Quaternion turn = Quaternion.AngleAxis(yaw, Vector3.up);
@@ -344,6 +393,10 @@ namespace FuXuanPet.Core.M1
             return Mathf.Max(0f, offset.y - height);
         }
 
-        public void Dispose() => _sampler.Dispose();
+        public void Dispose()
+        {
+            if (_ownsSampler) _sampler.Dispose();
+            else _sampler.ResetDesktopPose();
+        }
     }
 }

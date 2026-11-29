@@ -180,6 +180,7 @@ public partial class Model3DRenderer
     {
         if (stageBoundaryProfile == null || ScreenOwnsPose || ScreenRegionAuthorized || !PrepareScreenGoldenScene())
             return false;
+        EndDesktopTravel();
         _stageEvent = null;
         if (_stageReviewProfile == null) _stageReviewProfile = Instantiate(stageBoundaryProfile);
         // Two on-monitor crop lines allow Windows to deliver pointer coordinates on either side.
@@ -208,7 +209,7 @@ public partial class Model3DRenderer
     {
         point = default;
 #if !UNITY_EDITOR
-        if (!_stageReview || !ChatManager.IsTestMode || _stageSide == StageSide.Inside || _nativeOverlay == null)
+        if (!(_stageReview || _v1ReviewHold) || !ChatManager.IsTestMode || _stageSide == StageSide.Inside || _nativeOverlay == null)
             return false;
         var stage = StageSpace;
         int edge = _stageSide == StageSide.Left ? stage.Left : stage.Right;
@@ -240,7 +241,7 @@ public partial class Model3DRenderer
             sample["y"] = point.Value.y;
         }
         _stageEvent = _screenAttention.RecordStage(stage, Time.realtimeSinceStartupAsDouble, reason, _stageEvent, sample);
-        if (_stageReview && _screenTracePath != null)
+        if ((_stageReview || _v1ReviewHold) && _screenTracePath != null)
             Debug.Log($"[M3] {stage} side={side} center={StageCenter}");
     }
 
@@ -253,6 +254,7 @@ public partial class Model3DRenderer
         _stageLeaning = false;
         _boundaryLean?.SetTarget(0f, BoundaryProfile != null ? BoundaryProfile.leanDampingSeconds : .25f);
         _stageReview = false;
+        _v1ReviewHold = false;
         if (_stageReviewProfile != null) Destroy(_stageReviewProfile);
         _stageReviewProfile = null;
     }

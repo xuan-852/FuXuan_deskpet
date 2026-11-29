@@ -76,6 +76,9 @@ namespace FuXuanPet.Core.M0
         private double _lastLiftPresentation;
 
         public BodyStateSnapshot Current { get; private set; }
+        public event Action<BodyStateSnapshot, float> SnapshotCommitted;
+        private readonly float _mouseHeightLimit;
+        private readonly float _mouseTiltLimit;
 
         public static bool CanBind(Animator animator)
         {
@@ -91,7 +94,8 @@ namespace FuXuanPet.Core.M0
             return true;
         }
 
-        public M0GrabProbe(Transform root, Animator animator, Scenario scenario, double now, Action<string> log, Action<string> poseMeasurements = null, Vector3? mouseAnchor = null)
+        public M0GrabProbe(Transform root, Animator animator, Scenario scenario, double now, Action<string> log, Action<string> poseMeasurements = null, Vector3? mouseAnchor = null,
+            float mouseHeightLimit = .55f, float mouseTiltLimit = 38f)
         {
             _root = root;
             _origin = root.position;
@@ -101,6 +105,8 @@ namespace FuXuanPet.Core.M0
             _lastLiftPresentation = now;
             _trace = new M0Trace(log);
             _poseMeasurements = poseMeasurements;
+            _mouseHeightLimit = mouseHeightLimit;
+            _mouseTiltLimit = mouseTiltLimit;
             _scene = SceneManager.CreateScene("FuXuan M0 Physics " + Guid.NewGuid().ToString("N"),
                 new CreateSceneParameters(LocalPhysicsMode.Physics3D));
             _physics = _scene.GetPhysicsScene();
@@ -183,9 +189,9 @@ namespace FuXuanPet.Core.M0
             if (IsMouse && !_released)
             {
                 float tilt = Vector3.Angle(_torso.Body.rotation * Vector3.up, Vector3.up);
-                if (_mouseDelta.y > 0.55f)
+                if (_mouseDelta.y > _mouseHeightLimit)
                     _releaseReason = "grab_height_limit";
-                else if (tilt > 38f)
+                else if (tilt > _mouseTiltLimit)
                     _releaseReason = "grab_tilt_limit";
             }
             if (!_released && (IsMouse ? _mouseRelease || _releaseReason != null : age >= ReleaseAt))
@@ -247,7 +253,8 @@ namespace FuXuanPet.Core.M0
             }
             UpdateAerialBias(!_leftFoot.Contacts.HasContact && !_rightFoot.Contacts.HasContact);
             Publish(age, drive, incomingVerticalSpeed);
-            if (_scenario == Scenario.Lift)
+            SnapshotCommitted?.Invoke(Current, incomingVerticalSpeed);
+            if (_scenario == Scenario.Lift || SnapshotCommitted != null)
                 SampleLiftBodies();
         }
 
@@ -502,6 +509,22 @@ namespace FuXuanPet.Core.M0
                 ["leftPinned"] = _leftFoot.Pin != null, ["rightPinned"] = _rightFoot.Pin != null,
                 ["leftAnkleErrorM"] = leftError, ["rightAnkleErrorM"] = rightError, ["compression"] = compression
             }.ToString(Newtonsoft.Json.Formatting.None));
+        }
+
+        public void PresentDesktop(float fixedRemainder, bool landingOwnsPose)
+        {
+            if (Current == null) return;
+            float alpha = Mathf.Clamp01(fixedRemainder / Time.fixedDeltaTime);
+            Pose pelvis = _torso.Interpolated(alpha);
+            Quaternion delta = pelvis.rotation * Quaternion.Inverse(_torso.InitialRotation);
+            _root.SetPositionAndRotation(_origin + pelvis.position - delta * _torso.InitialPosition,
+                delta * _rootRotation);
+            if (landingOwnsPose) return;
+            foreach (Segment segment in _legs)
+            {
+                Pose pose = segment.Interpolated(alpha);
+                segment.BoneTransform.SetPositionAndRotation(_origin + pose.position, pose.rotation * segment.RigRotation);
+            }
         }
 
         private void PresentLift()

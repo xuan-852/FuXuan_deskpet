@@ -879,7 +879,9 @@ public class DesktopPet : MonoBehaviour
         }
 
         // 地面状态机更新
-        if (onGround && !isPaused && !_actionMovementLocked && !(ActiveStageRenderer?.HoldStageGroundTasks ?? false))
+        if (onGround && !isPaused && !_actionMovementLocked &&
+            !(ActiveStageRenderer?.HoldStageGroundTasks ?? false) &&
+            !(ActiveStageRenderer?.HoldsDesktopGroundIntent ?? false))
         {
             UpdateGroundTask();
         }
@@ -898,6 +900,9 @@ public class DesktopPet : MonoBehaviour
         }
     }
 
+    internal int RemainingTimedWalkPixels =>
+        Mathf.CeilToInt(Mathf.Abs(petVx * WALK_SPEED_FACTOR) * Mathf.Max(0f, _taskEndTime - Time.time));
+
     private float _walkSpeedAccum = 0f; // 速度系数累加器（小数部分）
 
     /// <summary>
@@ -911,7 +916,9 @@ public class DesktopPet : MonoBehaviour
         int deltaX = Mathf.RoundToInt(_walkSpeedAccum);
         _walkSpeedAccum -= deltaX;
         int oldX = petX;
-        petX += deltaX;
+        var stage = ActiveStageRenderer;
+        bool ownsTravel = stage?.OwnsDesktopTravel ?? false;
+        if (!ownsTravel) petX += deltaX;
         petY += petVy;
 
         // 2. 重力（空中时）
@@ -923,8 +930,11 @@ public class DesktopPet : MonoBehaviour
         }
 
         // 3. 左右边界碰撞
-        var stage = ActiveStageRenderer;
-        if (stage != null && stage.TryConstrainStageWalk(oldX, ref petX, ref petVx, currentTask, out bool arrived))
+        if (ownsTravel)
+        {
+            // M1 commits horizontal motion after a supported step at the fixed clock.
+        }
+        else if (stage != null && stage.TryConstrainStageWalk(oldX, ref petX, ref petVx, currentTask, out bool arrived))
         {
             if (arrived) StartGroundTask(GroundTask.StopTime);
         }

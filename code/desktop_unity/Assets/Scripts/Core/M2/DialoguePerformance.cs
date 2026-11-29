@@ -37,6 +37,7 @@ namespace FuXuanPet.Core.M2
         public bool MouthQuiet => !_mouthTarget.HasValue;
         public float Opacity { get; private set; }
         public string VisibleText { get; private set; } = string.Empty;
+        internal string FullText => _line;
 
         public DialoguePerformance(ExpressionProfile profile)
         {

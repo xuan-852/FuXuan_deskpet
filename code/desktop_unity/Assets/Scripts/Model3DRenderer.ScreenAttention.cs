@@ -86,6 +86,7 @@ public partial class Model3DRenderer
     {
         if (!ChatManager.IsTestMode || !IsReady || !_overlayOwnerActive || _pet == null || !_pet.onGround)
             return false;
+        EndDesktopTravel();
         if (_screenAttention != null && !ScreenOwnsPose && !ScreenRegionAuthorized)
             _screenAttention = new ScreenAttention(screenPerceptionProfile, WriteScreenTrace, 104);
         _dialogueSuppressed = true;

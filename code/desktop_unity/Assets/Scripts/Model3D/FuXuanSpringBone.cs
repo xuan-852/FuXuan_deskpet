@@ -659,7 +659,6 @@ public class FuXuanSpringBone : MonoBehaviour
                         foreach (ColliderContact contact in node.Contacts)
                         {
                             if (!contact.Collider.IsLeg) continue;
-                            direction = ProjectHairContact(anchor, direction, node.SegmentLength * 0.5f, contact, contact.MidpointRadius);
                             direction = ProjectHairContact(anchor, direction, node.SegmentLength, contact, contact.Radius);
                         }
                         if (direction.y > 0f)
@@ -748,6 +747,14 @@ public class FuXuanSpringBone : MonoBehaviour
                 return rawRestDir;
         }
         return Vector3.Slerp(rawRestDir, Vector3.down, drape).normalized;
+    }
+
+    private static Vector3 ProjectHairContact(Vector3 anchor, Vector3 direction, float length, ColliderContact contact, float radius)
+    {
+        if (radius <= 0.001f) return direction;
+        Vector3 point = anchor + direction * length;
+        Vector3 corrected = PushPointOutOfSegment(point, contact.Collider.WorldP0, contact.Collider.WorldP1, radius) - anchor;
+        return corrected.sqrMagnitude > 1e-9f ? corrected.normalized : direction;
     }
 
     private static Vector3 PushPointOutOfSegment(Vector3 p, Vector3 a, Vector3 b, float radius)

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using FuXuanPet.Core.M1;
+using FuXuanPet.Core.M0;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -23,6 +24,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     public const string OfficialPrefabEditorPath = "Assets/Models/FuxuanOfficial/FuXuan_Official.prefab";
     private const int MODEL3D_LAYER = 30;
     private const float BASE_PIXEL_HEIGHT = 294f; // 配合 5 头身骨骼缩比后完整双鞋高度与 Live2D 高度对齐
+    private const float CALF_SINK_RATIO = 0.25f;
     private const int SUPERSAMPLE_SCALE = 2;
     private const float OVERLAY_PADDING_PX = 72f;
     private const float OVERLAY_MIN_WIDTH_PX = 320f;
@@ -89,6 +91,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     private float _modelHeightMeters = 1.48f;
     private float _frontFacingYaw = 180f;
     private float _smoothYaw = 180f;
+    private float? _debugYawOffsetDeg;
     private float _lastWalkFacingSign = 0f; // 0 = 正对屏幕，1 = 向右，-1 = 向左
     private Vector2 _previousScreenAnchor;
     private Vector2 _screenVelocity;
@@ -249,6 +252,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _springBone.Initialize(_modelRoot);
 
         InitializeStage();
+        InitializeDesktopActions();
         _loaded = true;
         ApplyVisualProfile(FuXuanVisualProfile.LoadOrDefault(out bool loadedProfile, out _), rebuildRt: false);
         Debug.Log(
@@ -299,6 +303,14 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         if (!active)
         {
             HideDialogue();
+            EndDesktopTravel();
+            if (_desktopGrab)
+            {
+                _m0GrabProbe?.Dispose();
+                _m0GrabProbe = null;
+                EndDesktopGrab();
+                if (_pet != null) _pet.isDragging = false;
+            }
             ResetStage();
 #if !UNITY_EDITOR
             _nativeOverlay?.ClearDesktopClip();
@@ -360,6 +372,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         if (clip == null || clip.legacy || clip.length <= 0f)
             return false;
 
+        EndDesktopTravel();
         _m1LandingFacing = _modelRoot.transform.rotation;
         _m1PriorCameraColor = _overlayCamera.backgroundColor;
         _overlayCamera.backgroundColor = new Color(0.12f, 0.105f, 0.145f, 1f);
@@ -390,6 +403,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             profile.walkStartClip == null || profile.walkLoopClip == null || profile.walkStopClip == null)
             return false;
 
+        EndDesktopTravel();
         _m12PriorProcedural = _proceduralMotion.enabled;
         _m12PriorCameraColor = _overlayCamera.backgroundColor;
         _hasScreenAnchor = false;
@@ -417,6 +431,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             _m0AttentionProbe != null || _m0GrabProbe != null || _m1LandingDemo != null || _m12Locomotion != null ||
             _microLife == null || !_microLife.ResetSignals(seed, true))
             return false;
+        EndDesktopTravel();
         _microLifeInspection = true;
         if (_motionDirector != null)
         {
@@ -467,7 +482,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         bool interacting = _pet.isDragging || (_expressionController?.IsSpeaking ?? false) ||
             (_motionDirector?.IsPlayingAction ?? false);
         bool vigorous = _pet.isDragging || !_pet.onGround || _m1LandingDemo != null;
-        bool bodyBusy = vigorous || walking || interacting || _debugYawOffsetDeg.HasValue ||
+        bool bodyBusy = vigorous || walking || interacting || OwnsDesktopTravel || _debugYawOffsetDeg.HasValue ||
             (_m12Locomotion != null && !_m12Locomotion.Finished) ||
             (_proceduralMotion != null && _proceduralMotion.enabled && _proceduralMotion.HasMicroLifeBodyMotion);
         MicroLifeOccupancy occupancy = MicroLifeOccupancy.Free;
@@ -479,6 +494,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     private void FixedUpdate()
     {
+        StepDesktopActions();
         _m12Locomotion?.AdvanceFixed(Time.fixedDeltaTime);
     }
 
@@ -489,6 +505,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _boundaryLean?.Restore();
         PrepareMicroLifeFrame();
         _m1LandingBridge?.UpdatePose(Time.deltaTime);
+        PresentDesktopActions();
         if (_m12Locomotion != null)
         {
             float remainder = Mathf.Clamp((float)(Time.timeAsDouble - Time.fixedTimeAsDouble), 0f, Time.fixedDeltaTime);
@@ -544,7 +561,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         UpdateImportedMovementLock();
 
         // 平滑转身：表演/待机正对相机，行走时采用优雅 3/4 侧身朝向
-        bool isWalking = !_ownsImportedMovementLock && _pet.onGround && !_pet.isDragging && Mathf.Abs(_pet.petVx) > 0;
+        bool isWalking = OwnsDesktopTravel ||
+            (!_ownsImportedMovementLock && _pet.onGround && !_pet.isDragging && Mathf.Abs(_pet.petVx) > 0);
         if (isWalking)
             _lastWalkFacingSign = _pet.petVx > 0 ? 1f : -1f;
         else if (!_pet.isDragging && _pet.onGround)
@@ -569,7 +587,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         UpdateMicroLifeOccupancy(isWalking);
         float targetYaw = _frontFacingYaw + desiredYawOffset;
         float prevYaw = _smoothYaw;
-        _smoothYaw = Mathf.LerpAngle(_smoothYaw, targetYaw, dt * 8f);
+        if (OwnsDesktopTravel) _smoothYaw = _modelRoot.transform.eulerAngles.y;
+        else _smoothYaw = Mathf.LerpAngle(_smoothYaw, targetYaw, dt * 8f);
         float yawRateTilt = Mathf.Clamp(Mathf.DeltaAngle(prevYaw, _smoothYaw) * 0.45f, -10f, 10f);
 
         _proceduralMotion?.UpdateState(isWalking, _pet.onGround, _pet.isDragging, yawRateTilt);
@@ -594,8 +613,17 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         bool mouseGrabActive = grabProbeActive && _m0GrabProbe.IsMouse;
         if (grabProbeActive)
         {
-            bool finished = _m0GrabProbe.Step(Time.realtimeSinceStartupAsDouble, dt);
-            _m0GrabProbe.Present();
+            bool finished;
+            if (_desktopGrab)
+            {
+                _m0GrabProbe.PresentDesktop(FixedFrameRemainder(), _desktopActions.LandingOwnsPose);
+                finished = _desktopGrabFinished && !_desktopActions.LandingPlaying;
+            }
+            else
+            {
+                finished = _m0GrabProbe.Step(Time.realtimeSinceStartupAsDouble, dt);
+                _m0GrabProbe.Present();
+            }
             if (_m0GrabProbe.IsMouse && _m0GrabProbe.LimitReason != null && !_m0ReportedRefusal)
             {
                 _m0ReportedRefusal = true;
@@ -610,6 +638,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
                 }
                 _m0GrabProbe.Dispose();
                 _m0GrabProbe = null;
+                EndDesktopGrab();
             }
         }
         else if (m1LandingActive)
@@ -622,7 +651,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
                 FinishM1LandingProbe();
             }
         }
-        else if (!m12Active)
+        else if (!m12Active && !OwnsDesktopTravel)
         {
             _modelRoot.transform.position = isolatedWorldOrigin + worldRootXZ + Vector3.up * bounceM;
             _modelRoot.transform.rotation = Quaternion.Euler(0f, _smoothYaw, 0f);
@@ -630,6 +659,11 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _modelRoot.transform.localScale = Vector3.one;
 
         // 局部叠加相机尺寸：舞蹈/动作期间适当放宽左右边距，防止宽展挥手、踢腿与长飘带被 RT 裁切
+        float danceFullFootWeight = (_motionDirector != null && _motionDirector.NeedsGroundAnchor)
+            ? Mathf.Clamp01(_motionDirector.ExternalMotionWeight)
+            : 0f;
+        float calfSinkPx = targetHeightPx * CALF_SINK_RATIO * (1f - danceFullFootWeight);
+        float visibleBodyHeightPx = Mathf.Max(140f, targetHeightPx - calfSinkPx);
         if (grabProbeActive || m1LandingActive || fullBodyInspection)
         {
             calfSinkPx = 0f;
@@ -657,7 +691,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
                 RebuildOverlayRT(texW, texH);
         }
 
-        float footScreenX = _pet.petX + _pet.petWidth * 0.5f;
+        float footScreenX = OwnsDesktopTravel
+            ? DesktopTravelScreenX(_desktopActions.Travel.DesktopVisualX(FixedFrameRemainder()))
+            : _pet.petX + _pet.petWidth * 0.5f;
         float footScreenY = _pet.petY + _pet.petHeight + verticalOffset;
         if ((grabProbeActive && !mouseGrabActive) || m1LandingActive || _m0GazeTurn != null)
         {
@@ -1076,18 +1112,17 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         if (_overlayDrawRect.width <= 1f || _overlayDrawRect.height <= 1f) return;
         GUI.depth = 1;
         GUI.DrawTexture(_overlayDrawRect, _overlayRT, ScaleMode.StretchToFill, true);
-        if (_dialogueBubble?.Visible == true)
-            GUI.DrawTexture(_dialogueBubble.ScreenRect, _dialogueBubble.Texture, ScaleMode.StretchToFill, true);
     }
 #endif
 
     private void OnDestroy()
     {
         HideDialogue();
-        _dialogueBubble?.Dispose();
         RevokeScreenRegion();
         FinishM12Locomotion();
         FinishM1LandingProbe();
+        EndDesktopTravel();
+        _desktopActions?.Dispose();
         _m0GrabProbe?.Dispose();
         _m0GrabProbe = null;
         _overlayOwnerActive = false;
@@ -1169,17 +1204,17 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     internal bool IsM0MouseGrabActive => _m0GrabProbe != null && _m0GrabProbe.IsMouse;
 
-    internal bool UsesM0MouseGrab => ChatManager.IsTestMode &&
-        System.Environment.GetEnvironmentVariable("FU_XUAN_M0_MOUSE") == "1";
+    internal bool UsesM0MouseGrab => _overlayOwnerActive && (_desktopActions != null || LegacyMouseProbe);
 
     private Vector3[] M0MouseAnchors()
     {
         Transform chest = _animator.GetBoneTransform(HumanBodyBones.Chest);
         Transform left = _animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
         Transform right = _animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
-        Vector3 shoulder = left != null && right != null ? Vector3.Lerp(right.position, chest.position, 0.24f) : chest.position;
+        Vector3 shoulder = left != null && right != null ? Vector3.Lerp(right.position, chest.position, landingProfile != null ? landingProfile.shoulderTowardsChest : .24f) : chest.position;
         Vector3 back = _modelRoot.transform.TransformDirection(_proceduralMotion.LocalCharacterForward);
-        Vector3 collar = chest.position + Vector3.up * 0.09f - back * 0.045f;
+        Vector3 collar = chest.position + Vector3.up * (landingProfile != null ? landingProfile.collarRise : .09f) -
+            back * (landingProfile != null ? landingProfile.collarDepth : .045f);
         return new[] { shoulder, collar };
     }
 
@@ -1197,7 +1232,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             !FuXuanPet.Core.M0.M0GrabProbe.CanBind(_animator))
             return false;
 
-        float radius = 0.036f * BASE_PIXEL_HEIGHT * modelScale;
+        float radius = (landingProfile != null ? landingProfile.grabRadiusOfHeight : .036f) * BASE_PIXEL_HEIGHT * modelScale;
         foreach (Vector3 anchor in M0MouseAnchors())
         {
             if ((M0AnchorScreenPoint(anchor) - start).sqrMagnitude > radius * radius)
@@ -1212,6 +1247,11 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     {
         if (!UsesM0MouseGrab || !IsReady || _m0GrabProbe != null || _m0AttentionProbe != null)
             return false;
+
+        if (!_pet.onGround && !LegacyMouseProbe) return false;
+        EndDesktopTravel();
+        _desktopGrab = _desktopActions != null && !LegacyMouseProbe;
+        if (_desktopGrab) _desktopActions.BeginGrab();
 
         _m0MouseStart = start;
         _m0PixelsPerMeter = BASE_PIXEL_HEIGHT * Mathf.Max(0.25f, modelScale) / Mathf.Max(0.5f, _modelHeightMeters);
@@ -1251,6 +1291,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
         if (mode == FuXuanPet.Core.M0.M0GrabProbe.Scenario.Mouse)
             return false;
+        EndDesktopTravel();
         StartM0Grab(mode, null);
         return true;
     }
@@ -1260,6 +1301,23 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     private void StartM0Grab(FuXuanPet.Core.M0.M0GrabProbe.Scenario mode, Vector3? mouseAnchor)
     {
+        if (_desktopGrab)
+        {
+            Action<string> traceDesktopGrab = _ => { };
+            if (_v1ReviewHold)
+            {
+                string path = System.IO.Path.Combine(DataPathConfig.DataRoot, "v1-grab.jsonl");
+                traceDesktopGrab = row => System.IO.File.AppendAllText(path, row + System.Environment.NewLine);
+            }
+            _m0GrabProbe = new M0GrabProbe(_modelRoot.transform, _animator, mode,
+                Time.realtimeSinceStartupAsDouble, traceDesktopGrab, mouseAnchor: mouseAnchor,
+                mouseHeightLimit: landingProfile.maxMouseLift, mouseTiltLimit: landingProfile.maxMouseTilt);
+            _m0GrabProbe.SnapshotCommitted += _desktopActions.Contact.Read;
+            Debug.Log("[V1] desktop shoulder/collar grab engaged");
+            StartCoroutine(RunM0GrabProbe());
+            return;
+        }
+
         string name = "m0-grab-" + mode.ToString().ToLowerInvariant() + "-" + System.Guid.NewGuid().ToString("N").Substring(0, 8);
         string directory = System.IO.Path.Combine(DataPathConfig.DataRoot, "action_captures", name);
         System.IO.Directory.CreateDirectory(directory);
@@ -1314,6 +1372,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             _m0AttentionProbe != null || _m0GrabProbe != null)
             return false;
 
+        EndDesktopTravel();
         string name = interrupt ? "m0-attention-interrupt" : "m0-attention-control";
         string directory = System.IO.Path.Combine(DataPathConfig.DataRoot, "action_captures", name);
         if (System.IO.Directory.Exists(directory))

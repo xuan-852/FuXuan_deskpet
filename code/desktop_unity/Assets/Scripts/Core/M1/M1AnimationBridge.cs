@@ -110,7 +110,9 @@ namespace FuXuanPet.Core.M1
             Debug.Log($"[M1Landing] clip={_clip.name} impactWeight={_intensity:F3}");
         }
 
-        public void UpdatePose(float dt)
+        internal bool IsPlaying => _playing;
+
+        public void UpdatePose(float dt, bool restoreBodyTranslations = false)
         {
             float weight = 0f;
             if (_playing)
@@ -141,6 +143,8 @@ namespace FuXuanPet.Core.M1
                 if (channel.IsHips)
                     channel.Target.localPosition = channel.IdlePosition +
                         (channel.Sample.localPosition - channel.ReferencePosition) * weight;
+                else if (restoreBodyTranslations)
+                    channel.Target.localPosition = channel.IdlePosition;
             }
         }
 

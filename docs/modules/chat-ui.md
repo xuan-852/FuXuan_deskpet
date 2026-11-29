@@ -59,6 +59,12 @@
 | 气泡驱动 | `AutoChat.cs` | `OnNewReply`/`OnSentenceChanged`/`OnRequestError` → 驱动气泡逐句播放 |
 | 点击本地轻回应 | `AutoChat.cs` + `ChatBubble.cs` | `DragHandler.OnPetClicked` → `AutoChat.HandleClick()`：普通点击只播本地短句（`clickLightResponses`，Low 优先级，`clickLightResponseDuration`），**不调用 `ChatManager.SendMessage`、不写会话记录、不请求任何 LLM**；沿用 `interactionCooldown` 与 `_lastInteractionTime`，在播气泡/正在回复/动作锁（`IsActionLocked`/`IsAiControlLocked`）期间让位 |
 
+### V1 头顶气泡共用呈现
+
+- `ChatBubble` 保留现有的提醒、审批和回复入口。3D 本地台词向同一组件提供 `DialoguePerformance`，气泡读取可见文本和透明度，嘴型读取同一时序的形态权重。标点暂停和末字闭口由同一状态推进，文本在末字后继续停留供阅读。
+- 原有高优先级提示可以占用气泡，此时本地表情与口型淡出。被抓取或再次呼唤时，现有气泡同帧接收取消或替换后的状态。
+- Windows Player 将原有 IMGUI 气泡绘制到局部 RT，再用 `NativeLive2DOverlay` 显示。`DialogueBubbleView.cs` 及其 `.meta` 已移除。
+
 ### 2.3 像素头像（RightPanel）
 
 `DrawMascotAvatar()` 统一使用 `GetActiveMascotTex()` 的 17×24 像素立绘（眨眼/表情差分优先）；无可用差分时才回退到 `LoadPixelFx()`。`LoadPixelFx()` 优先加载 `Resources/PixelFuXuan_17x24` 并强制 `FilterMode.Point` 与 `Clamp`，旧 `PixelFuXuan` 仅作为 Point 采样的兼容回退，最后才使用代码生成占位头像。

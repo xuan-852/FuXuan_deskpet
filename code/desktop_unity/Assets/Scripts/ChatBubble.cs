@@ -1,4 +1,5 @@
 using UnityEngine;
+using FuXuanPet.Core.M2;
 
 /// <summary>
 /// 聊天气泡 — 在模型上方显示浮动的 AI 对话气泡
@@ -99,6 +100,29 @@ public class ChatBubble : MonoBehaviour
         new float[]{0.62f, 0.88f, 6f, 1.9f, 3.1f},
     };
     private bool _needsRebuild = true;
+    private DialoguePerformance _dialogue;
+    private ExpressionProfile _dialogueStyle;
+    private Vector2 _dialogueAnchor;
+    private string _dialogueLayoutText;
+    private bool _usingDialogueLayout;
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+    private NativeLive2DOverlay _bubblePresenter;
+    private RenderTexture _bubbleTarget;
+#endif
+    private bool ShowingDialogue => _dialogue != null && _dialogue.Active && _dialogue.Opacity > 0f &&
+        !IsShowingHighPriority;
+
+    public void PresentDialogue(DialoguePerformance dialogue, ExpressionProfile style, Vector2 head)
+    {
+        _dialogue = dialogue;
+        _dialogueStyle = style;
+        _dialogueAnchor = head + new Vector2(style.headOffset.x, -style.headOffset.y);
+    }
+
+    public void ClearDialogue(DialoguePerformance dialogue)
+    {
+        if (_dialogue == dialogue) _dialogue = null;
+    }
 
     void Start()
     {
@@ -180,11 +204,11 @@ public class ChatBubble : MonoBehaviour
     /// <summary>气泡是否正在显示（含淡入/淡出动画过程中）</summary>
     public bool IsShowing
     {
-        get { return _hasMessage && _state != BubbleState.Hidden; }
+        get { return ShowingDialogue || (_hasMessage && _state != BubbleState.Hidden); }
     }
 
     /// <summary>当前气泡文本（只读，供测试与终端核验）</summary>
-    public string CurrentText => _currentText;
+    public string CurrentText => ShowingDialogue ? _dialogue.VisibleText : _currentText;
 
     /// <summary>当前气泡优先级（只读，供测试与终端核验）</summary>
     public MsgPriority CurrentPriority => _currentPriority;
@@ -227,7 +251,13 @@ public class ChatBubble : MonoBehaviour
 
     void OnGUI()
     {
-        if (!_hasMessage || _pet == null || _state == BubbleState.Hidden) return;
+        bool driven = ShowingDialogue;
+        if (!driven && (!_hasMessage || _pet == null || _state == BubbleState.Hidden))
+        {
+            HideDesktopPresentation();
+            return;
+        }
+        if (Event.current.type != EventType.Repaint) return;
 
         // ---- 计算动画值 ----
         float alpha = 1f;
@@ -244,19 +274,30 @@ public class ChatBubble : MonoBehaviour
                 break;
         }
 
-        if (_needsRebuild) RebuildTextures();
+        if (driven)
+        {
+            alpha = _dialogue.Opacity;
+            scale = 1f;
+        }
+
+        string layoutText = driven ? _dialogue.FullText : _currentText;
+        if (_needsRebuild || _usingDialogueLayout != driven || (driven && _dialogueLayoutText != layoutText))
+        {
+            _usingDialogueLayout = driven;
+            _dialogueLayoutText = driven ? layoutText : null;
+            RebuildTextures(layoutText, driven ? _dialogueStyle : null);
+        }
         if (_bgTex == null) return;
 
-        // ---- 定位 ----
-        float centerX = _pet.petX + _pet.petWidth / 2f;
-        // 气泡跟随模型视觉位置（考虑垂直偏移）
+        float centerX = driven ? _dialogueAnchor.x : _pet.petX + _pet.petWidth / 2f;
         float visualOffset = (_renderer != null) ? _renderer.verticalOffset : 0f;
-        float bubbleBottom = Mathf.Max(_pet.petY + visualOffset - topOffset, 10f);
-
-        float bx = centerX - _bubbleWidth / 2f;
-        float by = bubbleBottom - _bubbleHeight - tailHeight;
-        bx = Mathf.Clamp(bx, 5f, Screen.width - _bubbleWidth - 5f);
-        by = Mathf.Clamp(by, 5f, Screen.height - _bubbleHeight - tailHeight - 5f);
+        float bubbleBottom = driven ? _dialogueAnchor.y : Mathf.Max(_pet.petY + visualOffset - topOffset, 10f);
+        float margin = driven ? _dialogueStyle.screenMargin : 5f;
+        float xMargin = Mathf.Min(margin, Mathf.Max(0f, (Screen.width - _bubbleWidth) * 0.5f));
+        float yMargin = Mathf.Min(margin, Mathf.Max(0f, (Screen.height - _bubbleHeight - tailHeight) * 0.5f));
+        float bx = Mathf.Clamp(centerX - _bubbleWidth / 2f, xMargin, Screen.width - _bubbleWidth - xMargin);
+        float by = Mathf.Clamp(bubbleBottom - _bubbleHeight - tailHeight, yMargin,
+            Screen.height - _bubbleHeight - tailHeight - yMargin);
 
         // 气泡中心 — 用于缩放
         float bubbleCenterX = bx + _bubbleWidth / 2f;
@@ -270,7 +311,17 @@ public class ChatBubble : MonoBehaviour
         float sw = _bubbleWidth * scale;
         float sh = _bubbleHeight * scale;
         Rect bgRect = new Rect(cx - sw / 2f, cy - sh / 2f, sw, sh);
+        string visibleText = driven ? _dialogue.VisibleText : _currentText;
+        float tailX = bubbleCenterX + tailOffsetX - tailWidth / 2f;
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        PresentDesktopBubble(bgRect, tailX, visibleText, alpha);
+#else
+        DrawBubble(bgRect, tailX, visibleText, alpha);
+#endif
+    }
 
+    private void DrawBubble(Rect bgRect, float tailX, string visibleText, float alpha)
+    {
         Color orig = GUI.color;
 
         // ——— 阴影 ———
@@ -324,7 +375,6 @@ public class ChatBubble : MonoBehaviour
         }
 
         // ——— 小尾巴（气泡底部，水平跟随角色头部指向） ———
-        float tailX = (bx + _bubbleWidth / 2f) + tailOffsetX - tailWidth / 2f;
         float tailY = bgRect.y + bgRect.height;
         GUI.color = new Color(bgColor.r, bgColor.g, bgColor.b, bgColor.a * alpha);
         GUI.DrawTexture(new Rect(tailX, tailY, tailWidth, tailHeight), _tailTex);
@@ -332,7 +382,7 @@ public class ChatBubble : MonoBehaviour
         // ——— 文字（居中） ———
         GUI.color = new Color(textColor.r, textColor.g, textColor.b, alpha);
         Rect textRect = new Rect(bgRect.x + 14, bgRect.y + 14, _textWidth, _textHeight);
-        GUI.Label(textRect, _currentText, _textStyle);
+        GUI.Label(textRect, visibleText, _textStyle);
 
         GUI.color = orig;
     }
@@ -341,7 +391,7 @@ public class ChatBubble : MonoBehaviour
     //  纹理生成
     // ============================================================
 
-    private void RebuildTextures()
+    private void RebuildTextures(string text, ExpressionProfile dialogueStyle)
     {
         _needsRebuild = false;
 
@@ -349,18 +399,18 @@ public class ChatBubble : MonoBehaviour
         _textStyle = new GUIStyle
         {
             normal = { textColor = textColor },
-            fontSize = 16,
+            fontSize = dialogueStyle != null ? dialogueStyle.fontSize : 16,
             wordWrap = true,
             alignment = TextAnchor.UpperCenter,
-            richText = true
+            richText = dialogueStyle == null
         };
 
-        _textWidth = maxWidth - 28;
-        _textHeight = _textStyle.CalcHeight(new GUIContent(_currentText), _textWidth);
-        _bubbleWidth = Mathf.Clamp(_textWidth + 28, minWidth, maxWidth);
-        _textWidth = _bubbleWidth - 28;  // 重新计算（因为宽度变了）
-        _textHeight = _textStyle.CalcHeight(new GUIContent(_currentText), _textWidth);
+        _bubbleWidth = dialogueStyle != null ? Mathf.Min(Screen.width, dialogueStyle.bubbleWidth) : maxWidth;
+        _textWidth = _bubbleWidth - 28;
+        _textHeight = _textStyle.CalcHeight(new GUIContent(text), _textWidth);
         _bubbleHeight = _textHeight + 28 + 4;
+        if (dialogueStyle != null) _bubbleHeight = Mathf.Max(_bubbleHeight, dialogueStyle.bubbleHeight - tailHeight);
+        ReleaseTextures();
 
         // 2) 生成纹理
         int w = Mathf.RoundToInt(_bubbleWidth);
@@ -375,6 +425,83 @@ public class ChatBubble : MonoBehaviour
         _ornamentTL = GenCornerOrnament(Mathf.RoundToInt(ornamentSize), ornamentColor, true);
         _ornamentBR = GenCornerOrnament(Mathf.RoundToInt(ornamentSize), ornamentColor, false);
         _starGlowTex = GenStarGlow(24, starColor);
+    }
+
+
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+    private void PresentDesktopBubble(Rect screenBubble, float tailX, string text, float alpha)
+    {
+        if (_bubblePresenter == null) _bubblePresenter = gameObject.AddComponent<NativeLive2DOverlay>();
+        int x = Mathf.FloorToInt(screenBubble.center.x - _bubbleWidth * .5f);
+        int y = Mathf.FloorToInt(screenBubble.center.y - _bubbleHeight * .5f);
+        int width = Mathf.CeilToInt(_bubbleWidth + shadowOffset) + 1;
+        int height = Mathf.CeilToInt(_bubbleHeight + Mathf.Max(tailHeight, shadowOffset)) + 1;
+
+        if (_bubbleTarget == null || _bubbleTarget.width != width || _bubbleTarget.height != height)
+        {
+            ReleaseDesktopTarget();
+            _bubbleTarget = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32)
+            {
+                name = "ChatBubble presentation"
+            };
+            _bubbleTarget.Create();
+        }
+
+        var priorTarget = RenderTexture.active;
+        var priorMatrix = GUI.matrix;
+        try
+        {
+            RenderTexture.active = _bubbleTarget;
+            GL.Clear(false, true, Color.clear);
+            GUI.matrix = Matrix4x4.identity;
+            var localBubble = new Rect(screenBubble.x - x, screenBubble.y - y, screenBubble.width, screenBubble.height);
+            DrawBubble(localBubble, tailX - x, text, alpha);
+        }
+        finally
+        {
+            GUI.matrix = priorMatrix;
+            RenderTexture.active = priorTarget;
+        }
+        _bubblePresenter.SetSource(_bubbleTarget, new Rect(x, y, width, height), premultipliedAlpha: true);
+    }
+
+    private void ReleaseDesktopTarget()
+    {
+        if (_bubbleTarget == null) return;
+        _bubblePresenter?.SetSource(null, default);
+        _bubbleTarget.Release();
+        Destroy(_bubbleTarget);
+        _bubbleTarget = null;
+    }
+#endif
+
+    private void HideDesktopPresentation()
+    {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (_bubbleTarget == null) return;
+        ReleaseDesktopTarget();
+        _bubblePresenter?.DisposeOverlay();
+#endif
+    }
+
+    private void OnDisable() => HideDesktopPresentation();
+
+    private void OnDestroy()
+    {
+        HideDesktopPresentation();
+        ReleaseTextures();
+    }
+
+    private void ReleaseTextures()
+    {
+        Destroy(_bgTex);
+        Destroy(_borderTex);
+        Destroy(_shadowTex);
+        Destroy(_accentTex);
+        Destroy(_tailTex);
+        Destroy(_ornamentTL);
+        Destroy(_ornamentBR);
+        Destroy(_starGlowTex);
     }
 
     // ---------- 圆角矩形 ----------

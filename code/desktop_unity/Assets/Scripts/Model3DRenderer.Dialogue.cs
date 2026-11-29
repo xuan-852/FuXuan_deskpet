@@ -9,7 +9,7 @@ public partial class Model3DRenderer
     [SerializeField] private CharacterRigProfile dialogueRigProfile;
     private DialoguePerformance _dialogue;
     private DialogueFace _dialogueFace;
-    private DialogueBubbleView _dialogueBubble;
+    private ChatBubble _dialogueBubble;
     private Transform _dialogueHead;
     private string _dialogueEvent;
     private long _dialogueTurn;
@@ -22,6 +22,8 @@ public partial class Model3DRenderer
     private bool EnsureDialogue()
     {
         if (_dialogue != null) return true;
+        _dialogueBubble = GetComponent<ChatBubble>();
+        if (_dialogueBubble == null) return false;
         if (expressionProfile == null) expressionProfile = Resources.Load<ExpressionProfile>("M2/ExpressionProfile");
         var rig = dialogueRigProfile != null ? dialogueRigProfile : Resources.Load<CharacterRigProfile>("M2/DialogueCharacterRig");
         if (expressionProfile == null || rig == null || _meshRenderer == null) return false;
@@ -43,7 +45,7 @@ public partial class Model3DRenderer
             _m0GrabProbe != null || _m0AttentionProbe != null || _m1LandingDemo != null || _m12Locomotion != null)
             return false;
         if (!observationPreempted && !DialogueOwnsAttention && source != "local shortcut") return false;
-        if (!EnsureDialogue()) return false;
+        if (!EnsureDialogue() || _dialogueBubble.IsShowingHighPriority) return false;
         string[] lines = expressionProfile.localLines;
         if (lines == null || lines.Length == 0) return false;
         _nextDialogueLine %= lines.Length;
@@ -83,6 +85,8 @@ public partial class Model3DRenderer
             InterruptDialogue("grab took control");
         else if (!_pet.onGround || !_overlayOwnerActive)
             InterruptDialogue("body no longer available");
+        else if (_dialogueBubble.IsShowingHighPriority)
+            InterruptDialogue("priority message took over the bubble");
 
         _dialogue.Step(Time.unscaledDeltaTime);
         if (_dialogue.FinishedText && !_dialogueTextLogged && !_dialogueInterrupted)
@@ -98,7 +102,7 @@ public partial class Model3DRenderer
     {
         if (!DialogueActive || _dialogue.Opacity <= 0f || _dialogueHead == null)
         {
-            _dialogueBubble?.Hide();
+            _dialogueBubble?.ClearDialogue(_dialogue);
             return;
         }
 
@@ -108,15 +112,14 @@ public partial class Model3DRenderer
         // Head is the skull pivot, so project its crown in the same render camera.
         Vector3 crown = _overlayCamera.WorldToViewportPoint(_dialogueHead.position + Vector3.up * .135f);
         anchor.y = _overlayDrawRect.y + (1f - crown.y) * _overlayDrawRect.height;
-        if (_dialogueBubble == null) _dialogueBubble = new DialogueBubbleView(expressionProfile);
-        _dialogueBubble.Show(anchor, _dialogue.VisibleText, _dialogue.Opacity);
+        _dialogueBubble?.PresentDialogue(_dialogue, expressionProfile, anchor);
     }
 
     private void HideDialogue()
     {
         InterruptDialogue("overlay hidden");
         _dialogueFace?.Restore();
-        _dialogueBubble?.Hide();
+        _dialogueBubble?.ClearDialogue(_dialogue);
     }
 
     private void TraceDialogue(string stage, string reason)

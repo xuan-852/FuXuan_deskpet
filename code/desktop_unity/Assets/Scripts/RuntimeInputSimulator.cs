@@ -673,6 +673,22 @@ public static class RuntimeInputSimulator
             return true;
         }
 
+        if (body.StartsWith("v1:", StringComparison.OrdinalIgnoreCase))
+        {
+            var renderer = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            bool accepted = false;
+            if (renderer != null)
+            {
+                if (body == "v1:position") accepted = renderer.PositionV1Review();
+                else if (body == "v1:edge:left" || body == "v1:edge:right")
+                    accepted = renderer.WalkV1ReviewEdge(body.EndsWith(":right", StringComparison.Ordinal));
+                else if (body == "v1:lift" && renderer.TryGetV1LiftReview(out Vector2 start, out Vector2 end))
+                    accepted = UnityEngine.Object.FindObjectOfType<DragHandler>()?.SimulateDrag(start, end, 58) ?? false;
+            }
+            Debug.Log($"[TestInbox] {body} accepted={accepted}");
+            return true;
+        }
+
         if (body.StartsWith("m3:", StringComparison.OrdinalIgnoreCase))
         {
             var renderer = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();

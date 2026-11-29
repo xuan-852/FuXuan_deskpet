@@ -14,6 +14,7 @@ namespace FuXuanPet.Core.M1
             public Transform Target;
             public Transform Source;
             public Quaternion Idle;
+            public Vector3 IdlePosition;
             public Quaternion Previous;
             public Quaternion Last;
             public bool IsLeg;
@@ -56,7 +57,7 @@ namespace FuXuanPet.Core.M1
                 Transform bone = visible.GetBoneTransform(id);
                 if (bone == null) continue;
                 _bones.Add(new Bone { Target = bone, Source = byTransform[bone], Idle = bone.localRotation,
-                    Previous = bone.localRotation, Last = bone.localRotation, IsLeg = IsLeg(id) });
+                    IdlePosition = bone.localPosition, Previous = bone.localRotation, Last = bone.localRotation, IsLeg = IsLeg(id) });
             }
 
             _ankles = new[] { byTransform[visible.GetBoneTransform(HumanBodyBones.LeftFoot)],
@@ -159,6 +160,17 @@ namespace FuXuanPet.Core.M1
             id == HumanBodyBones.LeftUpperLeg || id == HumanBodyBones.RightUpperLeg ||
             id == HumanBodyBones.LeftLowerLeg || id == HumanBodyBones.RightLowerLeg ||
             id == HumanBodyBones.LeftFoot || id == HumanBodyBones.RightFoot;
+
+        public void ResetDesktopPose()
+        {
+            if (_graph.IsValid()) _graph.Destroy();
+            _active = null;
+            foreach (Bone bone in _bones)
+            {
+                bone.Previous = bone.Last = bone.Idle;
+                if (bone.Target != null) bone.Target.SetLocalPositionAndRotation(bone.IdlePosition, bone.Idle);
+            }
+        }
 
         public void Dispose()
         {

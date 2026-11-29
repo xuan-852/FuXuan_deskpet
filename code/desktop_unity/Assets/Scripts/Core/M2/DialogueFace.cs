@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace FuXuanPet.Core.M2
 {
-    [DefaultExecutionOrder(10)]
+    [DefaultExecutionOrder(14)]
     internal sealed class DialogueFace : MonoBehaviour
     {
         private readonly int[] _indices = new int[(int)CanonicalExpression.Count];

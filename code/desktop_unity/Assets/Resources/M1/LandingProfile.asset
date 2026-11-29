@@ -39,3 +39,12 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
+  quietImpact: 0.65
+  fullImpact: 3.45
+  fullDrop: 0.68
+  grabRadiusOfHeight: 0.036
+  shoulderTowardsChest: 0.24
+  collarRise: 0.09
+  collarDepth: 0.045
+  maxMouseLift: 0.55
+  maxMouseTilt: 38
