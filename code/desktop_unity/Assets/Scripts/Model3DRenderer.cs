@@ -248,6 +248,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _springBone = _modelRoot.AddComponent<FuXuanSpringBone>();
         _springBone.Initialize(_modelRoot);
 
+        InitializeStage();
         _loaded = true;
         ApplyVisualProfile(FuXuanVisualProfile.LoadOrDefault(out bool loadedProfile, out _), rebuildRt: false);
         Debug.Log(
@@ -298,6 +299,10 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         if (!active)
         {
             HideDialogue();
+            ResetStage();
+#if !UNITY_EDITOR
+            _nativeOverlay?.ClearDesktopClip();
+#endif
             RevokeScreenRegion();
         }
         if (!active)
@@ -481,6 +486,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     {
         PollScreenPerception();
         AdvanceDialogue();
+        _boundaryLean?.Restore();
         PrepareMicroLifeFrame();
         _m1LandingBridge?.UpdatePose(Time.deltaTime);
         if (_m12Locomotion != null)
@@ -558,6 +564,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             desiredYawOffset = _m0AttentionProbe.YawOffset;
         }
         desiredYawOffset = UpdateScreenObservation(isWalking, pixelsPerMeter, dt, desiredYawOffset);
+        TickStageGeometry();
+        desiredYawOffset = ClampBoundaryYaw(desiredYawOffset);
         UpdateMicroLifeOccupancy(isWalking);
         float targetYaw = _frontFacingYaw + desiredYawOffset;
         float prevYaw = _smoothYaw;
@@ -717,6 +725,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         }
 
 #if !UNITY_EDITOR
+        if (_nativeOverlay != null && BoundaryProfile != null)
+            _nativeOverlay.SetDesktopClip(StageSpace.Left, StageSpace.Right);
         _nativeOverlay?.SetSource(_overlayRT, _overlayDrawRect, premultipliedAlpha: true);
 #endif
     }

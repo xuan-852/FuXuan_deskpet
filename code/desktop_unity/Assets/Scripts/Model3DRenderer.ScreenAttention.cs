@@ -77,6 +77,7 @@ public partial class Model3DRenderer
         bool preempted = _screenAttention.Call(now, source);
         bool dialogueStarted = BeginDialogueRecall(now, source, preempted);
         if (!preempted && !dialogueStarted) return false;
+        RequestStageReturn();
         _lookAtController.SetScreenObservation(Vector2.zero, true);
         return true;
     }
@@ -122,8 +123,9 @@ public partial class Model3DRenderer
                 var point = new StagePoint(head.position + new Vector3(offset.x, -offset.y, screenPerceptionProfile.screenDepthMeters),
                     _screenSpaceVersion);
                 float interest = offset.magnitude + (_screenInput.ForegroundChanged ? .1f : 0f);
-                _screenAttention.Offer(hit, point, Mathf.Clamp01(interest), now,
-                    _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, yaw);
+                if (_screenAttention.Offer(hit, point, Mathf.Clamp01(interest), now,
+                    _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, yaw))
+                    _stageObservationX = hit.Pixel.x;
             }
         }
 
@@ -147,8 +149,8 @@ public partial class Model3DRenderer
         float worldYaw = Vector3.SignedAngle(Vector3.back, horizontal, Vector3.up);
         float remainingYaw = Mathf.DeltaAngle(yaw, worldYaw);
         float pitch = -Mathf.Atan2(toward.y, horizontal.magnitude) * Mathf.Rad2Deg;
-        _lookAtController.SetScreenObservation(new Vector2(Mathf.Clamp(-remainingYaw / 28f, -1f, 1f),
-            Mathf.Clamp(pitch / 29f, -1f, 1f)), _screenAttention.Mode != ObservationMode.Glance);
+        var gaze = new Vector2(Mathf.Clamp(-remainingYaw / 28f, -1f, 1f), Mathf.Clamp(pitch / 29f, -1f, 1f));
+        _lookAtController.SetScreenObservation(ClampBoundaryGaze(gaze), _screenAttention.Mode != ObservationMode.Glance);
         if (!_screenAttention.PinsFeet || now - _screenAttention.ObservationStartedAt < screenPerceptionProfile.turnDelaySeconds)
             return 0f;
 

@@ -23,6 +23,8 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern ushort RegisterClassW(ref WNDCLASS wc);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr CreateWindowExW(uint exStyle, string cls, string title, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool DestroyWindow(IntPtr hwnd);
+    [DllImport("user32.dll", SetLastError = true)] private static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT dst, ref SIZE size, IntPtr hdcSrc, ref POINT src, uint key, ref BLENDFUNCTION blend, uint flags);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] private static extern IntPtr DefWindowProcW(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
@@ -39,6 +41,59 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     private bool _premultipliedAlpha;
     private RenderTexture _source; private Rect _screenRect; private Texture2D _readback; private byte[] _bgraBuffer;
     private float _nextFrame, _lastSuccessfulPresentAt = -1f; private bool _visibleDiagnosticLogged, _failed; private string _lastFailure = "";
+
+    private bool _clipDesktop;
+    private int _clipLeft, _clipRight;
+    private int _appliedClipLeft = -1, _appliedClipRight = -1;
+    private int _presentedX, _presentedY;
+
+    public void SetDesktopClip(int left, int right)
+    {
+        _clipDesktop = true;
+        _clipLeft = left;
+        _clipRight = right;
+    }
+
+    public void ClearDesktopClip() => _clipDesktop = false;
+
+    public bool TryReadPresentedAlpha(Vector2 screenPoint, out byte alpha)
+    {
+        alpha = 0;
+        if (_bgraBuffer == null || _lastSuccessfulPresentAt < 0f || _hwnd == IntPtr.Zero) return false;
+        int x = Mathf.FloorToInt(screenPoint.x) - _presentedX;
+        int y = Mathf.FloorToInt(screenPoint.y) - _presentedY;
+        if (x < 0 || y < 0 || x >= _width || y >= _height) return false;
+        alpha = _bgraBuffer[(y * _width + x) * 4 + 3];
+        return true;
+    }
+
+    private void ApplyDesktopClip(int x, int width, int height)
+    {
+        int left = _clipDesktop ? Mathf.Clamp(_clipLeft - x, 0, width) : 0;
+        int right = _clipDesktop ? Mathf.Clamp(_clipRight - x, left, width) : width;
+        if (_appliedClipLeft < 0 && left == 0 && right == width)
+        {
+            _appliedClipLeft = left;
+            _appliedClipRight = right;
+            return;
+        }
+        if (_appliedClipLeft == left && _appliedClipRight == right) return;
+
+        IntPtr region = IntPtr.Zero;
+        if (left != 0 || right != width)
+        {
+            region = CreateRectRgn(left, 0, right, height);
+            if (region == IntPtr.Zero) throw new InvalidOperationException("CreateRectRgn failed.");
+        }
+        if (SetWindowRgn(_hwnd, region, true) == 0)
+        {
+            if (region != IntPtr.Zero) DeleteObject(region);
+            throw new InvalidOperationException("SetWindowRgn failed.");
+        }
+
+        _appliedClipLeft = left;
+        _appliedClipRight = right;
+    }
 
     public void SetSource(RenderTexture source, Rect screenRect, bool premultipliedAlpha = false)
     {
@@ -82,8 +137,11 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
         EnsureWindow(width, height); if (_hwnd == IntPtr.Zero) return;
         Marshal.Copy(_bgraBuffer, 0, _bits, _bgraBuffer.Length);
         POINT destination = new POINT { X = Mathf.RoundToInt(_screenRect.x), Y = Mathf.RoundToInt(_screenRect.y) }; SIZE size = new SIZE { CX = width, CY = height }; POINT source = new POINT();
+        ApplyDesktopClip(destination.X, width, height);
         BLENDFUNCTION blend = new BLENDFUNCTION { BlendOp = AC_SRC_OVER, SourceConstantAlpha = 255, AlphaFormat = AC_SRC_ALPHA };
         if (!UpdateLayeredWindow(_hwnd, IntPtr.Zero, ref destination, ref size, _dc, ref source, 0, ref blend, ULW_ALPHA)) throw new InvalidOperationException("UpdateLayeredWindow error=" + Marshal.GetLastWin32Error());
+        _presentedX = destination.X;
+        _presentedY = destination.Y;
         _lastSuccessfulPresentAt = Time.unscaledTime; _lastFailure = "";
         if (!_visibleDiagnosticLogged) { _visibleDiagnosticLogged = true; Debug.Log("[NativeLive2DOverlay] sync visible: rect=(" + destination.X + "," + destination.Y + "," + width + "," + height + "), targetFps=" + TargetFrameRate + ", lastSuccess=" + _lastSuccessfulPresentAt.ToString("F2")); }
         SetWindowPos(_hwnd, HWND_TOPMOST, destination.X, destination.Y, width, height, 0x0010 | 0x0001 | 0x0002);
@@ -92,6 +150,7 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     {
         if (_hwnd != IntPtr.Zero && _width == width && _height == height) return;
         _visibleDiagnosticLogged = false; DisposeWindow(); _width = width; _height = height;
+        _appliedClipLeft = _appliedClipRight = -1;
         if (!s_registered) { s_proc = WindowProc; WNDCLASS wc = new WNDCLASS { proc = s_proc, hInstance = Marshal.GetHINSTANCE(typeof(NativeLive2DOverlay).Module), lpszClassName = ClassName }; ushort atom = RegisterClassW(ref wc); if (atom == 0 && Marshal.GetLastWin32Error() != 1410) throw new InvalidOperationException("RegisterClass error=" + Marshal.GetLastWin32Error()); s_registered = true; }
         _hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, ClassName, "", WS_POPUP | WS_VISIBLE, 0, 0, width, height, IntPtr.Zero, IntPtr.Zero, Marshal.GetHINSTANCE(typeof(NativeLive2DOverlay).Module), IntPtr.Zero);
         if (_hwnd == IntPtr.Zero) throw new InvalidOperationException("CreateWindowEx error=" + Marshal.GetLastWin32Error());

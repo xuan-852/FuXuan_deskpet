@@ -210,7 +210,7 @@ public class DragHandler : MonoBehaviour
         {
             lastInteractionTime = Time.time;
             Vector2 mousePos = GetMousePos();
-            if (IsPointInPet(mousePos))
+            if (IsPointInPet(mousePos, recordBlocked: true))
             {
                 BeginPointerInteraction(mousePos);
             }
@@ -247,6 +247,11 @@ public class DragHandler : MonoBehaviour
         if (_pet.isDragging) { _renderer.SetEyeTarget(null, null); return; }
 
         Vector2 mousePos = GetMousePos();
+        if (ActiveStageModel != null && ActiveStageModel.TryFilterStageHit(mousePos, false, out bool exposed) && !exposed)
+        {
+            _renderer.SetEyeTarget(null, null);
+            return;
+        }
 
         Vector2 petCenter = GetPetInputRect().center;
         float dx = mousePos.x - petCenter.x;
@@ -318,7 +323,7 @@ public class DragHandler : MonoBehaviour
             Debug.LogWarning("[DragHandler] 模拟点击忽略：宠物未就绪或当前暂停");
             return false;
         }
-        if (!IsPointInPet(screenPos))
+        if (!IsPointInPet(screenPos, recordBlocked: true))
         {
             Debug.LogWarning($"[DragHandler] 模拟点击忽略：坐标不在宠物区域 ({screenPos.x:F0},{screenPos.y:F0})");
             return false;
@@ -340,7 +345,7 @@ public class DragHandler : MonoBehaviour
             Debug.LogWarning("[DragHandler] 模拟拖动忽略：宠物未就绪或当前暂停");
             return false;
         }
-        if (!IsPointInPet(start))
+        if (!IsPointInPet(start, recordBlocked: true))
         {
             Debug.LogWarning($"[DragHandler] 模拟拖动忽略：起点不在宠物区域 ({start.x:F0},{start.y:F0})");
             return false;
@@ -490,7 +495,9 @@ public class DragHandler : MonoBehaviour
         lastInteractionTime = Time.time;
         Vector2 moveDelta = mousePos - _lastMousePos;
         _dragPosition += moveDelta;
-        _dragPosition.x = Mathf.Clamp(_dragPosition.x, 0f, Mathf.Max(0f, Screen.width - _pet.petWidth));
+        var stage = ActiveStageModel;
+        _dragPosition.x = stage != null ? stage.ClampStageDrag(_dragPosition.x) :
+            Mathf.Clamp(_dragPosition.x, 0f, Mathf.Max(0f, Screen.width - _pet.petWidth));
         _dragPosition.y = Mathf.Clamp(_dragPosition.y, 0f, Mathf.Max(0f, Screen.height - _pet.petHeight));
         _pet.petX = Mathf.RoundToInt(_dragPosition.x);
         _pet.petY = Mathf.RoundToInt(_dragPosition.y);
@@ -680,8 +687,19 @@ public class DragHandler : MonoBehaviour
         return p;
     }
 
-    private bool IsPointInPet(Vector2 mousePos)
+    private Model3DRenderer ActiveStageModel
     {
+        get
+        {
+            if (_renderer is HybridRenderer hybrid) return hybrid.IsUsing3D ? hybrid.model3DRenderer : null;
+            return _renderer as Model3DRenderer;
+        }
+    }
+
+    private bool IsPointInPet(Vector2 mousePos, bool recordBlocked = false)
+    {
+        var model = ActiveStageModel;
+        if (model != null && model.TryFilterStageHit(mousePos, recordBlocked, out bool exposed)) return exposed;
         return GetPetInputRect().Contains(mousePos);
     }
 

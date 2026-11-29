@@ -879,7 +879,7 @@ public class DesktopPet : MonoBehaviour
         }
 
         // 地面状态机更新
-        if (onGround && !isPaused && !_actionMovementLocked)
+        if (onGround && !isPaused && !_actionMovementLocked && !(ActiveStageRenderer?.HoldStageGroundTasks ?? false))
         {
             UpdateGroundTask();
         }
@@ -888,6 +888,15 @@ public class DesktopPet : MonoBehaviour
     #endregion
 
     #region 物理步进
+
+    private Model3DRenderer ActiveStageRenderer
+    {
+        get
+        {
+            if (_renderer is HybridRenderer hybrid) return hybrid.IsUsing3D ? hybrid.model3DRenderer : null;
+            return _renderer as Model3DRenderer;
+        }
+    }
 
     private float _walkSpeedAccum = 0f; // 速度系数累加器（小数部分）
 
@@ -901,6 +910,7 @@ public class DesktopPet : MonoBehaviour
         _walkSpeedAccum += moveDelta;
         int deltaX = Mathf.RoundToInt(_walkSpeedAccum);
         _walkSpeedAccum -= deltaX;
+        int oldX = petX;
         petX += deltaX;
         petY += petVy;
 
@@ -913,7 +923,12 @@ public class DesktopPet : MonoBehaviour
         }
 
         // 3. 左右边界碰撞
-        if (petX <= 0)
+        var stage = ActiveStageRenderer;
+        if (stage != null && stage.TryConstrainStageWalk(oldX, ref petX, ref petVx, currentTask, out bool arrived))
+        {
+            if (arrived) StartGroundTask(GroundTask.StopTime);
+        }
+        else if (petX <= 0)
         {
             petX = 0;
             if (petVx < 0)
