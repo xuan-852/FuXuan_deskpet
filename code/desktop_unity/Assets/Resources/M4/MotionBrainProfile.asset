@@ -12,7 +12,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4ba48b4f162baeb44954a6a6fae6f7cf, type: 3}
   m_Name: MotionBrainProfile
   m_EditorClassIdentifier: 
-  enableMotionMatching: 0
+  enableMotionMatching: 1
+  fastTurnStart: 35
+  fastTurnFull: 90
+  tailDepth: 3
+  peekDepthRatio: 0.30
+  tailDrag: 7
+  tailAngularSpeed: 6
+  tailMaxSwing: 26
   databaseResource: M4/MotionMatching
   searchEveryFrames: 7
   searchNodeBudget: 440

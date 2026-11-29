@@ -129,6 +129,11 @@ public class FuXuanSpringBone : MonoBehaviour
     private Vector3 _externalScreenImpulse;
     private float _windClock;
     private Transform _modelRoot;
+    public FuXuanPet.Core.M4.MotionBrainProfile TurnTuning { private get; set; }
+    private float _previousTurnYaw;
+    private float _turnWeight;
+    private bool TuneTail(ChainNode node) => _turnWeight > 0 && node.ChainDepth >= TurnTuning.tailDepth &&
+        (node.Category == "ribbon" || node.Category == "twintail" || node.Category == "hair");
     private bool _warmedUp;
 
     public float ImportedMotionWeight { get; set; }
@@ -494,6 +499,10 @@ public class FuXuanSpringBone : MonoBehaviour
         }
 
         float dt = Mathf.Min(rawDt, 0.05f);
+        float yaw = _modelRoot.eulerAngles.y;
+        _turnWeight = TurnTuning == null ? 0 : Mathf.InverseLerp(TurnTuning.fastTurnStart, TurnTuning.fastTurnFull,
+            Mathf.Abs(Mathf.DeltaAngle(_previousTurnYaw, yaw)) / rawDt);
+        _previousTurnYaw = yaw;
         _windClock += dt * 1.45f;
         float imported = Mathf.Clamp01(ImportedMotionWeight);
         bool useRichAnimePhysics = HasOfficialPhysicsSpec;
@@ -585,6 +594,7 @@ public class FuXuanSpringBone : MonoBehaviour
                     float dampRate = isFlowingCloth
                         ? (5.6f + 8.5f * node.Drag + 1.8f * imported)
                         : (node.Category == "ornament" ? (4.8f + 7.5f * node.Drag) : (7.8f + 9.2f * node.Drag + 2.2f * imported));
+                    if (TuneTail(node)) dampRate += TurnTuning.tailDrag * _turnWeight;
                     damping = Mathf.Exp(-dampRate * h);
                     float stiffScale = isFlowingCloth
                         ? Mathf.Lerp(1f, 0.62f, imported)
@@ -650,6 +660,7 @@ public class FuXuanSpringBone : MonoBehaviour
                     Vector3 direction = tip - anchor;
                     direction = direction.sqrMagnitude > 1e-9f ? direction.normalized : coneCenter;
                     float maxAim = node.MaxAngleRadians * maxAimScale;
+                    if (TuneTail(node)) maxAim = Mathf.Lerp(maxAim, Mathf.Min(maxAim, TurnTuning.tailMaxSwing * Mathf.Deg2Rad), _turnWeight);
                     float minDot = (imported > 0f || useRichAnimePhysics) ? Mathf.Cos(maxAim) : node.MinAimDot;
                     if (Vector3.Dot(coneCenter, direction) < minDot)
                         direction = Vector3.RotateTowards(coneCenter, direction, maxAim, 0f);
@@ -681,6 +692,7 @@ public class FuXuanSpringBone : MonoBehaviour
                     float maxSpeedScale = useRichAnimePhysics
                         ? (isFlowingCloth ? Mathf.Lerp(11f, 13f, imported) : Mathf.Lerp(9.5f, 11.5f, imported))
                         : Mathf.Lerp(9f, 5f, imported);
+                    if (TuneTail(node)) maxSpeedScale = Mathf.Lerp(maxSpeedScale, Mathf.Min(maxSpeedScale, TurnTuning.tailAngularSpeed), _turnWeight);
                     node.VelocityWorld = Vector3.ClampMagnitude(
                         (node.CurTipWorld - node.StepStartTipWorld) / h, node.SegmentLength * maxSpeedScale);
                 }

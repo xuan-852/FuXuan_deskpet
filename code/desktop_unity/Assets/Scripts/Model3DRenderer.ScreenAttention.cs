@@ -155,6 +155,7 @@ public partial class Model3DRenderer
         if (!_screenAttention.PinsFeet || now - _screenAttention.ObservationStartedAt < screenPerceptionProfile.turnDelaySeconds)
             return 0f;
 
+        if (_brainActive) return Mathf.Clamp(worldYaw * .92f, -screenPerceptionProfile.maxBodyYaw, screenPerceptionProfile.maxBodyYaw);
         if (_screenFeet == null)
         {
             _screenFeet = _modelRoot.AddComponent<ObservationFootSupport>();

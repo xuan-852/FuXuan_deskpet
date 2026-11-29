@@ -15,8 +15,8 @@ MonoBehaviour:
   leftEdge: 0
   rightEdge: 1
   allowCrossing: 1
-  maxCrossDepth: 64
-  restDepthAtUnitScale: 36
+  maxCrossDepth: 160
+  restDepthAtUnitScale: 112
   returnClearance: 74
   hitAlpha: 80
   maxSpineLean: 28

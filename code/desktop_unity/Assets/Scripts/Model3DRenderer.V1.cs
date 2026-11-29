@@ -1,6 +1,7 @@
 ﻿using FuXuanPet.Core.M0;
 using FuXuanPet.Core.M1;
 using FuXuanPet.Core.M3;
+using FuXuanPet.Core.M4;
 using UnityEngine;
 
 public partial class Model3DRenderer
@@ -12,8 +13,14 @@ public partial class Model3DRenderer
     private int _desktopTravelStartX, _desktopTravelGoalX, _desktopTravelSign;
     private float _desktopTravelStartWorldX, _desktopTravelPixelsPerMeter;
     private bool _v1ReviewHold;
-    internal bool OwnsDesktopTravel => _desktopActions?.Travel != null;
-    internal bool HoldsDesktopGroundIntent => OwnsDesktopTravel || _v1ReviewHold;
+    private ActionChunkBridge _brain;
+    private MotionBrainProfile _brainProfile;
+    private bool _brainActive, _brainWriterEnabled;
+    private float _brainPixelRemainder, _brainObservationYaw;
+    private int _brainDirection, _brainGoal;
+    private bool RuleTravel => _desktopActions?.Travel != null;
+    internal bool OwnsDesktopTravel => RuleTravel || _brainActive;
+    internal bool HoldsDesktopGroundIntent => RuleTravel || _brainDirection != 0 || _v1ReviewHold;
     private static bool LegacyMouseProbe => ChatManager.IsTestMode &&
         System.Environment.GetEnvironmentVariable("FU_XUAN_M0_MOUSE") == "1";
 
@@ -26,6 +33,15 @@ public partial class Model3DRenderer
             landingProfile.landingCushionClip.legacy || landingProfile.landingCushionClip.length <= 0f) return;
         _m12RestFeet = M1LocomotionDemo.CaptureRestFeet(_modelRoot.transform, _animator);
         _desktopActions = new DesktopActionChunks(_animator, landingProfile);
+        _brainProfile = Resources.Load<MotionBrainProfile>("M4/MotionBrainProfile");
+        var rig = Resources.Load<CharacterRigProfile>("M1/CharacterRigProfile");
+        if (_brainProfile != null && rig != null)
+        {
+            var bridge = new ActionChunkBridge(_animator, rig, _brainProfile);
+            if (bridge.TryEnableConfigured(0)) _brain = bridge;
+            if (_brain != null) _springBone.TurnTuning = _brainProfile;
+        }
+        Debug.Log(_brain == null ? "[DesktopMotion] V1 rules" : "[DesktopMotion] MotionMatchingProvider");
         _desktopActions.Contact.OnLanded += impact =>
         {
             if (_v1ReviewHold)
@@ -53,6 +69,12 @@ public partial class Model3DRenderer
         if (!canStep)
         {
             EndDesktopTravel();
+            return;
+        }
+
+        if (_brain != null && !_stageReview)
+        {
+            StepBrain();
             return;
         }
 
@@ -123,7 +145,14 @@ public partial class Model3DRenderer
 
     private void EndDesktopTravel()
     {
-        if (!OwnsDesktopTravel) return;
+        if (_brainActive)
+        {
+            _brainActive = false;
+            _brainDirection = 0;
+            _brainPixelRemainder = _brainObservationYaw = 0;
+            if (_proceduralMotion != null) _proceduralMotion.enabled = _brainWriterEnabled;
+        }
+        if (!RuleTravel) return;
         _desktopActions.EndTravel();
         _lastWalkFacingSign = 0f;
         _proceduralMotion.enabled = _desktopTravelWriterWasEnabled;
@@ -133,6 +162,60 @@ public partial class Model3DRenderer
     {
         if (!_overlayOwnerActive || _desktopActions == null) return;
         _desktopActions.UpdatePose(Time.deltaTime, FixedFrameRemainder(), Time.realtimeSinceStartupAsDouble);
+        if (_brainActive && !_desktopGrab && !_pet.isDragging && _pet.onGround)
+        {
+            _smoothYaw = _frontFacingYaw + _brain.Source.Current.Yaw;
+            _modelRoot.transform.SetPositionAndRotation(isolatedWorldOrigin, Quaternion.Euler(0, _smoothYaw, 0));
+            _brain.Present(_modelRoot.transform.TransformDirection(_proceduralMotion.LocalCharacterForward), Time.deltaTime);
+        }
+    }
+
+    private void StepBrain()
+    {
+        var source = _brain.Source;
+        if (!_brainActive)
+        {
+            _brain.ResumeVisiblePose(Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw));
+            _brainActive = true;
+            _brainWriterEnabled = _proceduralMotion.enabled;
+            _proceduralMotion.enabled = false;
+        }
+        var token = _screenAttention?.CurrentControl ?? default;
+        source.ObserveControl(token);
+        int sign = _pet.isPaused || ScreenOwnsPose || DialogueOwnsAttention ? 0 : System.Math.Sign(_pet.petVx);
+        if (sign != 0 && (sign != _brainDirection || _stageGoalX.HasValue))
+            _brainGoal = _stageGoalX ?? ResolveDesktopTravelGoal(StageSpace, StageCenter, sign);
+        bool edgeAdjustment = sign == 0 && _stageSide != StageSide.Inside && !_stageGoalX.HasValue &&
+            _stageReturnSide == StageSide.Inside && !DialogueActive;
+        if (edgeAdjustment)
+        {
+            bool peek = (_screenAttention?.Observing ?? false) && StageSpace.ContainsX(_stageObservationX);
+            _brainGoal = StageSpace.OutsideGoal(_stageSide, peek ? Mathf.RoundToInt(StageRestDepth * _brainProfile.peekDepthRatio) : StageRestDepth);
+            sign = System.Math.Sign(_brainGoal - StageCenter);
+        }
+        _brainDirection = sign;
+        float yaw = ScreenOwnsPose ? _brainObservationYaw : -sign * locomotionProfile.travelFacing;
+        Vector3 velocity = sign == 0 ? Vector3.zero : Quaternion.Euler(0, yaw, 0) * Vector3.forward * locomotionProfile.walkSpeed;
+        if (edgeAdjustment) velocity = Vector3.left * sign * locomotionProfile.walkSpeed;
+        source.Submit(new LocomotionIntent(velocity, yaw, token.Epoch));
+        source.Advance(Time.fixedDeltaTime);
+        var chunk = source.Current;
+        float ppm = BASE_PIXEL_HEIGHT * modelScale / _modelHeightMeters;
+        _brainPixelRemainder -= chunk.Translation.x * ppm;
+        int delta = Mathf.RoundToInt(_brainPixelRemainder);
+        _brainPixelRemainder -= delta;
+        int x = StageCenter + delta;
+        bool arrived = sign != 0 && sign * (x - _brainGoal) >= 0;
+        x = Mathf.Clamp(arrived ? _brainGoal : x, StageSpace.Left - StageSpace.CrossDepth,
+            StageSpace.CrossDepth == 0 ? StageSpace.Right - 1 : StageSpace.Right + StageSpace.CrossDepth);
+        _brain.RebaseSupports(Vector3.left * ((x - StageCenter) / ppm));
+        _pet.petX = x - _pet.petWidth / 2;
+        if (arrived && !edgeAdjustment)
+        {
+            _stageGoalX = null;
+            _brainDirection = 0;
+            _pet.StartGroundTask(DesktopPet.GroundTask.StopTime);
+        }
     }
 
     private static float FixedFrameRemainder() =>

@@ -92,6 +92,21 @@ namespace FuXuanPet.Core.M4
                 _support[foot].Correct((chunk.FootContact & (1 << foot)) != 0, forward, dt, _options);
         }
 
+        public void ResumeVisiblePose(float facing)
+        {
+            var pose = Source.Current;
+            for (int i = 0; i < _targets.Length; i++) pose.Rotations[i] = _targets[i].localRotation;
+            pose.Hips = _targets[_hips].localPosition;
+            pose.FootContact = 0;
+            Source.Seed(pose, facing);
+            foreach (var foot in _support) foot.Reset();
+        }
+
+        public void RebaseSupports(Vector3 shift)
+        {
+            foreach (var foot in _support) foot.Shift(shift);
+        }
+
         private sealed class SupportFoot
         {
             private readonly Transform _ankle;
@@ -124,6 +139,8 @@ namespace FuXuanPet.Core.M4
                 Quaternion rotation = Quaternion.Slerp(_ankle.rotation, _anchor.rotation, _weight * .45f);
                 _leg.Solve(_ankle.position + correction, forward, Mathf.SmoothStep(0, 1, _weight), rotation);
             }
+            public void Reset() { _weight = 0; _planted = false; }
+            public void Shift(Vector3 offset) => _anchor.position += offset;
         }
     }
 }

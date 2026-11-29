@@ -6,6 +6,11 @@ namespace FuXuanPet.Core.M4
     public sealed class MotionBrainProfile : ScriptableObject
     {
         public bool enableMotionMatching;
+        [Header("Fast turn secondary motion (degrees, seconds)")]
+        public float fastTurnStart, fastTurnFull;
+        public int tailDepth;
+        [Range(0, 1)] public float peekDepthRatio;
+        public float tailDrag, tailAngularSpeed, tailMaxSwing;
         public string databaseResource = "M4/MotionMatching";
         [Min(1)] public int searchEveryFrames = 7;
         [Range(48, 4096)] public int searchNodeBudget = 440;

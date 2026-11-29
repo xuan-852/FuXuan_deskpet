@@ -80,6 +80,26 @@ public class MotionMatchingProviderTests
         Assert.That(_profile.enableMotionMatching, Is.False);
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public void DesktopAssetSelectsConfiguredSource(bool enabled)
+    {
+        var asset = Resources.Load<MotionBrainProfile>("M4/MotionBrainProfile");
+        Assert.That(asset.enableMotionMatching, Is.True);
+        var options = Object.Instantiate(asset);
+        var prefab = Resources.Load<GameObject>("FuXuan_Official");
+        var model = Object.Instantiate(prefab);
+        try
+        {
+            options.enableMotionMatching = enabled;
+            var bridge = new ActionChunkBridge(model.GetComponentInChildren<Animator>(),
+                Resources.Load<FuXuanPet.Core.M1.CharacterRigProfile>("M1/CharacterRigProfile"), options);
+            Assert.That(bridge.TryEnableConfigured(0), Is.EqualTo(enabled));
+            Assert.That(bridge.Source is MotionMatchingProvider, Is.EqualTo(enabled));
+        }
+        finally { Object.DestroyImmediate(model); Object.DestroyImmediate(options); }
+    }
+
     private static MotionDatabase Fixture(string bone = "Hips")
     {
         const int frames = 6;

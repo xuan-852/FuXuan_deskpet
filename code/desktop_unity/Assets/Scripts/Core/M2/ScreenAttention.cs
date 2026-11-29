@@ -24,6 +24,7 @@ namespace FuXuanPet.Core.M2
         private bool _turnBody;
 
         public bool Observing => _active.HasValue;
+        public ControlToken CurrentControl => _control.Current;
         public bool Busy => Observing || _returning;
         public bool PinsFeet => Busy && _turnBody;
         public StagePoint? Target => _active?.Observation.Target;

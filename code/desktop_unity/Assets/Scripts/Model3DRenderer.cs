@@ -482,7 +482,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         bool interacting = _pet.isDragging || (_expressionController?.IsSpeaking ?? false) ||
             (_motionDirector?.IsPlayingAction ?? false);
         bool vigorous = _pet.isDragging || !_pet.onGround || _m1LandingDemo != null;
-        bool bodyBusy = vigorous || walking || interacting || OwnsDesktopTravel || _debugYawOffsetDeg.HasValue ||
+        bool bodyBusy = vigorous || walking || interacting || RuleTravel || (_brainActive && !_brain.Source.Settled) || _debugYawOffsetDeg.HasValue ||
             (_m12Locomotion != null && !_m12Locomotion.Finished) ||
             (_proceduralMotion != null && _proceduralMotion.enabled && _proceduralMotion.HasMicroLifeBodyMotion);
         MicroLifeOccupancy occupancy = MicroLifeOccupancy.Free;
@@ -561,7 +561,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         UpdateImportedMovementLock();
 
         // 平滑转身：表演/待机正对相机，行走时采用优雅 3/4 侧身朝向
-        bool isWalking = OwnsDesktopTravel ||
+        bool isWalking = RuleTravel ||
             (!_ownsImportedMovementLock && _pet.onGround && !_pet.isDragging && Mathf.Abs(_pet.petVx) > 0);
         if (isWalking)
             _lastWalkFacingSign = _pet.petVx > 0 ? 1f : -1f;
@@ -587,7 +587,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         UpdateMicroLifeOccupancy(isWalking);
         float targetYaw = _frontFacingYaw + desiredYawOffset;
         float prevYaw = _smoothYaw;
-        if (OwnsDesktopTravel) _smoothYaw = _modelRoot.transform.eulerAngles.y;
+        _brainObservationYaw = desiredYawOffset;
+        if (_brainActive) _smoothYaw = _frontFacingYaw + _brain.Source.Current.Yaw;
+        else if (RuleTravel) _smoothYaw = _modelRoot.transform.eulerAngles.y;
         else _smoothYaw = Mathf.LerpAngle(_smoothYaw, targetYaw, dt * 8f);
         float yawRateTilt = Mathf.Clamp(Mathf.DeltaAngle(prevYaw, _smoothYaw) * 0.45f, -10f, 10f);
 
@@ -691,7 +693,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
                 RebuildOverlayRT(texW, texH);
         }
 
-        float footScreenX = OwnsDesktopTravel
+        float footScreenX = RuleTravel
             ? DesktopTravelScreenX(_desktopActions.Travel.DesktopVisualX(FixedFrameRemainder()))
             : _pet.petX + _pet.petWidth * 0.5f;
         float footScreenY = _pet.petY + _pet.petHeight + verticalOffset;
