@@ -159,7 +159,7 @@
 | `@@sim:screen-snapshot` | 保存 Unity 最终帧，确认透明桌面中的 Live2D 已进入最终画面（仅测试模式） |
 | 其他文本 | 作为用户消息发送（走 LLM）；工具验收可直接写入“请搜索项目里的 README.md 文件”“请打开桌面文件夹”等自然语言 |
 
-命令处理在 `HandleTestViewCommand()`（未知命令 `Debug.LogWarning` 列出支持列表），命令执行留痕 `[TestInbox] @@view 命令: xxx` 于 Player.log。**新增 UI 视图/按钮时必须在命令表中补等价命令。**
+轮询与 `@@view`、`@@approval`、`@@emote` 处理位于 `RightPanel.TestInbox.cs`。`@@sim` / `@@input` 由 `RuntimeInputSimulator.Core.cs` 按原顺序分发到各命令域，截图命令在 `RuntimeInputSimulator.UI.cs`。未知视图仍由 `HandleTestViewCommand()` 记录警告，命令执行留痕 `[TestInbox] @@view 命令: xxx` 于 Player.log。**新增 UI 视图/按钮时必须在命令表中补等价命令。**
 
 2026-09-12 的本地工具验收使用上述“其他文本”路径，而不是模拟鼠标：隔离 `FU_XUAN_DATA` 下搜索项目 README 必须留下 `search_files` 结果，打开桌面必须留下 `open_folder` 结果；脚本只管理自己启动的 PID，并检查正式数据文件未被改动。
 
