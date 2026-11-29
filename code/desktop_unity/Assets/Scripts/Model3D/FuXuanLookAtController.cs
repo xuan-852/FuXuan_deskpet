@@ -102,6 +102,17 @@ public class FuXuanLookAtController : MonoBehaviour
         _chestCurrent = Vector2.zero;
     }
 
+    private bool _screenObservation;
+    private bool _screenHeadTracks;
+
+    internal void SetScreenObservation(Vector2? target, bool headTracks)
+    {
+        if (!target.HasValue && !_screenObservation) return;
+        _screenObservation = target.HasValue;
+        _screenHeadTracks = headTracks;
+        SetGazeTarget(target?.x, target?.y);
+    }
+
     public void SetGazeTarget(float? targetX, float? targetY)
     {
         if (targetX.HasValue || targetY.HasValue)
@@ -143,7 +154,7 @@ public class FuXuanLookAtController : MonoBehaviour
             ? (_hasExternalTarget ? _externalTarget : Vector2.zero)
             : EvaluateDesiredTarget(dt);
         Vector2 desired = target * _dampingWeight;
-        Vector2 legacySaccade = _microLifeEyes ? Vector2.zero : _saccadeOffset;
+        Vector2 legacySaccade = _microLifeEyes || _screenObservation ? Vector2.zero : _saccadeOffset;
 
         // Stage 1: 眼球最先到位（时间常数 ~0.055s）
         float eyeAlpha = 1f - Mathf.Exp(-18.5f * dt);
@@ -151,7 +162,8 @@ public class FuXuanLookAtController : MonoBehaviour
 
         // Stage 2: 头部二阶延迟跟随（滞后 ~0.14s）
         float headLagAlpha = 1f - Mathf.Exp(-9.5f * dt);
-        _headDelayedInput = Vector2.Lerp(_headDelayedInput, desired, headLagAlpha);
+        Vector2 headTarget = _screenObservation && !_screenHeadTracks ? Vector2.zero : desired;
+        _headDelayedInput = Vector2.Lerp(_headDelayedInput, headTarget, headLagAlpha);
         float headFollowAlpha = 1f - Mathf.Exp(-7.2f * dt);
         _headCurrent = Vector2.Lerp(_headCurrent, _headDelayedInput, headFollowAlpha);
 

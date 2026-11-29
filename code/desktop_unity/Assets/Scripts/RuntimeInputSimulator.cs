@@ -673,6 +673,14 @@ public static class RuntimeInputSimulator
             return true;
         }
 
+        if (body.Equals("m2:golden", StringComparison.OrdinalIgnoreCase))
+        {
+            var renderer = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            bool accepted = renderer != null && renderer.PrepareScreenGoldenScene();
+            Debug.Log($"[TestInbox] {body} accepted={accepted}");
+            return true;
+        }
+
         if (body.StartsWith("m1:microlife:", StringComparison.OrdinalIgnoreCase))
         {
             Model3DRenderer renderer = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();

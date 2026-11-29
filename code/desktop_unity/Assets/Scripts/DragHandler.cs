@@ -563,6 +563,10 @@ public class DragHandler : MonoBehaviour
 
     private void ApplyClick(Vector2 screenPos, bool simulated)
     {
+        if ((_renderer is Model3DRenderer || (_renderer is HybridRenderer hybrid && hybrid.IsUsing3D)) &&
+            (GetComponent<Model3DRenderer>()?.TryScreenRecall(simulated ? "test click" : "desktop pet click") ?? false))
+            return;
+
         Vector2 unityScreenPos = new Vector2(screenPos.x, Screen.height - screenPos.y);
         if (_renderer != null) _renderer.ShowClickPose(unityScreenPos);
         _pet.Pause(clickPauseDuration);

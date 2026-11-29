@@ -17,7 +17,7 @@ using UnityEngine.Rendering;
 /// </summary>
 [DefaultExecutionOrder(-10)]
 [RequireComponent(typeof(DesktopPet))]
-public class Model3DRenderer : MonoBehaviour, IPetRenderer
+public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 {
     public const string OfficialPrefabResourceName = "FuXuan_Official";
     public const string OfficialPrefabEditorPath = "Assets/Models/FuxuanOfficial/FuXuan_Official.prefab";
@@ -295,6 +295,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
         if (_overlayOwnerActive != active)
             _hasScreenAnchor = false;
         _overlayOwnerActive = active;
+        if (!active) RevokeScreenRegion();
         if (!active)
             StopAction(immediate: true);
         if (_modelRoot != null)
@@ -461,8 +462,8 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
             (_m12Locomotion != null && !_m12Locomotion.Finished) ||
             (_proceduralMotion != null && _proceduralMotion.enabled && _proceduralMotion.HasMicroLifeBodyMotion);
         MicroLifeOccupancy occupancy = MicroLifeOccupancy.Free;
-        if (interacting) occupancy |= MicroLifeOccupancy.Gaze;
-        if (bodyBusy) occupancy |= MicroLifeOccupancy.Body;
+        if (interacting || ScreenOwnsPose) occupancy |= MicroLifeOccupancy.Gaze;
+        if (bodyBusy || ScreenOwnsPose) occupancy |= MicroLifeOccupancy.Body;
         if (vigorous) occupancy |= MicroLifeOccupancy.Vigorous;
         _microLife.SetOccupancy(occupancy);
     }
@@ -474,6 +475,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     private void Update()
     {
+        PollScreenPerception();
         PrepareMicroLifeFrame();
         _m1LandingBridge?.UpdatePose(Time.deltaTime);
         if (_m12Locomotion != null)
@@ -531,7 +533,6 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
         // 平滑转身：表演/待机正对相机，行走时采用优雅 3/4 侧身朝向
         bool isWalking = !_ownsImportedMovementLock && _pet.onGround && !_pet.isDragging && Mathf.Abs(_pet.petVx) > 0;
-        UpdateMicroLifeOccupancy(isWalking);
         if (isWalking)
             _lastWalkFacingSign = _pet.petVx > 0 ? 1f : -1f;
         else if (!_pet.isDragging && _pet.onGround)
@@ -550,6 +551,8 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
                 _m0AttentionProbe.HasGaze ? (float?)gaze.y : null);
             desiredYawOffset = _m0AttentionProbe.YawOffset;
         }
+        desiredYawOffset = UpdateScreenObservation(isWalking, pixelsPerMeter, dt, desiredYawOffset);
+        UpdateMicroLifeOccupancy(isWalking);
         float targetYaw = _frontFacingYaw + desiredYawOffset;
         float prevYaw = _smoothYaw;
         _smoothYaw = Mathf.LerpAngle(_smoothYaw, targetYaw, dt * 8f);
@@ -1062,6 +1065,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     private void OnDestroy()
     {
+        RevokeScreenRegion();
         FinishM12Locomotion();
         FinishM1LandingProbe();
         _m0GrabProbe?.Dispose();
@@ -1331,7 +1335,7 @@ public class Model3DRenderer : MonoBehaviour, IPetRenderer
     public void SetEyeTarget(float? targetX, float? targetY)
     {
         if (_m0AttentionProbe != null || _m0GrabProbe != null) return;
-        if (_microLifeGaze) return;
+        if (_microLifeGaze || ScreenOwnsPose) return;
         _lookAtController?.SetGazeTarget(targetX, targetY);
         _expressionController?.SetEyeTarget(targetX, targetY);
     }

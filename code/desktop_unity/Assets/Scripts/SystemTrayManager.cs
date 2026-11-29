@@ -102,6 +102,7 @@ public class SystemTrayManager : MonoBehaviour
     private const uint MENU_AUTOSTART = 1002;
     private const uint MENU_HELP = 1003;
     private const uint MENU_QUIT = 1004;
+    private const uint MENU_SCREEN_REVOKE = 1008;
 
     private const uint MF_STRING = 0;
     private const uint MF_CHECKED = 0x0008;
@@ -694,6 +695,17 @@ public class SystemTrayManager : MonoBehaviour
         InsertMenu(hMenu, 5, MF_BYPOSITION | MF_SEPARATOR, 0, null);
         InsertMenu(hMenu, 6, MF_BYPOSITION | MF_STRING, MENU_QUIT, "退出 (Q)");
 
+        var screenRenderer = GetComponent<Model3DRenderer>();
+        if (screenRenderer != null)
+        {
+            string status = screenRenderer.ScreenRegionAuthorized ? "屏幕观察已授权" :
+                screenRenderer.SelectingScreenRegion ? "再按 Ctrl+Alt+F9 确认另一角" :
+                "屏幕观察关闭。Ctrl+Alt+F9 依次标记两角";
+            InsertMenu(hMenu, 0, MF_BYPOSITION | MF_STRING | 0x0001, 0, status);
+            InsertMenu(hMenu, 1, MF_BYPOSITION | MF_STRING, MENU_SCREEN_REVOKE, "撤销屏幕观察 (Ctrl+Alt+F10)");
+            InsertMenu(hMenu, 2, MF_BYPOSITION | MF_STRING | 0x0001, 0, "呼唤符玄 (Ctrl+Alt+F8)");
+        }
+
         // 同步获取用户选择（阻塞）
         uint cmd = TrackPopupMenu(hMenu,
             TPM_RETURNCMD | TPM_LEFTALIGN,
@@ -712,6 +724,9 @@ public class SystemTrayManager : MonoBehaviour
                 break;
             case MENU_HELP:
                 OnHelpRequested?.Invoke();
+                break;
+            case MENU_SCREEN_REVOKE:
+                screenRenderer?.RevokeScreenRegion();
                 break;
             case MENU_QUIT:
                 Quit();

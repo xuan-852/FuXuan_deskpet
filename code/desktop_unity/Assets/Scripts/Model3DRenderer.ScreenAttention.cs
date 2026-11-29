@@ -1,0 +1,168 @@
+﻿using System;
+using System.IO;
+using FuXuanPet.Core.M0;
+using FuXuanPet.Core.M2;
+using UnityEngine;
+
+public partial class Model3DRenderer
+{
+    [SerializeField] private ScreenPerceptionProfile screenPerceptionProfile;
+    private ScreenChanges _screenChanges;
+    private ScreenAttention _screenAttention;
+    private WindowsScreenInput _screenInput;
+    private ObservationFootSupport _screenFeet;
+    private FuXuanPet.Core.M1.LocomotionProfile _screenLocomotion;
+    private Vector2Int _authorizedDisplaySize;
+    private double _nextScreenSample;
+    private int _screenSpaceVersion;
+    private string _screenTracePath;
+
+    public bool ScreenRegionAuthorized => _screenChanges?.Region.HasValue ?? false;
+    public bool SelectingScreenRegion => _screenInput?.Selecting ?? false;
+    private bool ScreenOwnsPose => _screenAttention?.Busy ?? false;
+
+    private void PollScreenPerception()
+    {
+        if (!IsReady || !_overlayOwnerActive || _lookAtController == null) return;
+        if (_screenInput == null)
+        {
+            if (screenPerceptionProfile == null) screenPerceptionProfile = Resources.Load<ScreenPerceptionProfile>("M2/ScreenPerceptionProfile");
+            if (screenPerceptionProfile == null) return;
+            _screenInput = new WindowsScreenInput();
+            _screenChanges = new ScreenChanges(screenPerceptionProfile);
+            _screenAttention = new ScreenAttention(screenPerceptionProfile, WriteScreenTrace);
+        }
+
+        _screenInput.PollShortcuts(AuthorizeScreenRegion, RevokeScreenRegion, () => TryScreenRecall("local shortcut"));
+        double now = Time.realtimeSinceStartupAsDouble;
+        _screenInput.PollActivity(now, screenPerceptionProfile);
+        if (!ScreenRegionAuthorized) return;
+        if (_authorizedDisplaySize != WindowsScreenInput.Size)
+        {
+            RevokeScreenRegion();
+            return;
+        }
+        if (now < _nextScreenSample || !_screenChanges.TryBegin(out var ticket)) return;
+        _nextScreenSample = now + 1d / Mathf.Clamp(screenPerceptionProfile.sampleHz, 0.1f, 2f);
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        if (WindowOverlay.TryCaptureScreenRegion(ticket.Region.x, ticket.Region.y, ticket.Region.width, ticket.Region.height, out byte[] pixels))
+            _screenChanges.Submit(ticket, pixels, Time.realtimeSinceStartupAsDouble);
+        else if (pixels != null)
+            Array.Clear(pixels, 0, pixels.Length);
+#endif
+    }
+
+    private void AuthorizeScreenRegion(RectInt rect)
+    {
+        RevokeScreenRegion();
+        _authorizedDisplaySize = WindowsScreenInput.Size;
+        if (!_screenChanges.Authorize(rect, _authorizedDisplaySize)) return;
+        if (ChatManager.IsTestMode)
+            Debug.Log($"[M2.1] region authorized ({rect.x},{rect.y},{rect.width},{rect.height})");
+    }
+
+    public void RevokeScreenRegion()
+    {
+        _screenInput?.ClearSelection();
+        _screenChanges?.Revoke();
+        _screenSpaceVersion++;
+        _screenAttention?.Cancel(Time.realtimeSinceStartupAsDouble, "screen region authorization revoked");
+        _lookAtController?.SetScreenObservation(null, true);
+    }
+
+    internal bool TryScreenRecall(string source)
+    {
+        if (_screenAttention == null || !_screenAttention.Call(Time.realtimeSinceStartupAsDouble, source)) return false;
+        _lookAtController.SetScreenObservation(Vector2.zero, true);
+        return true;
+    }
+
+    internal bool PrepareScreenGoldenScene()
+    {
+        if (!ChatManager.IsTestMode || !IsReady || !_overlayOwnerActive || _pet == null || !_pet.onGround)
+            return false;
+        if (_screenAttention != null && !ScreenOwnsPose && !ScreenRegionAuthorized)
+            _screenAttention = new ScreenAttention(screenPerceptionProfile, WriteScreenTrace, 104);
+        _screenTracePath = Path.Combine(DataPathConfig.DataRoot, "m2.1-golden-scene.jsonl");
+        _pet.petX = Mathf.RoundToInt(Screen.width * 0.44f) - _pet.petWidth / 2;
+        if (_motionDirector != null) _motionDirector.enableAutonomousIdle = false;
+        StopAction(immediate: true);
+        return true;
+    }
+
+    private float UpdateScreenObservation(bool walking, float pixelsPerMeter, float dt, float ordinaryYaw)
+    {
+        if (_screenAttention == null || _lookAtController == null) return ordinaryYaw;
+        double now = Time.realtimeSinceStartupAsDouble;
+        float yaw = Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw);
+        bool available = _overlayOwnerActive && _pet.onGround && !_pet.isDragging && !walking &&
+            _m0AttentionProbe == null && _m0GrabProbe == null && _m1LandingDemo == null &&
+            _m12Locomotion == null && !_microLifeInspection && !(_motionDirector?.IsPlayingAction ?? false);
+        bool owned = ScreenOwnsPose;
+        if (!available) _screenAttention.Cancel(now, "body occupied");
+        _screenAttention.Tick(now, dt, _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg,
+            yaw, available);
+
+        if (owned || ScreenOwnsPose) _screenChanges.TryConsume(now, out _);
+        if (available && !ScreenOwnsPose && !owned && _screenInput.MouseQuiet &&
+            _screenChanges.TryConsume(now, out ScreenHotspot hit))
+        {
+            Transform head = _animator != null && _animator.isHuman ? _animator.GetBoneTransform(HumanBodyBones.Head) : null;
+            if (head != null)
+            {
+                Vector3 viewport = _overlayCamera.WorldToViewportPoint(head.position);
+                Vector2 anchor = new Vector2(_overlayDrawRect.x + viewport.x * _overlayDrawRect.width,
+                    _overlayDrawRect.y + (1f - viewport.y) * _overlayDrawRect.height);
+                Vector2 offset = (hit.Pixel - anchor) / pixelsPerMeter;
+                var point = new StagePoint(head.position + new Vector3(offset.x, -offset.y, screenPerceptionProfile.screenDepthMeters),
+                    _screenSpaceVersion);
+                float interest = offset.magnitude + (_screenInput.ForegroundChanged ? .1f : 0f);
+                _screenAttention.Offer(hit, point, Mathf.Clamp01(interest), now,
+                    _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, yaw);
+            }
+        }
+
+        if (!ScreenOwnsPose || !available)
+        {
+            if (owned) _lookAtController.SetScreenObservation(null, true);
+            if (_screenFeet != null && _screenFeet.enabled) _screenFeet.enabled = false;
+            return ordinaryYaw;
+        }
+
+        if (!_screenAttention.Target.HasValue)
+        {
+            _lookAtController.SetScreenObservation(Vector2.zero, true);
+            return 0f;
+        }
+
+        Vector3 target = _screenAttention.Target.Value.Position;
+        Transform eyes = _animator.GetBoneTransform(HumanBodyBones.Head);
+        Vector3 toward = target - eyes.position;
+        Vector3 horizontal = Vector3.ProjectOnPlane(toward, Vector3.up);
+        float worldYaw = Vector3.SignedAngle(Vector3.back, horizontal, Vector3.up);
+        float remainingYaw = Mathf.DeltaAngle(yaw, worldYaw);
+        float pitch = -Mathf.Atan2(toward.y, horizontal.magnitude) * Mathf.Rad2Deg;
+        _lookAtController.SetScreenObservation(new Vector2(Mathf.Clamp(-remainingYaw / 28f, -1f, 1f),
+            Mathf.Clamp(pitch / 29f, -1f, 1f)), _screenAttention.Mode != ObservationMode.Glance);
+        if (!_screenAttention.PinsFeet || now - _screenAttention.ObservationStartedAt < screenPerceptionProfile.turnDelaySeconds)
+            return 0f;
+
+        if (_screenFeet == null)
+        {
+            _screenFeet = _modelRoot.AddComponent<ObservationFootSupport>();
+            _screenFeet.enabled = false;
+            _screenLocomotion = locomotionProfile != null ? locomotionProfile :
+                Resources.Load<FuXuanPet.Core.M1.LocomotionProfile>("M1/LocomotionProfile");
+        }
+        _screenFeet.Begin(_animator, _proceduralMotion.LocalCharacterForward, _screenLocomotion);
+        return Mathf.Clamp(worldYaw * .92f, -screenPerceptionProfile.maxBodyYaw, screenPerceptionProfile.maxBodyYaw);
+    }
+
+    private void WriteScreenTrace(string row)
+    {
+        if (_screenTracePath == null) return;
+        try { File.AppendAllText(_screenTracePath, row + Environment.NewLine); }
+        catch (IOException) { _screenTracePath = null; }
+        catch (UnauthorizedAccessException) { _screenTracePath = null; }
+    }
+}
