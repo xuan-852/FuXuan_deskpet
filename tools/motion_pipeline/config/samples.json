@@ -1,0 +1,57 @@
+{
+  "clips": [
+    {
+      "name": "m41_idle",
+      "category": "idle",
+      "dataset": "1",
+      "file": "dataset-1_call_normal_001.bvh",
+      "start": 146,
+      "end": 170,
+      "loop": true,
+      "loopBlend": 0.35,
+      "sha256": "7f12a26a95051efe5ec04f277bdd4ed6a9a9f6141faeefe3511efcb729e79765",
+      "selection": "Quiet standing tail of the upstream call take; upstream has no Idle label"
+    },
+    {
+      "name": "m41_walk",
+      "category": "walk",
+      "dataset": "2",
+      "file": "dataset-2_walk_normal_001.bvh",
+      "start": "auto",
+      "end": "auto",
+      "loop": true,
+      "loopBlend": 0.2,
+      "minLoopFrames": 46,
+      "playbackSpeed": 0.72,
+      "maxLoopFrames": 68,
+      "minLoopSpeed": 0.45,
+      "sha256": "30aa8c9251ffdaa9c3ed416953d4e4154ad4132e607987231ea02ad2fde9672d",
+      "selection": "Low-speed walk cycle with wider stance than the original feminine take"
+    },
+    {
+      "name": "m41_turn_left",
+      "category": "turn_left",
+      "dataset": "2",
+      "file": "dataset-2_walk-turn-left_normal_001.bvh",
+      "start": 32,
+      "end": 92,
+      "loop": false,
+      "sha256": "6cd20145fc1544db244217a3be171fc4bbdfb6ce7894c08249cda589b28fb761",
+      "selection": "Left-turn portion of the upstream walking turn"
+    },
+    {
+      "name": "m41_turn_right",
+      "category": "turn_right",
+      "dataset": "2",
+      "file": "dataset-2_walk-turn-right_normal_002.bvh",
+      "start": 56,
+      "end": 116,
+      "loop": false,
+      "sha256": "7ea173405d718174a0e8ca33d284bc2e55a878a4e66d60418e4dd27f6b6fa12a",
+      "selection": "Right-turn portion of the upstream walking turn"
+    }
+  ],
+  "repository": "https://github.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset",
+  "revision": "74ead3ba1ae4696404e6086233779f60de8bf9ef",
+  "license": "CC-BY-NC-4.0"
+}

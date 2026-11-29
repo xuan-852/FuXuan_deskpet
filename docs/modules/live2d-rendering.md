@@ -371,6 +371,11 @@ Set-Content "$env:TEMP\fuxuan_smoke_test\inbox.txt" '@@sim:drag:offset:120,20,12
 - 资源引用分布于 `M1/LandingProfile`、`M1/LocomotionProfile`、`M1/MicroLifeProfile`、`M1/CharacterRigProfile`、`M2/ScreenPerceptionProfile`、`M2/ExpressionProfile`、`M2/DialogueCharacterRig` 和 `M3/StageBoundaryProfile`。肩部、后衣领锚点和上提限制读取 `LandingProfile`。
 - `@@sim:v1:position` 只设置隔离验收起点和背景自主移动，`@@sim:v1:lift` 复用 `DragHandler`，`@@sim:v1:edge:left|right` 复用常规走向边缘任务。验收仍使用真实 Windows 的 F9 授权、F8 呼唤和 F10 撤权组合键，边缘仍是主屏物理边界。
 
+### M4.1 离线动作导入
+
+- `tools/motion_pipeline/run.ps1` 在本地校验 BVH 来源，生成 60 fps 特征与符玄骨骼切片。支持脚用踝与趾的位置和速度标注，经过目标足底高度与根平面校正。源轨迹留在特征包中便于对照。
+- Unity Editor 对照 `CharacterRigProfile` 的实际 Humanoid 路径批量生成通用 `.anim`。验证场景直接播放生成的切片，并挂载现有衣发物理。慢走和两个转身可作为 `LocomotionProfile` 对应槽位的候选。详见 [M4.1 输入、输出与验收说明](../../tools/motion_pipeline/README.md)。
+
 ## 三、开发历史迭代
 
 | 版本 | 日期 | 变更 |

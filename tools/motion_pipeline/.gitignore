@@ -1,0 +1,8 @@
+__pycache__/
+/raw_bvh/*
+/processed_npz/*
+/exported_anim/*
+/config/fuxuan_rig.json
+!/raw_bvh/.gitkeep
+!/processed_npz/.gitkeep
+!/exported_anim/.gitkeep
