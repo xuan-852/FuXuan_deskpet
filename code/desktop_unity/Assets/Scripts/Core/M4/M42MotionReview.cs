@@ -140,7 +140,6 @@ namespace FuXuanPet.Core.M4
             _bridge.Present(_body.forward, delta);
 
             Vector3 velocity = source.Velocity;
-            _cloth.IsWalking = velocity.sqrMagnitude > .01f;
             _previousVelocity = velocity;
             _micro.SetOccupancy(source.Settled ? MicroLifeOccupancy.Free : MicroLifeOccupancy.Body);
 

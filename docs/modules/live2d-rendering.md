@@ -366,6 +366,8 @@ Set-Content "$env:TEMP\fuxuan_smoke_test\inbox.txt" '@@sim:drag:offset:120,20,12
 
 ### V1 主运行路径
 
+M4.2 独立评审的 `M42MotionReview` 使用本基线的 `FuXuanSpringBone`，由评审场景设置接地和导入动作权重；走位速度用于评审记录。独立评审不依赖实验分支的衣发调参字段。
+
 V1.5：正常 3D 桌面入口按 `Resources/M4/MotionBrainProfile.asset` 选择移动来源。取消 `enableMotionMatching` 后重启可对比原有 `LocomotionProfile`；本机缺少动作数据库也会走原切片。抓取、落地及独立探针优先占用身体，恢复时从当前可见骨骼播入匹配姿态。快速转身的发尾与飘带限制由同一资产配置，边界停留深度由 M3 资产配置。隔离正式 Player 的 F9 授权、观察、F8 接管、气泡、左侧探头命中和回场记录见 `logs/build/goal_audit/v1.5-main-motion-brain.jsonl`，对应同名 MP4 为原尺寸桌面采集。
 
 - 正常启动优先装配官方 3D 模型。肩部、后衣领抓取直接进入固定步 PhysX，超限继续使用既有释放契约。落地以支撑快照发布一次冲击事件，由 `DesktopActionChunks` 交给 `M1AnimationBridge`，并保留物理解算的根位置。
