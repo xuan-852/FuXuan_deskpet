@@ -1,0 +1,139 @@
+﻿using System.IO;
+using FuXuanPet.Core.M1;
+using FuXuanPet.Core.M2;
+using UnityEngine;
+
+public partial class Model3DRenderer
+{
+    [SerializeField] private ExpressionProfile expressionProfile;
+    [SerializeField] private CharacterRigProfile dialogueRigProfile;
+    private DialoguePerformance _dialogue;
+    private DialogueFace _dialogueFace;
+    private DialogueBubbleView _dialogueBubble;
+    private Transform _dialogueHead;
+    private string _dialogueEvent;
+    private long _dialogueTurn;
+    private int _nextDialogueLine;
+    private bool _dialogueInterrupted, _dialogueTextLogged;
+    private bool _dialogueSuppressed;
+    private bool DialogueActive => _dialogue?.Active ?? false;
+    private bool DialogueOwnsAttention => DialogueActive && !_dialogueInterrupted;
+
+    private bool EnsureDialogue()
+    {
+        if (_dialogue != null) return true;
+        if (expressionProfile == null) expressionProfile = Resources.Load<ExpressionProfile>("M2/ExpressionProfile");
+        var rig = dialogueRigProfile != null ? dialogueRigProfile : Resources.Load<CharacterRigProfile>("M2/DialogueCharacterRig");
+        if (expressionProfile == null || rig == null || _meshRenderer == null) return false;
+        _dialogueHead = rig.ResolveBone(_animator, HumanBodyBones.Head);
+        if (_dialogueHead == null) return false;
+
+        _dialogue = new DialoguePerformance(expressionProfile);
+        _dialogueFace = _modelRoot.AddComponent<DialogueFace>();
+        if (_dialogueFace.Bind(_meshRenderer, rig, expressionProfile, _dialogue)) return true;
+        Destroy(_dialogueFace);
+        _dialogueFace = null;
+        _dialogue = null;
+        return false;
+    }
+
+    private bool BeginDialogueRecall(double now, string source, bool observationPreempted)
+    {
+        if (_dialogueSuppressed || (_pet?.isDragging ?? true) || !(_pet?.onGround ?? false) ||
+            _m0GrabProbe != null || _m0AttentionProbe != null || _m1LandingDemo != null || _m12Locomotion != null)
+            return false;
+        if (!observationPreempted && !DialogueOwnsAttention && source != "local shortcut") return false;
+        if (!EnsureDialogue()) return false;
+        string[] lines = expressionProfile.localLines;
+        if (lines == null || lines.Length == 0) return false;
+        _nextDialogueLine %= lines.Length;
+        string line = null;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string candidate = lines[_nextDialogueLine];
+            _nextDialogueLine = (_nextDialogueLine + 1) % lines.Length;
+            if (string.IsNullOrWhiteSpace(candidate)) continue;
+            line = candidate;
+            break;
+        }
+        if (line == null || (!observationPreempted && !_screenAttention.TryBeginIdleDialogue(now, source))) return false;
+
+        if (DialogueOwnsAttention) InterruptDialogue("replaced by recall");
+        if (!_dialogue.Start(line)) return false;
+        _dialogueInterrupted = false;
+        _dialogueTextLogged = false;
+        _dialogueTurn++;
+        TraceDialogue("dialogue_started", "local preset started");
+        return true;
+    }
+
+    internal void InterruptDialogue(string reason)
+    {
+        if (!DialogueOwnsAttention) return;
+        _dialogueInterrupted = true;
+        _dialogue.Cancel();
+        TraceDialogue("dialogue_interrupted", reason);
+    }
+
+    private void AdvanceDialogue()
+    {
+        _dialogueFace?.Restore();
+        if (!DialogueActive) return;
+        if (_pet.isDragging || _m0GrabProbe != null)
+            InterruptDialogue("grab took control");
+        else if (!_pet.onGround || !_overlayOwnerActive)
+            InterruptDialogue("body no longer available");
+
+        _dialogue.Step(Time.unscaledDeltaTime);
+        if (_dialogue.FinishedText && !_dialogueTextLogged && !_dialogueInterrupted)
+        {
+            _dialogueTextLogged = true;
+            TraceDialogue("dialogue_text_finished", "mouth released at final character");
+        }
+        if (!DialogueActive && !_dialogueInterrupted)
+            TraceDialogue("dialogue_completed", "bubble and expression finished fading");
+    }
+
+    private void RenderDialogueBubble()
+    {
+        if (!DialogueActive || _dialogue.Opacity <= 0f || _dialogueHead == null)
+        {
+            _dialogueBubble?.Hide();
+            return;
+        }
+
+        Vector3 view = _overlayCamera.WorldToViewportPoint(_dialogueHead.position);
+        Vector2 anchor = new Vector2(_overlayDrawRect.x + view.x * _overlayDrawRect.width,
+            _overlayDrawRect.y + (1f - view.y) * _overlayDrawRect.height);
+        // Head is the skull pivot, so project its crown in the same render camera.
+        Vector3 crown = _overlayCamera.WorldToViewportPoint(_dialogueHead.position + Vector3.up * .135f);
+        anchor.y = _overlayDrawRect.y + (1f - crown.y) * _overlayDrawRect.height;
+        if (_dialogueBubble == null) _dialogueBubble = new DialogueBubbleView(expressionProfile);
+        _dialogueBubble.Show(anchor, _dialogue.VisibleText, _dialogue.Opacity);
+    }
+
+    private void HideDialogue()
+    {
+        InterruptDialogue("overlay hidden");
+        _dialogueFace?.Restore();
+        _dialogueBubble?.Hide();
+    }
+
+    private void TraceDialogue(string stage, string reason)
+    {
+        _dialogueEvent = _screenAttention?.RecordDialogue(stage, Time.realtimeSinceStartupAsDouble, reason,
+            _dialogueTurn, _dialogueEvent);
+        if (ChatManager.IsTestMode && _screenTracePath != null)
+            Debug.Log($"[M2.2] {stage} turn={_dialogueTurn}");
+    }
+
+    internal bool PrepareDialogueGoldenScene()
+    {
+        if (!PrepareScreenGoldenScene()) return false;
+        _dialogueSuppressed = false;
+        _screenTracePath = Path.Combine(DataPathConfig.DataRoot, "m2.2-dialogue.jsonl");
+        modelScale = 1.58f;
+        _pet.petX = Mathf.RoundToInt(Screen.width * .40f) - _pet.petWidth / 2;
+        return EnsureDialogue();
+    }
+}

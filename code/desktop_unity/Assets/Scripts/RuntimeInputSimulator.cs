@@ -673,6 +673,19 @@ public static class RuntimeInputSimulator
             return true;
         }
 
+        if (body.Equals("m2:dialogue", StringComparison.OrdinalIgnoreCase) ||
+            body.Equals("m2:dialogue:cancel", StringComparison.OrdinalIgnoreCase))
+        {
+            var renderer = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            bool accepted = renderer != null;
+            if (accepted && body.EndsWith(":cancel", StringComparison.OrdinalIgnoreCase))
+                renderer.InterruptDialogue("explicit cancel");
+            else
+                accepted = accepted && renderer.PrepareDialogueGoldenScene();
+            Debug.Log($"[TestInbox] {body} accepted={accepted}");
+            return true;
+        }
+
         if (body.Equals("m2:golden", StringComparison.OrdinalIgnoreCase))
         {
             var renderer = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();

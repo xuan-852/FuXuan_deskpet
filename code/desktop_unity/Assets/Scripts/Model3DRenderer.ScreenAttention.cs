@@ -72,7 +72,11 @@ public partial class Model3DRenderer
 
     internal bool TryScreenRecall(string source)
     {
-        if (_screenAttention == null || !_screenAttention.Call(Time.realtimeSinceStartupAsDouble, source)) return false;
+        if (_screenAttention == null || _pet == null || _pet.isDragging || _m0GrabProbe != null) return false;
+        double now = Time.realtimeSinceStartupAsDouble;
+        bool preempted = _screenAttention.Call(now, source);
+        bool dialogueStarted = BeginDialogueRecall(now, source, preempted);
+        if (!preempted && !dialogueStarted) return false;
         _lookAtController.SetScreenObservation(Vector2.zero, true);
         return true;
     }
@@ -83,6 +87,7 @@ public partial class Model3DRenderer
             return false;
         if (_screenAttention != null && !ScreenOwnsPose && !ScreenRegionAuthorized)
             _screenAttention = new ScreenAttention(screenPerceptionProfile, WriteScreenTrace, 104);
+        _dialogueSuppressed = true;
         _screenTracePath = Path.Combine(DataPathConfig.DataRoot, "m2.1-golden-scene.jsonl");
         _pet.petX = Mathf.RoundToInt(Screen.width * 0.44f) - _pet.petWidth / 2;
         if (_motionDirector != null) _motionDirector.enableAutonomousIdle = false;
@@ -103,8 +108,8 @@ public partial class Model3DRenderer
         _screenAttention.Tick(now, dt, _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg,
             yaw, available);
 
-        if (owned || ScreenOwnsPose) _screenChanges.TryConsume(now, out _);
-        if (available && !ScreenOwnsPose && !owned && _screenInput.MouseQuiet &&
+        if (owned || ScreenOwnsPose || DialogueOwnsAttention) _screenChanges.TryConsume(now, out _);
+        if (available && !ScreenOwnsPose && !owned && !DialogueOwnsAttention && _screenInput.MouseQuiet &&
             _screenChanges.TryConsume(now, out ScreenHotspot hit))
         {
             Transform head = _animator != null && _animator.isHuman ? _animator.GetBoneTransform(HumanBodyBones.Head) : null;

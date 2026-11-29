@@ -351,6 +351,13 @@ Set-Content "$env:TEMP\fuxuan_smoke_test\inbox.txt" '@@sim:drag:offset:120,20,12
 - 屏幕观察通过现有 `BodyControl` 发出带代次的提案。观察期间点击角色或按 `Ctrl+Alt+F8` 可立刻接管。微生命接收现有注视和身体占用标记，回身后恢复。
 - 隔离入口 `@@sim:m2:golden` 保留真实 Windows 授权与呼唤快捷键，并导出 DAG 日志。感知节点只记录热点坐标、变化幅度与时间戳。
 
+### M2.2 无声气泡对话
+
+- 观察期间用 `Ctrl+Alt+F8` 或点击符玄触发本地预设回应。逐字输出中的再次呼唤替换当前台词，同一用户控制代次内的台词可用 `dialogueTurn` 区分。抓取或取消结束当前台词并淡出气泡、口型和表情。
+- `Assets/Resources/M2/ExpressionProfile.asset` 配置首字延迟、打字速度、各类标点停顿、气泡停留和淡出、屏幕边距、口型幅度及表情时序。`DialogueCharacterRig.asset` 将 `CanonicalExpression` 映射到当前网格的形态键。末字出现时即释放口型目标。
+- 气泡使用独立的透明分层窗口，跟随 3D 头顶投影并在屏幕边缘收进。表情叠加在微生命眨眼之后，眯眼权重用于降低眨眼叠加。
+- 隔离实机入口为 `@@sim:m2:dialogue`，用 `@@sim:m2:dialogue:cancel` 触发取消。对话起止、打断与末字事件沿用同一 DAG，可追溯到控制代次与状态版本。
+
 ## 三、开发历史迭代
 
 | 版本 | 日期 | 变更 |

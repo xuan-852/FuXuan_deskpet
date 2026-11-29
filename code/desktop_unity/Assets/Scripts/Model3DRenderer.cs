@@ -295,7 +295,11 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         if (_overlayOwnerActive != active)
             _hasScreenAnchor = false;
         _overlayOwnerActive = active;
-        if (!active) RevokeScreenRegion();
+        if (!active)
+        {
+            HideDialogue();
+            RevokeScreenRegion();
+        }
         if (!active)
             StopAction(immediate: true);
         if (_modelRoot != null)
@@ -462,7 +466,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             (_m12Locomotion != null && !_m12Locomotion.Finished) ||
             (_proceduralMotion != null && _proceduralMotion.enabled && _proceduralMotion.HasMicroLifeBodyMotion);
         MicroLifeOccupancy occupancy = MicroLifeOccupancy.Free;
-        if (interacting || ScreenOwnsPose) occupancy |= MicroLifeOccupancy.Gaze;
+        if (interacting || ScreenOwnsPose || DialogueOwnsAttention) occupancy |= MicroLifeOccupancy.Gaze;
         if (bodyBusy || ScreenOwnsPose) occupancy |= MicroLifeOccupancy.Body;
         if (vigorous) occupancy |= MicroLifeOccupancy.Vigorous;
         _microLife.SetOccupancy(occupancy);
@@ -476,6 +480,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     private void Update()
     {
         PollScreenPerception();
+        AdvanceDialogue();
         PrepareMicroLifeFrame();
         _m1LandingBridge?.UpdatePose(Time.deltaTime);
         if (_m12Locomotion != null)
@@ -517,6 +522,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
         UpdateImportedMovementLock();
         UpdateWorldPoseAndFraming();
+        RenderDialogueBubble();
     }
 
     private void UpdateWorldPoseAndFraming()
@@ -869,7 +875,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     {
         if (_pet == null) return;
         bool needsLock = _overlayOwnerActive && !_pet.isDragging
-            && _motionDirector != null && _motionDirector.NeedsGroundAnchor;
+            && (DialogueOwnsAttention || (_motionDirector != null && _motionDirector.NeedsGroundAnchor));
         if (_ownsImportedMovementLock && !needsLock)
         {
             _pet.SetActionMovementLock(false);
@@ -1060,11 +1066,15 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         if (_overlayDrawRect.width <= 1f || _overlayDrawRect.height <= 1f) return;
         GUI.depth = 1;
         GUI.DrawTexture(_overlayDrawRect, _overlayRT, ScaleMode.StretchToFill, true);
+        if (_dialogueBubble?.Visible == true)
+            GUI.DrawTexture(_dialogueBubble.ScreenRect, _dialogueBubble.Texture, ScaleMode.StretchToFill, true);
     }
 #endif
 
     private void OnDestroy()
     {
+        HideDialogue();
+        _dialogueBubble?.Dispose();
         RevokeScreenRegion();
         FinishM12Locomotion();
         FinishM1LandingProbe();
@@ -1106,6 +1116,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     public void ShowDragPose()
     {
+        InterruptDialogue("grab took control");
         StopAction();
         _proceduralMotion?.UpdateState(false, false, true, 0f);
         _expressionController?.PlayExpression("surprise", 1.8f);
@@ -1196,6 +1207,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _m0PixelsPerMeter = BASE_PIXEL_HEIGHT * Mathf.Max(0.25f, modelScale) / Mathf.Max(0.5f, _modelHeightMeters);
         _m0ReportedRefusal = false;
         _pet.isDragging = true;
+        InterruptDialogue("grab took control");
         StartM0Grab(FuXuanPet.Core.M0.M0GrabProbe.Scenario.Mouse, _modelRoot.transform.TransformPoint(localAnchor));
         return true;
     }

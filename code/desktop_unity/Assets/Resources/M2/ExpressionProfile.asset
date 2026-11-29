@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3278dc55a46b49da99638b28be55b607, type: 3}
+  m_Name: ExpressionProfile
+  m_EditorClassIdentifier:
+  firstCharacterDelay: 0.14
+  secondsPerCharacter: 0.13
+  commaPause: 0.33
+  periodPause: 0.46
+  questionPause: 0.45
+  exclamationPause: 0.39
+  ellipsisPause: 0.60
+  readingHold: 1.30
+  bubbleFadeIn: 0.21
+  bubbleFadeOut: 0.32
+  headOffset: {x: 0, y: 16}
+  screenMargin: 16
+  bubbleWidth: 390
+  bubbleHeight: 102
+  fontSize: 23
+  mouthChannels: 0100000002000000030000000400000005000000
+  openingLimit: 66
+  mouthDamping: 28
+  notice: {fadeIn: 0.12, hold: 0.14, fadeOut: 0.26}
+  respond: {fadeIn: 0.27, hold: 0.50, fadeOut: 0.35}
+  idleReset: {fadeIn: 0.10, hold: 0.08, fadeOut: 0.19}
+  noticeBrow: 31
+  noticeEyes: 23
+  respondBrow: 21
+  respondEyes: 23
+  blinkSuppression: 0.9
+  localLines:
+  - 欸，你在叫我？我在听，慢慢说。
+  - 我方才在看那边……现在，我听着。
+  - 嗯，我在。有什么想告诉我？

@@ -6,7 +6,7 @@ using Random = System.Random;
 
 namespace FuXuanPet.Core.M2
 {
-    public sealed class ScreenAttention
+    public sealed partial class ScreenAttention
     {
         private readonly ScreenPerceptionProfile _profile;
         private readonly BodyControl _control = new BodyControl();
