@@ -229,34 +229,4 @@ public partial class Model3DRenderer
         if (_v1ReviewHold) Debug.Log("[V1] desktop grab recovered");
     }
 
-    internal bool PositionV1Review()
-    {
-        if (!ChatManager.IsTestMode || _desktopActions == null || !_pet.onGround || _pet.isDragging)
-            return false;
-        EndDesktopTravel();
-        _v1ReviewHold = true;
-        _stageEvent = null;
-        _pet.petX = Mathf.RoundToInt(Screen.width * .18f) - _pet.petWidth / 2;
-        _pet.Resume();
-        _pet.petVx = 0;
-        StopAction(immediate: true);
-        if (_motionDirector != null) _motionDirector.enableAutonomousIdle = false;
-        _screenTracePath = System.IO.Path.Combine(DataPathConfig.DataRoot, "v1-main-integration.jsonl");
-        return true;
-    }
-
-    internal bool TryGetV1LiftReview(out Vector2 start, out Vector2 end)
-    {
-        if (!TryGetM0MouseReplay(false, out start, out end) || !_v1ReviewHold) return false;
-        float pixelsPerMeter = BASE_PIXEL_HEIGHT * modelScale / _modelHeightMeters;
-        end.y = start.y - pixelsPerMeter * landingProfile.maxMouseLift * .82f;
-        return true;
-    }
-
-    internal bool WalkV1ReviewEdge(bool right)
-    {
-        if (!ChatManager.IsTestMode || !_v1ReviewHold || !_pet.onGround || _pet.isDragging) return false;
-        _pet.StartGroundTask(right ? DesktopPet.GroundTask.MoveRightEdge : DesktopPet.GroundTask.MoveLeftEdge);
-        return true;
-    }
 }

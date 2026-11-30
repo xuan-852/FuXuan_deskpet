@@ -360,61 +360,11 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     private Quaternion _m1LandingFacing;
     private Color _m1PriorCameraColor;
 
-    internal bool StartM1LandingProbe()
-    {
-        if (!ChatManager.IsTestMode || !IsReady || !_overlayOwnerActive || _m1LandingDemo != null ||
-            _m0GrabProbe != null || _m0AttentionProbe != null || _animator == null || !_animator.isHuman)
-            return false;
-
-        var profile = landingProfile != null ? landingProfile :
-            Resources.Load<FuXuanPet.Core.M1.M1LandingProfile>("M1/LandingProfile");
-        AnimationClip clip = profile != null ? profile.landingCushionClip : null;
-        if (clip == null || clip.legacy || clip.length <= 0f)
-            return false;
-
-        EndDesktopTravel();
-        _m1LandingFacing = _modelRoot.transform.rotation;
-        _m1PriorCameraColor = _overlayCamera.backgroundColor;
-        _overlayCamera.backgroundColor = new Color(0.12f, 0.105f, 0.145f, 1f);
-        _m1RestoreProcedural = _proceduralMotion.enabled;
-        _proceduralMotion.enabled = false;
-        _m1LandingDemo = FuXuanPet.Core.M1.M1LandingDemo.Create();
-        _m1LandingBridge = new FuXuanPet.Core.M1.M1AnimationBridge(_animator,
-            _m1LandingDemo.Contact, clip, profile.fadeIn, profile.fadeOut, profile.blendCurve);
-        return true;
-    }
-
     [SerializeField] private FuXuanPet.Core.M1.LocomotionProfile locomotionProfile;
     private FuXuanPet.Core.M1.M1LocomotionDemo _m12Locomotion;
     private Pose[] _m12RestFeet;
     private bool _m12PriorProcedural;
     private Color _m12PriorCameraColor;
-
-    internal bool StartM12Locomotion(bool fullBody)
-    {
-        if (!ChatManager.IsTestMode || !IsReady || !_overlayOwnerActive || _m12Locomotion != null ||
-            _m1LandingDemo != null || _m0GrabProbe != null || _m0AttentionProbe != null ||
-            _m12RestFeet == null)
-            return false;
-
-        var profile = locomotionProfile != null ? locomotionProfile :
-            Resources.Load<FuXuanPet.Core.M1.LocomotionProfile>("M1/LocomotionProfile");
-        if (profile == null || profile.turnLeftClip == null || profile.turnRightClip == null ||
-            profile.walkStartClip == null || profile.walkLoopClip == null || profile.walkStopClip == null)
-            return false;
-
-        EndDesktopTravel();
-        _m12PriorProcedural = _proceduralMotion.enabled;
-        _m12PriorCameraColor = _overlayCamera.backgroundColor;
-        _hasScreenAnchor = false;
-        _proceduralMotion.enabled = false;
-        if (fullBody) _overlayCamera.backgroundColor = new Color(0.12f, 0.105f, 0.145f, 1f);
-        _m12Locomotion = new FuXuanPet.Core.M1.M1LocomotionDemo(_modelRoot.transform,
-            _animator, profile, fullBody, _proceduralMotion.LocalCharacterForward, _m12RestFeet);
-        return true;
-    }
-
-    internal bool StopM12Locomotion() => _m12Locomotion != null && _m12Locomotion.RequestStop();
 
     [Header("M1 micro-life")]
     [SerializeField] private MicroLifeProfile microLifeProfile;
@@ -424,46 +374,6 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     private bool _microLifeGaze;
     private Color _microLifePriorBackground;
     private bool _microLifePriorAutonomousIdle;
-
-    internal bool StartMicroLifeInspection(int seed)
-    {
-        if (!ChatManager.IsTestMode || !IsReady || !_overlayOwnerActive || _microLifeInspection ||
-            _m0AttentionProbe != null || _m0GrabProbe != null || _m1LandingDemo != null || _m12Locomotion != null ||
-            _microLife == null || !_microLife.ResetSignals(seed, true))
-            return false;
-        EndDesktopTravel();
-        _microLifeInspection = true;
-        if (_motionDirector != null)
-        {
-            _microLifePriorAutonomousIdle = _motionDirector.enableAutonomousIdle;
-            _motionDirector.enableAutonomousIdle = false;
-            StopAction(immediate: true);
-        }
-        _microLifePriorBackground = _overlayCamera.backgroundColor;
-        _overlayCamera.backgroundColor = new Color(0.12f, 0.105f, 0.145f, 1f);
-        _hasScreenAnchor = false;
-        return true;
-    }
-
-    internal bool SetMicroLifeInspectionGaze(bool active)
-    {
-        if (!_microLifeInspection) return false;
-        _microLifeGaze = active;
-        _lookAtController.SetGazeTarget(active ? 0.82f : (float?)null, active ? -0.30f : (float?)null);
-        return true;
-    }
-
-    internal bool EndMicroLifeInspection()
-    {
-        if (!_microLifeInspection) return false;
-        SetMicroLifeInspectionGaze(false);
-        FinishM12Locomotion();
-        if (_motionDirector != null) _motionDirector.enableAutonomousIdle = _microLifePriorAutonomousIdle;
-        _microLifeInspection = false;
-        _overlayCamera.backgroundColor = _microLifePriorBackground;
-        _hasScreenAnchor = false;
-        return true;
-    }
 
     private void PrepareMicroLifeFrame()
     {
@@ -511,29 +421,6 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             float remainder = Mathf.Clamp((float)(Time.timeAsDouble - Time.fixedTimeAsDouble), 0f, Time.fixedDeltaTime);
             _m12Locomotion.Present(remainder, Time.realtimeSinceStartupAsDouble);
         }
-    }
-
-    internal bool FinishM12Locomotion()
-    {
-        if (_m12Locomotion == null) return false;
-        _m12Locomotion.Dispose();
-        _m12Locomotion = null;
-        if (_proceduralMotion != null) _proceduralMotion.enabled = _m12PriorProcedural;
-        if (_overlayCamera != null) _overlayCamera.backgroundColor = _m12PriorCameraColor;
-        _hasScreenAnchor = false;
-        return true;
-    }
-
-    private void FinishM1LandingProbe()
-    {
-        if (_m1LandingBridge == null && _m1LandingDemo == null) return;
-        _m1LandingBridge?.Dispose();
-        _m1LandingBridge = null;
-        if (_overlayCamera != null) _overlayCamera.backgroundColor = _m1PriorCameraColor;
-        if (_proceduralMotion != null)
-            _proceduralMotion.enabled = _m1RestoreProcedural;
-        if (_m1LandingDemo != null) Destroy(_m1LandingDemo.gameObject);
-        _m1LandingDemo = null;
     }
 
     private void LateUpdate()
@@ -946,87 +833,6 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         return _motionDirector != null ? _motionDirector.GetDebugStatus() : "3dact: unavailable";
     }
 
-    public void StartSnapshotBurst(string prefix, float durationSec, int fps)
-    {
-        if (!IsReady) return;
-        string safePrefix = string.IsNullOrWhiteSpace(prefix) ? "burst" : prefix.Trim();
-        float clampedDur = Mathf.Clamp(durationSec, 0.5f, 30f);
-        int clampedFps = Mathf.Clamp(fps, 5, 30);
-        StartCoroutine(RecordSnapshotBurstCoroutine(safePrefix, clampedDur, clampedFps));
-    }
-
-    private System.Collections.IEnumerator RecordSnapshotBurstCoroutine(string prefix, float durationSec, int fps)
-    {
-        string dir = System.IO.Path.Combine(DataPathConfig.DataRoot, "action_captures", prefix);
-        System.IO.Directory.CreateDirectory(dir);
-        float interval = 1f / fps;
-        float startTime = Time.realtimeSinceStartup;
-        float nextAt = startTime;
-        int frameIndex = 0;
-
-        Debug.Log($"[Model3DRenderer] 开始 3D 连拍录制: prefix={prefix}, dur={durationSec:F1}s, fps={fps}");
-        while (Time.realtimeSinceStartup - startTime < durationSec)
-        {
-            yield return new WaitForEndOfFrame();
-            float now = Time.realtimeSinceStartup;
-            if (now + 0.002f < nextAt) continue;
-            nextAt += interval;
-            if (nextAt < now) nextAt = now + interval;
-
-            byte[] png = CaptureModelSnapshot(cropToModelArea: false);
-            if (png != null && png.Length > 0)
-            {
-                string path = System.IO.Path.Combine(dir, $"frame_{frameIndex:D4}.png");
-                System.IO.File.WriteAllBytes(path, png);
-                frameIndex++;
-            }
-        }
-        Debug.Log($"[Model3DRenderer] 3D 连拍录制完成: prefix={prefix}, frames={frameIndex}, dir={dir}");
-    }
-
-    public byte[] CaptureModelSnapshot(bool cropToModelArea = true)
-    {
-        if (_overlayRT == null || !_overlayRT.IsCreated()) return null;
-        RenderTexture saved = RenderTexture.active;
-        Texture2D tex = null;
-        try
-        {
-            int w = _overlayRT.width;
-            int h = _overlayRT.height;
-            RenderTexture.active = _overlayRT;
-            tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
-            tex.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
-
-            // The render target contains premultiplied RGB, while PNG readers expect straight alpha.
-            var pixels = tex.GetRawTextureData<Color32>();
-            for (int i = 0; i < pixels.Length; i++)
-            {
-                Color32 pixel = pixels[i];
-                if (pixel.a == 0 || pixel.a == 255) continue;
-                pixel.r = UnpremultiplyChannel(pixel.r, pixel.a);
-                pixel.g = UnpremultiplyChannel(pixel.g, pixel.a);
-                pixel.b = UnpremultiplyChannel(pixel.b, pixel.a);
-                pixels[i] = pixel;
-            }
-            return tex.EncodeToPNG();
-        }
-        catch (System.Exception ex)
-        {
-            Debug.LogWarning($"[Model3DRenderer] 截图失败: {ex.Message}");
-            return null;
-        }
-        finally
-        {
-            RenderTexture.active = saved;
-            if (tex != null) Destroy(tex);
-        }
-    }
-
-    private static byte UnpremultiplyChannel(byte channel, byte alpha)
-    {
-        return (byte)Mathf.Min(255, (channel * 255 + alpha / 2) / alpha);
-    }
-
     public void OnPerformanceTierChanged(PerformanceTier tier)
     {
         Debug.Log($"[Model3DRenderer] 性能档位同步: {tier}");
@@ -1264,17 +1070,6 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         return true;
     }
 
-    internal bool TryGetM0MouseReplay(bool limit, out Vector2 start, out Vector2 end)
-    {
-        start = end = Vector2.zero;
-        if (!UsesM0MouseGrab || !IsReady || !FuXuanPet.Core.M0.M0GrabProbe.CanBind(_animator))
-            return false;
-        start = M0AnchorScreenPoint(M0MouseAnchors()[limit ? 1 : 0]);
-        float pixelsPerMeter = BASE_PIXEL_HEIGHT * Mathf.Max(0.25f, modelScale) / Mathf.Max(0.5f, _modelHeightMeters);
-        end = start + new Vector2(0.025f, limit ? -0.72f : -0.24f) * pixelsPerMeter;
-        return true;
-    }
-
     internal void MoveM0MouseGrab(Vector2 screen)
     {
         Vector2 delta = (screen - _m0MouseStart) / Mathf.Max(1f, _m0PixelsPerMeter);
@@ -1282,21 +1077,6 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     }
 
     internal void ReleaseM0MouseGrab() => _m0GrabProbe?.ReleaseMouse();
-
-    internal bool StartM0GrabProbe(string scenario)
-    {
-        if (!ChatManager.IsTestMode || !IsReady || _m0AttentionProbe != null || _m0GrabProbe != null ||
-            !FuXuanPet.Core.M0.M0GrabProbe.CanBind(_animator) ||
-            !System.Enum.TryParse(scenario, ignoreCase: true, out FuXuanPet.Core.M0.M0GrabProbe.Scenario mode) ||
-            !System.Enum.IsDefined(typeof(FuXuanPet.Core.M0.M0GrabProbe.Scenario), mode))
-            return false;
-
-        if (mode == FuXuanPet.Core.M0.M0GrabProbe.Scenario.Mouse)
-            return false;
-        EndDesktopTravel();
-        StartM0Grab(mode, null);
-        return true;
-    }
 
     private static readonly bool CaptureLiftExternally =
         System.Environment.GetEnvironmentVariable("FU_XUAN_M0_LIFT_EXTERNAL_CAPTURE") == "1";
@@ -1366,53 +1146,6 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             for (int i = 0; i < poseWriters.Length; i++)
                 if (poseWriters[i] != null) poseWriters[i].enabled = prior[i];
         }
-    }
-
-    internal bool StartM0AttentionProbe(bool interrupt)
-    {
-        if (!ChatManager.IsTestMode || !IsReady || _lookAtController == null ||
-            _m0AttentionProbe != null || _m0GrabProbe != null)
-            return false;
-
-        EndDesktopTravel();
-        string name = interrupt ? "m0-attention-interrupt" : "m0-attention-control";
-        string directory = System.IO.Path.Combine(DataPathConfig.DataRoot, "action_captures", name);
-        if (System.IO.Directory.Exists(directory))
-        {
-            directory += "-" + System.Guid.NewGuid().ToString("N");
-            name = System.IO.Path.GetFileName(directory);
-        }
-        System.IO.Directory.CreateDirectory(directory);
-        string trace = System.IO.Path.Combine(directory, "trace.jsonl");
-        var probe = new FuXuanPet.Core.M0.M0AttentionProbe(interrupt, Time.realtimeSinceStartupAsDouble,
-            line => System.IO.File.AppendAllText(trace, line + "\n"));
-        _m0AttentionProbe = probe;
-        var stage = _modelRoot.AddComponent<FuXuanPet.Core.M0.M0GazeTurnView>();
-        string spatialTrace = System.IO.Path.Combine(directory, "space.jsonl");
-        if (stage.Initialize(_modelRoot.transform, _animator, _overlayCamera, _proceduralMotion.LocalCharacterForward,
-            () => _m0AttentionProbe != null && _m0AttentionProbe.HasGaze, () => _overlayDrawRect.size,
-            line => System.IO.File.AppendAllText(spatialTrace, line + "\n")))
-            _m0GazeTurn = stage;
-        else
-            Destroy(stage);
-        StartSnapshotBurst(name, 5.5f, 15);
-        StartCoroutine(FinishM0AttentionProbe(probe));
-        return true;
-    }
-
-    private System.Collections.IEnumerator FinishM0AttentionProbe(FuXuanPet.Core.M0.M0AttentionProbe probe)
-    {
-        while (!probe.Complete)
-            yield return null;
-
-        float stepDeadline = Time.realtimeSinceStartup + 1f;
-        while (_m0GazeTurn != null && _m0GazeTurn.HasPendingStep && Time.realtimeSinceStartup < stepDeadline)
-            yield return null;
-
-        _m0AttentionProbe = null;
-        if (_m0GazeTurn != null) Destroy(_m0GazeTurn);
-        _m0GazeTurn = null;
-        SetEyeTarget(null, null);
     }
 
     public void SetEyeTarget(float? targetX, float? targetY)

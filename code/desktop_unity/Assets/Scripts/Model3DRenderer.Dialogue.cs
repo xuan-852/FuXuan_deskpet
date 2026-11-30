@@ -1,5 +1,4 @@
-﻿using System.IO;
-using FuXuanPet.Core.M1;
+﻿using FuXuanPet.Core.M1;
 using FuXuanPet.Core.M2;
 using UnityEngine;
 
@@ -130,13 +129,4 @@ public partial class Model3DRenderer
             Debug.Log($"[M2.2] {stage} turn={_dialogueTurn}");
     }
 
-    internal bool PrepareDialogueGoldenScene()
-    {
-        if (!PrepareScreenGoldenScene()) return false;
-        _dialogueSuppressed = false;
-        _screenTracePath = Path.Combine(DataPathConfig.DataRoot, "m2.2-dialogue.jsonl");
-        modelScale = 1.58f;
-        _pet.petX = Mathf.RoundToInt(Screen.width * .40f) - _pet.petWidth / 2;
-        return EnsureDialogue();
-    }
 }

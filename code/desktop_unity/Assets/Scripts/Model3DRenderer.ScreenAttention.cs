@@ -82,21 +82,6 @@ public partial class Model3DRenderer
         return true;
     }
 
-    internal bool PrepareScreenGoldenScene()
-    {
-        if (!ChatManager.IsTestMode || !IsReady || !_overlayOwnerActive || _pet == null || !_pet.onGround)
-            return false;
-        EndDesktopTravel();
-        if (_screenAttention != null && !ScreenOwnsPose && !ScreenRegionAuthorized)
-            _screenAttention = new ScreenAttention(screenPerceptionProfile, WriteScreenTrace, 104);
-        _dialogueSuppressed = true;
-        _screenTracePath = Path.Combine(DataPathConfig.DataRoot, "m2.1-golden-scene.jsonl");
-        _pet.petX = Mathf.RoundToInt(Screen.width * 0.44f) - _pet.petWidth / 2;
-        if (_motionDirector != null) _motionDirector.enableAutonomousIdle = false;
-        StopAction(immediate: true);
-        return true;
-    }
-
     private float UpdateScreenObservation(bool walking, float pixelsPerMeter, float dt, float ordinaryYaw)
     {
         if (_screenAttention == null || _lookAtController == null) return ordinaryYaw;

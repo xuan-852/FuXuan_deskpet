@@ -1,5 +1,4 @@
-﻿using System.IO;
-using FuXuanPet.Core.M2;
+﻿using FuXuanPet.Core.M2;
 using FuXuanPet.Core.M3;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -174,61 +173,6 @@ public partial class Model3DRenderer
         hit = stage.ContainsX(point.x) && _inputBounds.Contains(point);
 #endif
         return true;
-    }
-
-    internal bool PrepareStageReview(bool right)
-    {
-        if (stageBoundaryProfile == null || ScreenOwnsPose || ScreenRegionAuthorized || !PrepareScreenGoldenScene())
-            return false;
-        EndDesktopTravel();
-        _stageEvent = null;
-        if (_stageReviewProfile == null) _stageReviewProfile = Instantiate(stageBoundaryProfile);
-        // Two on-monitor crop lines allow Windows to deliver pointer coordinates on either side.
-        _stageReviewProfile.leftEdge = .235f;
-        _stageReviewProfile.rightEdge = .765f;
-        _stageReview = true;
-        _dialogueSuppressed = false;
-        _screenTracePath = Path.Combine(DataPathConfig.DataRoot, "m3-edge-occlusion-peek.jsonl");
-        modelScale = 1.42f;
-        var stage = StageSpace;
-        StageSide side = right ? StageSide.Right : StageSide.Left;
-        _pet.petX = stage.InsideGoal(side, 48) - _pet.petWidth / 2;
-        _pet.petVx = 0;
-        _hasScreenAnchor = false;
-        return true;
-    }
-
-    internal bool StartStageReviewTravel(bool right)
-    {
-        if (!_stageReview || !ChatManager.IsTestMode || !_pet.onGround || _pet.isDragging) return false;
-        MoveStageTo(StageSpace.OutsideGoal(right ? StageSide.Right : StageSide.Left, StageRestDepth));
-        return true;
-    }
-
-    internal bool TryFindStageReviewPoint(bool exposed, out Vector2Int point)
-    {
-        point = default;
-#if !UNITY_EDITOR
-        if (!(_stageReview || _v1ReviewHold) || !ChatManager.IsTestMode || _stageSide == StageSide.Inside || _nativeOverlay == null)
-            return false;
-        var stage = StageSpace;
-        int edge = _stageSide == StageSide.Left ? stage.Left : stage.Right;
-        int direction = _stageSide == StageSide.Left ? 1 : -1;
-        if (!exposed) direction = -direction;
-        int centerY = Mathf.RoundToInt(_inputBounds.yMin + _inputBounds.height * .24f);
-        for (int ring = 0; ring <= 44; ring += 2)
-        for (int dx = 4; dx <= 96; dx += 2)
-        {
-            int x = edge + direction * dx;
-            if (stage.ContainsX(x) != exposed) continue;
-            int sign = (ring / 2) % 2 == 0 ? 1 : -1;
-            var sample = new Vector2Int(x, centerY + sign * ring);
-            if (!_nativeOverlay.TryReadPresentedAlpha(sample, out byte alpha) || alpha < BoundaryProfile.hitAlpha) continue;
-            point = sample;
-            return true;
-        }
-#endif
-        return false;
     }
 
     private void TraceBoundary(string stage, string reason, StageSide side, Vector2? point = null)
