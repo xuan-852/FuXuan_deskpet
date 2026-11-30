@@ -31,6 +31,8 @@ code/desktop_unity/Assets/
 |---|---|---|
 | `Scripts/Live2DRenderer.cs` | **4,262** | Live2D 模型加载、参数缓存、动作、交互与目标点式拖拽物理输入 |
 | `Scripts/Live2DRenderer.OverlayRendering.cs` | **294** | Live2D 局部叠加相机、RenderTexture、OnGUI 与性能档位 |
+| `Scripts/Model3DRenderer.cs` | **1,177** | 3D 渲染、模型装配及帧更新；截图和评审入口位于同名 partial |
+| `Scripts/Model3D/FuXuan3DDefaults.cs` | **35** | 3D 渲染、程序姿态与 SpringBone 组件的编译期默认值 |
 | `Scripts/RuntimeInputSimulator.Core.cs` | **259** | 测试模式 `@@sim`/`@@input` 入口与分发；各命令域和截图在同名 partial 中 |
 | `Scripts/HolidayFireworksField.cs` | **~976** | 5 个中国传统节日主题的低密度像素动态背景绘制；含紧凑面板安全区、响应式诗词和主题专属动效 |
 | `RightPanel.cs` | **2,887** | 右键面板主逻辑；inbox 命令轮询和分发位于 `RightPanel.TestInbox.cs` |

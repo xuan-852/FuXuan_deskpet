@@ -117,10 +117,10 @@ public class FuXuanSpringBone : MonoBehaviour
     }
 
     [Header("物理整体参数")]
-    public float windStrength = 0.018f;
-    public float inertiaScale = 0.48f;
-    [Range(1, 3)] public int substeps = 2;
-    [Range(1, 4)] public int solverIterations = 3;
+    public float windStrength = FuXuan3DDefaults.SpringWindStrength;
+    public float inertiaScale = FuXuan3DDefaults.SpringInertiaScale;
+    [Range(1, 3)] public int substeps = FuXuan3DDefaults.SpringSubsteps;
+    [Range(1, 4)] public int solverIterations = FuXuan3DDefaults.SpringSolverIterations;
 
     private readonly List<ColliderNode> _colliders = new List<ColliderNode>();
     private readonly List<ChainNode> _nodes = new List<ChainNode>();

@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
+using static FuXuan3DDefaults;
 
 /// <summary>
 /// 3D 符玄基础骨骼姿态与运动驱动：
@@ -149,15 +150,15 @@ public class FuXuanProceduralMotion : MonoBehaviour
         if (_bones.TryGetValue("上半身2", out var chest) && chest.Transform != null)
             chest.Transform.localScale = Vector3.one;
         if (_bones.TryGetValue("胸星盤1", out var chestGem) && chestGem.Transform != null)
-            chestGem.Transform.localScale = new Vector3(1.04f, 1.04f, 1.04f);
+            chestGem.Transform.localScale = new Vector3(ChestGemScale, ChestGemScale, ChestGemScale);
         if (_bones.TryGetValue("首", out var neck) && neck.Transform != null)
             neck.Transform.localScale = Vector3.one;
         if (_bones.TryGetValue("頭", out var head) && head.Transform != null)
-            head.Transform.localScale = new Vector3(1.05f, 1.05f, 1.05f);
+            head.Transform.localScale = new Vector3(HeadScale, HeadScale, HeadScale);
         if (_bones.TryGetValue("目先.L", out var irisL) && irisL.Transform != null)
-            irisL.Transform.localScale = new Vector3(1.03f, 1.05f, 1.0f);
+            irisL.Transform.localScale = new Vector3(IrisScaleX, IrisScaleY, 1.0f);
         if (_bones.TryGetValue("目先.R", out var irisR) && irisR.Transform != null)
-            irisR.Transform.localScale = new Vector3(1.03f, 1.05f, 1.0f);
+            irisR.Transform.localScale = new Vector3(IrisScaleX, IrisScaleY, 1.0f);
     }
 
     public void ApplyVisualProfile(FuXuanVisualProfile profile)
@@ -175,7 +176,7 @@ public class FuXuanProceduralMotion : MonoBehaviour
     // 柔和整理前刘海，并轻度舒展双马尾、侧发与后摆燕尾裙片（保留自然垂坠余量交由 SpringBone 物理驱动）
     private void ApplyDesktopHairPose()
     {
-        Vector3 lift = _modelRoot.TransformVector(_localCharUp * 0.0005f);
+        Vector3 lift = _modelRoot.TransformVector(_localCharUp * FringeLiftMeters);
         foreach (string name in FringeRoots)
         {
             Transform fringe = FindRecursive(_modelRoot, name);
@@ -184,21 +185,21 @@ public class FuXuanProceduralMotion : MonoBehaviour
         }
 
         Vector3 spreadAxis = _modelRoot.TransformDirection(Vector3.Cross(-_localCharUp, _localCharLeft));
-        SpreadHairRoot("馬尾_0_1.L", spreadAxis, 5.2f);
-        SpreadHairRoot("馬尾_0_1.R", -spreadAxis, 5.2f);
-        SpreadHairRoot("側長髮_0_1.L", spreadAxis, 1.8f);
-        SpreadHairRoot("側長髮_0_1.R", -spreadAxis, 1.8f);
+        SpreadHairRoot("馬尾_0_1.L", spreadAxis, TwintailSpreadDeg);
+        SpreadHairRoot("馬尾_0_1.R", -spreadAxis, TwintailSpreadDeg);
+        SpreadHairRoot("側長髮_0_1.L", spreadAxis, SideHairSpreadDeg);
+        SpreadHairRoot("側長髮_0_1.R", -spreadAxis, SideHairSpreadDeg);
 
         // 保留后摆紫色燕尾裙的柔和 A 字立体裙廓，避免贴腿塌瘪，便于舞蹈转体与踢腿时像芙宁娜燕尾一样自然荡开
-        SpreadHairRoot("裙_0_6", spreadAxis, 4.0f);
-        SpreadHairRoot("裙_0_7", spreadAxis, 6.5f);
-        SpreadHairRoot("裙_0_8", spreadAxis, 6.5f);
-        SpreadHairRoot("裙_0_9", spreadAxis, 4.0f);
+        SpreadHairRoot("裙_0_6", spreadAxis, OuterSkirtSpreadDeg);
+        SpreadHairRoot("裙_0_7", spreadAxis, InnerSkirtSpreadDeg);
+        SpreadHairRoot("裙_0_8", spreadAxis, InnerSkirtSpreadDeg);
+        SpreadHairRoot("裙_0_9", spreadAxis, OuterSkirtSpreadDeg);
 
-        SpreadHairRoot("裙_0_14", -spreadAxis, 4.0f);
-        SpreadHairRoot("裙_0_13", -spreadAxis, 6.5f);
-        SpreadHairRoot("裙_0_12", -spreadAxis, 6.5f);
-        SpreadHairRoot("裙_0_11", -spreadAxis, 4.0f);
+        SpreadHairRoot("裙_0_14", -spreadAxis, OuterSkirtSpreadDeg);
+        SpreadHairRoot("裙_0_13", -spreadAxis, InnerSkirtSpreadDeg);
+        SpreadHairRoot("裙_0_12", -spreadAxis, InnerSkirtSpreadDeg);
+        SpreadHairRoot("裙_0_11", -spreadAxis, OuterSkirtSpreadDeg);
     }
 
     private void SpreadHairRoot(string name, Vector3 axis, float degrees)
@@ -397,18 +398,18 @@ public class FuXuanProceduralMotion : MonoBehaviour
         float headRoll = (1f - _walkBlend) * (MicroLifeIdleInUpdate ? 0f : Mathf.Sin(_idlePhase * 0.38f) * 3.2f) + clickWave * 6f - dragRoll * 0.45f;
 
         // 上肢基础待机轮廓
-        float armLowerBase = (31.5f - _armIdleSpreadOffsetDeg) + 2.5f * idleBlend;
+        float armLowerBase = (BaseArmLowerDeg - _armIdleSpreadOffsetDeg) + IdleArmLowerDeg * idleBlend;
         float armSwing = 16f * _walkBlend * strideSin;
         float airArmLift = _airBlend * (16f + Mathf.Abs(dragRoll) * 0.35f);
         float armBreath = breath * 1.4f * (1f - _walkBlend);
         float lowerDegL = armLowerBase - armBreath - airArmLift;
         float lowerDegR = armLowerBase - armBreath - airArmLift;
-        float armFwdL = armSwing + 5f;
-        float armFwdR = -armSwing + 5f;
+        float armFwdL = armSwing + BaseArmForwardDeg;
+        float armFwdR = -armSwing + BaseArmForwardDeg;
         float armAcrossDegL = 0f;
         float armAcrossDegR = 0f;
-        float elbowFwdL = 10f + Mathf.Max(0f, -armSwing) * 0.35f + clickWave * 10f + _airBlend * 8f;
-        float elbowFwdR = 10f + Mathf.Max(0f, armSwing) * 0.35f + clickWave * 10f + _airBlend * 8f;
+        float elbowFwdL = BaseElbowForwardDeg + Mathf.Max(0f, -armSwing) * 0.35f + clickWave * 10f + _airBlend * 8f;
+        float elbowFwdR = BaseElbowForwardDeg + Mathf.Max(0f, armSwing) * 0.35f + clickWave * 10f + _airBlend * 8f;
         float elbowAcrossL = 0f;
         float elbowAcrossR = 0f;
         float wristYawL = 0f, wristPitchL = 0f;

@@ -97,7 +97,7 @@ public partial class Model3DRenderer
             _desktopTravelGoalX = goal;
             _desktopTravelStartX = center;
             _desktopTravelSign = direction;
-            _desktopTravelPixelsPerMeter = BASE_PIXEL_HEIGHT * Mathf.Max(.25f, modelScale) / _modelHeightMeters;
+            _desktopTravelPixelsPerMeter = FuXuan3DDefaults.BasePixelHeight * Mathf.Max(.25f, modelScale) / _modelHeightMeters;
             _modelRoot.transform.SetPositionAndRotation(isolatedWorldOrigin, Quaternion.Euler(0f, _frontFacingYaw, 0f));
             _desktopTravelStartWorldX = _modelRoot.transform.position.x;
             _desktopTravelWriterWasEnabled = _proceduralMotion.enabled;
@@ -200,7 +200,7 @@ public partial class Model3DRenderer
         source.Submit(new LocomotionIntent(velocity, yaw, token.Epoch));
         source.Advance(Time.fixedDeltaTime);
         var chunk = source.Current;
-        float ppm = BASE_PIXEL_HEIGHT * modelScale / _modelHeightMeters;
+        float ppm = FuXuan3DDefaults.BasePixelHeight * modelScale / _modelHeightMeters;
         _brainPixelRemainder -= chunk.Translation.x * ppm;
         int delta = Mathf.RoundToInt(_brainPixelRemainder);
         _brainPixelRemainder -= delta;

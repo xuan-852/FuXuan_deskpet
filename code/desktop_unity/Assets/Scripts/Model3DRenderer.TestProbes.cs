@@ -124,7 +124,7 @@ public partial class Model3DRenderer
         if (!UsesM0MouseGrab || !IsReady || !FuXuanPet.Core.M0.M0GrabProbe.CanBind(_animator))
             return false;
         start = M0AnchorScreenPoint(M0MouseAnchors()[limit ? 1 : 0]);
-        float pixelsPerMeter = BASE_PIXEL_HEIGHT * Mathf.Max(0.25f, modelScale) / Mathf.Max(0.5f, _modelHeightMeters);
+        float pixelsPerMeter = FuXuan3DDefaults.BasePixelHeight * Mathf.Max(0.25f, modelScale) / Mathf.Max(0.5f, _modelHeightMeters);
         end = start + new Vector2(0.025f, limit ? -0.72f : -0.24f) * pixelsPerMeter;
         return true;
     }
@@ -290,7 +290,7 @@ public partial class Model3DRenderer
     internal bool TryGetV1LiftReview(out Vector2 start, out Vector2 end)
     {
         if (!TryGetM0MouseReplay(false, out start, out end) || !_v1ReviewHold) return false;
-        float pixelsPerMeter = BASE_PIXEL_HEIGHT * modelScale / _modelHeightMeters;
+        float pixelsPerMeter = FuXuan3DDefaults.BasePixelHeight * modelScale / _modelHeightMeters;
         end.y = start.y - pixelsPerMeter * landingProfile.maxMouseLift * .82f;
         return true;
     }

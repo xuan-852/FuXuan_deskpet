@@ -4,12 +4,13 @@ using FuXuanPet.Core.M1;
 using FuXuanPet.Core.M0;
 using UnityEngine;
 using UnityEngine.Rendering;
+using static FuXuan3DDefaults;
 
 /// <summary>
 /// 3D 符玄渲染器 — 暖调二次元赛璐璐官方模型渲染、贴底定位与表情/动作调度。
 ///
 /// 渲染与透明窗设计：
-/// - 独立使用 MODEL3D_LAYER (Layer 30) 与局部 RenderTexture，从 Camera.main 剔除，
+/// - 独立使用 ModelLayer (Layer 30) 与局部 RenderTexture，从 Camera.main 剔除，
 ///   不篡改主相机 orthographicSize (200)，保证 Live2D 与 UI/拖拽坐标链路完好无损。
 /// - Windows 独立播放器复用 NativeLive2DOverlay 逐像素 Alpha 分层窗口合成，
 ///   消除 DWM 色键黑洞与抗锯齿边缘锯齿；Unity Editor 内通过 OnGUI 预览叠加。
@@ -22,16 +23,6 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 {
     public const string OfficialPrefabResourceName = "FuXuan_Official";
     public const string OfficialPrefabEditorPath = "Assets/Models/FuxuanOfficial/FuXuan_Official.prefab";
-    private const int MODEL3D_LAYER = 30;
-    private const float BASE_PIXEL_HEIGHT = 294f; // 配合 5 头身骨骼缩比后完整双鞋高度与 Live2D 高度对齐
-    private const float CALF_SINK_RATIO = 0.25f;
-    private const int SUPERSAMPLE_SCALE = 2;
-    private const float OVERLAY_PADDING_PX = 72f;
-    private const float OVERLAY_MIN_WIDTH_PX = 320f;
-    private const float OVERLAY_MIN_HEIGHT_PX = 384f;
-    private const int OVERLAY_SIZE_QUANTUM = 32;
-    private const float FOOT_BOTTOM_MARGIN_PX = 8f;
-    private const float TELE_FOV_DEG = 18f; // 接近长焦插画透视，减弱近大远小畸变
 
     [Header("模型 Prefab（留空时自动从 Resources/Editor 加载）")]
     public GameObject modelPrefab;
@@ -125,7 +116,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     {
         Camera cam = Camera.main;
         if (cam == null) return;
-        cam.cullingMask &= ~(1 << MODEL3D_LAYER);
+        cam.cullingMask &= ~(1 << ModelLayer);
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = new Color(0f, 0f, 0f, 0f);
     }
@@ -133,7 +124,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     private void EnsureAnimeKeyLight()
     {
         // 3D 模型独占 Layer 30，避免受场景原有强俯射平行光干扰（把白袜和白裙压成暗灰）
-        int modelMask = 1 << MODEL3D_LAYER;
+        int modelMask = 1 << ModelLayer;
         foreach (Light l in FindObjectsOfType<Light>())
         {
             if (l == null || l.type != LightType.Directional) continue;
@@ -183,7 +174,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _modelRoot.name = "FuXuan_3D_Instance";
         _modelRoot.transform.position = isolatedWorldOrigin;
         _modelRoot.transform.localScale = Vector3.one;
-        SetLayerRecursively(_modelRoot, MODEL3D_LAYER);
+        SetLayerRecursively(_modelRoot, ModelLayer);
 
         _animator = _modelRoot.GetComponentInChildren<Animator>(true);
         if (_animator != null)
@@ -272,11 +263,11 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         var camGo = new GameObject("FuXuan3D_OverlayCamera");
         camGo.transform.SetParent(transform, false);
         _overlayCamera = camGo.AddComponent<Camera>();
-        _overlayCamera.cullingMask = 1 << MODEL3D_LAYER;
+        _overlayCamera.cullingMask = 1 << ModelLayer;
         _overlayCamera.clearFlags = CameraClearFlags.SolidColor;
         _overlayCamera.backgroundColor = new Color(0f, 0f, 0f, 0f);
         _overlayCamera.orthographic = false;
-        _overlayCamera.fieldOfView = _visualProfile != null ? _visualProfile.cameraFov : TELE_FOV_DEG;
+        _overlayCamera.fieldOfView = _visualProfile != null ? _visualProfile.cameraFov : TelephotoFovDeg;
         _overlayCamera.allowMSAA = true;
         _overlayCamera.nearClipPlane = 0.2f;
         _overlayCamera.farClipPlane = 40f;
@@ -285,8 +276,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _overlayCamera.enabled = _overlayOwnerActive;
         _resolveOverlay = new CommandBuffer { name = "Resolve FuXuan 3D overlay" };
         _overlayCamera.AddCommandBuffer(CameraEvent.AfterEverything, _resolveOverlay);
-        RebuildOverlayRT(QuantizeSize(Mathf.CeilToInt(OVERLAY_MIN_WIDTH_PX * scale)),
-            QuantizeSize(Mathf.CeilToInt(OVERLAY_MIN_HEIGHT_PX * scale)));
+        RebuildOverlayRT(QuantizeSize(Mathf.CeilToInt(OverlayMinWidthPx * scale)),
+            QuantizeSize(Mathf.CeilToInt(OverlayMinHeightPx * scale)));
 
 #if !UNITY_EDITOR
         _nativeOverlay = gameObject.GetComponent<NativeLive2DOverlay>();
@@ -441,7 +432,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
         float dt = Mathf.Min(Time.deltaTime, 0.05f);
         float userScale = Mathf.Max(0.25f, modelScale) * (_microLifeInspection ? 1.18f : 1f);
-        float targetHeightPx = BASE_PIXEL_HEIGHT * userScale;
+        float targetHeightPx = BasePixelHeight * userScale;
         float pixelsPerMeter = targetHeightPx / Mathf.Max(0.5f, _modelHeightMeters);
 
         // 显式表演/舞蹈期间锁定 DesktopPet 巡逻移动，防止中途被随机走路打断；表演结束自动归还移动权
@@ -551,7 +542,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         float danceFullFootWeight = (_motionDirector != null && _motionDirector.NeedsGroundAnchor)
             ? Mathf.Clamp01(_motionDirector.ExternalMotionWeight)
             : 0f;
-        float calfSinkPx = targetHeightPx * CALF_SINK_RATIO * (1f - danceFullFootWeight);
+        float calfSinkPx = targetHeightPx * CalfSinkRatio * (1f - danceFullFootWeight);
         float visibleBodyHeightPx = Mathf.Max(140f, targetHeightPx - calfSinkPx);
         if (grabProbeActive || m1LandingActive || fullBodyInspection)
         {
@@ -565,9 +556,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         }
         float widthFactor = (m12Active || _microLifeInspection) ? 2.55f : (grabProbeActive || m1LandingActive || _m0GazeTurn != null ? 1.6f :
             ((_motionDirector != null && _motionDirector.IsPlayingAction) ? 1.48f : 0.96f));
-        float cropWidthPx = Mathf.Max(OVERLAY_MIN_WIDTH_PX, targetHeightPx * widthFactor + OVERLAY_PADDING_PX * 2f);
+        float cropWidthPx = Mathf.Max(OverlayMinWidthPx, targetHeightPx * widthFactor + OverlayPaddingPx * 2f);
         float cropHeightBasis = (m12Active || _microLifeInspection) ? visibleBodyHeightPx : targetHeightPx;
-        float cropHeightPx = Mathf.Max(OVERLAY_MIN_HEIGHT_PX, cropHeightBasis + FOOT_BOTTOM_MARGIN_PX + OVERLAY_PADDING_PX + 28f);
+        float cropHeightPx = Mathf.Max(OverlayMinHeightPx, cropHeightBasis + FootBottomMarginPx + OverlayPaddingPx + 28f);
 
         float rtScale = GetRTScale();
         int texW = QuantizeSize(Mathf.CeilToInt(cropWidthPx * rtScale));
@@ -575,8 +566,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         if (!(_pet.isDragging && _overlayRT != null) &&
             (_overlayWidth != texW || _overlayHeight != texH))
         {
-            if (Mathf.Abs(texW - _overlayWidth) > OVERLAY_SIZE_QUANTUM ||
-                Mathf.Abs(texH - _overlayHeight) > OVERLAY_SIZE_QUANTUM)
+            if (Mathf.Abs(texW - _overlayWidth) > OverlaySizeQuantum ||
+                Mathf.Abs(texH - _overlayHeight) > OverlaySizeQuantum)
                 RebuildOverlayRT(texW, texH);
         }
 
@@ -611,7 +602,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         float actualCropW = _overlayWidth / Mathf.Max(0.1f, rtScale);
         float actualCropH = _overlayHeight / Mathf.Max(0.1f, rtScale);
         float drawX = Mathf.Clamp(footScreenX - actualCropW * 0.5f, 0f, Mathf.Max(0f, Screen.width - actualCropW));
-        float footBottomMargin = fullBodyInspection ? targetHeightPx * 0.15f : FOOT_BOTTOM_MARGIN_PX;
+        float footBottomMargin = fullBodyInspection ? targetHeightPx * 0.15f : FootBottomMarginPx;
         float desiredFootY = footScreenY;
         if (m12Active || _microLifeInspection)
             desiredFootY += Mathf.Max(0f, Screen.height - _pet.GetGroundFloor()) + calfSinkPx;
@@ -629,7 +620,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             inputWidth, Mathf.Max(0f, inputBottom - inputTop));
 
         float visibleWorldH = actualCropH / pixelsPerMeter;
-        float activeFov = _overlayCamera != null ? _overlayCamera.fieldOfView : TELE_FOV_DEG;
+        float activeFov = _overlayCamera != null ? _overlayCamera.fieldOfView : TelephotoFovDeg;
         float tanHalf = Mathf.Tan(activeFov * 0.5f * Mathf.Deg2Rad);
         float camDist = visibleWorldH / (2f * tanHalf);
         float camCenterYFromFeet = (projectedFootY - _overlayDrawRect.center.y) / pixelsPerMeter;
@@ -854,8 +845,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
         // 4x 硬件 MSAA + 2x 超采样（等效 16x 覆盖），经预乘安全 Resolve Shader 缩回桌面像素，彻底消除发饰/描边锯齿且零黑边
         int msaaSamples = GetEffectiveMsaaSamples();
-        _supersampledRT = new RenderTexture(_overlayWidth * SUPERSAMPLE_SCALE,
-            _overlayHeight * SUPERSAMPLE_SCALE, 24, RenderTextureFormat.ARGB32)
+        _supersampledRT = new RenderTexture(_overlayWidth * SupersampleScale,
+            _overlayHeight * SupersampleScale, 24, RenderTextureFormat.ARGB32)
         {
             name = "FuXuan3DSupersampledRT",
             antiAliasing = msaaSamples,
@@ -901,8 +892,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     private static int QuantizeSize(int value)
     {
-        int safe = Mathf.Max(OVERLAY_SIZE_QUANTUM, value);
-        return ((safe + OVERLAY_SIZE_QUANTUM - 1) / OVERLAY_SIZE_QUANTUM) * OVERLAY_SIZE_QUANTUM;
+        int safe = Mathf.Max(OverlaySizeQuantum, value);
+        return ((safe + OverlaySizeQuantum - 1) / OverlaySizeQuantum) * OverlaySizeQuantum;
     }
 
     private static void SetLayerRecursively(GameObject go, int layer)
@@ -1040,7 +1031,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             !FuXuanPet.Core.M0.M0GrabProbe.CanBind(_animator))
             return false;
 
-        float radius = (landingProfile != null ? landingProfile.grabRadiusOfHeight : .036f) * BASE_PIXEL_HEIGHT * modelScale;
+        float radius = (landingProfile != null ? landingProfile.grabRadiusOfHeight : .036f) * BasePixelHeight * modelScale;
         foreach (Vector3 anchor in M0MouseAnchors())
         {
             if ((M0AnchorScreenPoint(anchor) - start).sqrMagnitude > radius * radius)
@@ -1062,7 +1053,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         if (_desktopGrab) _desktopActions.BeginGrab();
 
         _m0MouseStart = start;
-        _m0PixelsPerMeter = BASE_PIXEL_HEIGHT * Mathf.Max(0.25f, modelScale) / Mathf.Max(0.5f, _modelHeightMeters);
+        _m0PixelsPerMeter = BasePixelHeight * Mathf.Max(0.25f, modelScale) / Mathf.Max(0.5f, _modelHeightMeters);
         _m0ReportedRefusal = false;
         _pet.isDragging = true;
         InterruptDialogue("grab took control");
