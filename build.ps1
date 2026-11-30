@@ -328,6 +328,32 @@ function Get-BuildDescendantPids {
     }
     return $result
 }
+
+function ConvertTo-WindowsProcessArgument {
+    param([string]$Value)
+    if ([string]::IsNullOrEmpty($Value)) { return '""' }
+
+    $builder = New-Object System.Text.StringBuilder
+    [void]$builder.Append('"')
+    $slashes = 0
+    foreach ($character in $Value.ToCharArray()) {
+        if ($character -eq '\') {
+            $slashes++
+        } elseif ($character -eq '"') {
+            [void]$builder.Append(('\' * ($slashes * 2 + 1)))
+            [void]$builder.Append('"')
+            $slashes = 0
+        } else {
+            if ($slashes -gt 0) { [void]$builder.Append(('\' * $slashes)) }
+            [void]$builder.Append($character)
+            $slashes = 0
+        }
+    }
+    if ($slashes -gt 0) { [void]$builder.Append(('\' * ($slashes * 2))) }
+    [void]$builder.Append('"')
+    return $builder.ToString()
+}
+
 try {
     Set-Location $ProjectDir
 
@@ -340,8 +366,22 @@ try {
     # A pre-existing Build directory can otherwise make an exit-code fallback
     # look successful while the installer still packages yesterday's player.
     $buildStartedAt = Get-Date
+    $logBaselineLastWriteUtc = [DateTime]::MinValue
+    if (Test-Path -LiteralPath $LogFile) {
+        $logBaselineLastWriteUtc = (Get-Item -LiteralPath $LogFile).LastWriteTimeUtc
+    }
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    $process = Start-Process -FilePath $UnityExe -ArgumentList $unityArgs -NoNewWindow -PassThru
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = $UnityExe
+    $startInfo.Arguments = (($unityArgs | ForEach-Object { ConvertTo-WindowsProcessArgument ([string]$_) }) -join ' ')
+    $startInfo.WorkingDirectory = $ProjectDir
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $false
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $startInfo
+    if (-not $process.Start()) {
+        throw "Unable to start Unity process: $UnityExe"
+    }
 
     # ---- P0 构建负载保护：限制 CPU 亲和 + 降优先级 + 监视子进程 ----
     $throttle = -not $NoThrottle
@@ -371,19 +411,46 @@ try {
     $sw.Stop()
 
     $process.WaitForExit()
+    $process.Refresh()
     $exitCode = $process.ExitCode
     $elapsed = $sw.Elapsed.ToString("mm\:ss")
 
-    # 兜底：Start-Process -NoNewWindow 下 ExitCode 偶发为空（build-workflow 已知坑）。
-    # 此时按 build-log 内容判定成功/失败，避免把实际成功的构建误判为失败。
+    # A missing child exit code is ambiguous. Never infer success from an old or
+    # incomplete log; callers and CI must see an explicit failure instead.
     if ($null -eq $exitCode) {
-        $logFailed = $false
-        if (Test-Path $LogFile) {
-            $logText = Get-Content $LogFile -Raw -ErrorAction SilentlyContinue
-            $logFailed = $logText -match '(?m)\berror\s+CS\d{4}\b|Scripts have compiler errors|Build failed|BuildFailed'
-        }
-        $exitCode = if ($logFailed) { 1 } else { 0 }
-        Write-Host ("[Throttle] ExitCode 为空，按 build-log 判定: {0}" -f $(if ($logFailed) { "失败" } else { "成功" })) -ForegroundColor Yellow
+        Write-Host "[FAIL] Unity 未提供进程退出码，不能确认构建成功" -ForegroundColor Red
+        exit 1
+    }
+
+    $logItem = Get-Item -LiteralPath $LogFile -ErrorAction SilentlyContinue
+    $freshAfter = $buildStartedAt.ToUniversalTime().AddSeconds(-2)
+    if ($null -eq $logItem -or
+        $logItem.LastWriteTimeUtc -le $logBaselineLastWriteUtc -or
+        $logItem.LastWriteTimeUtc -lt $freshAfter) {
+        Write-Host "[FAIL] 缺少本次运行新生成的 Unity 构建日志：$LogFile" -ForegroundColor Red
+        exit 1
+    }
+
+    $logText = Get-Content -LiteralPath $LogFile -Raw -ErrorAction SilentlyContinue
+    if ([string]::IsNullOrWhiteSpace($logText)) {
+        Write-Host "[FAIL] 本次 Unity 构建日志为空：$LogFile" -ForegroundColor Red
+        exit 1
+    }
+
+    if ($logText -match '(?i)No valid Unity Editor license found|License validation failed|Failed to validate.*license|Failed to activate.*license|No valid entitlement found') {
+        Write-Host "[FAIL] Unity 日志报告许可证验证失败" -ForegroundColor Red
+        exit 1
+    }
+
+    if ($logText -match '(?i)\berror\s+CS\d{4}\b|Scripts have compiler errors|Compilation failed|Build failed|BuildFailed') {
+        Write-Host "[FAIL] Unity 日志报告编译或构建失败" -ForegroundColor Red
+        exit 1
+    }
+
+    if ($logText -notmatch 'Exiting batchmode successfully now!' -or
+        $logText -notmatch 'Application will terminate with return code 0') {
+        Write-Host "[FAIL] Unity 日志缺少成功退出记录：$LogFile" -ForegroundColor Red
+        exit 1
     }
 
     if ($cpuSamples.Count -gt 0) {
