@@ -69,6 +69,7 @@
 - `ChatManager.ContextBuilder.cs` 负责 `BuildSystemPrompt()` 及长期记忆、人格、偏好、知识库、Live2D 参数、动作经验、任务轨迹和模板注入；被动桌面内容不进入对话。
 - `ChatManager.ToolLoop.cs` 承载 `DoToolLoop()` 主体、本地规划与云端 tool_call 共用的危险操作确认等待、工具执行、`openclaw_task` 熔断、`ToolResultBudget.Compact()` 和 tool history 写回。
 - `ChatManager.ReplyFinalizer.cs` 承载最终回复发布、逐句队列触发、明确记忆写入和对话摘要；质量遥测与请求状态收尾仍由原流程负责，便于后续逐项核对。
+- `ChatManager.RequestBody.cs` 承载云端请求 JSON、工具子集和最小请求回退；`ChatManager.Memory.cs` 承载工具记忆、反思、人格记录和知识库后台检索；`ChatManager.ReplyActions.cs` 承载回复清洗与内嵌动作标记。三者沿用原请求状态、协程和调用顺序。
 - 请求收尾使用 `_replyPublished` 作为成功信号：失败请求保留 `RequestStage.Error`，不启动质量复核、反思、人格演化或知识库后台任务；队列启动前先清理已完成协程引用，避免新请求句柄被旧协程覆盖。
 - `PromptContextBudget` 截断规则和动态时间追加到 prompt 尾部的缓存策略保持不变；2026-09-25 移除了被动活动、窗口、标签和剪贴板注入。
 - 当前分层只做职责隔离，不宣称已经降低 Token；任何预算或注入顺序调整必须另行测量 usage 和回复质量。
