@@ -16,16 +16,15 @@ ROOT_VEL_DIM = 3             # Root local vel (vx, vz, yaw_rate_rad_s)
 CONTACT_DIM = 2              # Foot contacts (left, right) in [0, 1]
 POSE_DIM = ROT_DIM + HIPS_DIM + ROOT_VEL_DIM + CONTACT_DIM  # 134
 
-# Condition vector: [vx, vz, yaw_rate, speed] + 8-dim style/mood + 1-dim energy = 13
-STYLE_NAMES = [
-    "idle", "walk", "turn_left", "turn_right",
-    "start", "stop", "expressive", "calm",
-]
-COND_DIM = 4 + len(STYLE_NAMES) + 1  # 13
+# Condition schema: local-trajectory-0.2-0.4-0.6-v1
+# 3 future horizons (0.2s, 0.4s, 0.6s) x [rel_x, rel_z, sin(rel_yaw), cos(rel_yaw)] = 12
+CONDITION_SCHEMA = "local-trajectory-0.2-0.4-0.6-v1"
+COND_DIM = 12
 
 TARGET_FPS = 30
 HIST_LEN = 8   # ~0.267s history window
 FUT_LEN = 16   # ~0.533s generated ActionChunk
+EXEC_LEN = 8   # ~0.267s committed receding horizon
 
 
 def quat_to_rot6d(q: np.ndarray) -> np.ndarray:
@@ -34,7 +33,6 @@ def quat_to_rot6d(q: np.ndarray) -> np.ndarray:
     norm = np.linalg.norm(q, axis=-1, keepdims=True)
     q = q / np.maximum(norm, 1e-8)
     x, y, z, w = q[..., 0], q[..., 1], q[..., 2], q[..., 3]
-    # First two columns of 3x3 rotation matrix
     r00 = 1.0 - 2.0 * (y * y + z * z)
     r10 = 2.0 * (x * y + z * w)
     r20 = 2.0 * (x * z - y * w)

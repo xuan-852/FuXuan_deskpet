@@ -18,7 +18,6 @@ class SinusoidalTimeEmbedding(nn.Module):
         )
 
     def forward(self, t: torch.Tensor) -> torch.Tensor:
-        # t: (B, 1) in [0, 1]
         angles = t * self.freqs[None, :] * 100.0
         emb = torch.cat([torch.sin(angles), torch.cos(angles)], dim=-1)
         return self.mlp(emb)
@@ -26,9 +25,8 @@ class SinusoidalTimeEmbedding(nn.Module):
 
 class FuXuanCFM(nn.Module):
     """
-    Lightweight (~3.8M params) autoregressive Conditional Flow-Matching motion model.
-    Uses only standard ONNX-compatible ops (Linear, LayerNorm, MultiheadAttention, GELU)
-    for zero-Python deployment on DirectML GPU and low-end CPU laptops.
+    Lightweight (~4.26M params) autoregressive Conditional Flow-Matching motion model.
+    Uses only standard ONNX-compatible ops for zero-Python deployment on DirectML GPU and low-end CPU.
     """
 
     def __init__(
@@ -76,12 +74,12 @@ class FuXuanCFM(nn.Module):
 
     def forward(
         self,
-        x_t: torch.Tensor,   # (B, fut_len, pose_dim)
-        hist: torch.Tensor,  # (B, hist_len, pose_dim)
+        x_t: torch.Tensor,   # (B, fut_len, pose_dim) normalized
+        hist: torch.Tensor,  # (B, hist_len, pose_dim) normalized
         cond: torch.Tensor,  # (B, cond_dim)
         t: torch.Tensor,     # (B, 1)
     ) -> torch.Tensor:
-        c_vec = self.cond_proj(cond) + self.time_emb(t)  # (B, d_model)
+        c_vec = self.cond_proj(cond) + self.time_emb(t)
         h_tok = self.hist_proj(hist) + self.type_emb[:, 0:1, :]
         f_tok = self.fut_proj(x_t) + self.type_emb[:, 1:2, :] + c_vec[:, None, :]
         seq = torch.cat([h_tok, f_tok], dim=1) + self.pos_emb
@@ -91,24 +89,34 @@ class FuXuanCFM(nn.Module):
 
 
 class FuXuanCFMSampler(nn.Module):
-    """Unrolled N-step ODE sampler for single-call ONNX inference in Unity C#."""
+    """
+    Self-contained single-call N-step ODE sampler with baked-in pose normalization.
+    Inputs/outputs are in RAW physical pose space (no external mean/std needed in Unity C#).
+    """
 
-    def __init__(self, core: FuXuanCFM, steps: int = 4):
+    def __init__(self, core: FuXuanCFM, pose_mean: torch.Tensor, pose_std: torch.Tensor, steps: int = 4):
         super().__init__()
         self.core = core
         self.steps = steps
+        self.register_buffer("pose_mean", pose_mean.view(1, 1, -1).float())
+        self.register_buffer("pose_std", pose_std.view(1, 1, -1).float())
 
     def forward(
         self,
-        hist: torch.Tensor,   # (B, hist_len, pose_dim)
-        cond: torch.Tensor,   # (B, cond_dim)
-        noise: torch.Tensor,  # (B, fut_len, pose_dim)
+        hist_raw: torch.Tensor,  # (B, hist_len, pose_dim) raw pose space
+        cond: torch.Tensor,      # (B, cond_dim) 12-dim planned local trajectory
+        noise: torch.Tensor,     # (B, fut_len, pose_dim) standard normal noise
     ) -> torch.Tensor:
+        hist_norm = (hist_raw - self.pose_mean) / self.pose_std
         x = noise
         dt = 1.0 / float(self.steps)
-        bsz = hist.shape[0]
+        bsz = hist_raw.shape[0]
         for s in range(self.steps):
-            t_val = torch.full((bsz, 1), s * dt, dtype=hist.dtype, device=hist.device)
-            v = self.core(x, hist, cond, t_val)
+            t_val = torch.full((bsz, 1), s * dt, dtype=hist_raw.dtype, device=hist_raw.device)
+            v = self.core(x, hist_norm, cond, t_val)
             x = x + v * dt
-        return x
+        fut_raw = x * self.pose_std + self.pose_mean
+        # Clamp foot contacts (last 2 channels) cleanly into [0, 1]
+        body = fut_raw[:, :, :-2]
+        contacts = torch.clamp(fut_raw[:, :, -2:], 0.0, 1.0)
+        return torch.cat([body, contacts], dim=-1)
