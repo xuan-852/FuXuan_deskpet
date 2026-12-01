@@ -29,9 +29,9 @@ namespace FuXuanPet.Core.M2
         [Min(0f)] public float bubbleFadeOut = .32f;
         public Vector2 headOffset = new Vector2(0f, 16f);
         [Min(0f)] public float screenMargin = 16f;
-        [Min(100f)] public float bubbleWidth = 390f;
-        [Min(60f)] public float bubbleHeight = 102f;
-        [Min(12)] public int fontSize = 23;
+        [Min(100f)] public float bubbleWidth = 380f;
+        [Min(40f)] public float bubbleHeight = 60f;
+        [Min(12)] public int fontSize = 17;
 
         [Header("Mouth")]
         public CanonicalExpression[] mouthChannels =

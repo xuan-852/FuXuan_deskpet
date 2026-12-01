@@ -29,25 +29,39 @@ public class ChatBubble : MonoBehaviour
     public float fadeOutDuration = 0.5f;
 
     [Header("尺寸")]
-    public float maxWidth = 320f;
-    public float minWidth = 160f;
+    public float maxWidth = 360f;
+    public float minWidth = 104f;
     public float cornerRadius = 12f;
-    public float tailHeight = 14f;
-    public float tailWidth = 20f;
+    public float tailHeight = 10f;
+    public float tailWidth = 16f;
     public float topOffset = 70f;     // 模型头顶到气泡的距离（20 和 120 的中间值）
     public float shadowOffset = 3f;
 
+    [Header("字体（留空自动选用清晰系统中文字体；放入 TTF/OTF 资产即可无缝替换）")]
+    public Font customFont;
+    [Min(12)] public int baseFontSize = 17;
+
     [Header("配色 — 符玄紫灰主题")]
-    public Color bgColor = new Color(0.16f, 0.13f, 0.20f);         // 内背景
-    public Color borderColor = new Color(0.10f, 0.08f, 0.14f);     // 外框
-    public Color accentColor = new Color(0.72f, 0.48f, 0.84f);     // 紫色装饰线
-    public Color textColor = new Color(0.95f, 0.92f, 0.97f);       // 浅紫白文字
-    public Color shadowColor = new Color(0f, 0f, 0f, 0.25f);
+    public Color bgColor = new Color(0.14f, 0.11f, 0.19f, 0.96f);      // 深紫灰高对比底色
+    public Color borderColor = new Color(0.56f, 0.42f, 0.68f, 0.82f);  // 细雅紫金外框
+    public Color accentColor = new Color(0.76f, 0.56f, 0.88f, 0.65f);  // 顶部柔紫装饰线
+    public Color textColor = new Color(0.98f, 0.96f, 0.93f, 1.0f);     // 柔暖白高对比文字
+    public Color shadowColor = new Color(0f, 0f, 0f, 0.24f);
 
     [Header("古风紫纹装饰")]
-    public Color ornamentColor = new Color(0.72f, 0.48f, 0.84f, 0.60f); // 角饰色 ★ 提亮
-    public Color starColor = new Color(0.85f, 0.65f, 0.95f, 1.0f);      // 星点色 ★★★ 满透明度
-    public float ornamentSize = 28f;                                     // 角饰大小 ★ 放大
+    public Color ornamentColor = new Color(0.72f, 0.54f, 0.84f, 0.24f); // 克制角饰色
+    public Color starColor = new Color(0.86f, 0.74f, 0.95f, 0.26f);     // 克制低噪星点色
+    public float ornamentSize = 20f;                                     // 精致角饰尺寸
+
+    private static readonly string[] PreferredOsFonts =
+    {
+        "Microsoft YaHei UI",
+        "Microsoft YaHei",
+        "Noto Sans SC",
+        "PingFang SC",
+        "KaiTi",
+        "SimHei"
+    };
 
     // ============ 优先级系统 ============
     /// <summary>当前显示消息的优先级</summary>
@@ -57,6 +71,7 @@ public class ChatBubble : MonoBehaviour
 
     private DesktopPet _pet;
     private Live2DRenderer _renderer;
+    private Model3DRenderer _model3DRenderer;
     private string _currentText = "";
     private float _messageStartTime = -1f;
     private bool _hasMessage = false;
@@ -66,38 +81,46 @@ public class ChatBubble : MonoBehaviour
     private BubbleState _state = BubbleState.Hidden;
     private float _animProgress = 0f;
 
-    // === 缓存的气泡尺寸 ===
+    // === 缓存的气泡尺寸与排版 ===
     private float _bubbleWidth;
     private float _bubbleHeight;
     private float _textWidth;
     private float _textHeight;
+    private float _padX = 18f;
+    private float _padY = 11f;
+    private float _resolvedCornerRadius = 12f;
+    private float _resolvedTailWidth = 16f;
+    private float _resolvedTailHeight = 10f;
+    private float _resolvedOrnamentSize = 20f;
+    private int _resolvedFontSize = 17;
+    private bool _isMultiLine;
+    private int _lastLayoutScreenWidth;
+    private int _lastLayoutScreenHeight;
+    private float _lastLayoutScale;
 
-    // === 纹理 / 样式 ===
-    private Texture2D _bgTex;         // 圆角矩形（内背景）
-    private Texture2D _borderTex;     // 圆角矩形（外框）
-    private Texture2D _shadowTex;     // 圆角矩形（阴影）
-    private Texture2D _tailTex;       // 三角形小尾巴
+    // === 纹理 / 样式 / 字体 ===
+    private Texture2D _bgTex;         // 抗锯齿圆角矩形（内背景）
+    private Texture2D _borderTex;     // 抗锯齿圆角矩形（外框）
+    private Texture2D _shadowTex;     // 抗锯齿圆角矩形（阴影）
+    private Texture2D _tailTex;       // 抗锯齿带描边三角形小尾巴
     private Texture2D _accentTex;     // 1x1 紫色装饰条
     private Texture2D _ornamentTL;    // 左上角云纹
     private Texture2D _ornamentBR;    // 右下角云纹
     private Texture2D _starGlowTex;   // 单颗星发光点
+    private Font _runtimeOsFont;
+    private int _runtimeOsFontSize = -1;
     private GUIStyle _textStyle;
+    private GUIStyle _shadowTextStyle;
     private int _holidayThemeRevision = -1;
 
-    // 闪烁星点数据：[x归一化, y归一化, 大小px, 闪烁速度, 相位偏移]
+    // 低干扰外围微星点：[x归一化, y归一化, 大小px, 闪烁速度, 相位偏移]（避开正中文字区）
     private static readonly float[][] _starData = new float[][] {
-        new float[]{0.12f, 0.18f, 8f, 2.5f, 0.0f},
-        new float[]{0.85f, 0.12f, 7f, 1.8f, 1.2f},
-        new float[]{0.20f, 0.80f, 9f, 3.0f, 0.8f},
-        new float[]{0.75f, 0.78f, 6f, 2.0f, 2.1f},
-        new float[]{0.50f, 0.22f, 5f, 1.5f, 3.5f},
-        new float[]{0.08f, 0.50f, 8f, 2.8f, 0.3f},
-        new float[]{0.95f, 0.55f, 6f, 2.2f, 1.8f},
-        new float[]{0.32f, 0.50f, 5f, 3.2f, 2.7f},
-        new float[]{0.68f, 0.35f, 7f, 1.2f, 4.0f},
-        new float[]{0.50f, 0.65f, 6f, 2.6f, 0.9f},
-        new float[]{0.40f, 0.08f, 5f, 3.5f, 1.5f},
-        new float[]{0.62f, 0.88f, 6f, 1.9f, 3.1f},
+        new float[]{0.07f, 0.22f, 5f, 1.8f, 0.0f},
+        new float[]{0.93f, 0.20f, 4.5f, 1.5f, 1.2f},
+        new float[]{0.10f, 0.82f, 5f, 2.1f, 0.8f},
+        new float[]{0.90f, 0.80f, 4.5f, 1.7f, 2.1f},
+        new float[]{0.82f, 0.14f, 4f, 1.4f, 3.1f},
+        new float[]{0.18f, 0.14f, 4f, 1.9f, 1.6f},
     };
     private bool _needsRebuild = true;
     private DialoguePerformance _dialogue;
@@ -130,6 +153,8 @@ public class ChatBubble : MonoBehaviour
         if (_pet == null) _pet = FindObjectOfType<DesktopPet>();
         _renderer = GetComponent<Live2DRenderer>();
         if (_renderer == null) _renderer = FindObjectOfType<Live2DRenderer>();
+        _model3DRenderer = GetComponent<Model3DRenderer>();
+        if (_model3DRenderer == null) _model3DRenderer = FindObjectOfType<Model3DRenderer>();
     }
 
     private void RefreshHolidayTheme()
@@ -139,13 +164,20 @@ public class ChatBubble : MonoBehaviour
         _holidayThemeRevision = revision;
 
         HolidayThemeRuntime.ThemeSkin skin = HolidayThemeRuntime.Active.Skin;
-        // 气泡也是完整皮肤的一部分：不再由 default/CNY 两套散落颜色互相覆盖。
-        bgColor = skin.BubbleFxBottom;
-        borderColor = skin.BubbleFxBorder;
-        accentColor = skin.Accent;
-        textColor = skin.TextMain;
-        ornamentColor = new Color(skin.DecorationSecondary.r, skin.DecorationSecondary.g, skin.DecorationSecondary.b, 0.70f);
-        starColor = skin.StarTintB;
+        // 气泡也是完整皮肤的一部分：保持高可读性柔暖白文字与克制低噪装饰。
+        bgColor = new Color(skin.BubbleFxBottom.r, skin.BubbleFxBottom.g, skin.BubbleFxBottom.b, 0.96f);
+        borderColor = new Color(
+            Mathf.Lerp(skin.BubbleFxBorder.r, skin.Accent.r, 0.38f),
+            Mathf.Lerp(skin.BubbleFxBorder.g, skin.Accent.g, 0.38f),
+            Mathf.Lerp(skin.BubbleFxBorder.b, skin.Accent.b, 0.38f),
+            0.84f);
+        accentColor = new Color(skin.Accent.r, skin.Accent.g, skin.Accent.b, 0.62f);
+        // 将皮肤主字色向柔暖白微提，确保深底上高对比可读
+        Color warmIvory = new Color(0.98f, 0.96f, 0.93f, 1f);
+        textColor = Color.Lerp(skin.TextMain, warmIvory, 0.55f);
+        textColor.a = 1f;
+        ornamentColor = new Color(skin.DecorationSecondary.r, skin.DecorationSecondary.g, skin.DecorationSecondary.b, 0.24f);
+        starColor = new Color(skin.StarTintB.r, skin.StarTintB.g, skin.StarTintB.b, 0.26f);
         _needsRebuild = true;
     }
 
@@ -212,6 +244,43 @@ public class ChatBubble : MonoBehaviour
 
     /// <summary>当前气泡优先级（只读，供测试与终端核验）</summary>
     public MsgPriority CurrentPriority => _currentPriority;
+
+    /// <summary>只读排版指标（供 EditMode 测试与实机诊断）</summary>
+    public float BubbleWidth => _bubbleWidth;
+    public float BubbleHeight => _bubbleHeight;
+    public float TextBlockWidth => _textWidth;
+    public float TextBlockHeight => _textHeight;
+    public float PaddingX => _padX;
+    public float PaddingY => _padY;
+    public int ResolvedFontSize => _resolvedFontSize;
+    public bool IsMultiLineLayout => _isMultiLine;
+
+    /// <summary>导出当前 1:1 原像素气泡呈现纹理 PNG（供测试模式验图，不依赖桌面截屏权限）。</summary>
+    public byte[] CaptureBubbleSnapshot()
+    {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (_bubbleTarget == null || !_bubbleTarget.IsCreated()) return null;
+        int w = _bubbleTarget.width;
+        int h = _bubbleTarget.height;
+        if (w < 2 || h < 2) return null;
+        Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+        RenderTexture prev = RenderTexture.active;
+        try
+        {
+            RenderTexture.active = _bubbleTarget;
+            tex.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
+            tex.Apply(false, false);
+            return tex.EncodeToPNG();
+        }
+        finally
+        {
+            RenderTexture.active = prev;
+            SafeDestroy(tex);
+        }
+#else
+        return null;
+#endif
+    }
 
     // ============================================================
     //  Update — 驱动动画状态机
@@ -281,7 +350,11 @@ public class ChatBubble : MonoBehaviour
         }
 
         string layoutText = driven ? _dialogue.FullText : _currentText;
-        if (_needsRebuild || _usingDialogueLayout != driven || (driven && _dialogueLayoutText != layoutText))
+        float currentScale = ComputeDisplayScale();
+        bool viewportChanged = _lastLayoutScreenWidth != Screen.width
+            || _lastLayoutScreenHeight != Screen.height
+            || Mathf.Abs(_lastLayoutScale - currentScale) > 0.02f;
+        if (_needsRebuild || viewportChanged || _usingDialogueLayout != driven || (driven && _dialogueLayoutText != layoutText))
         {
             _usingDialogueLayout = driven;
             _dialogueLayoutText = driven ? layoutText : null;
@@ -292,12 +365,12 @@ public class ChatBubble : MonoBehaviour
         float centerX = driven ? _dialogueAnchor.x : _pet.petX + _pet.petWidth / 2f;
         float visualOffset = (_renderer != null) ? _renderer.verticalOffset : 0f;
         float bubbleBottom = driven ? _dialogueAnchor.y : Mathf.Max(_pet.petY + visualOffset - topOffset, 10f);
-        float margin = driven ? _dialogueStyle.screenMargin : 5f;
+        float margin = driven ? _dialogueStyle.screenMargin : 8f;
         float xMargin = Mathf.Min(margin, Mathf.Max(0f, (Screen.width - _bubbleWidth) * 0.5f));
-        float yMargin = Mathf.Min(margin, Mathf.Max(0f, (Screen.height - _bubbleHeight - tailHeight) * 0.5f));
+        float yMargin = Mathf.Min(margin, Mathf.Max(0f, (Screen.height - _bubbleHeight - _resolvedTailHeight) * 0.5f));
         float bx = Mathf.Clamp(centerX - _bubbleWidth / 2f, xMargin, Screen.width - _bubbleWidth - xMargin);
-        float by = Mathf.Clamp(bubbleBottom - _bubbleHeight - tailHeight, yMargin,
-            Screen.height - _bubbleHeight - tailHeight - yMargin);
+        float by = Mathf.Clamp(bubbleBottom - _bubbleHeight - _resolvedTailHeight, yMargin,
+            Screen.height - _bubbleHeight - _resolvedTailHeight - yMargin);
 
         // 气泡中心 — 用于缩放
         float bubbleCenterX = bx + _bubbleWidth / 2f;
@@ -305,14 +378,16 @@ public class ChatBubble : MonoBehaviour
         float cy = by + _bubbleHeight / 2f;
 
         // 尾巴水平偏移量：当气泡被屏幕边缘卡住时，尾巴独立指向角色头部
-        // （角色 centerX 与气泡实际中心 bubbleCenterX 的差值，限制在气泡宽度内）
-        float tailOffsetX = Mathf.Clamp(centerX - bubbleCenterX, -_bubbleWidth / 2f + tailWidth + 4f, _bubbleWidth / 2f - tailWidth - 4f);
+        // （角色 centerX 与气泡实际中心 bubbleCenterX 的差值，限制在圆角内安全范围）
+        float tailSafeInset = Mathf.Max(_resolvedCornerRadius + _resolvedTailWidth * 0.5f, _resolvedTailWidth + 4f);
+        float maxTailOffset = Mathf.Max(0f, _bubbleWidth * 0.5f - tailSafeInset);
+        float tailOffsetX = Mathf.Clamp(centerX - bubbleCenterX, -maxTailOffset, maxTailOffset);
 
-        float sw = _bubbleWidth * scale;
-        float sh = _bubbleHeight * scale;
-        Rect bgRect = new Rect(cx - sw / 2f, cy - sh / 2f, sw, sh);
+        float sw = Mathf.Round(_bubbleWidth * scale);
+        float sh = Mathf.Round(_bubbleHeight * scale);
+        Rect bgRect = new Rect(Mathf.Round(cx - sw / 2f), Mathf.Round(cy - sh / 2f), sw, sh);
         string visibleText = driven ? _dialogue.VisibleText : _currentText;
-        float tailX = bubbleCenterX + tailOffsetX - tailWidth / 2f;
+        float tailX = Mathf.Round(bubbleCenterX + tailOffsetX - _resolvedTailWidth / 2f);
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
         PresentDesktopBubble(bgRect, tailX, visibleText, alpha);
 #else
@@ -324,49 +399,55 @@ public class ChatBubble : MonoBehaviour
     {
         Color orig = GUI.color;
 
-        // ——— 阴影 ———
-        GUI.color = new Color(0f, 0f, 0f, 0.22f * alpha);
+        // ——— 柔和外投影 ———
+        GUI.color = new Color(0f, 0f, 0f, shadowColor.a * alpha);
         GUI.DrawTexture(new Rect(bgRect.x + shadowOffset, bgRect.y + shadowOffset, bgRect.width, bgRect.height), _shadowTex);
 
-        // ——— 外框 ———
+        // ——— 抗锯齿外框 ———
         GUI.color = new Color(borderColor.r, borderColor.g, borderColor.b, borderColor.a * alpha);
         GUI.DrawTexture(bgRect, _borderTex);
 
-        // ——— 内背景 ———
-        Rect innerRect = new Rect(bgRect.x + 1, bgRect.y + 1, bgRect.width - 2, bgRect.height - 2);
+        // ——— 抗锯齿内背景（留出 1.5~2px 精致描边） ———
+        float borderPx = Mathf.Clamp(Mathf.Round(1.5f * Mathf.Max(1f, _lastLayoutScale)), 1f, 3f);
+        Rect innerRect = new Rect(bgRect.x + borderPx, bgRect.y + borderPx,
+            Mathf.Max(2f, bgRect.width - borderPx * 2f), Mathf.Max(2f, bgRect.height - borderPx * 2f));
         GUI.color = new Color(bgColor.r, bgColor.g, bgColor.b, bgColor.a * alpha);
         GUI.DrawTexture(innerRect, _bgTex);
 
-        // ——— 紫色装饰线 ———
-        GUI.color = new Color(accentColor.r, accentColor.g, accentColor.b, 0.75f * alpha);
-        GUI.DrawTexture(new Rect(bgRect.x + 5, bgRect.y + 2, bgRect.width - 10, 3f), _accentTex);
+        // ——— 顶部细雅紫纹装饰线（严格缩进在圆角内） ———
+        float accentInset = Mathf.Max(_resolvedCornerRadius * 0.85f, 10f);
+        float accentW = bgRect.width - accentInset * 2f;
+        if (accentW > 12f)
+        {
+            float accentOpacity = _isMultiLine ? 0.65f : 1f;
+            GUI.color = new Color(accentColor.r, accentColor.g, accentColor.b, accentColor.a * alpha * accentOpacity);
+            GUI.DrawTexture(new Rect(bgRect.x + accentInset, bgRect.y + borderPx + 1f, accentW, 2f), _accentTex);
+        }
 
-        // ——— 左上角云纹 ———
+        // ——— 轻淡角落云纹（低对比不抢字） ———
         if (_ornamentTL != null)
         {
             GUI.color = new Color(ornamentColor.r, ornamentColor.g, ornamentColor.b, ornamentColor.a * alpha);
-            GUI.DrawTexture(new Rect(bgRect.x + 3, bgRect.y + 5, ornamentSize, ornamentSize), _ornamentTL);
+            GUI.DrawTexture(new Rect(bgRect.x + borderPx + 2f, bgRect.y + borderPx + 3f, _resolvedOrnamentSize, _resolvedOrnamentSize), _ornamentTL);
         }
-
-        // ——— 右下角云纹（水平翻转 = 镜像） ———
         if (_ornamentBR != null)
         {
             GUI.color = new Color(ornamentColor.r, ornamentColor.g, ornamentColor.b, ornamentColor.a * alpha);
-            GUI.DrawTexture(new Rect(bgRect.x + bgRect.width - 3 - ornamentSize, bgRect.y + bgRect.height - 3 - ornamentSize, ornamentSize, ornamentSize), _ornamentBR);
+            GUI.DrawTexture(new Rect(bgRect.x + bgRect.width - borderPx - 2f - _resolvedOrnamentSize,
+                bgRect.y + bgRect.height - borderPx - 2f - _resolvedOrnamentSize, _resolvedOrnamentSize, _resolvedOrnamentSize), _ornamentBR);
         }
 
-        // ——— 闪烁星点（每颗独立呼吸动画） ———
+        // ——— 低噪点外围微星（避开中心文字区，压低脉冲上限） ———
         if (_starGlowTex != null)
         {
             foreach (var s in _starData)
             {
-                // 强烈脉冲闪烁：0.0 → 1.0 → 0.0，每颗星独立节奏
                 float sinVal = Mathf.Sin(Time.time * s[3] + s[4]);
-                float pulse = sinVal * sinVal; // 平方让峰值更尖锐，谷值归零
-                float twinkle = Mathf.Lerp(0.05f, 1.0f, pulse);
-                float starA = starColor.a * alpha * twinkle;
+                float pulse = sinVal * sinVal;
+                float twinkle = Mathf.Lerp(0.18f, 0.72f, pulse);
+                float starA = Mathf.Min(starColor.a, 0.28f) * alpha * twinkle;
                 if (starA < 0.02f) continue;
-                float starSz = s[2];
+                float starSz = s[2] * Mathf.Clamp(_lastLayoutScale, 1f, 1.5f);
                 float px = bgRect.x + s[0] * bgRect.width - starSz / 2f;
                 float py = bgRect.y + s[1] * bgRect.height - starSz / 2f;
                 GUI.color = new Color(starColor.r, starColor.g, starColor.b, starA);
@@ -374,57 +455,184 @@ public class ChatBubble : MonoBehaviour
             }
         }
 
-        // ——— 小尾巴（气泡底部，水平跟随角色头部指向） ———
-        float tailY = bgRect.y + bgRect.height;
-        GUI.color = new Color(bgColor.r, bgColor.g, bgColor.b, bgColor.a * alpha);
-        GUI.DrawTexture(new Rect(tailX, tailY, tailWidth, tailHeight), _tailTex);
+        // ——— 抗锯齿小尾巴（向上微叠 1px 消除底边接缝，比例随 DPI 自适应） ———
+        float tailY = bgRect.y + bgRect.height - borderPx;
+        GUI.color = new Color(1f, 1f, 1f, alpha);
+        GUI.DrawTexture(new Rect(tailX, tailY, _resolvedTailWidth, _resolvedTailHeight + borderPx), _tailTex);
 
-        // ——— 文字（居中） ———
+        // ——— 文字（严格对称居中：单行水平垂直居中；多行整体垂直居中+左对齐，打字机零跳动） ———
+        float contentX = Mathf.Round(bgRect.x + (bgRect.width - _textWidth) * 0.5f);
+        float contentY = Mathf.Round(bgRect.y + (bgRect.height - _textHeight) * 0.5f - 1f);
+        Rect textRect = new Rect(contentX, contentY, _textWidth, _textHeight);
+
+        if (_shadowTextStyle != null)
+        {
+            GUI.color = new Color(0.03f, 0.02f, 0.06f, 0.65f * alpha);
+            GUI.Label(new Rect(textRect.x, textRect.y + 1f, textRect.width, textRect.height), visibleText, _shadowTextStyle);
+        }
+
         GUI.color = new Color(textColor.r, textColor.g, textColor.b, alpha);
-        Rect textRect = new Rect(bgRect.x + 14, bgRect.y + 14, _textWidth, _textHeight);
         GUI.Label(textRect, visibleText, _textStyle);
 
         GUI.color = orig;
     }
 
     // ============================================================
-    //  纹理生成
+    //  自适应缩放、字体解析与纹理生成
     // ============================================================
 
-    private void RebuildTextures(string text, ExpressionProfile dialogueStyle)
+    internal float ComputeDisplayScale()
+    {
+        float dpiScale = Screen.dpi > 0f ? Mathf.Clamp(Screen.dpi / 96f, 1f, 2f) : 1f;
+        float heightScale = Screen.height > 0 ? Mathf.Clamp(Screen.height / 1080f, 1f, 2f) : 1f;
+        float charScale = 1f;
+        if (_model3DRenderer != null)
+            charScale = Mathf.Clamp(_model3DRenderer.modelScale, 0.85f, 1.45f);
+        return Mathf.Clamp(Mathf.Max(dpiScale, heightScale) * charScale, 1f, 2f);
+    }
+
+    private float ResolveCharacterWidth(float uiScale)
+    {
+        if (_model3DRenderer != null && _model3DRenderer.TryGetInputBounds(out Rect bounds) && bounds.width > 40f)
+            return bounds.width;
+        if (_pet != null && _pet.petWidth > 40)
+            return _pet.petWidth;
+        return 210f * uiScale;
+    }
+
+    private Font ResolveBubbleFont(int fontSize)
+    {
+        if (customFont != null) return customFont;
+        if (_runtimeOsFont != null && _runtimeOsFontSize == fontSize) return _runtimeOsFont;
+        if (_runtimeOsFont != null)
+        {
+            SafeDestroy(_runtimeOsFont);
+            _runtimeOsFont = null;
+        }
+        try
+        {
+            _runtimeOsFont = Font.CreateDynamicFontFromOSFont(PreferredOsFonts, fontSize);
+            _runtimeOsFontSize = fontSize;
+        }
+        catch
+        {
+            _runtimeOsFont = null;
+            _runtimeOsFontSize = -1;
+        }
+        return _runtimeOsFont;
+    }
+
+    /// <summary>
+    /// 依据整句文本（无打字机跳动）预测量排版，生成自适应宽高与抗锯齿纹理。
+    /// 供 OnGUI 与 EditMode 布局单测共同调用。
+    /// </summary>
+    public void RebuildTextures(string text, ExpressionProfile dialogueStyle)
     {
         _needsRebuild = false;
+        string measureText = string.IsNullOrEmpty(text) ? " " : text;
 
-        // 1) 初始化样式 & 计算尺寸
-        _textStyle = new GUIStyle
+        float uiScale = ComputeDisplayScale();
+        _lastLayoutScreenWidth = Screen.width;
+        _lastLayoutScreenHeight = Screen.height;
+        _lastLayoutScale = uiScale;
+
+        int logicalBaseFont = dialogueStyle != null ? Mathf.Clamp(dialogueStyle.fontSize, 14, 24) : Mathf.Clamp(baseFontSize, 14, 24);
+        _resolvedFontSize = Mathf.Clamp(Mathf.RoundToInt(logicalBaseFont * uiScale), 16, 34);
+        Font activeFont = ResolveBubbleFont(_resolvedFontSize);
+
+        float scaleT = Mathf.Clamp01((uiScale - 1f) / 0.6f);
+        _padX = Mathf.Round(Mathf.Lerp(16f, 20f, scaleT));
+        _padY = Mathf.Round(Mathf.Lerp(10f, 12f, scaleT));
+        _resolvedCornerRadius = Mathf.Round(Mathf.Clamp(cornerRadius * Mathf.Lerp(1f, 1.2f, scaleT), 10f, 18f));
+        _resolvedTailWidth = Mathf.Round(Mathf.Clamp(tailWidth * Mathf.Lerp(1f, 1.25f, scaleT), 14f, 24f));
+        _resolvedTailHeight = Mathf.Round(Mathf.Clamp(tailHeight * Mathf.Lerp(1f, 1.25f, scaleT), 8f, 15f));
+        _resolvedOrnamentSize = Mathf.Round(Mathf.Clamp(ornamentSize * Mathf.Lerp(1f, 1.15f, scaleT), 16f, 26f));
+
+        float margin = dialogueStyle != null ? dialogueStyle.screenMargin : 8f;
+        float charWidth = ResolveCharacterWidth(uiScale);
+        float characterCap = Mathf.Clamp(charWidth * 1.75f, 310f * Mathf.Lerp(1f, 1.2f, scaleT), 440f * Mathf.Lerp(1f, 1.1f, scaleT));
+        float configuredCap = dialogueStyle != null
+            ? Mathf.Max(dialogueStyle.bubbleWidth * Mathf.Lerp(1f, 1.15f, scaleT), characterCap * 0.95f)
+            : Mathf.Max(maxWidth * Mathf.Lerp(1f, 1.2f, scaleT), characterCap * 0.95f);
+        float maxBubbleW = Mathf.Min(characterCap, configuredCap);
+        if (Screen.width > 80)
+            maxBubbleW = Mathf.Min(maxBubbleW, Screen.width - margin * 2f);
+        float minAdaptiveW = Mathf.Min(maxBubbleW, Mathf.Round(Mathf.Max(minWidth, 92f) * Mathf.Lerp(1f, 1.2f, scaleT)));
+        float maxTextW = Mathf.Max(48f, maxBubbleW - _padX * 2f);
+
+        bool allowRichText = dialogueStyle == null;
+        GUIStyle measureSingleStyle = new GUIStyle
         {
-            normal = { textColor = textColor },
-            fontSize = dialogueStyle != null ? dialogueStyle.fontSize : 16,
-            wordWrap = true,
-            alignment = TextAnchor.UpperCenter,
-            richText = dialogueStyle == null
+            font = activeFont,
+            fontSize = _resolvedFontSize,
+            wordWrap = false,
+            richText = allowRichText,
+            padding = new RectOffset(0, 0, 0, 0),
+            margin = new RectOffset(0, 0, 0, 0)
         };
 
-        _bubbleWidth = dialogueStyle != null ? Mathf.Min(Screen.width, dialogueStyle.bubbleWidth) : maxWidth;
-        _textWidth = _bubbleWidth - 28;
-        _textHeight = _textStyle.CalcHeight(new GUIContent(text), _textWidth);
-        _bubbleHeight = _textHeight + 28 + 4;
-        if (dialogueStyle != null) _bubbleHeight = Mathf.Max(_bubbleHeight, dialogueStyle.bubbleHeight - tailHeight);
+        _textStyle = new GUIStyle
+        {
+            font = activeFont,
+            normal = { textColor = textColor },
+            fontSize = _resolvedFontSize,
+            wordWrap = true,
+            richText = allowRichText,
+            padding = new RectOffset(0, 0, 0, 0),
+            margin = new RectOffset(0, 0, 0, 0)
+        };
+
+        GUIContent content = new GUIContent(measureText);
+        Vector2 singleLineSize = measureSingleStyle.CalcSize(content);
+        float lineH = Mathf.Max(singleLineSize.y, _textStyle.lineHeight, _resolvedFontSize * 1.25f);
+        _isMultiLine = measureText.IndexOf('\n') >= 0 || singleLineSize.x > maxTextW + 0.5f;
+
+        if (!_isMultiLine)
+        {
+            float neededTextW = Mathf.Ceil(singleLineSize.x) + 4f;
+            _bubbleWidth = Mathf.Clamp(Mathf.Ceil(neededTextW + _padX * 2f), minAdaptiveW, Mathf.Ceil(maxBubbleW));
+            _textWidth = Mathf.Max(16f, _bubbleWidth - _padX * 2f);
+            _textHeight = Mathf.Ceil(lineH);
+            _textStyle.alignment = TextAnchor.MiddleCenter;
+        }
+        else
+        {
+            _textWidth = Mathf.Floor(maxTextW);
+            float measuredH = _textStyle.CalcHeight(content, _textWidth);
+            _textHeight = Mathf.Ceil(Mathf.Max(measuredH, lineH));
+            _bubbleWidth = Mathf.Ceil(_textWidth + _padX * 2f);
+            // 多行块本身在 DrawBubble 中已严格上下对称居中；块内用 UpperLeft 保证打字机逐行输出零跳动
+            _textStyle.alignment = TextAnchor.UpperLeft;
+        }
+
+        _bubbleHeight = Mathf.Ceil(_textHeight + _padY * 2f);
+
+        _shadowTextStyle = new GUIStyle(_textStyle)
+        {
+            normal = { textColor = new Color(0.03f, 0.02f, 0.06f, 0.75f) }
+        };
+
         ReleaseTextures();
 
-        // 2) 生成纹理
-        int w = Mathf.RoundToInt(_bubbleWidth);
-        int h = Mathf.RoundToInt(_bubbleHeight);
-        int r = Mathf.RoundToInt(cornerRadius);
+        // 2) 生成抗锯齿纹理
+        int w = Mathf.Max(8, Mathf.RoundToInt(_bubbleWidth));
+        int h = Mathf.Max(8, Mathf.RoundToInt(_bubbleHeight));
+        int borderPx = Mathf.Clamp(Mathf.RoundToInt(1.5f * uiScale), 1, 3);
+        int innerW = Mathf.Max(4, w - borderPx * 2);
+        int innerH = Mathf.Max(4, h - borderPx * 2);
+        float innerR = Mathf.Max(2f, _resolvedCornerRadius - borderPx);
 
-        _bgTex = GenRoundedRect(w, h, r, bgColor);
-        _borderTex = GenRoundedRect(w, h, r, borderColor);
-        _shadowTex = GenRoundedRect(w, h, r, new Color(0f, 0f, 0f, 0.22f));
-        _accentTex = MakeTex(1, 1, accentColor);
-        _tailTex = GenTriangle(Mathf.RoundToInt(tailWidth), Mathf.RoundToInt(tailHeight), bgColor);
-        _ornamentTL = GenCornerOrnament(Mathf.RoundToInt(ornamentSize), ornamentColor, true);
-        _ornamentBR = GenCornerOrnament(Mathf.RoundToInt(ornamentSize), ornamentColor, false);
-        _starGlowTex = GenStarGlow(24, starColor);
+        _bgTex = GenRoundedRect(innerW, innerH, innerR, Color.white);
+        _borderTex = GenRoundedRect(w, h, _resolvedCornerRadius, Color.white);
+        _shadowTex = GenRoundedRect(w, h, _resolvedCornerRadius, Color.white);
+        _accentTex = MakeTex(1, 1, Color.white);
+        _tailTex = GenTriangle(
+            Mathf.RoundToInt(_resolvedTailWidth),
+            Mathf.RoundToInt(_resolvedTailHeight + borderPx),
+            bgColor, borderColor, borderPx);
+        _ornamentTL = GenCornerOrnament(Mathf.RoundToInt(_resolvedOrnamentSize), Color.white, true);
+        _ornamentBR = GenCornerOrnament(Mathf.RoundToInt(_resolvedOrnamentSize), Color.white, false);
+        _starGlowTex = GenStarGlow(24, Color.white);
     }
 
 
@@ -432,17 +640,18 @@ public class ChatBubble : MonoBehaviour
     private void PresentDesktopBubble(Rect screenBubble, float tailX, string text, float alpha)
     {
         if (_bubblePresenter == null) _bubblePresenter = gameObject.AddComponent<NativeLive2DOverlay>();
-        int x = Mathf.FloorToInt(screenBubble.center.x - _bubbleWidth * .5f);
-        int y = Mathf.FloorToInt(screenBubble.center.y - _bubbleHeight * .5f);
-        int width = Mathf.CeilToInt(_bubbleWidth + shadowOffset) + 1;
-        int height = Mathf.CeilToInt(_bubbleHeight + Mathf.Max(tailHeight, shadowOffset)) + 1;
+        int x = Mathf.RoundToInt(screenBubble.x);
+        int y = Mathf.RoundToInt(screenBubble.y);
+        int width = Mathf.CeilToInt(_bubbleWidth + shadowOffset) + 2;
+        int height = Mathf.CeilToInt(_bubbleHeight + Mathf.Max(_resolvedTailHeight + 3f, shadowOffset)) + 2;
 
         if (_bubbleTarget == null || _bubbleTarget.width != width || _bubbleTarget.height != height)
         {
             ReleaseDesktopTarget();
             _bubbleTarget = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32)
             {
-                name = "ChatBubble presentation"
+                name = "ChatBubble presentation",
+                filterMode = FilterMode.Point
             };
             _bubbleTarget.Create();
         }
@@ -454,8 +663,12 @@ public class ChatBubble : MonoBehaviour
             RenderTexture.active = _bubbleTarget;
             GL.Clear(false, true, Color.clear);
             GUI.matrix = Matrix4x4.identity;
-            var localBubble = new Rect(screenBubble.x - x, screenBubble.y - y, screenBubble.width, screenBubble.height);
-            DrawBubble(localBubble, tailX - x, text, alpha);
+            var localBubble = new Rect(
+                Mathf.Round(screenBubble.x - x),
+                Mathf.Round(screenBubble.y - y),
+                Mathf.Round(screenBubble.width),
+                Mathf.Round(screenBubble.height));
+            DrawBubble(localBubble, Mathf.Round(tailX - x), text, alpha);
         }
         finally
         {
@@ -490,71 +703,105 @@ public class ChatBubble : MonoBehaviour
     {
         HideDesktopPresentation();
         ReleaseTextures();
+        if (_runtimeOsFont != null)
+        {
+            SafeDestroy(_runtimeOsFont);
+            _runtimeOsFont = null;
+        }
     }
 
     private void ReleaseTextures()
     {
-        Destroy(_bgTex);
-        Destroy(_borderTex);
-        Destroy(_shadowTex);
-        Destroy(_accentTex);
-        Destroy(_tailTex);
-        Destroy(_ornamentTL);
-        Destroy(_ornamentBR);
-        Destroy(_starGlowTex);
+        SafeDestroy(_bgTex);
+        SafeDestroy(_borderTex);
+        SafeDestroy(_shadowTex);
+        SafeDestroy(_accentTex);
+        SafeDestroy(_tailTex);
+        SafeDestroy(_ornamentTL);
+        SafeDestroy(_ornamentBR);
+        SafeDestroy(_starGlowTex);
+        _bgTex = _borderTex = _shadowTex = _accentTex = _tailTex = _ornamentTL = _ornamentBR = _starGlowTex = null;
     }
 
-    // ---------- 圆角矩形 ----------
+    private static void SafeDestroy(Object obj)
+    {
+        if (obj == null) return;
+        if (Application.isPlaying) Destroy(obj);
+        else DestroyImmediate(obj);
+    }
+
+    // ---------- 抗锯齿圆角矩形（SDF 平滑边缘） ----------
 
     private static Texture2D GenRoundedRect(int w, int h, float r, Color c)
     {
-        var tex = new Texture2D(w, h, TextureFormat.ARGB32, false);
-        Color t = new Color(0, 0, 0, 0);
-        float r2 = r * r;
-        float rw = w - r - 1;
-        float rh = h - r - 1;
+        var tex = new Texture2D(w, h, TextureFormat.ARGB32, false)
+        {
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear
+        };
+        float halfW = w * 0.5f;
+        float halfH = h * 0.5f;
+        float rad = Mathf.Clamp(r, 1f, Mathf.Min(halfW, halfH));
+        float innerHalfW = halfW - rad;
+        float innerHalfH = halfH - rad;
 
         for (int y = 0; y < h; y++)
         {
+            float dy = Mathf.Abs(y + 0.5f - halfH) - innerHalfH;
             for (int x = 0; x < w; x++)
             {
-                bool draw;
-                if (x < r && y < r)
-                    draw = (x - r + 0.5f) * (x - r + 0.5f) + (y - r + 0.5f) * (y - r + 0.5f) <= r2;
-                else if (x > rw && y < r)
-                    draw = (x - rw - 0.5f) * (x - rw - 0.5f) + (y - r + 0.5f) * (y - r + 0.5f) <= r2;
-                else if (x < r && y > rh)
-                    draw = (x - r + 0.5f) * (x - r + 0.5f) + (y - rh - 0.5f) * (y - rh - 0.5f) <= r2;
-                else if (x > rw && y > rh)
-                    draw = (x - rw - 0.5f) * (x - rw - 0.5f) + (y - rh - 0.5f) * (y - rh - 0.5f) <= r2;
-                else
-                    draw = true;
-
-                tex.SetPixel(x, y, draw ? c : t);
+                float dx = Mathf.Abs(x + 0.5f - halfW) - innerHalfW;
+                float outside = Mathf.Sqrt(Mathf.Max(dx, 0f) * Mathf.Max(dx, 0f) + Mathf.Max(dy, 0f) * Mathf.Max(dy, 0f));
+                float inside = Mathf.Min(Mathf.Max(dx, dy), 0f);
+                float signedDist = outside + inside - rad;
+                float aa = Mathf.Clamp01(0.5f - signedDist);
+                tex.SetPixel(x, y, aa > 0.002f ? new Color(c.r, c.g, c.b, c.a * aa) : Color.clear);
             }
         }
-        tex.Apply();
+        tex.Apply(false, false);
         return tex;
     }
 
-    // ---------- 三角形（朝下的小尾巴） ----------
+    // ---------- 抗锯齿三角形小尾巴（带匹配外描边） ----------
 
-    private static Texture2D GenTriangle(int w, int h, Color c)
+    private static Texture2D GenTriangle(int w, int h, Color fill, Color border, float borderPx)
     {
-        var tex = new Texture2D(w, h, TextureFormat.ARGB32, false);
-        Color t = new Color(0, 0, 0, 0);
-        float cx = (w - 1f) / 2f;
+        var tex = new Texture2D(w, h, TextureFormat.ARGB32, false)
+        {
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear
+        };
+        float cx = w * 0.5f;
+        float topHalfW = Mathf.Max(1f, w * 0.5f - 0.5f);
+        float slopeLen = Mathf.Sqrt(topHalfW * topHalfW + h * h);
+        float normalScale = h / Mathf.Max(1f, slopeLen);
 
         for (int y = 0; y < h; y++)
         {
-            float progress = (float)y / h; // 0 = 顶, 1 = 底
-            float halfW = (1f - progress) * (w - 1f) / 2f;
+            // Unity Texture2D y=0 在底部，GUI.DrawTexture 顶部对应 y=h-1
+            float topDist = h - 1 - y + 0.5f;
+            float progress = Mathf.Clamp01(topDist / Mathf.Max(1f, h));
+            float halfW = (1f - progress) * topHalfW;
             for (int x = 0; x < w; x++)
             {
-                tex.SetPixel(x, y, (x >= cx - halfW && x <= cx + halfW) ? c : t);
+                float dx = Mathf.Abs(x + 0.5f - cx);
+                float perpDist = (dx - halfW) * normalScale;
+                float outerAlpha = Mathf.Clamp01(0.5f - perpDist);
+                if (outerAlpha <= 0.002f)
+                {
+                    tex.SetPixel(x, y, Color.clear);
+                    continue;
+                }
+                // 顶部接缝处保持填充色无缝衔接，斜边与尖端绘制柔和描边
+                float innerAlpha = topDist <= borderPx * 1.1f
+                    ? 1f
+                    : Mathf.Clamp01(0.5f - (perpDist + borderPx));
+                Color blended = Color.Lerp(border, fill, innerAlpha);
+                blended.a *= outerAlpha;
+                tex.SetPixel(x, y, blended);
             }
         }
-        tex.Apply();
+        tex.Apply(false, false);
         return tex;
     }
 

@@ -25,6 +25,47 @@ public static partial class RuntimeInputSimulator
             return true;
         }
 
+        if (body.StartsWith("bubble:", StringComparison.OrdinalIgnoreCase))
+        {
+            string text = body.Substring("bubble:".Length).Trim();
+            ChatBubble bubble = UnityEngine.Object.FindObjectOfType<ChatBubble>();
+            if (bubble == null)
+            {
+                Debug.LogWarning("[TestInbox] bubble 失败：未找到 ChatBubble");
+                return true;
+            }
+            if (text.Equals("clear", StringComparison.OrdinalIgnoreCase))
+            {
+                bubble.Hide();
+                Debug.Log("[TestInbox] bubble 已隐藏");
+                return true;
+            }
+            bubble.ShowMessage(text, 15f, ChatBubble.MsgPriority.High);
+            Debug.Log($"[TestInbox] bubble 已展示: len={text.Length}");
+            return true;
+        }
+
+        if (body.StartsWith("bubble-snapshot", StringComparison.OrdinalIgnoreCase))
+        {
+            string suffix = body.Length > "bubble-snapshot".Length
+                ? body.Substring("bubble-snapshot".Length).TrimStart(':', ' ', '\t')
+                : "bubble";
+            string safeName = SanitizeScreenshotName(suffix);
+            ChatBubble bubble = UnityEngine.Object.FindObjectOfType<ChatBubble>();
+            byte[] png = bubble != null ? bubble.CaptureBubbleSnapshot() : null;
+            if (png == null || png.Length == 0)
+            {
+                Debug.LogWarning("[TestInbox] bubble-snapshot 失败：气泡尚未呈现在桌面 RenderTexture");
+                return true;
+            }
+            string dir = System.IO.Path.Combine(DataPathConfig.DataRoot, "test_screenshots");
+            System.IO.Directory.CreateDirectory(dir);
+            string path = System.IO.Path.Combine(dir, safeName + ".png");
+            System.IO.File.WriteAllBytes(path, png);
+            Debug.Log($"[TestInbox] bubble-snapshot saved: {path} ({png.Length} bytes) size={bubble.BubbleWidth:F0}x{bubble.BubbleHeight:F0} font={bubble.ResolvedFontSize} multi={bubble.IsMultiLineLayout} pad=({bubble.PaddingX:F0},{bubble.PaddingY:F0})");
+            return true;
+        }
+
         return false;
     }
 

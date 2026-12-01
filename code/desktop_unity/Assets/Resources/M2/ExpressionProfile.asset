@@ -24,9 +24,9 @@ MonoBehaviour:
   bubbleFadeOut: 0.32
   headOffset: {x: 0, y: 16}
   screenMargin: 16
-  bubbleWidth: 390
-  bubbleHeight: 102
-  fontSize: 23
+  bubbleWidth: 380
+  bubbleHeight: 60
+  fontSize: 17
   mouthChannels: 0100000002000000030000000400000005000000
   openingLimit: 66
   mouthDamping: 28
