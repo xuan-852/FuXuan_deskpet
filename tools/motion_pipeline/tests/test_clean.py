@@ -3,15 +3,30 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
 from bvh import parse_bvh
-from clean import SourcePose, align_planted_trajectory, alignment_matrix, find_loop_window, foot_contacts, resample_to_fps
+from clean import (
+    SourcePose, align_planted_trajectory, alignment_matrix, find_loop_window, foot_contacts,
+    resample_to_fps, source_indices,
+)
 from test_bvh import SIMPLE_BVH
 
 
 class CleanTests(unittest.TestCase):
+    def test_accad_layout_maps_spine_and_limbs_without_using_end_sites(self):
+        names = ["Hips", "ToSpine", "Spine", "Spine1", "Neck", "Head"]
+        names += [prefix + joint for prefix in ("Left", "Right")
+                  for joint in ("Shoulder", "Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot", "ToeBase")]
+        bones = [SimpleNamespace(name=name, index=index, is_end_site=False) for index, name in enumerate(names)]
+        bones.append(SimpleNamespace(name="RightToeBase", index=len(names), is_end_site=True))
+        mapped = source_indices(SimpleNamespace(joints=bones), "accad")
+        for key, expected in (("Chest", "Spine1"), ("UpperLeg_L", "LeftUpLeg"),
+                              ("LowerArm_R", "RightForeArm"), ("Toes_R", "RightToeBase")):
+            self.assertEqual(names[mapped[key]], expected)
+
     def test_coordinate_conversion_preserves_up_and_reflects_anatomical_left(self):
         for left in (np.array([1., 0., 0.]), np.array([0., 0., -1.])):
             up = np.array([0., 1., 0.])

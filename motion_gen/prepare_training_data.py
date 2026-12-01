@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import defaultdict
 import hashlib
 import json
 from pathlib import Path
@@ -62,6 +63,7 @@ def frame_velocities(clip: dict) -> np.ndarray:
 
 def validate_manifest(entries: list[dict]) -> None:
     group_splits, source_splits, names = {}, {}, set()
+    spans = defaultdict(list)
     for entry in entries:
         for key in ("name", "path", "source_url", "license", "attribution", "sha256", "group_id", "layout"):
             if not isinstance(entry.get(key), str) or not entry[key].strip():
@@ -70,15 +72,28 @@ def validate_manifest(entries: list[dict]) -> None:
         if name in names or entry["action"] not in ACTIONS or split not in SPLITS:
             raise ValueError(f"Invalid name, action or split: {name}")
         names.add(name)
-        for table, identity in ((group_splits, entry["group_id"]), (source_splits, entry["sha256"].lower())):
+        source = entry["sha256"].lower()
+        for table, identity in ((group_splits, entry["group_id"]), (source_splits, source)):
             if table.setdefault(identity, split) != split:
                 raise ValueError(f"Source take or group crosses splits: {name}")
+        first, last = entry.get("trim_start"), entry.get("trim_end")
+        if type(first) is not int or type(last) is not int or not 0 <= first < last:
+            raise ValueError(f"Invalid inclusive source frame span: {name}")
+        spans[source].append((first, last, name))
         intent = np.asarray(entry["intent"], dtype=np.float64)
         if intent.shape != (3,) or not np.isfinite(intent).all():
             raise ValueError(f"Expected finite [vx, vz, yaw_rate] intent: {name}")
         if entry["action"] in {"idle", "stop"} and np.any(intent):
             raise ValueError(f"{entry['action']} must request zero velocity: {name}")
-    if not any(e["action"] == "idle" and e["split"] == "train" for e in entries):
+        if entry.get("calibration_only") and entry["action"] != "idle":
+            raise ValueError(f"Calibration must be a standing idle: {name}")
+    for intervals in spans.values():
+        ordered = sorted(intervals)
+        for (_, previous_end, previous), (first, _, name) in zip(ordered, ordered[1:]):
+            if first <= previous_end:
+                raise ValueError(f"Overlapping source frames: {previous}, {name}")
+    if not any(e["action"] == "idle" and e["split"] == "train"
+               and not e.get("calibration_only") for e in entries):
         raise ValueError("Need at least one reviewed, continuous idle take in the training split")
 
 
@@ -110,22 +125,45 @@ def check_ankles(name: str, rotations: np.ndarray, limit_deg: float) -> float:
     return largest
 
 
+def resolve_standing_references(entries: list[dict], references: dict[str, str]) -> dict[str, dict]:
+    by_name = {e["name"]: e for e in entries}
+    resolved = {}
+    for entry in entries:
+        if entry.get("calibration_only"):
+            continue
+        key = entry.get("standing_reference", entry["layout"])
+        reference = by_name.get(references.get(key))
+        if reference is None or reference["layout"] != entry["layout"] or reference["action"] != "idle":
+            raise ValueError(f"Missing compatible standing reference for {entry['name']}: {key}")
+        if reference.get("calibration_only"):
+            if ((reference["group_id"], reference["split"]) != (entry["group_id"], entry["split"])
+                    or reference["sha256"].lower() == entry["sha256"].lower()):
+                raise ValueError(f"Calibration-only reference requires the same group and split, "
+                                 f"and a separate take: {entry['name']}")
+        elif reference["split"] != "train":
+            raise ValueError(f"Standing reference must be a training idle or calibration-only: {key}")
+        resolved[entry["name"]] = reference
+    return resolved
+
+
 def prepare(manifest_path: Path, rig_path: Path, output: Path) -> dict:
     if output.suffix.lower() != ".npz":
         raise ValueError("Output path must end in .npz")
-    config = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
-    entries = config["clips"]
-    validate_manifest(entries)
-    paths = checked_paths(entries, manifest_path.parent)
+    manifest_bytes = manifest_path.read_bytes()
+    config = json.loads(manifest_bytes.decode("utf-8-sig"))
+    declared = config["clips"]
+    validate_manifest(declared)
+    paths = checked_paths(declared, manifest_path.parent)
+    references = resolve_standing_references(declared, config["standing_references"])
+    entries = [entry for entry in declared if not entry.get("calibration_only")]
     rig = load_rig(rig_path)
     calibration = {}
-    for layout, name in config["standing_references"].items():
-        reference = next((clip for clip in entries if clip["name"] == name), None)
-        if (reference is None or reference["layout"] != layout or reference["action"] != "idle"
-                or reference["split"] != "train"):
-            raise ValueError(f"Standing calibration must be a reviewed training idle take: {name}")
-        calibration[layout] = standing_reference(
-            paths[name], reference["trim_start"], reference["trim_end"], source_layout=layout)
+    for reference in references.values():
+        name = reference["name"]
+        if name in calibration:
+            continue
+        calibration[name] = standing_reference(
+            paths[name], reference["trim_start"], reference["trim_end"], source_layout=reference["layout"])
 
     poses, conditions, bounds, provenance = [], [], [], []
     offset = 0
@@ -139,10 +177,9 @@ def prepare(manifest_path: Path, rig_path: Path, output: Path) -> dict:
         raise ValueError("Ankle step limit must be in (0, 180] degrees")
     for entry in entries:
         name, layout = entry["name"], entry["layout"]
-        if layout not in calibration:
-            raise ValueError(f"No training standing calibration for {layout}")
+        reference = calibration[references[name]["name"]]
         clip = process_clip(name, paths[name], rig, entry["trim_start"], entry["trim_end"], False,
-                            entry["action"], target_fps=TARGET_FPS, reference=calibration[layout],
+                            entry["action"], target_fps=TARGET_FPS, reference=reference,
                             source_layout=layout)
         count = clip["frameCount"]
         if count < HIST_LEN + FUT_LEN:
@@ -177,7 +214,9 @@ def prepare(manifest_path: Path, rig_path: Path, output: Path) -> dict:
         clip_actions=np.array([entry["action"] for entry in entries]),
     )
     report = dict(condition_schema=CONDITION_SCHEMA, fps=TARGET_FPS, total_frames=offset,
-                  standing_references=config["standing_references"], planner=planner, clips=provenance)
+                  manifest_sha256=hashlib.sha256(manifest_bytes).hexdigest(), sources=config.get("sources", {}),
+                  standing_references=config["standing_references"], planner=planner, clips=provenance,
+                  calibration_only=[entry for entry in declared if entry.get("calibration_only")])
     output.with_suffix(".json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return report
 
@@ -189,4 +228,4 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     opts = parser.parse_args()
     dataset = prepare(opts.manifest, opts.rig, opts.output)
-    print(f"{opts.output}: {dataset['total_frames']} frames, {len(dataset['clips'])} reviewed spans")
+    print(f"{opts.output}: {dataset['total_frames']} frames, {len(dataset['clips'])} clips")

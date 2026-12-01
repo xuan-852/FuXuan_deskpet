@@ -35,6 +35,16 @@ _100STYLE_JOINTS = {
            ("Foot", "Ankle"), ("Toes", "Toe"),
        )},
 }
+_ACCAD_JOINTS = {
+    "Hips": "Hips", "Spine": "Spine", "Chest": "Spine1", "Neck": "Neck", "Head": "Head",
+    **{source + "_" + side: prefix + joint
+       for side, prefix in (("L", "Left"), ("R", "Right"))
+       for source, joint in (
+           ("Shoulder", "Shoulder"), ("UpperArm", "Arm"), ("LowerArm", "ForeArm"),
+           ("Hand", "Hand"), ("UpperLeg", "UpLeg"), ("LowerLeg", "Leg"),
+           ("Foot", "Foot"), ("Toes", "ToeBase"),
+       )},
+}
 
 
 @dataclass
@@ -53,6 +63,8 @@ def source_indices(bvh: Bvh, layout: str) -> dict[str, int]:
         mapping = {key: key for key in SOURCE_TO_HUMAN}
     elif layout == "100style":
         mapping = _100STYLE_JOINTS
+    elif layout == "accad":
+        mapping = _ACCAD_JOINTS
     else:
         raise ValueError(f"Unknown BVH source layout: {layout}")
     missing = sorted(set(mapping.values()) - available.keys())
