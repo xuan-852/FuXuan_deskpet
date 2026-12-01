@@ -8,6 +8,7 @@
 - [Live2D 平台与符玄私有 Fixture 范围决策](../../docs/decisions/2026-09-18-live2d-platform-and-fuxuan-fixture-scope.md) — `docs/decisions/2026-09-18-live2d-platform-and-fuxuan-fixture-scope.md`
 - [生命状态与动作控制中枢迭代方向](../../docs/decisions/2026-09-24-life-state-action-control-iteration-direction.md) — `docs/decisions/2026-09-24-life-state-action-control-iteration-direction.md`
 - [符玄桌宠项目产品体验与顶层设计目标](../../docs/decisions/2026-09-24-product-experience-and-project-goals.md) — `docs/decisions/2026-09-24-product-experience-and-project-goals.md`
+- [符玄桌面伴侣：六大系统顶层验收标准与春节前 v2.0 演进北极星](../../docs/decisions/2026-12-02-six-systems-northstar-and-acceptance.md) — `docs/decisions/2026-12-02-six-systems-northstar-and-acceptance.md`
 - [首版默认运行阈值](../../docs/decisions/default-operational-thresholds.md) — `docs/decisions/default-operational-thresholds.md`
 - [文档治理与任务分发规范](../../docs/decisions/documentation-governance.md) — `docs/decisions/documentation-governance.md`
 - [旧文档迁移与归档计划](../../docs/decisions/legacy-document-migration-plan.md) — `docs/decisions/legacy-document-migration-plan.md`
