@@ -108,10 +108,15 @@ Shader "FuXuan/AnimeToonTransparent"
                 graded = saturate(graded * _Color.rgb);
 
                 float3 n = normalize(i.worldNormal) * (facing > 0 ? 1.0 : -1.0);
-                float3 l = (_WorldSpaceLightPos0.w == 0.0)
+                float3 worldLight = (_WorldSpaceLightPos0.w == 0.0)
                     ? normalize(_WorldSpaceLightPos0.xyz)
                     : normalize(_WorldSpaceLightPos0.xyz - i.worldPos);
-                if (dot(l, l) < 0.0001) l = normalize(float3(0.35, 0.72, -0.55));
+                if (dot(worldLight, worldLight) < 0.0001) worldLight = normalize(float3(0.35, 0.72, -0.55));
+                float3 camRight = UNITY_MATRIX_I_V._m00_m10_m20;
+                float3 camUp = UNITY_MATRIX_I_V._m01_m11_m21;
+                float3 camToViewer = UNITY_MATRIX_I_V._m02_m12_m22;
+                float3 heroLight = normalize(camRight * 0.20 + camUp * 0.36 + camToViewer * 0.91);
+                float3 l = normalize(lerp(worldLight, heroLight, 0.65));
                 float celBand = smoothstep(_ShadowThreshold - _ShadowSmooth, _ShadowThreshold + _ShadowSmooth, (dot(n, l) * 0.5 + 0.5) - 0.35);
                 float3 bodyLit = lerp(graded * _ShadowColor.rgb, graded, celBand);
 

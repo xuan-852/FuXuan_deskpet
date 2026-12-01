@@ -224,19 +224,26 @@ Shader "FuXuan/AnimeToon"
 
                 float3 baseCol = GradeAnimeColor(tex.rgb);
 
-                // 结合官方 toon*.png 阶调贴图与二阶赛璐璐明暗
+                // 结合官方 toon*.png 完整 1D 阶调曲线与二阶赛璐璐明暗 + 暖粉次表面交界带
                 float ndotl = dot(n, l);
                 float halfLambert = ndotl * 0.5 + 0.5;
-                float celBand = smoothstep(_ShadowThreshold - _ShadowSmooth, _ShadowThreshold + _ShadowSmooth, halfLambert - 0.35);
-                float3 rampShadow = tex2D(_ToonRampTex, float2(0.5, 0.06)).rgb;
-                float3 effShadow = lerp(_ShadowColor.rgb, rampShadow, saturate(_ToonRampStrength));
-                float3 bodyLit = lerp(baseCol * effShadow, baseCol * 1.01, celBand);
+                float shadeShift = halfLambert - 0.35;
+                float celBand = smoothstep(_ShadowThreshold - _ShadowSmooth, _ShadowThreshold + _ShadowSmooth, shadeShift);
+                float rampV = clamp(lerp(0.04, 0.96, saturate(celBand * 0.78 + halfLambert * 0.22)), 0.02, 0.98);
+                float3 rampTone = tex2D(_ToonRampTex, float2(0.5, rampV)).rgb;
+                float3 celTone = lerp(_ShadowColor.rgb, float3(1.01, 1.01, 1.01), celBand);
+                float3 shadedMul = lerp(celTone, rampTone, saturate(_ToonRampStrength) * (1.0 - celBand * 0.35));
+                float termDist = (shadeShift - _ShadowThreshold) / max(_ShadowSmooth * 3.2, 0.055);
+                float terminatorBand = exp(-termDist * termDist) * 0.14;
+                float3 bodyLit = baseCol * shadedMul + baseCol * float3(0.16, 0.04, 0.07) * terminatorBand;
 
-                // 脸部柔光
-                float chinSoft = saturate(dot(n, float3(0.0, 0.92, -0.38)) * 0.5 + 0.5);
-                float lipNook = smoothstep(0.15, 0.65, saturate(-vn.y));
-                float3 faceShade = lerp(float3(1.0, 1.0, 1.0), effShadow, _FaceWarmShadow * (1.8 + 0.6 * lipNook));
-                float3 faceLit = baseCol * lerp(faceShade, float3(1.01, 1.00, 1.00), chinSoft);
+                // 视角空间球面脸部柔光：任意转身/拖拽倾角下保持番剧级透亮干净，不产生 3D 脏影
+                float faceLightDot = saturate(dot(vn, normalize(float3(0.14, 0.32, 0.94))) * 0.5 + 0.5);
+                float chinSoft = smoothstep(0.28, 0.72, faceLightDot);
+                float lipNook = smoothstep(0.22, 0.68, saturate(-vn.y));
+                float3 faceShadowTint = lerp(_ShadowColor.rgb, tex2D(_ToonRampTex, float2(0.5, 0.08)).rgb, saturate(_ToonRampStrength));
+                float3 faceShade = lerp(float3(1.0, 1.0, 1.0), faceShadowTint, _FaceWarmShadow * (1.35 + 0.50 * lipNook));
+                float3 faceLit = baseCol * lerp(faceShade, float3(1.015, 1.005, 1.005), chinSoft);
                 if (_FaceBlush > 0.001)
                 {
                     float cheekMask = smoothstep(0.22, 0.55, abs(vn.x)) * (1.0 - smoothstep(0.14, 0.48, abs(vn.y + 0.08))) * saturate(vn.z);
@@ -244,6 +251,14 @@ Shader "FuXuan/AnimeToon"
                 }
 
                 float3 finalCol = lerp(bodyLit, faceLit, saturate(_FlatFace));
+
+                if (_EyeGlow > 0.001)
+                {
+                    // 随视线微移的番剧瞳孔高光（Eye Catchlight）
+                    float2 eyeGlintDir = vn.xy - float2(0.16, 0.24);
+                    float catchlight = exp(-dot(eyeGlintDir, eyeGlintDir) * 28.0) * saturate(vn.z);
+                    finalCol = saturate(finalCol + float3(1.0, 0.96, 0.99) * (catchlight * 0.26 * _EyeGlow));
+                }
 
                 if (_MatCapStrength > 0.001)
                 {
@@ -253,8 +268,9 @@ Shader "FuXuan/AnimeToon"
                 }
 
                 float fresnel = 1.0 - saturate(dot(n, v));
-                float rimStep = smoothstep(0.68, 0.76, fresnel) * (1.0 - saturate(_FlatFace));
-                finalCol = saturate(finalCol + _RimColor.rgb * (rimStep * _RimStrength * (0.45 + 0.55 * celBand)));
+                float keyRimGate = smoothstep(-0.15, 0.45, ndotl);
+                float rimStep = smoothstep(0.66, 0.74, fresnel) * keyRimGate * (1.0 - saturate(_FlatFace));
+                finalCol = saturate(finalCol + _RimColor.rgb * (rimStep * _RimStrength * (0.55 + 0.45 * celBand)));
 
                 float outAlpha = saturate(_AlphaScale);
                 return fixed4(finalCol, outAlpha);

@@ -475,3 +475,8 @@ Windows D3D11 Player 的 Unity 主窗口不再承担 Live2D 像素合成：DWM �
 > - 转向落脚：`MotionMatchingProvider` 在 `Left`/`Right` 转向及原地转向期间禁止 `FootContact == 0` 双脚离地飘动帧（保留上一支撑脚），原地转向适度收敛腿部大步幅（`0.38` 朝 Idle 参考收拢）；`ActionChunkBridge.SupportFoot` 提高踝部旋转锁定权重至 `0.68`；`MotionBrainProfile.asset` 同步收敛 `turnSpeed=68`、`turnAcceleration=240`、`authoredYawWeight=0.62`、`doubleSupportTurn=0.08`、`turningTranslation=0.05`、`maxFootCorrection=0.095`。
 > - 双马尾防穿模：`FuXuanSpringBone` 在保留裙摆/宽袖/飘带蓬松参数不变的前提下，为 `twintail` 扩展腿部碰撞护栏并恢复身体/上臂完整半径，同时基于着装态校准胸腔背向平面守卫（`ProjectTwintailBehindChest`），防止急转时双马尾穿入胸前与手臂。
 > - 验证：静默后台 `build.ps1 -RunTests` 全量 EditMode 477 项通过（473 通过 / 0 失败 / 4 既有跳过），含新增 3 项回归用例 `IdleMotionMatchingSuppressesContinuousHeadNodding`、`InPlaceTurnMaintainsGroundedFootContactWithoutDoubleFlight`、`TwintailSpringBoneStaysBehindChestDuringSharpTurns`。
+
+> **2026-12-01 阶段 2 番剧级 3D 着色器升级**：
+> - `FuXuanAnimeToon.shader` / `FuXuanAnimeHair.shader`：将 `_ToonRampTex` 采样由单像素 `(0.5, 0.06)` 升级为完整 1D 垂直阶调曲线，并在赛璐璐明暗交界叠加暖粉次表面过渡带（SSS terminator）；脸部柔光改用视角空间（`vn`）球面柔光，消除转身/拖拽倾角下的 3D 脸影漂移；轮廓边缘光改为受主光调制的方向性亮侧边缘光；`_EyeGlow` 新增随视角微移的番剧瞳孔高光（Eye Catchlight）。
+> - `FuXuanAnimeToonTransparent.shader`：补齐与主着色器一致的相机英雄光权重（0.65），保持半透明衣纱/睫毛受光连贯。
+> - 验证：无头 EditMode 全量 477 项通过（473 通过 / 0 失败 / 4 既有跳过），着色器零编译报错/警告。

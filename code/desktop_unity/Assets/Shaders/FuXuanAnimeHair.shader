@@ -218,18 +218,24 @@ Shader "FuXuan/AnimeHair"
 
                 float ndotl = dot(n, l);
                 float halfLambert = ndotl * 0.5 + 0.5;
-                float celBand = smoothstep(_ShadowThreshold - _ShadowSmooth, _ShadowThreshold + _ShadowSmooth, halfLambert - 0.35);
-                float3 rampShadow = tex2D(_ToonRampTex, float2(0.5, 0.06)).rgb;
-                float3 effShadow = lerp(_ShadowColor.rgb, rampShadow, saturate(_ToonRampStrength));
-                float3 litCol = lerp(baseCol * effShadow, baseCol, celBand);
+                float shadeShift = halfLambert - 0.35;
+                float celBand = smoothstep(_ShadowThreshold - _ShadowSmooth, _ShadowThreshold + _ShadowSmooth, shadeShift);
+                float rampV = clamp(lerp(0.04, 0.96, saturate(celBand * 0.78 + halfLambert * 0.22)), 0.02, 0.98);
+                float3 rampTone = tex2D(_ToonRampTex, float2(0.5, rampV)).rgb;
+                float3 celTone = lerp(_ShadowColor.rgb, float3(1.0, 1.0, 1.0), celBand);
+                float3 shadedMul = lerp(celTone, rampTone, saturate(_ToonRampStrength) * (1.0 - celBand * 0.35));
+                float termDist = (shadeShift - _ShadowThreshold) / max(_ShadowSmooth * 2.8, 0.06);
+                float terminatorBand = exp(-termDist * termDist) * 0.12;
+                float3 litCol = baseCol * shadedMul + baseCol * float3(0.14, 0.04, 0.08) * terminatorBand;
 
                 float2 mcUv = saturate(vn.xy * 0.48 + 0.5);
                 fixed3 angelRing = tex2D(_MatCapTex, mcUv).rgb;
                 litCol = saturate(litCol + angelRing * _MatCapStrength * (0.55 + 0.45 * celBand));
 
                 float fresnel = 1.0 - saturate(dot(n, v));
-                float rimStep = smoothstep(0.72, 0.80, fresnel);
-                litCol = saturate(litCol + _RimColor.rgb * (rimStep * _RimStrength * celBand));
+                float keyRimGate = smoothstep(-0.15, 0.45, ndotl);
+                float rimStep = smoothstep(0.68, 0.77, fresnel) * keyRimGate;
+                litCol = saturate(litCol + _RimColor.rgb * (rimStep * _RimStrength * (0.45 + 0.55 * celBand)));
 
                 return fixed4(litCol, saturate(_AlphaScale));
             }
