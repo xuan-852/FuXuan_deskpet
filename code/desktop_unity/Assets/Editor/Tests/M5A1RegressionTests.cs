@@ -243,6 +243,96 @@ public sealed class M5A1RegressionTests
         yield return new ExitPlayMode();
     }
 
+    [Test]
+    public void IdleMotionMatchingSuppressesContinuousHeadNodding()
+    {
+        var profile = Resources.Load<MotionBrainProfile>("M4/MotionBrainProfile");
+        var bytes = Resources.Load<TextAsset>(profile.databaseResource);
+        Assert.That(bytes, Is.Not.Null);
+        var db = MotionDatabase.Load(bytes.bytes);
+        var provider = new MotionMatchingProvider(db, profile);
+        int headIdx = Array.IndexOf(db.Bones, HumanBodyBones.Head);
+        Assert.That(headIdx, Is.GreaterThanOrEqualTo(0));
+
+        // Let initial inertialization settle, then sample 4 seconds (>5 idle loop wraps).
+        for (int i = 0; i < 30; i++) provider.Advance(Tick);
+        Quaternion baseline = provider.Current.Rotations[headIdx];
+        Quaternion prev = baseline;
+        float maxDriftDeg = 0f;
+        float maxStepDeg = 0f;
+        for (int i = 0; i < 240; i++)
+        {
+            provider.Advance(Tick);
+            Quaternion cur = provider.Current.Rotations[headIdx];
+            maxDriftDeg = Mathf.Max(maxDriftDeg, Quaternion.Angle(baseline, cur));
+            maxStepDeg = Mathf.Max(maxStepDeg, Quaternion.Angle(prev, cur));
+            prev = cur;
+        }
+        Assert.That(maxDriftDeg, Is.LessThan(2.5f), "待机头部不应持续大幅点头");
+        Assert.That(maxStepDeg, Is.LessThan(0.8f), "待机循环边界不应出现头部跳变");
+    }
+
+    [Test]
+    public void InPlaceTurnMaintainsGroundedFootContactWithoutDoubleFlight()
+    {
+        var profile = Resources.Load<MotionBrainProfile>("M4/MotionBrainProfile");
+        var bytes = Resources.Load<TextAsset>(profile.databaseResource);
+        Assert.That(bytes, Is.Not.Null);
+        var db = MotionDatabase.Load(bytes.bytes);
+        var provider = new MotionMatchingProvider(db, profile);
+        Assert.That(provider.Submit(new LocomotionIntent(Vector3.zero, 72f, 0)), Is.True);
+
+        int airborneFrames = 0;
+        for (int i = 0; i < 90; i++)
+        {
+            provider.Advance(Tick);
+            if (provider.Current.FootContact == 0) airborneFrames++;
+        }
+        Assert.That(airborneFrames, Is.EqualTo(0), "原地转向期间不应出现双脚离地飘动帧");
+        Assert.That(provider.Facing, Is.GreaterThan(30f), "转向应平滑推进朝向");
+    }
+
+    [Test]
+    public void TwintailSpringBoneStaysBehindChestDuringSharpTurns()
+    {
+        LoadRig();
+        var spring = _rig.AddComponent<FuXuanSpringBone>();
+        spring.Initialize(_rig);
+        // Warm up dressed pose
+        spring.Step(Tick);
+
+        Transform chest = Named("上半身2");
+        Vector3 localBack = FieldValue<Vector3>(spring, "_chestLocalBack");
+        Assert.That(FieldValue<bool>(spring, "_hasChestBackGuard"), Is.True);
+
+        // Spin rapidly with forward impulse to stress-test twintail chest clipping
+        for (int i = 0; i < 60; i++)
+        {
+            _rig.transform.Rotate(0f, 9f, 0f, Space.World);
+            Vector3 chestBackWorld = Vector3.ProjectOnPlane(chest.TransformDirection(localBack), _rig.transform.up).normalized;
+            spring.AddExternalImpulse(-chestBackWorld * 0.55f);
+            spring.Step(Tick);
+        }
+
+        Vector3 finalBack = Vector3.ProjectOnPlane(chest.TransformDirection(localBack), _rig.transform.up).normalized;
+        Transform[] twintailBones = _rig.GetComponentsInChildren<Transform>(true)
+            .Where(t => t.name.StartsWith("馬尾_", StringComparison.Ordinal) && t.childCount > 0)
+            .ToArray();
+        Assert.That(twintailBones.Length, Is.GreaterThan(10));
+
+        foreach (Transform bone in twintailBones)
+        {
+            Vector3 tip = bone.GetChild(0).position;
+            Vector3 fromChest = tip - chest.position;
+            float vertical = Vector3.Dot(fromChest, _rig.transform.up);
+            if (vertical > 0.24f || vertical < -0.58f) continue;
+            float backCoord = Vector3.Dot(fromChest, finalBack);
+            float lateral = (fromChest - finalBack * backCoord - _rig.transform.up * vertical).magnitude;
+            if (lateral < 0.16f)
+                Assert.That(backCoord, Is.GreaterThan(0.015f), $"双马尾 {bone.name} 不应穿入胸前身体");
+        }
+    }
+
     private DesktopPet CreateHost(out Model3DRenderer renderer)
     {
         _host = new GameObject("M5-A.1 test");

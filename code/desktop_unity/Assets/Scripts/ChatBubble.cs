@@ -29,17 +29,17 @@ public class ChatBubble : MonoBehaviour
     public float fadeOutDuration = 0.5f;
 
     [Header("尺寸")]
-    public float maxWidth = 360f;
-    public float minWidth = 104f;
-    public float cornerRadius = 12f;
-    public float tailHeight = 10f;
-    public float tailWidth = 16f;
-    public float topOffset = 70f;     // 模型头顶到气泡的距离（20 和 120 的中间值）
-    public float shadowOffset = 3f;
+    public float maxWidth = 250f;
+    public float minWidth = 76f;
+    public float cornerRadius = 10f;
+    public float tailHeight = 7f;
+    public float tailWidth = 12f;
+    public float topOffset = 46f;     // 模型头顶到气泡的贴合间距
+    public float shadowOffset = 2f;
 
     [Header("字体（留空自动选用清晰系统中文字体；放入 TTF/OTF 资产即可无缝替换）")]
     public Font customFont;
-    [Min(12)] public int baseFontSize = 17;
+    [Min(12)] public int baseFontSize = 15;
 
     [Header("配色 — 符玄紫灰主题")]
     public Color bgColor = new Color(0.14f, 0.11f, 0.19f, 0.96f);      // 深紫灰高对比底色
@@ -51,7 +51,7 @@ public class ChatBubble : MonoBehaviour
     [Header("古风紫纹装饰")]
     public Color ornamentColor = new Color(0.72f, 0.54f, 0.84f, 0.24f); // 克制角饰色
     public Color starColor = new Color(0.86f, 0.74f, 0.95f, 0.26f);     // 克制低噪星点色
-    public float ornamentSize = 20f;                                     // 精致角饰尺寸
+    public float ornamentSize = 15f;                                     // 精致角饰尺寸
 
     private static readonly string[] PreferredOsFonts =
     {
@@ -483,12 +483,19 @@ public class ChatBubble : MonoBehaviour
 
     internal float ComputeDisplayScale()
     {
-        float dpiScale = Screen.dpi > 0f ? Mathf.Clamp(Screen.dpi / 96f, 1f, 2f) : 1f;
-        float heightScale = Screen.height > 0 ? Mathf.Clamp(Screen.height / 1080f, 1f, 2f) : 1f;
+        // 角色像素高度以物理像素 294px * modelScale 渲染，气泡以角色实际缩放为主轴，
+        // 仅在高分屏上叠加克制的清晰度微调（+10%），避免高分屏下气泡相对人物过大失衡。
         float charScale = 1f;
         if (_model3DRenderer != null)
-            charScale = Mathf.Clamp(_model3DRenderer.modelScale, 0.85f, 1.45f);
-        return Mathf.Clamp(Mathf.Max(dpiScale, heightScale) * charScale, 1f, 2f);
+            charScale = Mathf.Clamp(_model3DRenderer.modelScale, 0.75f, 1.55f);
+        else if (_pet != null && _pet.petHeight > 40)
+            charScale = Mathf.Clamp(_pet.petHeight / FuXuan3DDefaults.BasePixelHeight, 0.75f, 1.55f);
+
+        float dpiScale = Screen.dpi > 0f ? Mathf.Clamp(Screen.dpi / 96f, 1f, 2f) : 1f;
+        float heightScale = Screen.height > 0 ? Mathf.Clamp(Screen.height / 1080f, 1f, 2f) : 1f;
+        float displayFactor = Mathf.Max(dpiScale, heightScale);
+        float highDpiClarityBoost = Mathf.Lerp(1f, 1.12f, Mathf.Clamp01((displayFactor - 1f) / 0.6f));
+        return Mathf.Clamp(charScale * highDpiClarityBoost, 0.80f, 1.50f);
     }
 
     private float ResolveCharacterWidth(float uiScale)
@@ -497,7 +504,7 @@ public class ChatBubble : MonoBehaviour
             return bounds.width;
         if (_pet != null && _pet.petWidth > 40)
             return _pet.petWidth;
-        return 210f * uiScale;
+        return 165f * uiScale;
     }
 
     private Font ResolveBubbleFont(int fontSize)
@@ -536,28 +543,28 @@ public class ChatBubble : MonoBehaviour
         _lastLayoutScreenHeight = Screen.height;
         _lastLayoutScale = uiScale;
 
-        int logicalBaseFont = dialogueStyle != null ? Mathf.Clamp(dialogueStyle.fontSize, 14, 24) : Mathf.Clamp(baseFontSize, 14, 24);
-        _resolvedFontSize = Mathf.Clamp(Mathf.RoundToInt(logicalBaseFont * uiScale), 16, 34);
+        int logicalBaseFont = dialogueStyle != null ? Mathf.Clamp(dialogueStyle.fontSize, 13, 20) : Mathf.Clamp(baseFontSize, 13, 20);
+        _resolvedFontSize = Mathf.Clamp(Mathf.RoundToInt(logicalBaseFont * uiScale), 14, 24);
         Font activeFont = ResolveBubbleFont(_resolvedFontSize);
 
-        float scaleT = Mathf.Clamp01((uiScale - 1f) / 0.6f);
-        _padX = Mathf.Round(Mathf.Lerp(16f, 20f, scaleT));
-        _padY = Mathf.Round(Mathf.Lerp(10f, 12f, scaleT));
-        _resolvedCornerRadius = Mathf.Round(Mathf.Clamp(cornerRadius * Mathf.Lerp(1f, 1.2f, scaleT), 10f, 18f));
-        _resolvedTailWidth = Mathf.Round(Mathf.Clamp(tailWidth * Mathf.Lerp(1f, 1.25f, scaleT), 14f, 24f));
-        _resolvedTailHeight = Mathf.Round(Mathf.Clamp(tailHeight * Mathf.Lerp(1f, 1.25f, scaleT), 8f, 15f));
-        _resolvedOrnamentSize = Mathf.Round(Mathf.Clamp(ornamentSize * Mathf.Lerp(1f, 1.15f, scaleT), 16f, 26f));
+        float scaleT = Mathf.Clamp01((uiScale - 0.9f) / 0.5f);
+        _padX = Mathf.Round(Mathf.Lerp(12f, 15f, scaleT));
+        _padY = Mathf.Round(Mathf.Lerp(7f, 9f, scaleT));
+        _resolvedCornerRadius = Mathf.Round(Mathf.Clamp(cornerRadius * Mathf.Lerp(1f, 1.15f, scaleT), 8f, 14f));
+        _resolvedTailWidth = Mathf.Round(Mathf.Clamp(tailWidth * Mathf.Lerp(1f, 1.15f, scaleT), 10f, 16f));
+        _resolvedTailHeight = Mathf.Round(Mathf.Clamp(tailHeight * Mathf.Lerp(1f, 1.15f, scaleT), 6f, 10f));
+        _resolvedOrnamentSize = Mathf.Round(Mathf.Clamp(ornamentSize * Mathf.Lerp(1f, 1.15f, scaleT), 12f, 20f));
 
         float margin = dialogueStyle != null ? dialogueStyle.screenMargin : 8f;
         float charWidth = ResolveCharacterWidth(uiScale);
-        float characterCap = Mathf.Clamp(charWidth * 1.75f, 310f * Mathf.Lerp(1f, 1.2f, scaleT), 440f * Mathf.Lerp(1f, 1.1f, scaleT));
+        float characterCap = Mathf.Clamp(charWidth * 1.45f, 210f * uiScale, 255f * uiScale);
         float configuredCap = dialogueStyle != null
-            ? Mathf.Max(dialogueStyle.bubbleWidth * Mathf.Lerp(1f, 1.15f, scaleT), characterCap * 0.95f)
-            : Mathf.Max(maxWidth * Mathf.Lerp(1f, 1.2f, scaleT), characterCap * 0.95f);
+            ? Mathf.Max(dialogueStyle.bubbleWidth * uiScale, characterCap * 0.92f)
+            : Mathf.Max(maxWidth * uiScale, characterCap * 0.92f);
         float maxBubbleW = Mathf.Min(characterCap, configuredCap);
         if (Screen.width > 80)
             maxBubbleW = Mathf.Min(maxBubbleW, Screen.width - margin * 2f);
-        float minAdaptiveW = Mathf.Min(maxBubbleW, Mathf.Round(Mathf.Max(minWidth, 92f) * Mathf.Lerp(1f, 1.2f, scaleT)));
+        float minAdaptiveW = Mathf.Min(maxBubbleW, Mathf.Round(Mathf.Max(minWidth, 72f) * uiScale));
         float maxTextW = Mathf.Max(48f, maxBubbleW - _padX * 2f);
 
         bool allowRichText = dialogueStyle == null;

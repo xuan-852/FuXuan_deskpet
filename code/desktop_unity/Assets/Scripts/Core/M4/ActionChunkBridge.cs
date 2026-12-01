@@ -171,7 +171,7 @@ namespace FuXuanPet.Core.M4
                 error.y = 0; // vertical articulation and pelvis stay with the sampled pose
                 Vector3 correction = Vector3.ClampMagnitude(error, maxCorrection);
                 Quaternion rotation = Quaternion.Slerp(frame.WorldRotation(_ankle),
-                    _anchor.rotation, _weight * .45f);
+                    _anchor.rotation, _weight * .68f);
                 frame.SolveLeg(_side, anklePosition + correction, forward,
                     Mathf.SmoothStep(0, 1, _weight), rotation);
             }

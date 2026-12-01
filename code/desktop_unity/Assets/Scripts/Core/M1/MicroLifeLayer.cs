@@ -111,6 +111,7 @@ namespace FuXuanPet.Core.M1
             frame.AddWorldRotation(HumanBodyBones.Spine, pitch, -breath * _profile.spinePitchDegrees);
             frame.AddWorldRotation(HumanBodyBones.Spine, front, sway * _profile.spineRollDegrees);
             frame.AddWorldRotation(HumanBodyBones.Chest, pitch, -breath * _profile.chestPitchDegrees);
+            frame.AddWorldRotation(HumanBodyBones.Neck, pitch, breath * (_profile.spinePitchDegrees + _profile.chestPitchDegrees) * 0.55f);
             frame.AddWorldRotation(HumanBodyBones.LeftShoulder, front, -breath * _profile.shoulderLiftDegrees);
             frame.AddWorldRotation(HumanBodyBones.RightShoulder, front, breath * _profile.shoulderLiftDegrees);
             frame.AddWorldRotation(HumanBodyBones.LeftUpperArm, pitch, -armBreath * _profile.armFollowDegrees);

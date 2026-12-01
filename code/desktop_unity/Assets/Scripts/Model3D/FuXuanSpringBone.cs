@@ -133,6 +133,9 @@ public class FuXuanSpringBone : MonoBehaviour
     private float _windClock;
     private float _walkWeight;
     private Transform _modelRoot;
+    private Transform _chestGuardBone;
+    private Vector3 _chestLocalBack;
+    private bool _hasChestBackGuard;
     public FuXuanPet.Core.M4.MotionBrainProfile TurnTuning { private get; set; }
     private float _previousTurnYaw;
     private float _turnWeight;
@@ -186,6 +189,9 @@ public class FuXuanSpringBone : MonoBehaviour
         _warmedUp = false;
 
         _modelRoot = modelRoot != null ? modelRoot.transform : null;
+        _chestGuardBone = null;
+        _chestLocalBack = Vector3.zero;
+        _hasChestBackGuard = false;
         if (_modelRoot == null) return;
 
         var byName = new Dictionary<string, Transform>(StringComparer.Ordinal);
@@ -195,6 +201,8 @@ public class FuXuanSpringBone : MonoBehaviour
             if (!byName.ContainsKey(tr.name))
                 byName[tr.name] = tr;
         }
+        if (!byName.TryGetValue("上半身2", out _chestGuardBone))
+            byName.TryGetValue("上半身", out _chestGuardBone);
         GroundHeight = _modelRoot.position.y;
 
         FuXuanPhysicsSpec spec = LoadPhysicsSpec();
@@ -439,7 +447,9 @@ public class FuXuanSpringBone : MonoBehaviour
 
                     float radius = authored
                         ? col.Radius + node.Radius * (node.Category == "skirt" ? 0.65f : 0.35f)
-                        : col.Radius * (node.Category == "skirt" && col.IsLeg ? 1.02f : (node.Category == "skirt" ? 0.94f : 0.82f));
+                        : (node.Category == "twintail" && (col.IsBody || col.IsUpperArm || col.IsLeg)
+                            ? col.Radius + node.Radius * 0.45f
+                            : col.Radius * (node.Category == "skirt" && col.IsLeg ? 1.02f : (node.Category == "skirt" ? 0.94f : 0.82f)));
                     float midpointRadius = 0f;
                     if (node.ProjectsMidpoint)
                     {
@@ -462,6 +472,32 @@ public class FuXuanSpringBone : MonoBehaviour
             link.RestDistance = Vector3.Distance(_nodes[link.NodeA].CurTipWorld, _nodes[link.NodeB].CurTipWorld);
             _crossConstraints[i] = link;
         }
+
+        CalibrateChestBackGuard();
+    }
+
+    private void CalibrateChestBackGuard()
+    {
+        _hasChestBackGuard = false;
+        if (_chestGuardBone == null || _modelRoot == null) return;
+        Vector3 up = _modelRoot.up;
+        Vector3 accum = Vector3.zero;
+        int samples = 0;
+        foreach (ChainNode node in _nodes)
+        {
+            if (node.Category != "twintail" || node.ChainDepth < 2) continue;
+            Vector3 horiz = Vector3.ProjectOnPlane(node.CurTipWorld - _chestGuardBone.position, up);
+            if (horiz.sqrMagnitude > 1e-6f)
+            {
+                accum += horiz.normalized;
+                samples++;
+            }
+        }
+        if (samples > 0 && accum.sqrMagnitude > 1e-6f)
+        {
+            _chestLocalBack = _chestGuardBone.InverseTransformDirection(accum.normalized).normalized;
+            _hasChestBackGuard = true;
+        }
     }
 
     private static bool NeedsBodyGuard(string category, ColliderNode collider)
@@ -469,8 +505,8 @@ public class FuXuanSpringBone : MonoBehaviour
         switch (category)
         {
             case "bangs": return collider.IsHead;
-            case "hair":
-            case "twintail": return collider.IsHead || collider.IsBody || collider.IsUpperArm;
+            case "hair": return collider.IsHead || collider.IsBody || collider.IsUpperArm;
+            case "twintail": return collider.IsHead || collider.IsBody || collider.IsUpperArm || collider.IsLeg;
             case "skirt": return collider.IsLeg;
             case "ribbon":
             case "sleeve":
@@ -696,6 +732,12 @@ public class FuXuanSpringBone : MonoBehaviour
                         // Collision separation is a position correction, not a kick to the strand.
                         node.StepStartTipWorld += (direction - unconstrained) * node.SegmentLength;
                     }
+                    if (_hasChestBackGuard && _chestGuardBone != null && node.Category == "twintail")
+                    {
+                        Vector3 beforeBackGuard = direction;
+                        direction = ProjectTwintailBehindChest(anchor, direction, node.SegmentLength);
+                        node.StepStartTipWorld += (direction - beforeBackGuard) * node.SegmentLength;
+                    }
                     if (M0SkirtGuard && node.Category == "skirt")
                     {
                         if (direction.y > 0f)
@@ -787,6 +829,31 @@ public class FuXuanSpringBone : MonoBehaviour
             ? 0.11f : (category == "twintail" || category == "hair" ? 0.07f : 0f);
         drape += walkDrape * walkWeight * (1f - imported) * depthFactor;
         return Vector3.Slerp(rawRestDir, Vector3.down, drape).normalized;
+    }
+
+    private Vector3 ProjectTwintailBehindChest(Vector3 anchor, Vector3 direction, float length)
+    {
+        Vector3 up = _modelRoot.up;
+        Vector3 chestBack = Vector3.ProjectOnPlane(_chestGuardBone.TransformDirection(_chestLocalBack), up);
+        if (chestBack.sqrMagnitude < 1e-6f) return direction;
+        chestBack.Normalize();
+
+        Vector3 tip = anchor + direction * length;
+        Vector3 fromChest = tip - _chestGuardBone.position;
+        float vertical = Vector3.Dot(fromChest, up);
+        if (vertical > 0.24f || vertical < -0.58f) return direction;
+
+        float backCoord = Vector3.Dot(fromChest, chestBack);
+        Vector3 lateral = fromChest - chestBack * backCoord - up * vertical;
+        float lateralDist = lateral.magnitude;
+        const float torsoHalfSpan = 0.17f;
+        if (lateralDist >= torsoHalfSpan) return direction;
+
+        float minBackClearance = Mathf.Lerp(0.055f, 0.025f, lateralDist / torsoHalfSpan);
+        if (backCoord >= minBackClearance) return direction;
+
+        Vector3 corrected = (tip + chestBack * (minBackClearance - backCoord)) - anchor;
+        return corrected.sqrMagnitude > 1e-9f ? corrected.normalized : direction;
     }
 
     private static Vector3 ProjectChainContact(Vector3 anchor, Vector3 direction, float length, ColliderContact contact, float radius)

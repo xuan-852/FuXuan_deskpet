@@ -22,11 +22,11 @@ MonoBehaviour:
   readingHold: 1.30
   bubbleFadeIn: 0.21
   bubbleFadeOut: 0.32
-  headOffset: {x: 0, y: 16}
+  headOffset: {x: 0, y: 12}
   screenMargin: 16
-  bubbleWidth: 380
-  bubbleHeight: 60
-  fontSize: 17
+  bubbleWidth: 248
+  bubbleHeight: 46
+  fontSize: 15
   mouthChannels: 0100000002000000030000000400000005000000
   openingLimit: 66
   mouthDamping: 28

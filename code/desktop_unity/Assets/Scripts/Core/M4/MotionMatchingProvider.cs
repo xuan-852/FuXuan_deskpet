@@ -62,6 +62,9 @@ namespace FuXuanPet.Core.M4
         private readonly float[] _query = new float[MotionDatabase.Dimensions];
         private readonly float[] _weights = new float[MotionDatabase.Dimensions];
         private readonly Quaternion[] _previous;
+        private readonly Quaternion[] _idleReference;
+        private readonly bool[] _isHeadOrNeck;
+        private readonly bool[] _isLegChannel;
         private readonly Vector3[] _angularOffset;
         private readonly Vector3[] _angularOffsetVelocity;
         private Vector3 _previousHips;
@@ -81,6 +84,7 @@ namespace FuXuanPet.Core.M4
         private bool _forceSearch;
         private bool _recentStart;
         private bool _braking;
+        private byte _lastGroundedContact = 3;
         public int Row => _row;
         public MotionKind CurrentKind => _data.Kind[_row];
         public ActionChunk Current { get; }
@@ -98,9 +102,52 @@ namespace FuXuanPet.Core.M4
             int count = data.Bones.Length;
             Current = new ActionChunk(data.Bones);
             _previous = new Quaternion[count];
+            _idleReference = ComputeIdleReference(data);
+            _isHeadOrNeck = new bool[count];
+            _isLegChannel = new bool[count];
+            for (int i = 0; i < count; i++)
+            {
+                HumanBodyBones b = data.Bones[i];
+                _isHeadOrNeck[i] = b == HumanBodyBones.Head || b == HumanBodyBones.Neck;
+                _isLegChannel[i] = b == HumanBodyBones.LeftUpperLeg || b == HumanBodyBones.LeftLowerLeg
+                    || b == HumanBodyBones.LeftFoot || b == HumanBodyBones.LeftToes
+                    || b == HumanBodyBones.RightUpperLeg || b == HumanBodyBones.RightLowerLeg
+                    || b == HumanBodyBones.RightFoot || b == HumanBodyBones.RightToes;
+            }
             _angularOffset = new Vector3[count];
             _angularOffsetVelocity = new Vector3[count];
             Seed(null, 0f);
+        }
+
+        private static Quaternion[] ComputeIdleReference(MotionDatabase data)
+        {
+            int channels = data.Bones.Length;
+            var reference = new Quaternion[channels];
+            for (int c = 0; c < channels; c++)
+            {
+                Quaternion anchor = data.Rotation(0, c);
+                Vector4 sum = Vector4.zero;
+                int idleCount = 0;
+                for (int r = 0; r < data.Count; r++)
+                {
+                    if (data.Kind[r] != MotionKind.Idle) continue;
+                    Quaternion q = data.Rotation(r, c);
+                    if (Quaternion.Dot(anchor, q) < 0f)
+                        q = new Quaternion(-q.x, -q.y, -q.z, -q.w);
+                    sum += new Vector4(q.x, q.y, q.z, q.w);
+                    idleCount++;
+                }
+                if (idleCount > 0 && sum.sqrMagnitude > 1e-8f)
+                {
+                    sum /= sum.magnitude;
+                    reference[c] = new Quaternion(sum.x, sum.y, sum.z, sum.w);
+                }
+                else
+                {
+                    reference[c] = anchor;
+                }
+            }
+            return reference;
         }
 
         public void Seed(ActionChunk outgoing, float facing)
@@ -115,7 +162,7 @@ namespace FuXuanPet.Core.M4
             for (int i = 0; i < _previous.Length; i++)
             {
                 int source = outgoing == null ? -1 : Array.IndexOf(outgoing.Bones, Current.Bones[i]);
-                Quaternion rotation = source < 0 ? _data.Rotation(0, i) : outgoing.Rotations[source];
+                Quaternion rotation = source < 0 ? SampleTargetRotation(0, i, false) : outgoing.Rotations[source];
                 _previous[i] = Current.Rotations[i] = rotation;
             }
             _previousHips = Current.Hips = outgoing == null ? _data.Hips[0] : outgoing.Hips;
@@ -123,6 +170,7 @@ namespace FuXuanPet.Core.M4
             Current.Yaw = _facing;
             Current.YawDelta = 0f;
             Current.FootContact = outgoing == null ? _data.Contacts[0] : outgoing.FootContact;
+            _lastGroundedContact = Current.FootContact != 0 ? Current.FootContact : (byte)3;
             Current.ControlEpoch = _control.Epoch;
             BeginInertialization(0);
         }
@@ -214,17 +262,29 @@ namespace FuXuanPet.Core.M4
                 _framesUntilSearch = Mathf.Max(1, _profile.searchEveryFrames);
                 _forceSearch = false;
             }
-            if (next != _data.Next[_row])
+            bool switched = next != _data.Next[_row];
+            if (switched || (next != _row && next != _row + 1))
             {
                 BeginInertialization(next);
-                _switchTime = _profile.switchCooldown;
+                if (switched) _switchTime = _profile.switchCooldown;
             }
 
             _row = next;
             _recentStart = false;
-            ApplyPose();
+            bool turningInPlace = !stopping && turning && targetSpeed <= threshold;
+            ApplyPose(turningInPlace);
             MoveRoot(facingError, stopping, turning);
-            Current.FootContact = _data.Contacts[_row];
+            byte contact = _data.Contacts[_row];
+            if (contact != 0)
+            {
+                _lastGroundedContact = contact;
+            }
+            else if ((_data.Kind[_row] & (MotionKind.Left | MotionKind.Right)) != 0 || turningInPlace)
+            {
+                // Avoid double-airborne floating frames during grounded turns by keeping the last pivot foot planted.
+                contact = (_lastGroundedContact & 1) != 0 ? (byte)1 : (byte)2;
+            }
+            Current.FootContact = contact;
         }
 
         private void PredictTrajectory()
@@ -296,12 +356,14 @@ namespace FuXuanPet.Core.M4
         private void BeginInertialization(int target)
         {
             int next = _data.Next[target];
+            bool turningInPlace = _request.Velocity.sqrMagnitude <= _profile.settledSpeed * _profile.settledSpeed
+                && Mathf.Abs(Mathf.DeltaAngle(_facing, _request.Facing)) > _profile.settledAngle;
             for (int i = 0; i < _previous.Length; i++)
             {
-                Quaternion sample = _data.Rotation(target, i);
+                Quaternion sample = SampleTargetRotation(target, i, turningInPlace);
                 _angularOffset[i] = Log(Current.Rotations[i] * Quaternion.Inverse(sample));
                 Vector3 fromSpeed = Log(Current.Rotations[i] * Quaternion.Inverse(_previous[i])) / Step;
-                Vector3 toSpeed = Log(_data.Rotation(next, i) * Quaternion.Inverse(sample)) / Step;
+                Vector3 toSpeed = Log(SampleTargetRotation(next, i, turningInPlace) * Quaternion.Inverse(sample)) / Step;
                 _angularOffsetVelocity[i] = fromSpeed - toSpeed;
             }
             _hipOffset = Current.Hips - _data.Hips[target];
@@ -309,7 +371,7 @@ namespace FuXuanPet.Core.M4
             _blendTime = 0;
         }
 
-        private void ApplyPose()
+        private void ApplyPose(bool turningInPlace)
         {
             float time = _blendTime;
             float decay = .69314718f / Mathf.Max(.01f, _profile.inertializationHalfLife);
@@ -318,11 +380,22 @@ namespace FuXuanPet.Core.M4
             {
                 _previous[i] = Current.Rotations[i];
                 Vector3 offset = Spring(_angularOffset[i], _angularOffsetVelocity[i], time, decay, scale);
-                Current.Rotations[i] = Exp(offset) * _data.Rotation(_row, i);
+                Current.Rotations[i] = Exp(offset) * SampleTargetRotation(_row, i, turningInPlace);
             }
             _previousHips = Current.Hips;
             Current.Hips = _data.Hips[_row] + Spring(_hipOffset, _hipOffsetVelocity, time, decay, scale);
             _blendTime += Step;
+        }
+
+        private Quaternion SampleTargetRotation(int row, int channel, bool turningInPlace)
+        {
+            Quaternion raw = _data.Rotation(row, channel);
+            MotionKind kind = _data.Kind[row];
+            if (kind == MotionKind.Idle && _isHeadOrNeck[channel])
+                return Quaternion.Slerp(raw, _idleReference[channel], 0.88f);
+            if (turningInPlace && (kind & (MotionKind.Left | MotionKind.Right)) != 0 && _isLegChannel[channel])
+                return Quaternion.Slerp(raw, _idleReference[channel], 0.38f);
+            return raw;
         }
 
         private static Vector3 Spring(Vector3 position, Vector3 velocity, float time, float damping, float scale) =>

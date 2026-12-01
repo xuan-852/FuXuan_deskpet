@@ -469,3 +469,9 @@ Windows D3D11 Player 的 Unity 主窗口不再承担 Live2D 像素合成：DWM �
 > **2026-09-14 稳定发布基线**：正式透明展示固定为同步 RGBA32 → 预乘 BGRA 的 Win32 分层窗口路径，45 FPS 输出。`NativeLive2DOverlay` 只在模型尺寸变化时重建像素缓冲，不使用 `AsyncGPUReadback`；首次可见与失败诊断会记录矩形、帧率、最后成功提交和失败原因。
 
 > **2026-09-17 拖动焦点重建修复**：原生模型覆盖窗在局部 RT 尺寸变化时重建，曾使 Unity 主窗短暂失焦并让 `DragHandler` 直接丢弃正在进行的拖动。根因修复在 `UpdateOverlayFraming()`：`DesktopPet.isDragging` 为真时固定当前 RT 尺寸，鼠标松开后再按最新 Bounds 重建原生覆盖窗；不再依赖不稳定的前台窗口归属判断。Quick、EditMode（219 通过、1 项既有忽略、0 失败）和临时播放器完整构建已通过，人工复测确认连续拖动及松手后的再次抓取均正常。
+
+> **2026-12-01 待机点头抑制、转向落脚与双马尾背向防穿模**：
+> - `MotionMatchingProvider`：预计算 Idle 均值参考姿态，Idle 期间对 `Head`/`Neck` 叠加 `0.88` 稳定权重，并在循环回卷边界（`next != _row && next != _row + 1`）触发惯性化，消除 44 帧待机切片每 0.73s 约 8.26° 的周期性点头；`MicroLifeLayer` 呼吸为 `Neck` 叠加 `0.55` 反向俯仰补偿，避免胸腔起伏带动头部上下点动。
+> - 转向落脚：`MotionMatchingProvider` 在 `Left`/`Right` 转向及原地转向期间禁止 `FootContact == 0` 双脚离地飘动帧（保留上一支撑脚），原地转向适度收敛腿部大步幅（`0.38` 朝 Idle 参考收拢）；`ActionChunkBridge.SupportFoot` 提高踝部旋转锁定权重至 `0.68`；`MotionBrainProfile.asset` 同步收敛 `turnSpeed=68`、`turnAcceleration=240`、`authoredYawWeight=0.62`、`doubleSupportTurn=0.08`、`turningTranslation=0.05`、`maxFootCorrection=0.095`。
+> - 双马尾防穿模：`FuXuanSpringBone` 在保留裙摆/宽袖/飘带蓬松参数不变的前提下，为 `twintail` 扩展腿部碰撞护栏并恢复身体/上臂完整半径，同时基于着装态校准胸腔背向平面守卫（`ProjectTwintailBehindChest`），防止急转时双马尾穿入胸前与手臂。
+> - 验证：静默后台 `build.ps1 -RunTests` 全量 EditMode 477 项通过（473 通过 / 0 失败 / 4 既有跳过），含新增 3 项回归用例 `IdleMotionMatchingSuppressesContinuousHeadNodding`、`InPlaceTurnMaintainsGroundedFootContactWithoutDoubleFlight`、`TwintailSpringBoneStaysBehindChestDuringSharpTurns`。

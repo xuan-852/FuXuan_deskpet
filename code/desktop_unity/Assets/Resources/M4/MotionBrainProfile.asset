@@ -30,14 +30,14 @@ MonoBehaviour:
   switchCooldown: 0.13
   speedAcceleration: 1.1
   speedBraking: 1.3
-  turnSpeed: 105
-  turnAcceleration: 330
+  turnSpeed: 68
+  turnAcceleration: 240
   settledSpeed: 0.055
   settledAngle: 4.5
-  turningTranslation: 0.15
+  turningTranslation: 0.05
   authoredSpeedWeight: 0.26
-  authoredYawWeight: 0.37
-  doubleSupportTurn: 0.21
+  authoredYawWeight: 0.62
+  doubleSupportTurn: 0.08
   pinSupportFeet: 1
   footPinFade: 0.066
-  maxFootCorrection: 0.04
+  maxFootCorrection: 0.095
