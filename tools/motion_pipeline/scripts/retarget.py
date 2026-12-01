@@ -124,7 +124,7 @@ class Retargeter:
 
     def solve(self, points: np.ndarray, indices: dict[str, int], head_delta: np.ndarray,
               hip_delta: float, scale: float, clearances: np.ndarray,
-              neutral_feet: dict[str, np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+              foot_deltas: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         src = {name: points[indices[bone]] for name, bone in self.source.items()}
         rest = self.rig.rest_world_position
         rest_rot = self.rig.rest_world_rotation
@@ -146,9 +146,9 @@ class Retargeter:
         _, parent_rotation = self.rig.parent_rest_world(self.hips_index)
         hips += parent_rotation.T @ (_UP * (hip_delta - self.rig.mesh_min_y))
         pos, _ = self.world(self._localize(world), hips)
-        for side, clearance in zip(("Left", "Right"), clearances):
+        for side, clearance, foot_delta in zip(("Left", "Right"), clearances, foot_deltas):
             self._arm(side, src, world)
-            self._leg(side, src, pos, world, scale, clearance, neutral_feet[side])
+            self._leg(side, src, pos, world, scale, clearance, foot_delta)
         return self._localize(world), hips
 
     def _arm(self, side: str, src: dict, world: dict[int, np.ndarray]) -> None:
@@ -179,16 +179,16 @@ class Retargeter:
         world[shoulder] = world[chest] @ bind[chest].T @ bind[shoulder]
 
     def _leg(self, side: str, src: dict, pos: np.ndarray, world: dict[int, np.ndarray],
-             scale: float, clearance: float, neutral: np.ndarray) -> None:
+             scale: float, clearance: float, foot_delta: np.ndarray) -> None:
         upper, lower, foot, toes = (self.human_index[side + name] for name in ("UpperLeg", "LowerLeg", "Foot", "Toes"))
         rest, bind = self.rig.rest_world_position, self.rig.rest_world_rotation
         target_axis = rest[toes] - rest[foot]
-        source_axis = src[side + "Toes"] - src[side + "Foot"]
-        swing = frame(source_axis, _UP) @ frame(neutral, _UP).T
-        foot_rotation = swing @ bind[foot]
-        toe_rotation = swing @ bind[toes]
+        # Transfer the measured ankle rotation. A toe direction and the
+        # world up vector cannot define foot roll when they become parallel.
+        foot_rotation = foot_delta @ bind[foot]
+        toe_rotation = foot_delta @ bind[toes]
         heel = foot_rotation @ self.offsets[side + "Foot"]
-        toe = swing @ target_axis + toe_rotation @ self.offsets[side + "Toes"]
+        toe = foot_delta @ target_axis + toe_rotation @ self.offsets[side + "Toes"]
 
         origin = pos[upper]
         reach = (src[side + "Foot"] - src[side + "UpperLeg"]) * scale

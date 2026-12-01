@@ -1,0 +1,67 @@
+{
+  "standing_references": {"100style": "neutral_idle"},
+  "planner": {"linear_acceleration_mps2": 1.5, "yaw_acceleration_radps2": 3.0},
+  "max_ankle_step_deg": 45,
+  "clips": [
+    {
+      "name": "neutral_idle",
+      "path": "../../tools/motion_pipeline/raw_bvh/100style-pilot/Neutral_ID.bvh",
+      "source_url": "https://drive.google.com/uc?export=download&id=1Vnz5wnFmOztNzaSBHjSt9v6y0pl0FK8X",
+      "license": "CC-BY-4.0",
+      "attribution": "The 100STYLE Dataset - Ian Mason",
+      "sha256": "71aead2e3246bdb47a5b839cb3e60e0574e9a1a046c071cc147e2922a35f259f",
+      "layout": "100style",
+      "group_id": "100style-Neutral",
+      "split": "train",
+      "action": "idle",
+      "trim_start": 675,
+      "trim_end": 1535,
+      "intent": [0, 0, 0]
+    },
+    {
+      "name": "neutral_walk",
+      "path": "../../tools/motion_pipeline/raw_bvh/100style-pilot/Neutral_FW.bvh",
+      "source_url": "https://drive.google.com/uc?export=download&id=1-TqZdIJvpr-QVvAmYJREUZkuAgpAQSfd",
+      "license": "CC-BY-4.0",
+      "attribution": "The 100STYLE Dataset - Ian Mason",
+      "sha256": "2f28800baa299547c42c257d1c926172542a1e69b46a3d3e6aa0aded0e9b40f6",
+      "layout": "100style",
+      "group_id": "100style-Neutral",
+      "split": "train",
+      "action": "walk",
+      "trim_start": 519,
+      "trim_end": 699,
+      "intent": [0, 0.85, 0]
+    },
+    {
+      "name": "arms_by_side_idle",
+      "path": "../../tools/motion_pipeline/raw_bvh/100style-pilot/ArmsBySide_ID.bvh",
+      "source_url": "https://drive.google.com/uc?export=download&id=1t7N1Oll1RyD-qLpvVW6uyoTP-pAGVaTI",
+      "license": "CC-BY-4.0",
+      "attribution": "The 100STYLE Dataset - Ian Mason",
+      "sha256": "07efd8a365bffd9b52986c84ca00c506defbb9b5b078963af5f6ceca391d0a47",
+      "layout": "100style",
+      "group_id": "100style-ArmsBySide",
+      "split": "validation",
+      "action": "idle",
+      "trim_start": 587,
+      "trim_end": 1305,
+      "intent": [0, 0, 0]
+    },
+    {
+      "name": "arms_by_side_walk",
+      "path": "../../tools/motion_pipeline/raw_bvh/100style-pilot/ArmsBySide_FW.bvh",
+      "source_url": "https://drive.google.com/uc?export=download&id=1ajFAsQ20bqIvCHQVswj_afyY2NACcwwv",
+      "license": "CC-BY-4.0",
+      "attribution": "The 100STYLE Dataset - Ian Mason",
+      "sha256": "75f47b0878f58eb9dd07794fd471d7120f38267fdeb52f423526b357f4e542b3",
+      "layout": "100style",
+      "group_id": "100style-ArmsBySide",
+      "split": "validation",
+      "action": "walk",
+      "trim_start": 6134,
+      "trim_end": 6314,
+      "intent": [0, 0.83, 0]
+    }
+  ]
+}

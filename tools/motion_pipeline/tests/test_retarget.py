@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 
 from clean import alignment_matrix, anatomical_leg_length
-from retarget import axis_rotation, bend_leg, rotation_delta, yaw_basis
+from retarget import Retargeter, axis_rotation, bend_leg, rotation_delta, yaw_basis
 
 
 class RetargetTests(unittest.TestCase):
@@ -33,6 +34,24 @@ class RetargetTests(unittest.TestCase):
         self.assertAlmostEqual(np.linalg.norm(ankle - knee), .365)
         projected = knee - ankle * np.dot(knee, ankle) / np.dot(ankle, ankle)
         self.assertGreater(projected[2], 0)
+
+    def test_measured_ankle_crosses_vertical_without_a_roll_flip(self):
+        solver = Retargeter.__new__(Retargeter)
+        solver.human_index = {f"Left{name}": i for i, name in enumerate(("UpperLeg", "LowerLeg", "Foot", "Toes"))}
+        positions = np.array([[0., .85, 0.], [0., .50, 0.], [0., .15, 0.], [0., .12, .15]])
+        solver.rig = SimpleNamespace(rest_world_position=positions,
+                                     rest_world_rotation=np.tile(np.eye(3), (4, 1, 1)))
+        solver.offsets = {"LeftFoot": np.zeros(3), "LeftToes": np.zeros(3)}
+        ankles = []
+        for degrees in (-89, -91):
+            measured = axis_rotation(np.array([1., 0., 0.]), np.radians(degrees))
+            source = {"LeftUpperLeg": positions[0], "LeftFoot": positions[2],
+                      "LeftToes": positions[2] + measured @ [0., 0., .15]}
+            world = {}
+            solver._leg("Left", source, positions, world, 1., .05, measured)
+            ankles.append(world[2])
+        angle = np.degrees(np.arccos(np.clip((np.trace(ankles[0].T @ ankles[1])-1)/2, -1, 1)))
+        self.assertAlmostEqual(angle, 2., places=5)
 
     def test_leg_lengths_are_taken_from_both_complete_chains(self):
         points = np.array([[0., .9, 0.], [0., .5, 0.], [0., .12, 0.],

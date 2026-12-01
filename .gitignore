@@ -125,3 +125,10 @@ installer/dist/
 
 # Local workflow process state and machine-specific diagnostics, not deliverables.
 /.workflow/
+
+# Neural motion generation local venv, datasets, checkpoints and exports
+/motion_gen/.venv/
+/motion_gen/data/
+/motion_gen/checkpoints/
+/motion_gen/exports/
+/motion_gen/__pycache__/

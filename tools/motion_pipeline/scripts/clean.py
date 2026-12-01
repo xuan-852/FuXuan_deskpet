@@ -23,6 +23,20 @@ from bvh import (
 from retarget import Retargeter, SOURCE_TO_HUMAN, rotation_delta, unit, yaw_basis
 from rig import TargetRig
 
+_FEET = ("Foot_L", "Foot_R")
+_ANIMATION_ROTATION_JOINTS = ("Head", *_FEET)
+_100STYLE_JOINTS = {
+    "Hips": "Hips", "Spine": "Chest", "Chest": "Chest4", "Neck": "Neck", "Head": "Head",
+    **{source + "_" + side: target + joint
+       for side, target in (("L", "Left"), ("R", "Right"))
+       for source, joint in (
+           ("Shoulder", "Collar"), ("UpperArm", "Shoulder"), ("LowerArm", "Elbow"),
+           ("Hand", "Wrist"), ("UpperLeg", "Hip"), ("LowerLeg", "Knee"),
+           ("Foot", "Ankle"), ("Toes", "Toe"),
+       )},
+}
+
+
 @dataclass
 class SourcePose:
     positions: np.ndarray  # (joints, 3)
@@ -31,6 +45,20 @@ class SourcePose:
 
 def load_source(path: str | Path) -> Bvh:
     return parse_bvh(path)
+
+
+def source_indices(bvh: Bvh, layout: str) -> dict[str, int]:
+    available = {joint.name: joint.index for joint in bvh.joints if not joint.is_end_site}
+    if layout == "bandai":
+        mapping = {key: key for key in SOURCE_TO_HUMAN}
+    elif layout == "100style":
+        mapping = _100STYLE_JOINTS
+    else:
+        raise ValueError(f"Unknown BVH source layout: {layout}")
+    missing = sorted(set(mapping.values()) - available.keys())
+    if missing:
+        raise ValueError(f"{layout} BVH is missing joints: {', '.join(missing)}")
+    return {key: available[joint] for key, joint in mapping.items()}
 
 
 def sample_source(bvh: Bvh, frame: int, scale: float = 0.01) -> SourcePose:
@@ -217,9 +245,9 @@ def align_planted_trajectory(source: np.ndarray, yaw: np.ndarray, soles: np.ndar
 @dataclass(frozen=True)
 class StandingReference:
     normalized_hip_height: float
-    head_rotation: np.ndarray
-    head_basis: np.ndarray
-    feet: dict[str, np.ndarray]
+    source_basis: np.ndarray
+    joint_rotations: np.ndarray
+    source_layout: str
 
 
 def anatomical_leg_length(points: np.ndarray, legs: list[tuple[int, int, int]]) -> float:
@@ -236,21 +264,18 @@ def source_sole_level(poses: list[SourcePose], indices: dict[str, int]) -> float
     return float(np.percentile([pose.positions[toes, 1] for pose in poses], 8))
 
 
-def standing_reference(path: Path, start: int, end: int) -> StandingReference:
+def standing_reference(path: Path, start: int, end: int, *,
+                       source_layout: str = "bandai", source_scale: float = 0.01) -> StandingReference:
     bvh = load_source(path)
-    poses, _, _ = resample_to_fps(bvh, start, end, 60)
-    indices = {joint.name: joint.index for joint in bvh.joints}
-    bases = [alignment_matrix(horizontal_left(indices, pose)) for pose in poses]
-    reference = len(poses) // 2
-    feet = {}
-    for side, human in (("L", "Left"), ("R", "Right")):
-        feet[human] = np.median([basis @ (pose.positions[indices["Toes_" + side]] -
-                                         pose.positions[indices["Foot_" + side]])
-                                 for basis, pose in zip(bases, poses)], axis=0)
-    leg_length = anatomical_leg_length(poses[reference].positions, source_legs(indices))
+    indices = source_indices(bvh, source_layout)
+    poses, _, _ = resample_to_fps(bvh, start, end, 60, scale=source_scale)
+    pose = poses[len(poses) // 2]
+    leg_length = anatomical_leg_length(pose.positions, source_legs(indices))
     neutral_hip = np.median([pose.positions[indices["Hips"], 1] for pose in poses])
     return StandingReference((neutral_hip - source_sole_level(poses, indices)) / leg_length,
-                             poses[reference].rotations[indices["Head"]], bases[reference], feet)
+                             alignment_matrix(horizontal_left(indices, pose)),
+                             pose.rotations[[indices[key] for key in _ANIMATION_ROTATION_JOINTS]],
+                             source_layout)
 
 
 def process_clip(
@@ -265,13 +290,14 @@ def process_clip(
     playback_speed: float = 1.0,
     loop_blend_seconds: float = 0.25,
     reference: StandingReference | None = None,
+    *,
+    source_layout: str = "bandai",
+    source_scale: float = 0.01,
 ) -> dict:
     bvh = load_source(bvh_path)
-    indices = {joint.name: joint.index for joint in bvh.joints}
-    required = set(SOURCE_TO_HUMAN)
-    if missing := required - indices.keys():
-        raise ValueError(f"{Path(bvh_path).name}: required BVH joints missing: {sorted(missing)}")
-    poses, times, source_frames = resample_to_fps(bvh, start, end, target_fps, speed=playback_speed)
+    indices = source_indices(bvh, source_layout)
+    poses, times, source_frames = resample_to_fps(bvh, start, end, target_fps, scale=source_scale,
+                                                 speed=playback_speed)
     transform = alignment_matrix(horizontal_left(indices, poses[0]))
     hips_index = indices["Hips"]
     pelvis = np.array([transform @ pose.positions[hips_index] for pose in poses])
@@ -284,7 +310,10 @@ def process_clip(
     yaw -= yaw[0]
 
     retargeter = Retargeter(rig)
-    reference = reference or standing_reference(Path(bvh_path), start, end)
+    reference = reference or standing_reference(Path(bvh_path), start, end, source_layout=source_layout,
+                                                 source_scale=source_scale)
+    if reference.source_layout != source_layout:
+        raise ValueError("Standing reference must use the same BVH source layout")
     source_leg = anatomical_leg_length(poses[0].positions, source_legs(indices))
     target_legs = [tuple(rig.human[side + j] for j in ("UpperLeg", "LowerLeg", "Foot"))
                    for side in ("Left", "Right")]
@@ -300,13 +329,15 @@ def process_clip(
     source_heights = np.column_stack((left_source_height, right_source_height))
     clearance = np.maximum(source_heights - .035, 0) * scale
     clearance[contacts] = 0
-    local_points, heads = [], []
+    local_points, joint_deltas = [], []
+    joint_indices = [indices[key] for key in _ANIMATION_ROTATION_JOINTS]
     for pose, heading in zip(poses, yaw):
         basis = yaw_basis(heading).T @ transform
         local_points.append((pose.positions - pose.positions[hips_index]) @ basis.T)
-        current_head = pose.rotations[indices["Head"]]
-        delta = rotation_delta(current_head, reference.head_rotation, basis, reference.head_basis)
-        heads.append(matrix_to_quaternion(delta))
+        joint_deltas.append(np.array([
+            matrix_to_quaternion(rotation_delta(current, neutral, basis, reference.source_basis))
+            for current, neutral in zip(pose.rotations[joint_indices], reference.joint_rotations)
+        ]))
 
     # Blend pose inputs first so loop closure cannot unlock a grounded foot
     # by interpolating independent joint rotations after the foot solve.
@@ -316,17 +347,18 @@ def process_clip(
             i = len(poses) - count + j
             alpha = _smoothstep((j + 1) / count)
             local_points[i] = (1 - alpha) * local_points[i] + alpha * local_points[0]
-            heads[i] = quat_slerp(heads[i], heads[0], alpha)
+            joint_deltas[i] = np.array([quat_slerp(last, first, alpha)
+                                        for last, first in zip(joint_deltas[i], joint_deltas[0])])
             hip_delta[i] = (1 - alpha) * hip_delta[i] + alpha * hip_delta[0]
             clearance[i] = (1 - alpha) * clearance[i] + alpha * clearance[0]
             clearance[i, contacts[i]] = 0
         contacts[-1], clearance[-1] = contacts[0], clearance[0]
-        local_points[-1], heads[-1], hip_delta[-1] = local_points[0], heads[0], hip_delta[0]
+        local_points[-1], joint_deltas[-1], hip_delta[-1] = local_points[0], joint_deltas[0], hip_delta[0]
 
     tracks, hips_positions = [], []
-    for points, head, height, feet in zip(local_points, heads, hip_delta, clearance):
-        rotations, hips = retargeter.solve(points, indices, quaternion_to_matrix(head),
-                                           height, scale, feet, reference.feet)
+    for points, deltas, height, feet in zip(local_points, joint_deltas, hip_delta, clearance):
+        head, *ankles = [quaternion_to_matrix(delta) for delta in deltas]
+        rotations, hips = retargeter.solve(points, indices, head, height, scale, feet, np.array(ankles))
         tracks.append(retargeter.quaternions(rotations))
         hips_positions.append(hips)
     quats = np.asarray(tracks)

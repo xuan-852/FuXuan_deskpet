@@ -24,6 +24,7 @@ Bandai Namco Research 数据集中没有独立的 Idle 标签。待机用 `datas
 ## 骨架与输出
 
 - 全部数据按 `1/60` 秒采样，采用 Unity 左手坐标，Y 朝上、正面为 +Z。头部使用静止站姿基准下的源骨旋转差，经坐标基变换传递到符玄绑定姿态。脊柱和颈部分别保留目标角色的站姿和源动作的躯干变化。
+- 脚部同样从源骨的实拍旋转提取相对站姿的变化，保留脚掌俯仰和滚转。脚尖几乎朝下时也无需通过世界向上轴推算脚掌方向。M4.2 的七处翻转均已用原始 BVH 复验。
 - 骨盆相对站姿基准的高度和源平面位移按目标腿长与源腿长的比值缩放。离线解算从该骨盆位置定位脚掌，维持支撑脚贴地所需的关节伸展。脚接触由源脚踝、脚尖速度和离地高度判定。支撑校正前的平面轨迹单独保存在 `root_source_translation`，`leg_scale` 和 `source_hip_height` 用于追溯缩放。
 - 上臂、前臂和手腕分别用绑定姿态的解剖轴补偿。手指使用符玄左右掌面和指节局部轴生成微曲手型。导出白名单包含 21 根身体骨骼与 30 根手指骨骼，Unity 逐条按 `CharacterRigProfile` 验证绑定路径。衣发继续由项目的二级物理驱动。
 - `local_quaternions` 按 `human_names` 排列，采用 xyzw。6D 表示由旋转矩阵的前两列拼接。待机与慢走循环，转身单次。Unity 切片的高度基准为 Feet。慢走和两段转身可放入 `WalkLoopClip`、`TurnLeftClip` 和 `TurnRightClip`，待机供独立预览。
@@ -48,6 +49,8 @@ python tools/motion_pipeline/scripts/validate.py
 用 M4.1 的站姿基准与重定向解算生成原生 C# 加权 KD-Tree 索引。样本选择、授权来源和校验 SHA-256 记录在 `config/m42_samples.json`。建库把采集的站姿、直线与微弧线行走、左右转身和由实拍步相派生的起步/停步分开列在 `processed_npz/m42/database_manifest.json`。统一特征文件保留 60 fps 骨骼四元数、角速度、双脚接触和 0.2/0.4/0.6 秒根轨迹。
 
 `MotionMatching.bytes` 生成到 Unity 的 `Assets/Resources/M4/`。Bandai Namco 的派生数据留在本地，参数资产 `MotionBrainProfile.asset` 随代码版本管理。脚本支持 `-UseStagedOnly` 复用已校验 BVH，参数资产默认由调用方显式启用。
+
+只验证离线数据时，可以直接给 `scripts/build_motion_database.py` 传入单独的 `--out` 和 `--runtime`，把清洗结果与数据库写入测试目录。正式 N1 数据从 [N1 数据准备入口](../../motion_gen/README.md) 构建。
 
 - `MotionMatchingProvider` 依据目标速度、未来朝向、双脚姿态与速度、骨盆及接触特征检索。检索间隔、权重、节点预算、切换冷却、惯性半衰期和支撑校正均从 Profile 读取。速度变化通过旋转与位移的衰减偏差传入连续姿态。
 - `ActionChunkBridge` 经 `IActionChunkSource` 换入动作源，并沿用上一帧姿态。宿主先应用 `ActionChunk` 的世界平面位移与偏航，再提交 Humanoid 身体和手指。腿部支撑使用有限的水平校正，头发和衣物由原有二级物理接管。
