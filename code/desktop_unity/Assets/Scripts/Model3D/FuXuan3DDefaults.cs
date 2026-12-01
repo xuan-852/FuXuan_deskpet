@@ -19,7 +19,7 @@
     internal const float IrisScaleY = 1.05f;
     internal const float FringeLiftMeters = 0.0005f;
     internal const float TwintailSpreadDeg = 5.2f;
-    internal const float SideHairSpreadDeg = 1.8f;
+    internal const float SideHairSpreadDeg = 6.5f;
     internal const float OuterSkirtSpreadDeg = 4.0f;
     internal const float InnerSkirtSpreadDeg = 6.5f;
     internal const float BaseArmLowerDeg = 31.5f;

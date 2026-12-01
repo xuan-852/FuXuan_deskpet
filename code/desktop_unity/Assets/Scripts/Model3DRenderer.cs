@@ -64,6 +64,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     private Camera _overlayCamera;
     private RenderTexture _overlayRT;
     private RenderTexture _supersampledRT;
+    private int _overlayTextureReadyFrame;
     private CommandBuffer _resolveOverlay;
     private Material _resolveMaterial;
     private int _overlayWidth;
@@ -483,8 +484,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         float yawRateTilt = Mathf.Clamp(Mathf.DeltaAngle(prevYaw, _smoothYaw) * 0.45f, -10f, 10f);
 
         _proceduralMotion?.UpdateState(isWalking, _pet.onGround, _pet.isDragging, yawRateTilt);
-        if (_springBone != null)
-            _springBone.ImportedMotionWeight = _motionDirector != null ? _motionDirector.ExternalMotionWeight : 0f;
+        if (_springBone != null) _springBone.IsWalking = isWalking;
         if (_lookAtController != null)
         {
             float baseDamp = (_pet.isDragging || !_pet.onGround) ? 0.22f : (isWalking ? 0.45f : 1.0f);
@@ -508,7 +508,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             if (_desktopGrab)
             {
                 finished = false;
-                _m0GrabProbe.PresentDesktop(FixedFrameRemainder(), _desktopActions.LandingOwnsPose);
+                _m0GrabProbe.PresentDesktop(FixedFrameRemainder(), _desktopActions.LandingOwnsPose || _desktopGrabPoseReturned);
                 _desktopGrabPresentedFinalFrame = _desktopGrabFinished && !_desktopActions.LandingPlaying;
             }
             else
@@ -655,7 +655,10 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 #if !UNITY_EDITOR
         if (_nativeOverlay != null && BoundaryProfile != null)
             _nativeOverlay.SetDesktopClip(StageSpace.Left, StageSpace.Right);
-        _nativeOverlay?.SetSource(_overlayRT, _overlayDrawRect, premultipliedAlpha: true);
+        // Native readback precedes camera rendering. Leave the last layered
+        // image on screen until the replacement texture holds a rendered frame.
+        if (Time.frameCount >= _overlayTextureReadyFrame)
+            _nativeOverlay?.SetSource(_overlayRT, _overlayDrawRect, premultipliedAlpha: true);
 #endif
     }
 
@@ -813,7 +816,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     {
         if (_pet == null) return;
         bool needsLock = _overlayOwnerActive && !_pet.isDragging
-            && ((DialogueOwnsAttention && _brain == null) || (_motionDirector != null && _motionDirector.NeedsGroundAnchor));
+            && ((DialogueOwnsAttention && _brain == null && _stageReturnSide == StageSide.Inside && !StageReturnInProgress) ||
+                (_motionDirector != null && _motionDirector.NeedsGroundAnchor));
         if (_ownsImportedMovementLock && !needsLock)
         {
             _pet.SetActionMovementLock(false);
@@ -854,6 +858,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             useMipMap = false
         };
         _overlayRT.Create();
+        _overlayTextureReadyFrame = Time.frameCount + 1;
 
         // 4x 硬件 MSAA + 2x 超采样（等效 16x 覆盖），经预乘安全 Resolve Shader 缩回桌面像素，彻底消除发饰/描边锯齿且零黑边
         int msaaSamples = GetEffectiveMsaaSamples();
@@ -1043,15 +1048,18 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             !FuXuanPet.Core.M0.M0GrabProbe.CanBind(_animator))
             return false;
 
-        float radius = (landingProfile != null ? landingProfile.grabRadiusOfHeight : .036f) * BasePixelHeight * modelScale;
+        float radius = (landingProfile != null ? landingProfile.grabRadiusOfHeight : .105f) * BasePixelHeight * modelScale;
+        float nearest = radius * radius;
+        bool found = false;
         foreach (Vector3 anchor in M0MouseAnchors())
         {
-            if ((M0AnchorScreenPoint(anchor) - start).sqrMagnitude > radius * radius)
-                continue;
+            float distance = (M0AnchorScreenPoint(anchor) - start).sqrMagnitude;
+            if (distance > nearest) continue;
+            nearest = distance;
             localAnchor = _modelRoot.transform.InverseTransformPoint(anchor);
-            return true;
+            found = true;
         }
-        return false;
+        return found;
     }
 
     internal bool TryStartM0MouseGrab(Vector2 start, Vector3 localAnchor)

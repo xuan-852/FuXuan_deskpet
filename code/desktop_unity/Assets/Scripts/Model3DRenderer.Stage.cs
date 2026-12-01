@@ -1,4 +1,5 @@
-﻿using FuXuanPet.Core.M2;
+﻿using FuXuanPet.Core.M0;
+using FuXuanPet.Core.M2;
 using FuXuanPet.Core.M3;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -10,6 +11,7 @@ public partial class Model3DRenderer
     private BoundaryLean _boundaryLean;
     private StageSide _stageSide;
     private StageSide _stageReturnSide;
+    private bool _stageReturning;
     private int? _stageGoalX;
     private bool _stageReview;
     private bool _stageLeaning;
@@ -23,6 +25,7 @@ public partial class Model3DRenderer
     private bool CanConstrainStageWalk => BoundaryProfile != null && _overlayOwnerActive && _pet.onGround &&
         !_pet.isDragging && _m0GrabProbe == null && _m0AttentionProbe == null &&
         _m1LandingDemo == null && _m12Locomotion == null;
+    private bool StageReturnInProgress => _stageReturning && _stageGoalX.HasValue;
     internal bool HoldStageGroundTasks => _stageReview || _stageGoalX.HasValue ||
         _stageReturnSide != StageSide.Inside || (_stageSide != StageSide.Inside && ScreenOwnsPose) ||
         (CanConstrainStageWalk && BoundaryProfile.allowCrossing && BoundaryProfile.maxCrossDepth > 0 &&
@@ -89,8 +92,11 @@ public partial class Model3DRenderer
 
         bool observingInside = side != StageSide.Inside && (_screenAttention?.Observing ?? false) &&
             stage.ContainsX(_stageObservationX) && !_pet.isDragging;
-        float lean = observingInside
-            ? (side == StageSide.Left ? -1f : 1f) * BoundaryProfile.maxSpineLean : 0f;
+        if (!_stageGoalX.HasValue) _stageReturning = false;
+        bool holdingPeek = side != StageSide.Inside &&
+            (_stageReturnSide != StageSide.Inside || StageReturnInProgress);
+        float lean = holdingPeek ? _boundaryLean.Angle : (observingInside
+            ? (side == StageSide.Left ? -1f : 1f) * BoundaryProfile.maxSpineLean : 0f);
         _boundaryLean.SetTarget(lean, BoundaryProfile.leanDampingSeconds);
         float current = Mathf.Abs(_boundaryLean.Angle);
         if (observingInside && !_stageLeaning && current > BoundaryProfile.maxSpineLean * .44f)
@@ -98,19 +104,23 @@ public partial class Model3DRenderer
             _stageLeaning = true;
             TraceBoundary("boundary_view_exposed", "attention target drove an inward lean", side);
         }
-        if (!observingInside && _stageLeaning && current < 2f)
+        if (!observingInside && !holdingPeek && _stageLeaning && current < 2f)
         {
             _stageLeaning = false;
             if (side != StageSide.Inside)
                 TraceBoundary("boundary_view_withdrawn", "lean settled after the target was released", side);
         }
 
-        if (_stageReturnSide != StageSide.Inside && !ScreenOwnsPose && !DialogueActive &&
+        bool canReturn = !ScreenOwnsPose ||
+            (_screenAttention.CurrentControl.Authority == ControlAuthority.UserDirectCall && !_screenAttention.Observing);
+        if (_stageReturnSide != StageSide.Inside && canReturn &&
             _pet.onGround && !_pet.isDragging && !_pet.IsActionMovementLocked)
         {
-            int goal = stage.InsideGoal(_stageReturnSide, BoundaryProfile.returnClearance);
+            StageSide returningFrom = _stageReturnSide;
+            _stageReturning = true;
             _stageReturnSide = StageSide.Inside;
-            MoveStageTo(goal);
+            MoveStageTo(stage.InsideGoal(returningFrom, BoundaryProfile.returnClearance));
+            TraceBoundary("boundary_return_started", "in-stage travel began", returningFrom);
         }
     }
 
@@ -159,6 +169,7 @@ public partial class Model3DRenderer
         if (!NearStageEdge()) return false;
         var stage = StageSpace;
 #if !UNITY_EDITOR
+        // Both hardware input and the overlay destination use Win32 desktop pixels.
         if (_nativeOverlay != null && _nativeOverlay.TryReadPresentedAlpha(point, out byte alpha))
         {
             hit = stage.IsExposed(point.x, alpha, BoundaryProfile.hitAlpha);
@@ -195,6 +206,7 @@ public partial class Model3DRenderer
         if (_stageSide != StageSide.Inside && _pet != null && BoundaryProfile != null)
             _pet.petX = StageSpace.InsideGoal(_stageSide, _pet.petWidth / 2) - _pet.petWidth / 2;
         _stageGoalX = null;
+        _stageReturning = false;
         _stageSide = _stageReturnSide = StageSide.Inside;
         _stageLeaning = false;
         _boundaryLean?.SetTarget(0f, BoundaryProfile != null ? BoundaryProfile.leanDampingSeconds : .25f);

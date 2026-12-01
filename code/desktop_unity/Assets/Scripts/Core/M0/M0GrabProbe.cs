@@ -44,7 +44,6 @@ namespace FuXuanPet.Core.M0
         private float? _touchdownHeight;
         private Vector3 _mouseDelta;
         private bool _mouseRelease;
-        private double _mouseReleasedAt;
         private string _releaseReason;
         public bool IsMouse => _scenario == Scenario.Mouse;
         public bool IsLift => _scenario == Scenario.Lift;
@@ -88,6 +87,8 @@ namespace FuXuanPet.Core.M0
         public event Action<BodyStateSnapshot, float> SnapshotCommitted;
         private readonly float _mouseHeightLimit;
         private readonly float _mouseTiltLimit;
+        private readonly float _standingAnkleHeight;
+        private Vector3? _mouseLandingCenter;
 
         public static bool CanBind(Animator animator)
         {
@@ -131,6 +132,7 @@ namespace FuXuanPet.Core.M0
             Transform leftFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
             Transform rightFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
             float ankleHeight = Mathf.Min(leftFoot.position.y, rightFoot.position.y) - _origin.y;
+            _standingAnkleHeight = ankleHeight;
             float floor = ankleHeight - 0.045f;
             BoxCollider ground = NewObject("floor").AddComponent<BoxCollider>();
             ground.size = new Vector3(10f, 0.5f, 10f);
@@ -171,8 +173,7 @@ namespace FuXuanPet.Core.M0
                 _simulationTime += StepSeconds;
                 Tick(_simulationTime);
             }
-            return IsMouse ? _released && (_recovered || _simulationTime - _mouseReleasedAt > 4.5)
-                : now - _startTime >= 7.5;
+            return IsMouse ? _recovered : now - _startTime >= 7.5;
         }
 
         public void MoveMouse(Vector3 delta) { _mouseDelta = delta; }
@@ -207,7 +208,6 @@ namespace FuXuanPet.Core.M0
             {
                 _grab = null;
                 _released = true;
-                _mouseReleasedAt = age;
                 if (_previousDrive >= 0.99f && (_leftFoot.Contacts.HasContact || _rightFoot.Contacts.HasContact))
                     _supportAge = LandingDriveRampSeconds;
                 _control.TryRelease(_control.Current);
@@ -229,6 +229,8 @@ namespace FuXuanPet.Core.M0
                 ? LandingSupportStrength(_supportAge)
                 : (!_grab.HasValue || supportCompatibleGrab ? 1f : 0f);
             UpdateLegDrive(drive);
+            if (IsMouse && (_grab.HasValue || _released))
+                StabilizeMousePelvis(stands && _released);
             if (drive > 0f)
                 ApplyBalance(drive, _released);
 
@@ -248,13 +250,17 @@ namespace FuXuanPet.Core.M0
                 FootContact left = _leftFoot.Contacts.Read(_leftFoot.Body);
                 FootContact right = _rightFoot.Contacts.Read(_rightFoot.Body);
                 if (left.HasContact || right.HasContact)
+                {
                     _touchdownHeight ??= _torso.Body.position.y;
+                    if (IsMouse)
+                        _mouseLandingCenter ??= (_leftFoot.Body.position + _rightFoot.Body.position) * .5f;
+                }
                 if (_scenario == Scenario.Lift)
                 {
                     CaptureLiftPlant(_leftFoot, left);
                     CaptureLiftPlant(_rightFoot, right);
                 }
-                else
+                else if (!IsMouse)
                 {
                     PinContact(_leftFoot, left);
                     PinContact(_rightFoot, right);
@@ -321,23 +327,36 @@ namespace FuXuanPet.Core.M0
             Quaternion correction = _torso.InitialRotation * Quaternion.Inverse(_torso.Body.rotation);
             correction.ToAngleAxis(out float angle, out Vector3 axis);
             Vector3 error = axis * (Mathf.DeltaAngle(0f, angle) * Mathf.Deg2Rad);
-            if (recovering)
+            if (!IsMouse || (!_grab.HasValue && !recovering))
             {
-                // Ease in the supporting torque and bound the desired rate. Physics still owns momentum.
-                Vector3 desiredRate = Vector3.ClampMagnitude(error * 3.5f, 2.4f);
-                Vector3 torque = (desiredRate - _torso.Body.angularVelocity) * (65f * drive);
-                if (_scenario == Scenario.Lift) torque.z = 0f;
-                _torso.Body.AddTorque(Vector3.ClampMagnitude(torque, 180f));
-            }
-            else
-            {
-                Vector3 torque = error * 180f - _torso.Body.angularVelocity * 24f;
-                _torso.Body.AddTorque(Vector3.ClampMagnitude(torque, 230f));
+                if (recovering)
+                {
+                    Vector3 desiredRate = Vector3.ClampMagnitude(error * 3.5f, 2.4f);
+                    Vector3 torque = (desiredRate - _torso.Body.angularVelocity) * (65f * drive);
+                    if (_scenario == Scenario.Lift) torque.z = 0f;
+                    _torso.Body.AddTorque(Vector3.ClampMagnitude(torque, 180f));
+                }
+                else
+                {
+                    Vector3 torque = error * 180f - _torso.Body.angularVelocity * 24f;
+                    _torso.Body.AddTorque(Vector3.ClampMagnitude(torque, 230f));
+                }
             }
 
             int support = (_leftFoot.Contacts.HasContact ? 1 : 0) + (_rightFoot.Contacts.HasContact ? 1 : 0);
             if (support == 0)
                 return;
+
+            if (IsMouse && recovering && _mouseLandingCenter.HasValue)
+            {
+                Vector3 stance = _mouseLandingCenter.Value;
+                Vector3 neutralStance = (_leftFoot.InitialPosition + _rightFoot.InitialPosition) * .5f;
+                SeatFootForLanding(_leftFoot, stance + _leftFoot.InitialPosition - neutralStance, drive);
+                SeatFootForLanding(_rightFoot, stance + _rightFoot.InitialPosition - neutralStance, drive);
+                Vector3 offset = Vector3.ProjectOnPlane(stance + _torsoStart - neutralStance - _torso.Body.position, Vector3.up);
+                Vector3 horizontal = Vector3.ProjectOnPlane(_torso.Body.velocity, Vector3.up);
+                _torso.Body.AddForce(Vector3.ClampMagnitude(offset * 820f - horizontal * 260f, 130f) * drive);
+            }
 
             // An extension motor pushes against the measured supporting feet. It cannot lift an airborne body.
             float extension = Mathf.Clamp((_torsoStart.y - _torso.Body.position.y) * 3100f -
@@ -348,6 +367,41 @@ namespace FuXuanPet.Core.M0
                 _leftFoot.Body.AddForce(-force / support);
             if (_rightFoot.Contacts.HasContact)
                 _rightFoot.Body.AddForce(-force / support);
+        }
+
+        private void StabilizeMousePelvis(bool supported)
+        {
+            // The shoulder pull applies a moment before contact, particularly when grabbed mid-stride.
+            // A bounded angular drive gives in to the pull while arresting bank before the first foot lands.
+            Rigidbody pelvis = _torso.Body;
+            Vector3 error = Vector3.Cross(pelvis.rotation * Vector3.up, Vector3.up);
+            if (_released)
+            {
+                Vector3 facing = Vector3.ProjectOnPlane(pelvis.rotation * Vector3.forward, Vector3.up);
+                float yawError = Vector3.SignedAngle(facing, _torso.InitialRotation * Vector3.forward, Vector3.up);
+                error += Vector3.up * (yawError * Mathf.Deg2Rad);
+            }
+            Vector3 acceleration = error * (supported ? 245f : 260f) - pelvis.angularVelocity * 30f;
+            pelvis.AddTorque(Vector3.ClampMagnitude(acceleration, 130f), ForceMode.Acceleration);
+        }
+
+        private void SeatFootForLanding(Segment foot, Vector3 stance, float drive)
+        {
+            Rigidbody sole = foot.Body;
+            Vector3 error = Vector3.Cross(sole.rotation * Vector3.up, Vector3.up);
+            Vector3 tiltSpeed = Vector3.ProjectOnPlane(sole.angularVelocity, Vector3.up);
+            sole.AddTorque(Vector3.ClampMagnitude(error * 190f - tiltSpeed * 24f, 120f) * drive, ForceMode.Acceleration);
+
+            // Guide the feet back into support without pinning the first collision point in three axes.
+            Vector3 offset = Vector3.ProjectOnPlane(stance - sole.position, Vector3.up);
+            Vector3 slip = Vector3.ProjectOnPlane(sole.velocity, Vector3.up);
+            sole.AddForce(Vector3.ClampMagnitude(offset * 510f - slip * 75f, 55f) * drive);
+            if (!foot.Contacts.HasContact)
+            {
+                float down = Mathf.Clamp((sole.position.y - _standingAnkleHeight + .008f) * 2650f + sole.velocity.y * 95f, 0f, 220f) * drive;
+                sole.AddForce(Vector3.down * down);
+                _torso.Body.AddForce(Vector3.up * down);
+            }
         }
 
         private void ApplyLiftRollControl(bool supported)
@@ -410,9 +464,11 @@ namespace FuXuanPet.Core.M0
             _previousDrive = strength;
             var drive = new JointDrive
             {
-                positionSpring = Mathf.Lerp(35f, 900f, strength),
-                positionDamper = Mathf.Lerp(7f, 45f, strength),
-                maximumForce = Mathf.Lerp(70f, 600f, strength)
+                // The captured desktop pose may be a stride. Allow contact forces to
+                // bend it back into a standing base instead of driving that stride into the floor.
+                positionSpring = Mathf.Lerp(35f, IsMouse && _released ? 200f : 900f, strength),
+                positionDamper = Mathf.Lerp(7f, IsMouse && _released ? 27f : 45f, strength),
+                maximumForce = Mathf.Lerp(70f, IsMouse && _released ? 155f : 600f, strength)
             };
             foreach (Segment segment in _legs)
                 segment.Joint.slerpDrive = drive;
@@ -442,7 +498,8 @@ namespace FuXuanPet.Core.M0
             {
                 bool steady = _supportAge >= LandingDriveRampSeconds && left.HasContact && right.HasContact &&
                     _torso.Body.velocity.sqrMagnitude < 0.12f &&
-                    Quaternion.Angle(_torso.Body.rotation, _torso.InitialRotation) < 15f;
+                    Quaternion.Angle(_torso.Body.rotation, _torso.InitialRotation) < 15f &&
+                    (!IsMouse || _torso.Body.angularVelocity.sqrMagnitude < 1f);
                 _settledSeconds = steady ? _settledSeconds + StepSeconds : 0f;
             }
             _previousCommit = _trace.Record("GrabProbeRuntime", "body_step_committed", age, _control.Current.Epoch,
@@ -523,7 +580,7 @@ namespace FuXuanPet.Core.M0
             }.ToString(Newtonsoft.Json.Formatting.None));
         }
 
-        public void PresentDesktop(float fixedRemainder, bool landingOwnsPose)
+        public void PresentDesktop(float fixedRemainder, bool sourceOwnsLimbs)
         {
             if (Current == null) return;
             _hasPresentedRoot = false;
@@ -537,8 +594,7 @@ namespace FuXuanPet.Core.M0
             _presentedRoot = new Pose(_origin + pelvis.position - delta * _torso.InitialPosition,
                 delta * _rootRotation);
             _hasPresentedRoot = true;
-            if (landingOwnsPose) return;
-            if (landingOwnsPose) return;
+            if (sourceOwnsLimbs) return;
             for (int i = 0; i < _legs.Length; i++)
             {
                 Segment segment = _legs[i];

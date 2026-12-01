@@ -67,7 +67,7 @@ namespace FuXuanPet.Core.M1
         private double _presentationTime;
         public DesktopLandingFeed Contact { get; }
         public M1LocomotionDemo Travel { get; private set; }
-        public bool LandingOwnsPose => _landingBridge != null && Contact.Landed;
+        public bool LandingOwnsPose => Contact.Landed && LandingPlaying;
         public bool LandingPlaying => _landingBridge?.IsPlaying ?? false;
         public bool HasPose => LandingOwnsPose || Travel != null;
 

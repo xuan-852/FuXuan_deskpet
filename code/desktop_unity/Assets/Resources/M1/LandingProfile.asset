@@ -42,7 +42,7 @@ MonoBehaviour:
   quietImpact: 0.65
   fullImpact: 3.45
   fullDrop: 0.68
-  grabRadiusOfHeight: 0.036
+  grabRadiusOfHeight: 0.105
   shoulderTowardsChest: 0.24
   collarRise: 0.09
   collarDepth: 0.045

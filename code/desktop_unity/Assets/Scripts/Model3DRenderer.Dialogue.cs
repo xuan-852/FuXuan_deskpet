@@ -38,12 +38,12 @@ public partial class Model3DRenderer
         return false;
     }
 
-    private bool BeginDialogueRecall(double now, string source, bool observationPreempted)
+    private bool BeginDialogueRecall(double now, string source, bool observationPreempted, bool returningFromEdge)
     {
         if (_dialogueSuppressed || (_pet?.isDragging ?? true) || !(_pet?.onGround ?? false) ||
             _m0GrabProbe != null || _m0AttentionProbe != null || _m1LandingDemo != null || _m12Locomotion != null)
             return false;
-        if (!observationPreempted && !DialogueOwnsAttention && source != "local shortcut") return false;
+        if (!observationPreempted && !DialogueOwnsAttention && !returningFromEdge && source != "local shortcut") return false;
         if (!EnsureDialogue() || _dialogueBubble.IsShowingHighPriority) return false;
         string[] lines = expressionProfile.localLines;
         if (lines == null || lines.Length == 0) return false;

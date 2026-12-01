@@ -8,6 +8,7 @@ public sealed class BodyPoseCommit : MonoBehaviour
     private readonly PoseFrame _base = new PoseFrame();
     public Animator Rig { get; private set; }
     public IPoseSource Source { get; set; }
+    internal event System.Action<IPoseSource> PoseCommitted;
     internal bool PresentingSeed { get; set; }
     private readonly List<IPoseLayer> _layers = new List<IPoseLayer>();
 
@@ -52,6 +53,7 @@ public sealed class BodyPoseCommit : MonoBehaviour
         }
         if (Frame.HasRootPose) transform.SetPositionAndRotation(Frame.RootWorldPosition, Frame.RootWorldRotation);
         Frame.Commit();
+        PoseCommitted?.Invoke(source ?? Source);
     }
 
     private void CaptureBaseFrame()

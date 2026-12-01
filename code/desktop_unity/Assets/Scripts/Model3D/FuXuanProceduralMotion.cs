@@ -36,6 +36,10 @@ public class FuXuanProceduralMotion : MonoBehaviour, IPoseSource
     private readonly Dictionary<Transform, HumanBodyBones> _humanBones = new Dictionary<Transform, HumanBodyBones>();
     private readonly Dictionary<HumanBodyBones, Quaternion> _pendingPose = new Dictionary<HumanBodyBones, Quaternion>();
     private bool _usePoseCommit;
+    private BodyPoseCommit _poseCommit;
+    private Vector3 _restLeftArmInChest, _restRightArmInChest;
+    private Quaternion _rootAxesInChest;
+    private float _committedSleeveWalk;
     private bool _directClipWasActive;
     private static readonly string[] SleeveAnchors =
     {
@@ -103,9 +107,11 @@ public class FuXuanProceduralMotion : MonoBehaviour, IPoseSource
         _humanBones.Clear();
         _pendingPose.Clear();
         _directClipWasActive = false;
+        if (_poseCommit != null) _poseCommit.PoseCommitted -= ApplyCommittedSleeves;
         _modelRoot = modelRoot != null ? modelRoot.transform : null;
+        _poseCommit = _modelRoot != null ? _modelRoot.GetComponent<BodyPoseCommit>() : null;
+        _usePoseCommit = _poseCommit != null;
         if (_modelRoot == null) return;
-        _usePoseCommit = _modelRoot.GetComponent<BodyPoseCommit>() != null;
 
         foreach (Transform tr in _modelRoot.GetComponentsInChildren<Transform>(true))
         {
@@ -149,6 +155,7 @@ public class FuXuanProceduralMotion : MonoBehaviour, IPoseSource
             ApplyDesktopHairPose();
             _styledHairRoot = _modelRoot;
         }
+        BindCommittedSleeves();
     }
 
     // 保持官方崩铁符玄原模匀称头身比与无剪切肢体比例（躯干/双腿严格 1.0 等比，杜绝抬臂拉长变形；头部仅做微幅等比 1.05 增强桌面清晰度）
@@ -193,9 +200,15 @@ public class FuXuanProceduralMotion : MonoBehaviour, IPoseSource
             head.Transform.localScale = new Vector3(profile.headScaleX, profile.headScaleY, profile.headScaleZ);
     }
 
-    // 柔和整理前刘海，并轻度舒展双马尾、侧发与后摆燕尾裙片（保留自然垂坠余量交由 SpringBone 物理驱动）
     private void ApplyDesktopHairPose()
     {
+        // Keep the brooch base clear of the bodice. The solver handles its tassels.
+        if (_bones.TryGetValue("胸星盤1", out var chestGem) && chestGem.Transform != null && chestGem.Transform.parent != null)
+        {
+            Vector3 pushFwd = _modelRoot.TransformVector(_localCharForward * 0.004f);
+            chestGem.Transform.localPosition += chestGem.Transform.parent.InverseTransformVector(pushFwd);
+        }
+
         Vector3 lift = _modelRoot.TransformVector(_localCharUp * FringeLiftMeters);
         foreach (string name in FringeRoots)
         {
@@ -204,30 +217,157 @@ public class FuXuanProceduralMotion : MonoBehaviour, IPoseSource
                 fringe.localPosition += fringe.parent.InverseTransformVector(lift);
         }
 
+        Vector3 charDown = _modelRoot.TransformDirection(-_localCharUp).normalized;
+        Vector3 charLeft = _modelRoot.TransformDirection(_localCharLeft).normalized;
+        Vector3 charBack = _modelRoot.TransformDirection(-_localCharForward).normalized;
+
+        // 1. 精准世界空间重塑裙摆钟形蓬松廓形（对齐 Live2D 紫白莲瓣 + 燕尾大摆的蓬松仙气剪影，且斜侧 -35° 无鸭尾后撅）
+        ShapeSkirtBellChain(4,  charDown,  charLeft, charBack, 0.30f, 0.44f, 0.04f, 0.07f, 8);
+        ShapeSkirtBellChain(5,  charDown,  charLeft, charBack, 0.38f, 0.52f, 0.06f, 0.10f, 8);
+        ShapeSkirtBellChain(6,  charDown,  charLeft, charBack, 0.42f, 0.56f, 0.10f, 0.14f, 10);
+        ShapeSkirtBellChain(7,  charDown,  charLeft, charBack, 0.36f, 0.48f, 0.13f, 0.16f, 11);
+        ShapeSkirtBellChain(8,  charDown,  charLeft, charBack, 0.24f, 0.32f, 0.14f, 0.16f, 14);
+        ShapeSkirtBellChain(9,  charDown,  charLeft, charBack, 0.12f, 0.16f, 0.14f, 0.16f, 14);
+        ShapeSkirtBellChain(10, charDown,  charLeft, charBack, 0.00f, 0.00f, 0.13f, 0.14f, 9);
+        ShapeSkirtBellChain(11, charDown, -charLeft, charBack, 0.12f, 0.16f, 0.14f, 0.16f, 14);
+        ShapeSkirtBellChain(12, charDown, -charLeft, charBack, 0.24f, 0.32f, 0.14f, 0.16f, 14);
+        ShapeSkirtBellChain(13, charDown, -charLeft, charBack, 0.36f, 0.48f, 0.13f, 0.16f, 11);
+        ShapeSkirtBellChain(14, charDown, -charLeft, charBack, 0.42f, 0.56f, 0.10f, 0.14f, 10);
+        ShapeSkirtBellChain(15, charDown, -charLeft, charBack, 0.38f, 0.52f, 0.06f, 0.10f, 8);
+        ShapeSkirtBellChain(16, charDown, -charLeft, charBack, 0.30f, 0.44f, 0.04f, 0.07f, 8);
+
+        // 2. 解开原模背后交叉内收的紫金菱形宽袖大摆（袖_0_1..15_1）与仙女长飘带（袖飄帶_0_1..14_1），
+        //    按 Live2D 钟形大摆比例向左右舒展（正面两侧清晰可见紫金菱形袖角、垂穗与半透粉紫长飘带！）
+        ShapeNamedRibbonChain("袖_", "_1.L", 16, charDown,  charLeft, charBack, 0.42f, 0.62f, 0.10f, 0.14f);
+        ShapeNamedRibbonChain("袖_", "_1.R", 16, charDown, -charLeft, charBack, 0.42f, 0.62f, 0.10f, 0.14f);
+        ShapeNamedRibbonChain("袖飄帶_", "_1.L", 14, charDown,  charLeft, charBack, 0.58f, 0.84f, 0.12f, 0.16f);
+        ShapeNamedRibbonChain("袖飄帶_", "_1.R", 14, charDown, -charLeft, charBack, 0.58f, 0.84f, 0.12f, 0.16f);
+
+        // 3. 粉色长双马尾（馬尾_0_1..17_1）向两侧柔和外展，正面在双肩与双肘外侧铺出柔和粉色发翼（对齐 Live2D）
+        ShapeNamedRibbonChain("馬尾_", "_1.L", 17, charDown,  charLeft, charBack, 0.34f, 0.46f, 0.09f, 0.12f);
+        ShapeNamedRibbonChain("馬尾_", "_1.R", 17, charDown, -charLeft, charBack, 0.34f, 0.46f, 0.09f, 0.12f);
+
         Vector3 spreadAxis = _modelRoot.TransformDirection(Vector3.Cross(-_localCharUp, _localCharLeft));
-        SpreadHairRoot("馬尾_0_1.L", spreadAxis, TwintailSpreadDeg);
-        SpreadHairRoot("馬尾_0_1.R", -spreadAxis, TwintailSpreadDeg);
         SpreadHairRoot("側長髮_0_1.L", spreadAxis, SideHairSpreadDeg);
         SpreadHairRoot("側長髮_0_1.R", -spreadAxis, SideHairSpreadDeg);
+    }
 
-        // 保留后摆紫色燕尾裙的柔和 A 字立体裙廓，避免贴腿塌瘪，便于舞蹈转体与踢腿时像芙宁娜燕尾一样自然荡开
-        SpreadHairRoot("裙_0_6", spreadAxis, OuterSkirtSpreadDeg);
-        SpreadHairRoot("裙_0_7", spreadAxis, InnerSkirtSpreadDeg);
-        SpreadHairRoot("裙_0_8", spreadAxis, InnerSkirtSpreadDeg);
-        SpreadHairRoot("裙_0_9", spreadAxis, OuterSkirtSpreadDeg);
+    private void ShapeSkirtBellChain(
+        int col, Vector3 down, Vector3 outSide, Vector3 back,
+        float outStart, float outEnd, float backStart, float backEnd, int maxSeg)
+    {
+        for (int seg = 0; seg < maxSeg; seg++)
+        {
+            Transform tr = FindDressedBone($"裙_{seg}_{col}");
+            Transform child = FindDressedBone($"裙_{seg + 1}_{col}");
+            if (tr == null || child == null) break;
+            float t = maxSeg > 1 ? seg / (float)(maxSeg - 1) : 0f;
+            Vector3 curDir = (child.position - tr.position).normalized;
+            if (curDir.sqrMagnitude < 1e-6f) continue;
+            Vector3 targetDir = (down + outSide * Mathf.Lerp(outStart, outEnd, t) + back * Mathf.Lerp(backStart, backEnd, t)).normalized;
+            tr.rotation = Quaternion.FromToRotation(curDir, targetDir) * tr.rotation;
+            RememberDressedRotation(tr);
+        }
+    }
 
-        SpreadHairRoot("裙_0_14", -spreadAxis, OuterSkirtSpreadDeg);
-        SpreadHairRoot("裙_0_13", -spreadAxis, InnerSkirtSpreadDeg);
-        SpreadHairRoot("裙_0_12", -spreadAxis, InnerSkirtSpreadDeg);
-        SpreadHairRoot("裙_0_11", -spreadAxis, OuterSkirtSpreadDeg);
+    private void ShapeNamedRibbonChain(
+        string prefix, string suffix, int maxSeg, Vector3 down, Vector3 outSide, Vector3 back,
+        float outStart, float outEnd, float backStart, float backEnd)
+    {
+        for (int seg = 0; seg < maxSeg; seg++)
+        {
+            Transform tr = FindDressedBone($"{prefix}{seg}{suffix}");
+            Transform child = FindDressedBone($"{prefix}{seg + 1}{suffix}");
+            if (tr == null || child == null) break;
+            float t = maxSeg > 1 ? seg / (float)(maxSeg - 1) : 0f;
+            Vector3 curDir = (child.position - tr.position).normalized;
+            if (curDir.sqrMagnitude < 1e-6f) continue;
+            Vector3 targetDir = (down + outSide * Mathf.Lerp(outStart, outEnd, t) + back * Mathf.Lerp(backStart, backEnd, t)).normalized;
+            tr.rotation = Quaternion.FromToRotation(curDir, targetDir) * tr.rotation;
+            RememberDressedRotation(tr);
+        }
     }
 
     private void SpreadHairRoot(string name, Vector3 axis, float degrees)
     {
         Transform hair = FindRecursive(_modelRoot, name);
-        if (hair != null && hair.parent != null)
-            hair.localRotation = Quaternion.AngleAxis(degrees, hair.parent.InverseTransformDirection(axis))
-                * hair.localRotation;
+        if (hair == null || hair.parent == null) return;
+        hair.localRotation = Quaternion.AngleAxis(degrees, hair.parent.InverseTransformDirection(axis))
+            * hair.localRotation;
+        RememberDressedRotation(hair);
+    }
+
+    private Transform FindDressedBone(string name) => _allTransforms.TryGetValue(name, out Transform bone) ? bone : null;
+
+    private void RememberDressedRotation(Transform bone)
+    {
+        _allRestRotations[bone.name] = bone.localRotation;
+        if (!_bones.TryGetValue(bone.name, out BoneBinding binding)) return;
+        binding.RestLocalRotation = bone.localRotation;
+        _bones[bone.name] = binding;
+    }
+
+    private void BindCommittedSleeves()
+    {
+        if (!_usePoseCommit || !_bones.TryGetValue("上半身2", out BoneBinding chest)) return;
+        _restLeftArmInChest = ArmInChest(chest.Transform, "腕.L", "ひじ.L");
+        _restRightArmInChest = ArmInChest(chest.Transform, "腕.R", "ひじ.R");
+        _rootAxesInChest = Quaternion.Inverse(chest.Transform.rotation) * _modelRoot.rotation;
+        _poseCommit.PoseCommitted += ApplyCommittedSleeves;
+    }
+
+    private Vector3 ArmInChest(Transform chest, string armName, string elbowName)
+    {
+        if (!_bones.TryGetValue(armName, out BoneBinding arm) || !_bones.TryGetValue(elbowName, out BoneBinding elbow))
+            return Vector3.zero;
+        return chest.InverseTransformDirection(elbow.Transform.position - arm.Transform.position).normalized;
+    }
+
+    private void ApplyCommittedSleeves(IPoseSource source)
+    {
+        // Direct dance clips retain their existing gravity blend. Every other
+        // source uses the chest and arms actually committed this frame.
+        if (ReferenceEquals(source, this) && (_motionDirector?.ExternalMotionWeight ?? 0f) > .001f) return;
+        if (!_bones.TryGetValue("上半身2", out BoneBinding chest)) return;
+        Quaternion axes = chest.Transform.rotation * _rootAxesInChest;
+        Vector3 leftAxis = axes * _localLeftArmLowerAxis;
+        Vector3 rightAxis = axes * _localRightArmLowerAxis;
+        Vector3 up = axes * _localCharUp;
+        Vector3 left = axes * _localCharLeft;
+        Vector3 forward = axes * _localCharForward;
+        float lowerLeft = ArmLowering(chest.Transform, _restLeftArmInChest, "腕.L", "ひじ.L", leftAxis);
+        float lowerRight = ArmLowering(chest.Transform, _restRightArmInChest, "腕.R", "ひじ.R", rightAxis);
+        _committedSleeveWalk = Mathf.MoveTowards(_committedSleeveWalk, CurrentMode == MotionMode.Walk ? 1f : 0f,
+            Time.deltaTime * 6.5f);
+        float walk = ReferenceEquals(source, this) ? _walkBlend : _committedSleeveWalk;
+        float idle = (1f - walk) * (CurrentMode == MotionMode.DragOrAirborne ? 0f : 1f);
+        ApplySleeveOffsets(leftAxis, rightAxis, Vector3.Cross(Vector3.down, forward).normalized, Vector3.Cross(-up, left),
+            lowerLeft, lowerRight, walk, idle);
+    }
+
+    private float ArmLowering(Transform chest, Vector3 rest, string arm, string elbow, Vector3 axis)
+    {
+        Vector3 current = ArmInChest(chest, arm, elbow);
+        return Vector3.SignedAngle(Vector3.ProjectOnPlane(chest.TransformDirection(rest), axis),
+            Vector3.ProjectOnPlane(chest.TransformDirection(current), axis), axis);
+    }
+
+    private void ApplySleeveOffsets(Vector3 leftAxis, Vector3 rightAxis, Vector3 pitchAxis, Vector3 spreadAxis,
+        float leftLowering, float rightLowering, float walk, float idle)
+    {
+        float sleeveSpread = 8f * idle;
+        float ribbonSpread = 10f * idle;
+        float left = Mathf.Clamp(leftLowering, -18f, 38f);
+        float right = Mathf.Clamp(rightLowering, -18f, 38f);
+        ApplyAxisRotations("袖_0_1.L", leftAxis, -left * 0.88f, pitchAxis, 10f - walk * 4f, spreadAxis, sleeveSpread);
+        ApplyAxisRotations("袖_0_1.R", rightAxis, -right * 0.88f, pitchAxis, 10f - walk * 4f, -spreadAxis, sleeveSpread);
+        ApplyAxisRotations("袖飄帶_0_1.L", leftAxis, -left * 0.94f, pitchAxis, 14f - walk * 5f, spreadAxis, ribbonSpread);
+        ApplyAxisRotations("袖飄帶_0_1.R", rightAxis, -right * 0.94f, pitchAxis, 14f - walk * 5f, -spreadAxis, ribbonSpread);
+    }
+
+    private void OnDestroy()
+    {
+        if (_poseCommit != null) _poseCommit.PoseCommitted -= ApplyCommittedSleeves;
     }
 
     private void CalibrateCharacterAxes()
@@ -515,16 +655,9 @@ public class FuXuanProceduralMotion : MonoBehaviour, IPoseSource
         ApplyAxisRotations("腕.L", armDownL, lowerDegL, legFwdAxis, armFwdL, armAcrossL, armAcrossDegL);
         ApplyAxisRotations("腕.R", armDownR, lowerDegR, legFwdAxis, armFwdR, armAcrossR, armAcrossDegR);
 
-        // 背后袖摆（袖_0_1）与仙女飘带（袖飄帶_0_1）肩角补偿
-        Vector3 leftSpreadAxis = Vector3.Cross(-charUp, charLeft);
-        float sleeveSpread = 8f * idleBlend;
-        float ribbonSpread = 10f * idleBlend;
-        float sleeveCompL = Mathf.Clamp(lowerDegL, -18f, 38f);
-        float sleeveCompR = Mathf.Clamp(lowerDegR, -18f, 38f);
-        ApplyAxisRotations("袖_0_1.L", armDownL, -sleeveCompL * 0.88f, legFwdAxis, (10f - _walkBlend * 4f), leftSpreadAxis, sleeveSpread);
-        ApplyAxisRotations("袖_0_1.R", armDownR, -sleeveCompR * 0.88f, legFwdAxis, (10f - _walkBlend * 4f), -leftSpreadAxis, sleeveSpread);
-        ApplyAxisRotations("袖飄帶_0_1.L", armDownL, -sleeveCompL * 0.94f, legFwdAxis, (14f - _walkBlend * 5f), leftSpreadAxis, ribbonSpread);
-        ApplyAxisRotations("袖飄帶_0_1.R", armDownR, -sleeveCompR * 0.94f, legFwdAxis, (14f - _walkBlend * 5f), -leftSpreadAxis, ribbonSpread);
+        if (!_usePoseCommit || (_motionDirector?.ExternalMotionWeight ?? 0f) > .001f)
+            ApplySleeveOffsets(armDownL, armDownR, legFwdAxis, Vector3.Cross(-charUp, charLeft),
+                lowerDegL, lowerDegR, _walkBlend, idleBlend);
 
         // 手肘与手腕（elbowAcross 改用 ±tiltLeftAxis = Cross(±charLeft, charUp)，
         // 让抬臂时的前臂精确向头顶/下巴/胸前自然收折，绝不外撇）

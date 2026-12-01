@@ -10,6 +10,7 @@ public partial class Model3DRenderer
     private bool _desktopGrab;
     private bool _desktopGrabFinished;
     private bool _desktopGrabPresentedFinalFrame;
+    private bool _desktopGrabPoseReturned;
     private bool _desktopTravelWriterWasEnabled;
     private int _desktopTravelStartX, _desktopTravelGoalX, _desktopTravelSign;
     private float _desktopTravelStartWorldX, _desktopTravelPixelsPerMeter;
@@ -95,8 +96,8 @@ public partial class Model3DRenderer
         }
 
         var travel = _desktopActions.Travel;
-        int direction = !_pet.isPaused && !ScreenOwnsPose && !DialogueOwnsAttention ?
-            System.Math.Sign(_pet.petVx) : 0;
+        int direction = !_pet.isPaused && (StageReturnInProgress || (!ScreenOwnsPose && !DialogueOwnsAttention))
+            ? System.Math.Sign(_pet.petVx) : 0;
         if (travel == null)
         {
             if (direction == 0 || locomotionProfile == null) return;
@@ -178,6 +179,16 @@ public partial class Model3DRenderer
     {
         if (!_overlayOwnerActive || _desktopActions == null) return;
         _desktopActions.UpdatePose(Time.deltaTime, FixedFrameRemainder(), Time.realtimeSinceStartupAsDouble);
+        if (!_desktopGrab || !_desktopActions.Contact.Landed || _desktopActions.LandingOwnsPose) return;
+
+        if (!_desktopGrabPoseReturned)
+        {
+            _brain?.ResumeVisiblePose(Mathf.DeltaAngle(_frontFacingYaw, _modelRoot.transform.eulerAngles.y));
+            _desktopGrabPoseReturned = true;
+            if (_v1ReviewHold) Debug.Log("[V1] landing pose returned");
+            return;
+        }
+        _brain?.Source.Advance(Time.deltaTime);
     }
 
     private void UpdateBodyPoseSource()
@@ -186,7 +197,8 @@ public partial class Model3DRenderer
 
         IPoseSource source = _proceduralMotion;
         if (_desktopGrab && _m0GrabProbe != null)
-            source = _desktopActions.LandingOwnsPose ? _desktopGrabLandingPoseSource : _m0GrabProbe;
+            source = _desktopActions.LandingOwnsPose || _desktopGrabPoseReturned
+                ? _desktopGrabLandingPoseSource : _m0GrabProbe;
         else if (_m0GrabProbe != null)
             source = _m0GrabProbe;
         else if (_m1LandingDemo != null && _m1LandingBridge != null)
@@ -210,8 +222,12 @@ public partial class Model3DRenderer
         public void WritePose(PoseFrame frame)
         {
             _owner._m0GrabProbe?.WriteRootPose(frame);
-            if (_owner._desktopActions != null && _owner._desktopActions.LandingOwnsPose)
+            if (_owner._desktopActions.LandingOwnsPose)
                 _owner._desktopActions.WritePose(frame);
+            else if (_owner._brain != null)
+                _owner._brain.WritePose(frame);
+            else
+                _owner._proceduralMotion.WritePose(frame);
         }
     }
 
@@ -228,10 +244,12 @@ public partial class Model3DRenderer
         var token = _screenAttention?.CurrentControl ?? default;
         source.ObserveControl(token);
         if (_bodyPoseCommit.PresentingSeed) return;
-        int sign = _pet.isPaused || ScreenOwnsPose || DialogueOwnsAttention ? 0 : System.Math.Sign(_pet.petVx);
+        bool returningToStage = StageReturnInProgress;
+        int sign = !_pet.isPaused && (returningToStage || (!ScreenOwnsPose && !DialogueOwnsAttention))
+            ? System.Math.Sign(_pet.petVx) : 0;
         if (sign != 0 && (sign != _brainDirection || _stageGoalX.HasValue))
             _brainGoal = _stageGoalX ?? ResolveDesktopTravelGoal(StageSpace, StageCenter, sign);
-        bool edgeAdjustment = sign == 0 && _stageSide != StageSide.Inside && !_stageGoalX.HasValue &&
+        bool edgeAdjustment = !returningToStage && sign == 0 && _stageSide != StageSide.Inside && !_stageGoalX.HasValue &&
             _stageReturnSide == StageSide.Inside && !DialogueActive;
         if (edgeAdjustment)
         {
@@ -241,10 +259,10 @@ public partial class Model3DRenderer
             sign = System.Math.Sign(_brainGoal - StageCenter);
         }
         _brainDirection = sign;
-        float yaw = ScreenOwnsPose ? _brainObservationYaw : -sign * locomotionProfile.travelFacing;
+        float yaw = ScreenOwnsPose && !returningToStage ? _brainObservationYaw : -sign * locomotionProfile.travelFacing;
         Vector3 velocity = sign == 0 ? Vector3.zero : Quaternion.Euler(0, yaw, 0) * Vector3.forward * locomotionProfile.walkSpeed;
         if (edgeAdjustment) velocity = Vector3.left * sign * locomotionProfile.walkSpeed;
-        source.Submit(new LocomotionIntent(velocity, yaw, token.Epoch));
+        source.Submit(new LocomotionIntent(velocity, yaw, token.Epoch, returningToStage));
         source.Advance(Time.fixedDeltaTime);
         ActionChunk motion = source.Current;
         float ppm = FuXuan3DDefaults.BasePixelHeight * modelScale / _modelHeightMeters;
@@ -282,7 +300,7 @@ public partial class Model3DRenderer
     {
         if (!_desktopGrab) return;
         _desktopActions.EndGrab();
-        _desktopGrab = _desktopGrabFinished = _desktopGrabPresentedFinalFrame = false;
+        _desktopGrab = _desktopGrabFinished = _desktopGrabPresentedFinalFrame = _desktopGrabPoseReturned = false;
         _brainActive = false;
         _smoothYaw = _modelRoot != null ? _modelRoot.transform.eulerAngles.y : _smoothYaw;
         if (_v1ReviewHold) Debug.Log("[V1] desktop grab recovered");

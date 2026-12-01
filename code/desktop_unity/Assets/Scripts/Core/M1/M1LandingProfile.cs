@@ -16,7 +16,7 @@ namespace FuXuanPet.Core.M1
         [Min(.01f)] public float fullImpact = 3.45f;
         [Min(.01f)] public float fullDrop = .68f;
         [Header("Desktop grab anchors")]
-        [Range(.001f, .2f)] public float grabRadiusOfHeight = .036f;
+        [Range(.001f, .2f)] public float grabRadiusOfHeight = .105f;
         [Range(0f, 1f)] public float shoulderTowardsChest = .24f;
         [Min(0f)] public float collarRise = .09f;
         [Min(0f)] public float collarDepth = .045f;

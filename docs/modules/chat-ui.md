@@ -64,6 +64,7 @@
 - `ChatBubble` 保留现有的提醒、审批和回复入口。3D 本地台词向同一组件提供 `DialoguePerformance`，气泡读取可见文本和透明度，嘴型读取同一时序的形态权重。标点暂停和末字闭口由同一状态推进，文本在末字后继续停留供阅读。
 - 原有高优先级提示可以占用气泡，此时本地表情与口型淡出。被抓取或再次呼唤时，现有气泡同帧接收取消或替换后的状态。
 - Windows Player 将原有 IMGUI 气泡绘制到局部 RT，再用 `NativeLive2DOverlay` 显示。`DialogueBubbleView.cs` 及其 `.meta` 已移除。
+- **2026-12-01 高分屏排版与字体可读性验证**：`ChatBubble.cs` 已改为按整句预测量自适应宽高（短句紧凑单行水平垂直居中，长句按约角色宽 1.75 倍上限自动折行并严格对称上下 Padding 10~12px / 左右 16~20px，多行块垂直居中且打字机输出零跳动；移除 `ExpressionProfile.bubbleHeight` 刚性底高下限）；字号随 DPI/分辨率/角色缩放自适应（`ExpressionProfile.asset` 基准字号 `17`，2560×1600 实测 `26px`），优先选用 `customFont` 资产替换入口、缺省回退清晰系统中文字体（`Microsoft YaHei UI` 等），外框、圆角和尾标使用 SDF 抗锯齿，降低外围星点、角饰与多行时顶部装饰线的亮度，叠加柔暖白文字轻投影。测试模式新增 `@@sim:bubble:<文本>` / `@@sim:bubble:clear` / `@@sim:bubble-snapshot:<名>`；`build.ps1 -RunTests`（P0-4 独立提交时 468 项，464 通过、4 跳过、0 失败，`ChatBubbleLayoutTests` 两项通过）与 1:1 原像素实机截图（`logs/build/goal_audit/m5a1-bubble-closeup.png`）已验证。
 
 ### 2.3 像素头像（RightPanel）
 

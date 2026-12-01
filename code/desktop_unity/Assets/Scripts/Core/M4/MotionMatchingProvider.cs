@@ -10,11 +10,17 @@ namespace FuXuanPet.Core.M4
         public readonly Vector3 Velocity;
         public readonly float Facing;
         public readonly long Epoch;
+        internal readonly bool IsStageReturn;
+
         public LocomotionIntent(Vector3 velocity, float facing, long epoch)
+            : this(velocity, facing, epoch, false) { }
+
+        internal LocomotionIntent(Vector3 velocity, float facing, long epoch, bool isStageReturn)
         {
             Velocity = new Vector3(velocity.x, 0, velocity.z);
             Facing = facing;
             Epoch = epoch;
+            IsStageReturn = isStageReturn;
         }
     }
 
@@ -135,7 +141,9 @@ namespace FuXuanPet.Core.M4
 
         public bool Submit(LocomotionIntent intent)
         {
-            if (intent.Epoch != _control.Epoch || _control.Authority != ControlAuthority.Autonomous)
+            bool authorized = _control.Authority == ControlAuthority.Autonomous ||
+                (intent.IsStageReturn && _control.Authority == ControlAuthority.UserDirectCall);
+            if (intent.Epoch != _control.Epoch || !authorized)
                 return false;
             float settled = _profile.settledSpeed;
             bool starting = _request.Velocity.sqrMagnitude <= settled * settled &&

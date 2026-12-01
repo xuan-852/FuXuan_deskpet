@@ -2,6 +2,7 @@
 using System.IO;
 using FuXuanPet.Core.M0;
 using FuXuanPet.Core.M2;
+using FuXuanPet.Core.M3;
 using UnityEngine;
 
 public partial class Model3DRenderer
@@ -75,8 +76,9 @@ public partial class Model3DRenderer
         if (_screenAttention == null || _pet == null || _pet.isDragging || _m0GrabProbe != null) return false;
         double now = Time.realtimeSinceStartupAsDouble;
         bool preempted = _screenAttention.Call(now, source);
-        bool dialogueStarted = BeginDialogueRecall(now, source, preempted);
-        if (!preempted && !dialogueStarted) return false;
+        bool returningFromEdge = _stageSide != StageSide.Inside;
+        bool dialogueStarted = BeginDialogueRecall(now, source, preempted, returningFromEdge);
+        if (!preempted && !dialogueStarted && !returningFromEdge) return false;
         if (_brain != null) _pet.StartGroundTask(DesktopPet.GroundTask.StopTime);
         RequestStageReturn();
         _lookAtController.SetScreenObservation(Vector2.zero, true);

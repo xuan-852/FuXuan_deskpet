@@ -24,6 +24,18 @@ public class DragHandler : MonoBehaviour
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetWindowRect(System.IntPtr hWnd, out RECT lpRect);
 
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out POINT point);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
+
+    private const int VK_LBUTTON = 0x01;
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X; public int Y; }
+#endif
+
     private static readonly System.IntPtr HWND_TOPMOST = new System.IntPtr(-1);
     private const uint SWP_NOSIZE = 0x0001;
     private const uint SWP_NOACTIVATE = 0x0010;
@@ -114,6 +126,16 @@ public class DragHandler : MonoBehaviour
 
     private void Update()
     {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        // A taskbar or another window can consume WM_LBUTTONUP. Check before
+        // the panel and pause branches have a chance to return.
+        if (HasPointerInteraction && RecoverLostLeftButtonUp(
+                (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0, Input.GetMouseButtonUp(0)))
+        {
+            if (ChatManager.IsTestMode) Debug.Log("[DragHandler] native left release recovered");
+            return;
+        }
+#endif
         // ★ 动态刷新 BallPanel / RightPanel 引用（可能在 Start 之后才被添加）
         if (_ballPanel == null)
         {
@@ -196,11 +218,8 @@ public class DragHandler : MonoBehaviour
         {
             // Pause can arrive while the physical mouse button is still held.
             // Abort without throwing so a later frame cannot resume a stale candidate.
-            if (_isClickCandidate || _isDragging)
-            {
+            if (HasPointerInteraction)
                 AbortPointerInteraction();
-                _window?.SetClickThrough(true);
-            }
             UpdateEyeFollow();
             return;
         }
@@ -431,57 +450,23 @@ public class DragHandler : MonoBehaviour
             _m0PointerModel.MoveM0MouseGrab(mousePos);
             return;
         }
-        if (!_isDragging && deltaFromStart.magnitude >= dragThreshold)
+        if (!_isDragging && deltaFromStart.sqrMagnitude >= (float)dragThreshold * dragThreshold)
         {
-            Model3DRenderer model = _renderer as Model3DRenderer;
-            if (_renderer is HybridRenderer m0Hybrid && m0Hybrid.IsUsing3D)
-                model = m0Hybrid.model3DRenderer;
-            if (model != null && model.UsesM0MouseGrab)
+            Model3DRenderer model = ActiveStageModel;
+            if (model != null && _m0Anchor.HasValue &&
+                model.TryStartM0MouseGrab(_dragStartMouse, _m0Anchor.Value))
             {
-                if (_m0Anchor.HasValue && model.TryStartM0MouseGrab(_dragStartMouse, _m0Anchor.Value))
-                {
-                    _m0PointerModel = model;
-                    model.MoveM0MouseGrab(mousePos);
-                }
+                _m0PointerModel = model;
+                model.MoveM0MouseGrab(mousePos);
                 return;
             }
-        }
-        if (!_isDragging && deltaFromStart.magnitude >= dragThreshold)
-        {
-            Live2DRenderer live2DRenderer = _renderer as Live2DRenderer;
-            if (_renderer is HybridRenderer hybrid && !hybrid.IsUsing3D)
-                live2DRenderer = hybrid.live2DRenderer;
-            bool handedOffWalking = live2DRenderer != null
-                && live2DRenderer.TryHandoffWalkingToDragResponse(
-                    DragInputOwner, out _dragInputLease);
-            string interruptReason = null;
-            bool interruptedAction = false;
-            if (!handedOffWalking && live2DRenderer != null)
+
+            if (model == null && !TryAcquireLive2DDrag())
             {
-                interruptedAction = live2DRenderer.TryInterruptForDrag(
-                    DragInputOwner, out _dragInputLease, out interruptReason);
-            }
-            if (!handedOffWalking && !interruptedAction
-                && (_inputCoordinatorHost == null
-                    || !_inputCoordinatorHost.TryBeginDragResponse(
-                        DragInputOwner, out _dragInputLease)))
-            {
-                Debug.Log("[DragHandler] 拖动已拒绝：drag-response 输入租约被占用"
-                    + (string.IsNullOrEmpty(interruptReason) ? "" : ", reason=" + interruptReason));
                 _isClickCandidate = false;
                 return;
             }
 
-            if (handedOffWalking)
-            {
-                Debug.Log("[DragHandoff] walking-to-drag accepted");
-                Debug.Log("[DragHandler] walking input handed off; drag started");
-            }
-            else if (interruptedAction)
-            {
-                Debug.Log("[DragInterrupt] action-to-drag accepted: " + interruptReason);
-                Debug.Log("[DragHandler] action interrupted; drag started: " + interruptReason);
-            }
             _isDragging = true;
             _pet.isDragging = true;
             _activeDragCorrelation = "drag-" + (++_interactionSequence).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -510,6 +495,44 @@ public class DragHandler : MonoBehaviour
         _lastMousePos = mousePos;
     }
 
+    private bool TryAcquireLive2DDrag()
+    {
+        Live2DRenderer live2DRenderer = _renderer as Live2DRenderer;
+        if (_renderer is HybridRenderer hybrid && !hybrid.IsUsing3D)
+            live2DRenderer = hybrid.live2DRenderer;
+        bool handedOffWalking = live2DRenderer != null
+            && live2DRenderer.TryHandoffWalkingToDragResponse(
+                DragInputOwner, out _dragInputLease);
+        string interruptReason = null;
+        bool interruptedAction = false;
+        if (!handedOffWalking && live2DRenderer != null)
+        {
+            interruptedAction = live2DRenderer.TryInterruptForDrag(
+                DragInputOwner, out _dragInputLease, out interruptReason);
+        }
+        if (!handedOffWalking && !interruptedAction
+            && (_inputCoordinatorHost == null
+                || !_inputCoordinatorHost.TryBeginDragResponse(
+                    DragInputOwner, out _dragInputLease)))
+        {
+            Debug.Log("[DragHandler] 拖动已拒绝：drag-response 输入租约被占用"
+                + (string.IsNullOrEmpty(interruptReason) ? "" : ", reason=" + interruptReason));
+            return false;
+        }
+
+        if (handedOffWalking)
+        {
+            Debug.Log("[DragHandoff] walking-to-drag accepted");
+            Debug.Log("[DragHandler] walking input handed off; drag started");
+        }
+        else if (interruptedAction)
+        {
+            Debug.Log("[DragInterrupt] action-to-drag accepted: " + interruptReason);
+            Debug.Log("[DragHandler] action interrupted; drag started: " + interruptReason);
+        }
+        return true;
+    }
+
     private void AddVelocitySample(Vector2 delta)
     {
         _velocitySamples[_velocitySampleIndex] = delta;
@@ -520,15 +543,21 @@ public class DragHandler : MonoBehaviour
         _velocityFrames = _velocitySampleCount;
     }
 
+    private bool HasPointerInteraction => _isClickCandidate || _isDragging || _m0PointerModel != null;
+
+    internal bool RecoverLostLeftButtonUp(bool physicalButtonDown, bool unityReportedUp)
+    {
+        if ((!_isDragging && _m0PointerModel == null) || _simulatedDragRoutine != null ||
+            physicalButtonDown || unityReportedUp)
+            return false;
+        AbortPointerInteraction();
+        return true;
+    }
+
     private void EndPointerInteraction(bool applyThrow)
     {
-        if (_m0PointerModel != null)
-        {
-            _m0PointerModel.ReleaseM0MouseGrab();
-            _m0PointerModel = null;
-            _isClickCandidate = false;
-            return;
-        }
+        if (!HasPointerInteraction) return;
+        bool wasGrab = ReleaseM0Pointer();
         if (_isDragging)
         {
             if (_pet != null)
@@ -549,16 +578,13 @@ public class DragHandler : MonoBehaviour
                 EmitDragInteraction("drag-end");
             }
         }
-        else if (_isClickCandidate && applyThrow)
+        else if (!wasGrab && _isClickCandidate && applyThrow)
         {
             ApplyClick(_dragStartMouse, false);
         }
 
-        _isDragging = false;
-        _isClickCandidate = false;
-        ReleaseDragInputLease("drag-release");
-        _velocityBuffer = Vector2.zero;
-        _velocityFrames = 0;
+        ClearPointerState("drag-release");
+        RestoreClickThrough();
     }
 
     private void ReleaseDragInputLease(string reason)
@@ -570,8 +596,7 @@ public class DragHandler : MonoBehaviour
 
     private void ApplyClick(Vector2 screenPos, bool simulated)
     {
-        if ((_renderer is Model3DRenderer || (_renderer is HybridRenderer hybrid && hybrid.IsUsing3D)) &&
-            (GetComponent<Model3DRenderer>()?.TryScreenRecall(simulated ? "test click" : "desktop pet click") ?? false))
+        if (ActiveStageModel?.TryScreenRecall(simulated ? "test click" : "desktop pet click") == true)
             return;
 
         Vector2 unityScreenPos = new Vector2(screenPos.x, Screen.height - screenPos.y);
@@ -589,38 +614,49 @@ public class DragHandler : MonoBehaviour
         _activeDragCorrelation = null;
     }
 
+    private bool ReleaseM0Pointer()
+    {
+        if (_m0PointerModel == null) return false;
+        _m0PointerModel.ReleaseM0MouseGrab();
+        _m0PointerModel = null;
+        return true;
+    }
+
+    private void ClearPointerState(string reason)
+    {
+        if (_pet != null) _pet.isDragging = false;
+        _isDragging = _isClickCandidate = false;
+        _m0Anchor = null;
+        ReleaseDragInputLease(reason);
+        _velocityBuffer = Vector2.zero;
+        _velocityFrames = 0;
+    }
+
+    private void RestoreClickThrough()
+    {
+        _mouseOverPet = false;
+        _window?.SetClickThrough(true);
+    }
+
     private void AbortPointerInteraction()
     {
-        if (_m0PointerModel != null)
-        {
-            _m0PointerModel.ReleaseM0MouseGrab();
-            _m0PointerModel = null;
-            _isClickCandidate = false;
-            return;
-        }
-        // Stop the simulated producer before clearing state or its next frame can
-        // write through after the drag lease has been released.
+        bool wasActive = HasPointerInteraction;
+        ReleaseM0Pointer();
+        // Stop the simulated producer before clearing the pointer and lease.
         if (_simulatedDragRoutine != null)
         {
             StopCoroutine(_simulatedDragRoutine);
             _simulatedDragRoutine = null;
         }
-        if (_pet != null)
-            _pet.isDragging = false;
-        if (_isDragging)
-            EmitDragInteraction("drag-abort");
-        _isDragging = false;
-        _isClickCandidate = false;
-        ReleaseDragInputLease("drag-aborted");
-        _velocityBuffer = Vector2.zero;
-        _velocityFrames = 0;
+        if (_isDragging) EmitDragInteraction("drag-abort");
+        ClearPointerState("drag-aborted");
+        if (wasActive) RestoreClickThrough();
     }
 
     internal void RecoverDragResponse(string reason)
     {
         AbortPointerInteraction();
-        if (_window != null)
-            _window.SetClickThrough(true);
+        RestoreClickThrough();
     }
 
     private void OnDisable()
@@ -640,7 +676,7 @@ public class DragHandler : MonoBehaviour
 
     private void OnApplicationFocus(bool hasFocus)
     {
-        if (!hasFocus && (_isClickCandidate || _isDragging))
+        if (!hasFocus && HasPointerInteraction)
         {
             AbortPointerInteraction();
             Debug.Log("[DragHandler] 窗口失去焦点，已中止拖动并恢复输入状态");
@@ -669,8 +705,7 @@ public class DragHandler : MonoBehaviour
 
         // 点击候选/拖动期间必须保持接收输入，即使鼠标已经离开宠物当前矩形；
         // 否则 WS_EX_TRANSPARENT 会在拖动中途吞掉后续 MouseDrag/MouseUp，表现为“挣扎/卡住”。
-        bool needInput = _isClickCandidate || _isDragging
-            || overPet || overPanel || overRightPanel || approvalDialogOpen;
+        bool needInput = HasPointerInteraction || overPet || overPanel || overRightPanel || approvalDialogOpen;
 
         if (needInput != _mouseOverPet)
         {
@@ -682,6 +717,11 @@ public class DragHandler : MonoBehaviour
 
     private Vector2 GetMousePos()
     {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        // The 3D overlay's crop and alpha buffer are presented in Win32 desktop pixels.
+        if (ActiveStageModel != null && GetCursorPos(out POINT cursor))
+            return new Vector2(cursor.X, cursor.Y);
+#endif
         Vector2 p = Input.mousePosition;
         p.y = Screen.height - p.y;
         return p;

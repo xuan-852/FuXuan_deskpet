@@ -77,6 +77,7 @@ public class FuXuanSpringBone : MonoBehaviour
         public bool IsHead;
         public bool IsBody;
         public bool IsLeg;
+        public bool IsUpperArm;
     }
 
     private class ChainNode
@@ -97,6 +98,7 @@ public class FuXuanSpringBone : MonoBehaviour
         public float Radius;
         public int CollisionMask;
         public bool FollowsAnimatedPose;
+        public bool ProjectsMidpoint;
         public int ChainDepth;
         public string Category;
         public ColliderContact[] Contacts;
@@ -106,6 +108,7 @@ public class FuXuanSpringBone : MonoBehaviour
     {
         public ColliderNode Collider;
         public float Radius;
+        public float MidpointRadius;
     }
 
     private struct CrossConstraint
@@ -128,6 +131,7 @@ public class FuXuanSpringBone : MonoBehaviour
 
     private Vector3 _externalScreenImpulse;
     private float _windClock;
+    private float _walkWeight;
     private Transform _modelRoot;
     public FuXuanPet.Core.M4.MotionBrainProfile TurnTuning { private get; set; }
     private float _previousTurnYaw;
@@ -137,6 +141,7 @@ public class FuXuanSpringBone : MonoBehaviour
     private bool _warmedUp;
 
     public float ImportedMotionWeight { get; set; }
+    public bool IsWalking { private get; set; }
     internal bool M0SkirtGuard { get; set; }
     internal System.Action<string> M0ClothMeasurement { get; set; }
     public bool IsGrounded { get; set; } = true;
@@ -176,7 +181,7 @@ public class FuXuanSpringBone : MonoBehaviour
         _nodes.Clear();
         _crossConstraints.Clear();
         _externalScreenImpulse = Vector3.zero;
-        _windClock = 0f;
+        _windClock = _walkWeight = 0f;
         HasOfficialPhysicsSpec = false;
         _warmedUp = false;
 
@@ -256,6 +261,7 @@ public class FuXuanSpringBone : MonoBehaviour
                     IsBody = col.bone == "上半身" || col.bone == "上半身2" || col.bone == "M-上半身2"
                           || col.bone == "下半身" || col.bone == "M-下半身",
                     IsLeg = col.name == "左足" || col.name == "右足" || col.name == "左ひざ" || col.name == "右ひざ",
+                    IsUpperArm = col.bone == "腕.L" || col.bone == "腕.R",
                 });
             }
         }
@@ -273,7 +279,7 @@ public class FuXuanSpringBone : MonoBehaviour
 
         foreach (Transform tr in allTransforms)
         {
-            if (tr.parent == null || tr.name.StartsWith("_", StringComparison.Ordinal)) continue;
+            if (tr.parent == null || tr.name == "胸星盤1" || tr.name.StartsWith("_", StringComparison.Ordinal)) continue;
             if (!specByBone.TryGetValue(tr.name, out DynamicBodySpec bSpec)) continue;
 
             Transform child = (!string.IsNullOrEmpty(bSpec.childBone) && byName.TryGetValue(bSpec.childBone, out var cTr))
@@ -311,7 +317,7 @@ public class FuXuanSpringBone : MonoBehaviour
                 float maxCap = isCloth ? 23.0f : 24.0f;
                 float depthScale = depth == 0 ? 0.85f : Mathf.Min(isCloth ? 1.60f : 1.70f, 1f + depth * (isCloth ? 0.06f : 0.065f));
                 maxAngle = Mathf.Clamp(maxAngle * depthScale, 5.0f, maxCap);
-                stiff /= 1f + depth * (isCloth ? 0.40f : 0.55f);
+                stiff /= 1f + depth * (isCloth ? 0.16f : 0.18f);
             }
             int nodeIdx = _nodes.Count;
             _nodes.Add(new ChainNode
@@ -331,6 +337,8 @@ public class FuXuanSpringBone : MonoBehaviour
                 CollisionMask = ~bSpec.mask & 0xffff,
                 FollowsAnimatedPose = IsAnimatedSleeveRoot(tr.name),
                 ChainDepth = depth,
+                ProjectsMidpoint = effectiveCategory == "skirt" || effectiveCategory == "hair" ||
+                    effectiveCategory == "twintail" || effectiveCategory == "bangs",
                 Category = effectiveCategory,
             });
             if (!tipControllerByChildBone.ContainsKey(child.name))
@@ -364,7 +372,8 @@ public class FuXuanSpringBone : MonoBehaviour
         var depthByBone = new Dictionary<Transform, int>();
         foreach (Transform tr in allTransforms)
         {
-            if (tr.parent == null || tr.childCount == 0 || tr.name.StartsWith("_", StringComparison.Ordinal)) continue;
+            if (tr.parent == null || tr.childCount == 0 || tr.name == "胸星盤1" ||
+                tr.name.StartsWith("_", StringComparison.Ordinal)) continue;
             if (!TryMatchFallbackRule(tr.name, out string category, out float stiff, out float drag, out float grav, out float maxAngle))
                 continue;
 
@@ -431,11 +440,17 @@ public class FuXuanSpringBone : MonoBehaviour
                     float radius = authored
                         ? col.Radius + node.Radius * (node.Category == "skirt" ? 0.65f : 0.35f)
                         : col.Radius * (node.Category == "skirt" && col.IsLeg ? 1.02f : (node.Category == "skirt" ? 0.94f : 0.82f));
+                    float midpointRadius = 0f;
+                    if (node.ProjectsMidpoint)
+                    {
+                        Vector3 midpoint = (node.AnchorWorld + node.CurTipWorld) * .5f;
+                        midpointRadius = Mathf.Min(radius, DistancePointToSegment(midpoint, col.WorldP0, col.WorldP1) * .97f);
+                    }
                     float clearance = DistancePointToSegment(node.CurTipWorld, col.WorldP0, col.WorldP1);
                     // Calibrate after the arms lower, preserving intentional overlaps in the dressed pose.
-                    radius = Mathf.Min(radius, clearance * 0.97f);
-                    if (radius > 0.001f)
-                        contacts.Add(new ColliderContact { Collider = col, Radius = radius });
+                    radius = Mathf.Min(radius, clearance * .97f);
+                    if (radius > .001f || midpointRadius > .001f)
+                        contacts.Add(new ColliderContact { Collider = col, Radius = radius, MidpointRadius = midpointRadius });
                 }
             }
             node.Contacts = contacts.ToArray();
@@ -455,7 +470,7 @@ public class FuXuanSpringBone : MonoBehaviour
         {
             case "bangs": return collider.IsHead;
             case "hair":
-            case "twintail": return collider.IsHead || collider.IsBody;
+            case "twintail": return collider.IsHead || collider.IsBody || collider.IsUpperArm;
             case "skirt": return collider.IsLeg;
             case "ribbon":
             case "sleeve":
@@ -499,6 +514,7 @@ public class FuXuanSpringBone : MonoBehaviour
         }
 
         float dt = Mathf.Min(rawDt, 0.05f);
+        _walkWeight = Mathf.MoveTowards(_walkWeight, IsWalking ? 1f : 0f, dt * (IsWalking ? 5f : 2.7f));
         float yaw = _modelRoot.eulerAngles.y;
         _turnWeight = TurnTuning == null ? 0 : Mathf.InverseLerp(TurnTuning.fastTurnStart, TurnTuning.fastTurnFull,
             Mathf.Abs(Mathf.DeltaAngle(_previousTurnYaw, yaw)) / rawDt);
@@ -538,7 +554,7 @@ public class FuXuanSpringBone : MonoBehaviour
                                    || node.Category == "sleeve" || node.Category == "outer_sleeve";
                 Vector3 rawRestDirection = bone.parent.rotation * node.RestLocalRot * node.LocalAimAxis;
                 Vector3 restDirection = useRichAnimePhysics
-                    ? ComputeGravityDrapedDirection(node.Category, rawRestDirection, imported, node.ChainDepth)
+                    ? ComputeGravityDrapedDirection(node.Category, rawRestDirection, imported, _walkWeight, node.ChainDepth)
                     : rawRestDirection;
                 Vector3 restTip = anchor + restDirection * node.SegmentLength;
                 Vector3 anchorDelta = anchor - node.AnchorWorld;
@@ -599,8 +615,11 @@ public class FuXuanSpringBone : MonoBehaviour
                     float stiffScale = isFlowingCloth
                         ? Mathf.Lerp(1f, 0.62f, imported)
                         : (node.Category == "twintail" ? Mathf.Lerp(1f, 0.65f, imported) : 1f);
+                    bool longHair = node.Category == "hair" || node.Category == "twintail";
+                    float gravityScale = isFlowingCloth || longHair
+                        ? Mathf.Lerp(.04f + .13f * _walkWeight, 1.45f, imported) : 1f;
                     force = (restTip - node.CurTipWorld) * (node.Stiffness * stiffScale * 78f)
-                          + Vector3.down * node.Gravity
+                          + Vector3.down * (node.Gravity * gravityScale)
                           + breeze * lengthResponse;
                 }
                 else
@@ -648,14 +667,15 @@ public class FuXuanSpringBone : MonoBehaviour
 
                     node.StepStartTipWorld += shift;
                     Vector3 tip = node.CurTipWorld + shift;
-                    foreach (ColliderContact contact in node.Contacts)
-                        tip = PushPointOutOfSegment(tip, contact.Collider.WorldP0, contact.Collider.WorldP1, contact.Radius);
+                    if (!node.ProjectsMidpoint)
+                        foreach (ColliderContact contact in node.Contacts)
+                            tip = PushPointOutOfSegment(tip, contact.Collider.WorldP0, contact.Collider.WorldP1, contact.Radius);
                     tip.y = Mathf.Max(tip.y, floor);
 
                     Quaternion restRotation = bone.parent.rotation * node.RestLocalRot;
                     Vector3 rawRestDirection = restRotation * node.LocalAimAxis;
                     Vector3 coneCenter = useRichAnimePhysics
-                        ? ComputeGravityDrapedDirection(node.Category, rawRestDirection, imported, node.ChainDepth)
+                        ? ComputeGravityDrapedDirection(node.Category, rawRestDirection, imported, _walkWeight, node.ChainDepth)
                         : rawRestDirection;
                     Vector3 direction = tip - anchor;
                     direction = direction.sqrMagnitude > 1e-9f ? direction.normalized : coneCenter;
@@ -665,13 +685,19 @@ public class FuXuanSpringBone : MonoBehaviour
                     if (Vector3.Dot(coneCenter, direction) < minDot)
                         direction = Vector3.RotateTowards(coneCenter, direction, maxAim, 0f);
 
-                    if (M0SkirtGuard && node.Category == "skirt")
+                    if (node.ProjectsMidpoint)
                     {
+                        Vector3 unconstrained = direction;
                         foreach (ColliderContact contact in node.Contacts)
                         {
-                            if (!contact.Collider.IsLeg) continue;
-                            direction = ProjectHairContact(anchor, direction, node.SegmentLength, contact, contact.Radius);
+                            direction = ProjectChainContact(anchor, direction, node.SegmentLength * .5f, contact, contact.MidpointRadius);
+                            direction = ProjectChainContact(anchor, direction, node.SegmentLength, contact, contact.Radius);
                         }
+                        // Collision separation is a position correction, not a kick to the strand.
+                        node.StepStartTipWorld += (direction - unconstrained) * node.SegmentLength;
+                    }
+                    if (M0SkirtGuard && node.Category == "skirt")
+                    {
                         if (direction.y > 0f)
                         {
                             Vector3 horizontal = Vector3.ProjectOnPlane(direction, Vector3.up);
@@ -727,41 +753,43 @@ public class FuXuanSpringBone : MonoBehaviour
             .ToString(Newtonsoft.Json.Formatting.None));
     }
 
-    private static Vector3 ComputeGravityDrapedDirection(string category, Vector3 rawRestDir, float imported, int depth)
+    private static Vector3 ComputeGravityDrapedDirection(string category, Vector3 rawRestDir, float imported, float walkWeight, int depth)
     {
-        float depthFactor = Mathf.Clamp01(depth / 3.5f);
+        float depthFactor = Mathf.Clamp01(depth / 4.5f);
         float drape;
         switch (category)
         {
             case "ribbon":
-                drape = Mathf.Lerp(Mathf.Lerp(0.42f, 0.66f, imported), 0.82f, depthFactor);
+                drape = Mathf.Lerp(Mathf.Lerp(0.00f, 0.62f, imported), Mathf.Lerp(0.04f, 0.82f, imported), depthFactor);
                 break;
             case "sleeve":
-                drape = Mathf.Lerp(Mathf.Lerp(0.34f, 0.58f, imported), 0.76f, depthFactor);
+                drape = Mathf.Lerp(Mathf.Lerp(0.00f, 0.54f, imported), Mathf.Lerp(0.04f, 0.76f, imported), depthFactor);
                 break;
             case "twintail":
-                drape = Mathf.Lerp(Mathf.Lerp(0.24f, 0.46f, imported), 0.86f, depthFactor);
+                drape = Mathf.Lerp(Mathf.Lerp(0.00f, 0.44f, imported), Mathf.Lerp(0.03f, 0.84f, imported), depthFactor);
                 break;
             case "hair":
-                drape = Mathf.Lerp(Mathf.Lerp(0.18f, 0.36f, imported), 0.76f, depthFactor);
+                drape = Mathf.Lerp(Mathf.Lerp(0.02f, 0.34f, imported), Mathf.Lerp(0.08f, 0.74f, imported), depthFactor);
                 break;
             case "skirt":
-                // 保持燕尾裙立体 A 字外形与自然下垂张力，既不贴腿塌瘪也不撕裂上翘
-                drape = Mathf.Lerp(0.12f, 0.34f, depthFactor);
+                drape = Mathf.Lerp(Mathf.Lerp(0.00f, 0.14f, imported), Mathf.Lerp(0.03f, 0.34f, imported), depthFactor);
                 break;
             case "ornament":
-                drape = Mathf.Lerp(0.42f, 0.78f, depthFactor);
+                drape = Mathf.Lerp(0.32f, 0.72f, depthFactor);
                 break;
             case "outer_sleeve":
-                drape = Mathf.Lerp(0.12f, 0.28f, imported);
+                drape = Mathf.Lerp(0.04f, 0.28f, imported);
                 break;
             default:
                 return rawRestDir;
         }
+        float walkDrape = category == "ribbon" || category == "outer_sleeve" || category == "sleeve"
+            ? 0.11f : (category == "twintail" || category == "hair" ? 0.07f : 0f);
+        drape += walkDrape * walkWeight * (1f - imported) * depthFactor;
         return Vector3.Slerp(rawRestDir, Vector3.down, drape).normalized;
     }
 
-    private static Vector3 ProjectHairContact(Vector3 anchor, Vector3 direction, float length, ColliderContact contact, float radius)
+    private static Vector3 ProjectChainContact(Vector3 anchor, Vector3 direction, float length, ColliderContact contact, float radius)
     {
         if (radius <= 0.001f) return direction;
         Vector3 point = anchor + direction * length;
