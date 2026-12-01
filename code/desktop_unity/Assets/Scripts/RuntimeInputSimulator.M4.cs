@@ -89,6 +89,11 @@ public static partial class RuntimeInputSimulator
             if (renderer != null)
             {
                 if (body == "v1:position") accepted = renderer.PositionV1Review();
+                else if (body == "v1:anchor" && renderer.TryGetV1LiftReview(out Vector2 shoulder, out Vector2 lift))
+                {
+                    Debug.Log($"[V1] mouse anchor={Mathf.RoundToInt(shoulder.x)},{Mathf.RoundToInt(shoulder.y)} lift={Mathf.RoundToInt(lift.y)}");
+                    accepted = true;
+                }
                 else if (body == "v1:edge:left" || body == "v1:edge:right")
                     accepted = renderer.WalkV1ReviewEdge(body.EndsWith(":right", StringComparison.Ordinal));
                 else if (body == "v1:lift" && renderer.TryGetV1LiftReview(out Vector2 start, out Vector2 end))

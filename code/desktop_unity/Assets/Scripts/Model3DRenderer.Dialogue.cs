@@ -31,7 +31,7 @@ public partial class Model3DRenderer
 
         _dialogue = new DialoguePerformance(expressionProfile);
         _dialogueFace = _modelRoot.AddComponent<DialogueFace>();
-        if (_dialogueFace.Bind(_meshRenderer, rig, expressionProfile, _dialogue)) return true;
+        if (_dialogueFace.Bind(_meshRenderer, rig, expressionProfile, _dialogue, _lookAtController)) return true;
         Destroy(_dialogueFace);
         _dialogueFace = null;
         _dialogue = null;

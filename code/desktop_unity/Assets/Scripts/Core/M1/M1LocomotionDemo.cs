@@ -6,7 +6,7 @@ using Shot = FuXuanPet.Core.M1.M1LocomotionSampler.Shot;
 namespace FuXuanPet.Core.M1
 {
     // Fixed-step support planning with a single Update owner for the visible pose.
-    internal sealed class M1LocomotionDemo : IDisposable
+    internal sealed class M1LocomotionDemo : IDisposable, IPoseSource
     {
         private enum Operation { Turn, Travel, Hold }
         private readonly struct Goal
@@ -72,6 +72,9 @@ namespace FuXuanPet.Core.M1
         private int _travelSteps;
         private float _error;
         private int _plantCount;
+        private float _presentationRemainder;
+        private double _presentationTime;
+        private bool _poseFrameActive;
 
         public bool FullBody { get; }
         private bool _desktopCommand;
@@ -333,8 +336,9 @@ namespace FuXuanPet.Core.M1
         private static float TravelProgress(Step step, float u, float ease) => step.Clip == Shot.WalkLoop ? u :
             step.Clip == Shot.WalkStart && !step.ShortTravel ? u * u * (2f - u) : ease;
 
-        public void Present(float fixedRemainder, double now)
+        public void Present(float fixedRemainder, double now, PoseFrame frame = null)
         {
+            _poseFrameActive = frame != null;
             Step step = _previousStep ?? _step;
             Vector3 pelvis = _position;
             float yaw = _yaw;
@@ -352,7 +356,7 @@ namespace FuXuanPet.Core.M1
                 Vector3 towardSupport = Vector3.ProjectOnPlane(_feet[1 - step.Swing].Plant.position - pelvis, Vector3.up);
                 pelvis += Vector3.ClampMagnitude(towardSupport, _profile.supportSway) * transfer;
                 float phase = step.Clip == Shot.WalkLoop ? step.LoopOffset + u * 0.5f : u;
-                _sampler.Apply(step.Clip, phase, now);
+                _sampler.Apply(step.Clip, phase, now, frame);
                 Pose swing = new Pose(Vector3.Lerp(step.FromFoot.position, step.ToFoot.position, ease) +
                     Vector3.up * (_sampler.SwingHeight(step.Swing) * transfer * transfer),
                     Quaternion.Slerp(step.FromFoot.rotation, step.ToFoot.rotation, ease));
@@ -360,7 +364,7 @@ namespace FuXuanPet.Core.M1
             }
             else
             {
-                _sampler.Apply(Shot.Idle, 0f, now);
+                _sampler.Apply(Shot.Idle, 0f, now, frame);
             }
 
             if (_desktopCommand)
@@ -373,21 +377,42 @@ namespace FuXuanPet.Core.M1
             }
 
             Quaternion turn = Quaternion.AngleAxis(yaw, Vector3.up);
-            _root.SetPositionAndRotation(pelvis, turn * _facing);
             // Lower the body when the placed ankles would otherwise pull either leg past its reach.
             // Both targets are continuous across a footfall, so the vertical correction stays continuous.
-            float drop = Mathf.Max(ReachDrop(_feet[0], left.position), ReachDrop(_feet[1], right.position));
-            _root.position -= Vector3.up * drop;
+            Quaternion rootRotation = turn * _facing;
+            float drop = frame == null
+                ? Mathf.Max(ReachDrop(_feet[0], _feet[0].Thigh.position, left.position),
+                    ReachDrop(_feet[1], _feet[1].Thigh.position, right.position))
+                : Mathf.Max(ReachDrop(_feet[0], pelvis + turn * _root.InverseTransformPoint(_feet[0].Thigh.position), left.position),
+                    ReachDrop(_feet[1], pelvis + turn * _root.InverseTransformPoint(_feet[1].Thigh.position), right.position));
+            pelvis -= Vector3.up * drop;
+            if (frame == null) _root.SetPositionAndRotation(pelvis, rootRotation);
+            else
+            {
+                frame.SetRootPose(pelvis, rootRotation);
+                frame.LeftFootContact = step == null || step.Swing != 0 ? 1f : 0f;
+                frame.RightFootContact = step == null || step.Swing != 1 ? 1f : 0f;
+            }
             Vector3 pole = turn * _forward;
-            float leftError = _feet[0].Link.Solve(left.position, pole, 1f, left.rotation);
-            float rightError = _feet[1].Link.Solve(right.position, pole, 1f, right.rotation);
+            float leftError = frame == null ? _feet[0].Link.Solve(left.position, pole, 1f, left.rotation) :
+                frame.SolveLeg(0, left.position, pole, 1f, left.rotation);
+            float rightError = frame == null ? _feet[1].Link.Solve(right.position, pole, 1f, right.rotation) :
+                frame.SolveLeg(1, right.position, pole, 1f, right.rotation);
             if (step == null || step.Swing != 0) _error = Mathf.Max(_error, leftError);
             if (step == null || step.Swing != 1) _error = Mathf.Max(_error, rightError);
         }
 
-        private static float ReachDrop(Foot foot, Vector3 ankle)
+        public void SetPresentationTime(float fixedRemainder, double now)
         {
-            Vector3 offset = foot.Thigh.position - ankle;
+            _presentationRemainder = fixedRemainder;
+            _presentationTime = now;
+        }
+
+        public void WritePose(PoseFrame frame) => Present(_presentationRemainder, _presentationTime, frame);
+
+        private static float ReachDrop(Foot foot, Vector3 thighPosition, Vector3 ankle)
+        {
+            Vector3 offset = thighPosition - ankle;
             float reach = foot.Reach - 0.004f;
             float height = Mathf.Sqrt(Mathf.Max(0f, reach * reach - offset.x * offset.x - offset.z * offset.z));
             return Mathf.Max(0f, offset.y - height);
@@ -396,7 +421,7 @@ namespace FuXuanPet.Core.M1
         public void Dispose()
         {
             if (_ownsSampler) _sampler.Dispose();
-            else _sampler.ResetDesktopPose();
+            else _sampler.ResetDesktopPose(applyToVisibleRig: !_poseFrameActive);
         }
     }
 }

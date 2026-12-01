@@ -77,6 +77,7 @@ public partial class Model3DRenderer
         bool preempted = _screenAttention.Call(now, source);
         bool dialogueStarted = BeginDialogueRecall(now, source, preempted);
         if (!preempted && !dialogueStarted) return false;
+        if (_brain != null) _pet.StartGroundTask(DesktopPet.GroundTask.StopTime);
         RequestStageReturn();
         _lookAtController.SetScreenObservation(Vector2.zero, true);
         return true;
@@ -145,6 +146,7 @@ public partial class Model3DRenderer
         {
             _screenFeet = _modelRoot.AddComponent<ObservationFootSupport>();
             _screenFeet.enabled = false;
+            _bodyPoseCommit?.RegisterLayer(_screenFeet);
             _screenLocomotion = locomotionProfile != null ? locomotionProfile :
                 Resources.Load<FuXuanPet.Core.M1.LocomotionProfile>("M1/LocomotionProfile");
         }

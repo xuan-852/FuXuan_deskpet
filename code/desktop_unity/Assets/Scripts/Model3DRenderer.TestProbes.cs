@@ -168,7 +168,10 @@ public partial class Model3DRenderer
         if (stage.Initialize(_modelRoot.transform, _animator, _overlayCamera, _proceduralMotion.LocalCharacterForward,
             () => _m0AttentionProbe != null && _m0AttentionProbe.HasGaze, () => _overlayDrawRect.size,
             line => System.IO.File.AppendAllText(spatialTrace, line + "\n")))
+        {
             _m0GazeTurn = stage;
+            _bodyPoseCommit?.RegisterLayer(stage);
+        }
         else
             Destroy(stage);
         StartSnapshotBurst(name, 5.5f, 15);
@@ -278,7 +281,7 @@ public partial class Model3DRenderer
         EndDesktopTravel();
         _v1ReviewHold = true;
         _stageEvent = null;
-        _pet.petX = Mathf.RoundToInt(Screen.width * .18f) - _pet.petWidth / 2;
+        _pet.petX = Mathf.RoundToInt(Screen.width * .08f) - _pet.petWidth / 2;
         _pet.Resume();
         _pet.petVx = 0;
         StopAction(immediate: true);

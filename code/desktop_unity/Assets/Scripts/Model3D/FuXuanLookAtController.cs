@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using System.Collections.Generic;
+using UnityEngine;
 
 /// <summary>
 /// 3D 符玄分层延迟视线追踪（LookAt IK · 眼 → 头 → 胸）：
@@ -9,7 +10,7 @@
 /// - 运行于 ExecutionOrder(12)，在基础/表演姿态（Order 5）之后、XPBD 头发裙摆物理（Order 20）之前叠加生效。
 /// </summary>
 [DefaultExecutionOrder(12)]
-public class FuXuanLookAtController : MonoBehaviour
+public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
 {
     private Transform _modelRoot;
     private Transform _spineBone;
@@ -49,6 +50,9 @@ public class FuXuanLookAtController : MonoBehaviour
     public Vector2 CurrentHeadAnglesDeg { get; private set; }
     public Vector2 CurrentChestAnglesDeg { get; private set; }
     public bool HasExternalTarget => _hasExternalTarget;
+    public int Order => 12;
+    private readonly Dictionary<Transform, Quaternion> _pendingRotations = new Dictionary<Transform, Quaternion>();
+    private readonly Dictionary<Transform, Quaternion> _pendingDeltas = new Dictionary<Transform, Quaternion>();
 
     private bool _microLifeEyes;
     private Vector2 _microLifeEyeOffset;
@@ -146,6 +150,8 @@ public class FuXuanLookAtController : MonoBehaviour
     public void Step(float rawDt)
     {
         if (_modelRoot == null || _headBone == null) return;
+        _pendingRotations.Clear();
+        _pendingDeltas.Clear();
 
         float dt = Mathf.Clamp(rawDt > 0f ? rawDt : 0.016f, 0.001f, 0.05f);
         _clock += dt;
@@ -197,16 +203,28 @@ public class FuXuanLookAtController : MonoBehaviour
         if (pitchAxis.sqrMagnitude < 1e-4f) pitchAxis = _modelRoot.right;
 
         // 叠加到基础姿态之上（不覆盖走路/表情动作，由胸→颈→头→眼逐层传播）
-        ApplyAdditiveRotation(_spineBone, charUp, chestYaw * 0.35f, pitchAxis, chestPitch * 0.35f, charFwd, 0f);
-        ApplyAdditiveRotation(_chestBone, charUp, chestYaw * 0.65f, pitchAxis, chestPitch * 0.65f, charFwd, 0f);
-        ApplyAdditiveRotation(_neckBone, charUp, headYaw * 0.40f, pitchAxis, headPitch * 0.40f, charFwd, headRoll * 0.35f);
-        ApplyAdditiveRotation(_headBone, charUp, headYaw * 0.60f, pitchAxis, headPitch * 0.60f, charFwd, headRoll * 0.65f);
+        AdditiveRotation(_spineBone, charUp, chestYaw * 0.35f, pitchAxis, chestPitch * 0.35f, charFwd, 0f);
+        AdditiveRotation(_chestBone, charUp, chestYaw * 0.65f, pitchAxis, chestPitch * 0.65f, charFwd, 0f);
+        AdditiveRotation(_neckBone, charUp, headYaw * 0.40f, pitchAxis, headPitch * 0.40f, charFwd, headRoll * 0.35f);
+        AdditiveRotation(_headBone, charUp, headYaw * 0.60f, pitchAxis, headPitch * 0.60f, charFwd, headRoll * 0.65f);
 
         // 眼球相对 RestLocal 旋转（避免每帧累积，始终贴合最新头部朝向）
-        ApplyEyeFromRest(_microLifeEyes ? _microLifeLeftEye : _leftEyeBone,
+        PoseEyeFromRest(_microLifeEyes ? _microLifeLeftEye : _leftEyeBone,
             _microLifeEyes ? _microLifeLeftRest : _leftEyeRestLocal, eyeYaw, eyePitch);
-        ApplyEyeFromRest(_microLifeEyes ? _microLifeRightEye : _rightEyeBone,
+        PoseEyeFromRest(_microLifeEyes ? _microLifeRightEye : _rightEyeBone,
             _microLifeEyes ? _microLifeRightRest : _rightEyeRestLocal, eyeYaw, eyePitch);
+    }
+
+    public void ApplyPose(PoseFrame frame)
+    {
+        if (frame == null) return;
+        foreach (KeyValuePair<Transform, Quaternion> rotation in _pendingRotations)
+            frame.SetRotation(rotation.Key, rotation.Value);
+        foreach (KeyValuePair<Transform, Quaternion> delta in _pendingDeltas)
+        {
+            if (frame.TryGetHumanBodyBone(delta.Key, out HumanBodyBones bone))
+                frame.AdditiveRotation(bone, delta.Value);
+        }
     }
 
     private Vector2 EvaluateDesiredTarget(float dt)
@@ -249,7 +267,7 @@ public class FuXuanLookAtController : MonoBehaviour
         return _ambientTarget;
     }
 
-    private static void ApplyAdditiveRotation(
+    private void AdditiveRotation(
         Transform bone,
         Vector3 worldYawAxis, float yawDeg,
         Vector3 worldPitchAxis, float pitchDeg,
@@ -268,17 +286,19 @@ public class FuXuanLookAtController : MonoBehaviour
         if (Mathf.Abs(yawDeg) > 0.005f)
             delta = Quaternion.AngleAxis(yawDeg, p.InverseTransformDirection(worldYawAxis)) * delta;
 
-        bone.localRotation = delta * bone.localRotation;
+        Quaternion baseline = _pendingDeltas.TryGetValue(bone, out Quaternion pending)
+            ? pending : Quaternion.identity;
+        _pendingDeltas[bone] = delta * baseline;
     }
 
-    private void ApplyEyeFromRest(Transform eye, Quaternion restLocal, float yawDeg, float pitchDeg)
+    private void PoseEyeFromRest(Transform eye, Quaternion restLocal, float yawDeg, float pitchDeg)
     {
         if (eye == null || eye.parent == null || _headBone == null) return;
         Vector3 localUp = eye.parent.InverseTransformDirection(_headBone.up);
         Vector3 localRight = eye.parent.InverseTransformDirection(_headBone.right);
-        eye.localRotation = Quaternion.AngleAxis(yawDeg, localUp)
-                          * Quaternion.AngleAxis(pitchDeg, localRight)
-                          * restLocal;
+        _pendingRotations[eye] = Quaternion.AngleAxis(yawDeg, localUp)
+                               * Quaternion.AngleAxis(pitchDeg, localRight)
+                               * restLocal;
     }
 
     private static Transform FindRecursive(Transform root, string targetName)

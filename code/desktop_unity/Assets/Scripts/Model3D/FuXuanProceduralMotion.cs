@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System;
 using UnityEngine;
 using static FuXuan3DDefaults;
 
@@ -11,7 +12,7 @@ using static FuXuan3DDefaults;
 /// - Phase B：与 FuXuanMotionDirector（内置 11 套动漫表演 + 外部 VMD/FBX Humanoid Animator Clip）平滑融合。
 /// </summary>
 [DefaultExecutionOrder(5)]
-public class FuXuanProceduralMotion : MonoBehaviour
+public class FuXuanProceduralMotion : MonoBehaviour, IPoseSource
 {
     public enum MotionMode
     {
@@ -32,6 +33,9 @@ public class FuXuanProceduralMotion : MonoBehaviour
     private readonly Dictionary<string, BoneBinding> _bones = new Dictionary<string, BoneBinding>();
     private readonly Dictionary<string, Transform> _allTransforms = new Dictionary<string, Transform>(System.StringComparer.Ordinal);
     private readonly Dictionary<string, Quaternion> _allRestRotations = new Dictionary<string, Quaternion>(System.StringComparer.Ordinal);
+    private readonly Dictionary<Transform, HumanBodyBones> _humanBones = new Dictionary<Transform, HumanBodyBones>();
+    private readonly Dictionary<HumanBodyBones, Quaternion> _pendingPose = new Dictionary<HumanBodyBones, Quaternion>();
+    private bool _usePoseCommit;
     private bool _directClipWasActive;
     private static readonly string[] SleeveAnchors =
     {
@@ -96,9 +100,12 @@ public class FuXuanProceduralMotion : MonoBehaviour
         _bones.Clear();
         _allTransforms.Clear();
         _allRestRotations.Clear();
+        _humanBones.Clear();
+        _pendingPose.Clear();
         _directClipWasActive = false;
         _modelRoot = modelRoot != null ? modelRoot.transform : null;
         if (_modelRoot == null) return;
+        _usePoseCommit = _modelRoot.GetComponent<BodyPoseCommit>() != null;
 
         foreach (Transform tr in _modelRoot.GetComponentsInChildren<Transform>(true))
         {
@@ -119,6 +126,19 @@ public class FuXuanProceduralMotion : MonoBehaviour
                     Transform = tr,
                     RestLocalRotation = tr.localRotation
                 };
+            }
+        }
+
+        Animator animator = _modelRoot.GetComponentInChildren<Animator>(true);
+        if (animator != null && animator.isHuman)
+        {
+            for (int i = 0; i < (int)HumanBodyBones.LastBone; i++)
+            {
+                HumanBodyBones bone = (HumanBodyBones)i;
+                if (bone == HumanBodyBones.Jaw || bone == HumanBodyBones.LeftEye || bone == HumanBodyBones.RightEye)
+                    continue;
+                Transform transform = animator.GetBoneTransform(bone);
+                if (transform != null) _humanBones[transform] = bone;
             }
         }
 
@@ -322,6 +342,7 @@ public class FuXuanProceduralMotion : MonoBehaviour
     public void Step(float rawDt)
     {
         if (_modelRoot == null || _bones.Count == 0) return;
+        _pendingPose.Clear();
 
         float dt = Mathf.Clamp(rawDt > 0f ? rawDt : 0.016f, 0.001f, 0.05f);
         _idlePhase += dt * 1.9f;
@@ -581,7 +602,11 @@ public class FuXuanProceduralMotion : MonoBehaviour
                     if (!_bones.ContainsKey(kv.Key) && _allRestRotations.TryGetValue(kv.Key, out Quaternion restQ))
                     {
                         if (kv.Key.Contains("捩") || kv.Key.StartsWith("肩P") || kv.Key.StartsWith("肩C") || kv.Key.Contains("指"))
-                            kv.Value.localRotation = restQ;
+                        {
+                            if (_usePoseCommit && _humanBones.TryGetValue(kv.Value, out HumanBodyBones bodyBone))
+                                _pendingPose[bodyBone] = restQ;
+                            else kv.Value.localRotation = restQ;
+                        }
                     }
                 }
                 _motionDirector?.ApplyDirectMorphsIfActive(null);
@@ -609,7 +634,9 @@ public class FuXuanProceduralMotion : MonoBehaviour
                 if (!_bones.ContainsKey(bName) && _allTransforms.TryGetValue(bName, out Transform tr) &&
                     _allRestRotations.TryGetValue(bName, out Quaternion restQ))
                 {
-                    tr.localRotation = restQ;
+                    if (_usePoseCommit && _humanBones.TryGetValue(tr, out HumanBodyBones bodyBone))
+                        _pendingPose[bodyBone] = restQ;
+                    else tr.localRotation = restQ;
                 }
             }
             _motionDirector.ActiveDirectClip.SampleAndBlend(
@@ -617,12 +644,18 @@ public class FuXuanProceduralMotion : MonoBehaviour
                 directW,
                 _allTransforms,
                 out rootOffset,
-                out float[] morphFrame);
+                out float[] morphFrame,
+                (bone, rotation) =>
+                {
+                    if (_usePoseCommit && _humanBones.TryGetValue(bone, out HumanBodyBones bodyBone))
+                        _pendingPose[bodyBone] = rotation;
+                    else bone.localRotation = rotation;
+                });
             _motionDirector.ApplyDirectMorphsIfActive(morphFrame);
         }
         else if (extW > 0.001f)
         {
-            _motionDirector.ApplyExternalPose();
+            if (!_usePoseCommit) _motionDirector.ApplyExternalPose();
         }
 
         if (hasChest)
@@ -676,7 +709,22 @@ public class FuXuanProceduralMotion : MonoBehaviour
         if (Mathf.Abs(angleDeg1) > 0.001f && worldAxis1.sqrMagnitude > 1e-5f)
             delta = Quaternion.AngleAxis(angleDeg1, p.InverseTransformDirection(worldAxis1)) * delta;
 
-        b.Transform.localRotation = delta * b.RestLocalRotation;
+        Quaternion rotation = delta * b.RestLocalRotation;
+        if (_humanBones.TryGetValue(b.Transform, out HumanBodyBones id))
+        {
+            _pendingPose[id] = rotation;
+            if (!_usePoseCommit) b.Transform.localRotation = rotation;
+        }
+        else b.Transform.localRotation = rotation;
+    }
+
+    public void WritePose(PoseFrame frame)
+    {
+        foreach (KeyValuePair<HumanBodyBones, Quaternion> pose in _pendingPose)
+            frame.SetRotation(pose.Key, pose.Value);
+        if (_usePoseCommit && _motionDirector != null && _motionDirector.ExternalAnimatorWeight > 0.001f &&
+            _motionDirector.DirectClipWeight <= 0.001f)
+            _motionDirector.ApplyExternalPose(frame);
     }
 
     private static Transform FindRecursive(Transform root, string targetName)

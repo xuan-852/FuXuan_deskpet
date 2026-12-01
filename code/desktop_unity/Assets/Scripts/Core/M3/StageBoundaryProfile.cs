@@ -11,6 +11,7 @@ namespace FuXuanPet.Core.M3
         [Min(0)] public int maxCrossDepth = 64;
         [Min(1)] public int restDepthAtUnitScale = 36;
         [Min(1)] public int returnClearance = 74;
+        [Range(0f, 1f)] public float peekDepthRatio = .22f;
 
         [Header("Presentation")]
         [Range(0, 255)] public int hitAlpha = 80;

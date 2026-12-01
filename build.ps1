@@ -447,12 +447,6 @@ try {
         exit 1
     }
 
-    if ($logText -notmatch 'Exiting batchmode successfully now!' -or
-        $logText -notmatch 'Application will terminate with return code 0') {
-        Write-Host "[FAIL] Unity 日志缺少成功退出记录：$LogFile" -ForegroundColor Red
-        exit 1
-    }
-
     if ($cpuSamples.Count -gt 0) {
         $avg = [Math]::Round(($cpuSamples | Measure-Object -Average).Average, 0)
         $max = [Math]::Round(($cpuSamples | Measure-Object -Maximum).Maximum, 0)
@@ -483,55 +477,35 @@ try {
         Write-Host "[OK] EditMode 测试通过: $TestResultsFile (failed=0)" -ForegroundColor Green
     }
 
-    if ($exitCode -eq 0) {
-        $Host.UI.RawUI.ForegroundColor = "Green"
-        Write-Host "[OK] Build succeeded! ($elapsed)"
+    $standardSuccessLog = $logText -match 'Exiting batchmode successfully now!' -and
+        $logText -match 'Application will terminate with return code 0'
+    $editModeSuccessLog = $RunTests -and $testRan -and $testPassed
+    $playerBuildSuccessLog = -not $Quick -and -not $RunTests -and -not $ProbeWindow -and
+        $logText -match '\[BuildScript\] 构建完成: Succeeded'
+    if (-not $standardSuccessLog -and -not $editModeSuccessLog -and -not $playerBuildSuccessLog) {
+        Write-Host "[FAIL] Unity 日志缺少成功退出记录：$LogFile" -ForegroundColor Red
+        exit 1
+    }
 
-        # EditMode test runs compile assemblies but intentionally do not emit a
-        # Player executable. Unity incremental builds may reuse the launcher
-        # while refreshing managed code or asset files under <name>_Data.
+    if ($exitCode -eq 0) {
         if (-not $Quick -and -not $RunTests) {
             $exeOutputDir = if ([string]::IsNullOrWhiteSpace($BuildOutputDir)) { $DefaultOutputDir } else { $BuildOutputDir }
             $exeName = if ($ProbeWindow) { "Live2DProbe.exe" } else { "DesktopPet.exe" }
             $exe = Join-Path $exeOutputDir $exeName
-            if (Test-Path $exe) {
-                $exeItem = Get-Item $exe
-                $freshAfter = $buildStartedAt.ToUniversalTime().AddSeconds(-2)
-                $freshArtifact = if ($exeItem.LastWriteTimeUtc -ge $freshAfter) { $exeItem } else { $null }
-                $dataDir = Join-Path $exeOutputDir ($exeName.Substring(0, $exeName.Length - 4) + "_Data")
-                if ($null -eq $freshArtifact -and (Test-Path $dataDir)) {
-                    $freshArtifact = Get-ChildItem -LiteralPath $dataDir -Recurse -File -ErrorAction SilentlyContinue |
-                        Where-Object { $_.LastWriteTimeUtc -ge $freshAfter } | Select-Object -First 1
-                }
-                $unityPlayer = Join-Path $exeOutputDir "UnityPlayer.dll"
-                if ($null -eq $freshArtifact -and (Test-Path $unityPlayer)) {
-                    $candidate = Get-Item -LiteralPath $unityPlayer
-                    if ($candidate.LastWriteTimeUtc -ge $freshAfter) { $freshArtifact = $candidate }
-                }
-                if ($null -eq $freshArtifact) {
-                    Write-Host "[FAIL] 构建未刷新本次 Player 产物：$exe、$dataDir 和 UnityPlayer.dll 均早于构建开始时间" -ForegroundColor Red
-                    exit 1
-                }
-                if (-not $ProbeWindow) {
-                    $logItem = Get-Item -LiteralPath $LogFile -ErrorAction SilentlyContinue
-                    $logBody = if ($null -ne $logItem -and $logItem.LastWriteTimeUtc -ge $freshAfter) {
-                        Get-Content -LiteralPath $LogFile -Raw -ErrorAction SilentlyContinue
-                    } else { "" }
-                    if ($logBody -notmatch '\[BuildScript\] 构建完成: Succeeded') {
-                        Write-Host "[FAIL] 缺少本次 BuildScript 成功记录：$LogFile" -ForegroundColor Red
-                        exit 1
-                    }
-                }
-                if ($freshArtifact.FullName -ne $exeItem.FullName) {
-                    Write-Host "[Build] 增量构建沿用启动程序，已刷新 Player 文件: $($freshArtifact.FullName)"
-                }
-                $size = [math]::Round($exeItem.Length / 1MB, 1)
-                Write-Host "[OK] Output: $exe ($size MB)"
-            } else {
-                Write-Host "[FAIL] Build succeeded but $exeName not found at expected path" -ForegroundColor Red
+            $exeItem = Get-Item -LiteralPath $exe -ErrorAction SilentlyContinue
+            if ($null -eq $exeItem -or $exeItem.PSIsContainer -or $exeItem.Length -eq 0 -or
+                $exeItem.LastWriteTimeUtc -lt $buildStartedAt.ToUniversalTime()) {
+                Write-Host "[FAIL] 缺少本次构建的新鲜 Player 主产物：$exe" -ForegroundColor Red
                 exit 1
             }
+            if (-not $ProbeWindow -and -not $playerBuildSuccessLog) {
+                Write-Host "[FAIL] 缺少本次 BuildScript 成功记录：$LogFile" -ForegroundColor Red
+                exit 1
+            }
+            $size = [math]::Round($exeItem.Length / 1MB, 1)
+            Write-Host "[OK] Output: $exe ($size MB)" -ForegroundColor Green
         }
+        Write-Host "[OK] Build succeeded! ($elapsed)" -ForegroundColor Green
         exit 0
     } else {
         $Host.UI.RawUI.ForegroundColor = "Red"

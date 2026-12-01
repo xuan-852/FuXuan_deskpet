@@ -35,6 +35,7 @@ public partial class Model3DRenderer
         if (stageBoundaryProfile == null) return;
         _boundaryLean = _modelRoot.AddComponent<BoundaryLean>();
         _boundaryLean.Initialize(_animator);
+        _bodyPoseCommit?.RegisterLayer(_boundaryLean);
     }
 
     internal bool TryConstrainStageWalk(int oldX, ref int newX, ref int velocity, DesktopPet.GroundTask task,

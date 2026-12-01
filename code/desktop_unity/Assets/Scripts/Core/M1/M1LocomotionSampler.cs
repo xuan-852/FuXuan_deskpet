@@ -13,6 +13,7 @@ namespace FuXuanPet.Core.M1
         {
             public Transform Target;
             public Transform Source;
+            public HumanBodyBones Id;
             public Quaternion Idle;
             public Vector3 IdlePosition;
             public Quaternion Previous;
@@ -33,6 +34,7 @@ namespace FuXuanPet.Core.M1
         private PlayableGraph _graph;
         private AnimationClipPlayable _player;
         private Shot? _active;
+        private bool _frameDriven;
         private double _started;
         private float _transitionSeconds;
 
@@ -56,7 +58,7 @@ namespace FuXuanPet.Core.M1
 
                 Transform bone = visible.GetBoneTransform(id);
                 if (bone == null) continue;
-                _bones.Add(new Bone { Target = bone, Source = byTransform[bone], Idle = bone.localRotation,
+                _bones.Add(new Bone { Target = bone, Source = byTransform[bone], Id = id, Idle = bone.localRotation,
                     IdlePosition = bone.localPosition, Previous = bone.localRotation, Last = bone.localRotation, IsLeg = IsLeg(id) });
             }
 
@@ -82,8 +84,9 @@ namespace FuXuanPet.Core.M1
 
         private string SourceName(Shot shot) => _direct[(int)shot]?.Name ?? _clips[(int)shot]?.name ?? "idle";
 
-        public void Apply(Shot shot, float phase, double now)
+        public void Apply(Shot shot, float phase, double now, PoseFrame frame = null)
         {
+            _frameDriven |= frame != null;
             if (_active != shot)
                 BeginTransition(shot, now);
             FuXuanDirectClip direct = shot == Shot.Idle ? null : _direct[(int)shot];
@@ -103,7 +106,8 @@ namespace FuXuanPet.Core.M1
                 Quaternion goal = shot == Shot.Idle ? bone.Idle :
                     Quaternion.Slerp(bone.Idle, bone.Source.localRotation, strength);
                 bone.Last = Quaternion.Slerp(bone.Previous, goal, mix);
-                bone.Target.localRotation = bone.Last;
+                if (frame != null) frame.SetRotation(bone.Id, bone.Last);
+                else bone.Target.localRotation = bone.Last;
             }
         }
 
@@ -161,14 +165,15 @@ namespace FuXuanPet.Core.M1
             id == HumanBodyBones.LeftLowerLeg || id == HumanBodyBones.RightLowerLeg ||
             id == HumanBodyBones.LeftFoot || id == HumanBodyBones.RightFoot;
 
-        public void ResetDesktopPose()
+        public void ResetDesktopPose(bool applyToVisibleRig = true)
         {
             if (_graph.IsValid()) _graph.Destroy();
             _active = null;
             foreach (Bone bone in _bones)
             {
                 bone.Previous = bone.Last = bone.Idle;
-                if (bone.Target != null) bone.Target.SetLocalPositionAndRotation(bone.IdlePosition, bone.Idle);
+                if (applyToVisibleRig && !_frameDriven && bone.Target != null)
+                    bone.Target.SetLocalPositionAndRotation(bone.IdlePosition, bone.Idle);
             }
         }
 
@@ -176,8 +181,9 @@ namespace FuXuanPet.Core.M1
         {
             if (_graph.IsValid()) _graph.Destroy();
             if (_sourceRoot != null) UnityEngine.Object.Destroy(_sourceRoot);
-            foreach (Bone bone in _bones)
-                if (bone.Target != null) bone.Target.localRotation = bone.Idle;
+            if (!_frameDriven)
+                foreach (Bone bone in _bones)
+                    if (bone.Target != null) bone.Target.localRotation = bone.Idle;
         }
     }
 }

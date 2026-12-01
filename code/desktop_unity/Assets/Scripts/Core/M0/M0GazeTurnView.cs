@@ -5,8 +5,8 @@ using UnityEngine;
 
 namespace FuXuanPet.Core.M0
 {
-    [DefaultExecutionOrder(19)]
-    internal sealed class M0GazeTurnView : MonoBehaviour
+    [DefaultExecutionOrder(18)]
+    internal sealed class M0GazeTurnView : MonoBehaviour, IPoseLayer
     {
         private Transform _root;
         private Transform _head;
@@ -25,12 +25,15 @@ namespace FuXuanPet.Core.M0
         private LineRenderer _plane;
         private LineRenderer _ray;
         private LineRenderer _cross;
-        private readonly M0TwoBoneLeg[] _legs = new M0TwoBoneLeg[2];
         private readonly Vector3[] _planted = new Vector3[2];
         private readonly Vector3[] _rest = new Vector3[2];
         private readonly Quaternion[] _plantRotation = new Quaternion[2];
         private readonly Quaternion[] _restRotation = new Quaternion[2];
         private readonly float[] _footYaw = new float[2];
+        private readonly Pose[] _pendingFootTargets = new Pose[2];
+        private readonly Quaternion[] _pendingJointRotations = new Quaternion[3];
+        private readonly Transform[] _pendingJoints = new Transform[3];
+        private readonly float[] _pendingJointLimits = new float[3];
         private int _swing = -1;
         private int _lastSwing = 1;
         private float _phase;
@@ -43,12 +46,14 @@ namespace FuXuanPet.Core.M0
         private float _initialYaw;
         private string _stepEvent;
         public bool HasPendingStep => _swing >= 0;
+        public int Order => 18;
 
         public bool Initialize(Transform root, Animator rig, Camera camera, Vector3 characterForward,
             Func<bool> hasGaze, Func<Vector2> desktopSize, Action<string> write)
         {
             if (!M0GrabProbe.CanBind(rig))
                 return false;
+            if (root.GetComponent<BodyPoseCommit>() == null) return false;
 
             _root = root;
             _camera = camera;
@@ -64,13 +69,18 @@ namespace FuXuanPet.Core.M0
             _rightEye = rig.GetBoneTransform(HumanBodyBones.RightEye) ?? bones.FirstOrDefault(b => b.name == "目.R");
             if (_head == null || _leftEye == null || _rightEye == null)
                 return false;
+            _pendingJoints[0] = _head;
+            _pendingJoints[1] = _leftEye;
+            _pendingJoints[2] = _rightEye;
 
             Vector3 forward = root.TransformDirection(characterForward);
             _headForward = _head.InverseTransformDirection(forward);
             _leftForward = _leftEye.InverseTransformDirection(forward);
             _rightForward = _rightEye.InverseTransformDirection(forward);
-            BindLeg(rig, 0, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot);
-            BindLeg(rig, 1, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot);
+            CaptureRestFoot(rig, 0, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg,
+                HumanBodyBones.LeftFoot);
+            CaptureRestFoot(rig, 1, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg,
+                HumanBodyBones.RightFoot);
 
             _target = root.position + new Vector3(0.57f, 1.58f, 0.31f);
             _screen = new Plane(Vector3.forward, _target);
@@ -91,16 +101,6 @@ namespace FuXuanPet.Core.M0
             return true;
         }
 
-        private void BindLeg(Animator rig, int index, HumanBodyBones thigh, HumanBodyBones shin, HumanBodyBones foot)
-        {
-            Transform ankle = rig.GetBoneTransform(foot);
-            _legs[index] = new M0TwoBoneLeg(rig.GetBoneTransform(thigh), rig.GetBoneTransform(shin), ankle);
-            _planted[index] = ankle.position;
-            _rest[index] = _root.InverseTransformPoint(ankle.position);
-            _plantRotation[index] = ankle.rotation;
-            _restRotation[index] = Quaternion.Inverse(_root.rotation) * ankle.rotation;
-        }
-
         private LineRenderer CreateLine(string label, Color color, float width)
         {
             var node = new GameObject(label);
@@ -119,15 +119,15 @@ namespace FuXuanPet.Core.M0
                 return;
 
             JObject feet = StepFeet(Time.deltaTime);
+            Array.Clear(_pendingJointLimits, 0, _pendingJointLimits.Length);
             float turned = Mathf.Abs(Mathf.DeltaAngle(_initialYaw, _root.eulerAngles.y));
             bool hasGaze = _hasGaze();
             bool tracking = hasGaze && turned > 43f;
             if (hasGaze && turned > 26f)
             {
                 float blend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(26f, 44f, turned));
-                Aim(_head, _headForward, 42f * blend);
-                Aim(_leftEye, _leftForward, 30f * blend);
-                Aim(_rightEye, _rightForward, 30f * blend);
+                _pendingJointLimits[0] = 42f * blend;
+                _pendingJointLimits[1] = _pendingJointLimits[2] = 30f * blend;
             }
 
             Vector3 eyes = (_leftEye.position + _rightEye.position) * 0.5f;
@@ -155,10 +155,39 @@ namespace FuXuanPet.Core.M0
             _write(row.ToString(Newtonsoft.Json.Formatting.None));
         }
 
-        private void Aim(Transform joint, Vector3 forward, float max)
+        public void ApplyPose(PoseFrame frame)
         {
-            Quaternion delta = Quaternion.FromToRotation(joint.TransformDirection(forward), _target - joint.position);
-            joint.rotation = Quaternion.RotateTowards(Quaternion.identity, delta, max) * joint.rotation;
+            if (_root == null || frame == null) return;
+            Aim(frame, _head, _headForward, _pendingJointLimits[0]);
+            Aim(frame, _leftEye, _leftForward, _pendingJointLimits[1]);
+            Aim(frame, _rightEye, _rightForward, _pendingJointLimits[2]);
+            float leftError = frame.SolveLeg(0, _pendingFootTargets[0].position,
+                _root.TransformDirection(Vector3.back), 1f, _pendingFootTargets[0].rotation);
+            float rightError = frame.SolveLeg(1, _pendingFootTargets[1].position,
+                _root.TransformDirection(Vector3.back), 1f, _pendingFootTargets[1].rotation);
+        }
+
+        private void CaptureRestFoot(Animator rig, int index, HumanBodyBones thigh,
+            HumanBodyBones shin, HumanBodyBones foot)
+        {
+            Transform ankle = rig.GetBoneTransform(foot);
+            _planted[index] = ankle.position;
+            _rest[index] = _root.InverseTransformPoint(ankle.position);
+            _plantRotation[index] = ankle.rotation;
+            _restRotation[index] = Quaternion.Inverse(_root.rotation) * ankle.rotation;
+            _pendingFootTargets[index] = new Pose(ankle.position, ankle.rotation);
+            _footYaw[index] = _initialYaw;
+        }
+
+        private void Aim(PoseFrame frame, Transform joint, Vector3 forward, float max)
+        {
+            if (joint == null || max <= 0f) return;
+            Matrix4x4 pose = frame.WorldMatrix(joint == _head ? HumanBodyBones.Head :
+                joint == _leftEye ? HumanBodyBones.LeftEye : HumanBodyBones.RightEye);
+            Vector3 position = pose.GetColumn(3);
+            Quaternion rotation = pose.rotation;
+            Quaternion delta = Quaternion.FromToRotation(rotation * forward, _target - position);
+            frame.SetWorldPose(joint, position, Quaternion.RotateTowards(Quaternion.identity, delta, max) * rotation);
         }
 
         private JObject StepFeet(float dt)
@@ -217,8 +246,10 @@ namespace FuXuanPet.Core.M0
             }
 
             Vector3 forward = Quaternion.Euler(0f, yaw - _initialYaw, 0f) * Vector3.back;
-            float leftError = _legs[0].Solve(left, forward, 1f, leftRotation);
-            float rightError = _legs[1].Solve(right, forward, 1f, rightRotation);
+            _pendingFootTargets[0] = new Pose(left, leftRotation);
+            _pendingFootTargets[1] = new Pose(right, rightRotation);
+            float leftError = 0f;
+            float rightError = 0f;
             return new JObject { ["swing"] = _swing, ["event"] = _stepEvent,
                 ["leftAnkleErrorM"] = leftError, ["rightAnkleErrorM"] = rightError };
         }

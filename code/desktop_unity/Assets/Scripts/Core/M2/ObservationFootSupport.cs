@@ -4,16 +4,13 @@ using UnityEngine;
 namespace FuXuanPet.Core.M2
 {
     [DefaultExecutionOrder(7)]
-    internal sealed class ObservationFootSupport : MonoBehaviour
+    internal sealed class ObservationFootSupport : MonoBehaviour, IPoseLayer
     {
         private sealed class Foot
         {
-            public M0TwoBoneLeg Solver;
             public Pose LocalRest;
             public Pose Plant;
             public float Yaw;
-            public Transform Shin, Ankle;
-            public Vector3 ShinPosition, AnklePosition;
         }
 
         private readonly Foot[] _feet = new Foot[2];
@@ -23,11 +20,15 @@ namespace FuXuanPet.Core.M2
         private float _progress, _destinationYaw;
         private Pose _destination;
         public bool HasStep => _swing >= 0;
+        public int Order => 7;
+        private BodyPoseCommit _commit;
 
         public void Begin(Animator rig, Vector3 forward, M1.LocomotionProfile profile)
         {
             if (enabled && _feet[0] != null) return;
             if (!M0GrabProbe.CanBind(rig) || profile == null) return;
+            _commit = GetComponent<BodyPoseCommit>();
+            if (_commit == null) return;
             _localForward = forward;
             _threshold = profile.turnThreshold * 1.7f;
             _duration = profile.turnStepSeconds;
@@ -39,20 +40,22 @@ namespace FuXuanPet.Core.M2
 
         private Foot Bind(Animator rig, HumanBodyBones thigh, HumanBodyBones shin, HumanBodyBones ankle)
         {
-            Transform knee = rig.GetBoneTransform(shin);
             Transform end = rig.GetBoneTransform(ankle);
             return new Foot
             {
-                Solver = new M0TwoBoneLeg(rig.GetBoneTransform(thigh), knee, end),
                 LocalRest = new Pose(transform.InverseTransformPoint(end.position), Quaternion.Inverse(transform.rotation) * end.rotation),
-                Plant = new Pose(end.position, end.rotation), Yaw = transform.eulerAngles.y,
-                Shin = knee, Ankle = end, ShinPosition = knee.localPosition, AnklePosition = end.localPosition
+                Plant = new Pose(end.position, end.rotation), Yaw = transform.eulerAngles.y
             };
         }
 
         private void LateUpdate()
         {
             if (_feet[0] == null) return;
+        }
+
+        public void ApplyPose(PoseFrame frame)
+        {
+            if (_feet[0] == null || frame == null) return;
             float yaw = transform.eulerAngles.y;
             if (_swing < 0)
             {
@@ -89,18 +92,12 @@ namespace FuXuanPet.Core.M2
                         _swing = -1;
                     }
                 }
-                foot.Solver.Solve(pose.position, transform.TransformDirection(_localForward), 1f, pose.rotation);
+                frame.SolveLeg(i, pose.position, transform.TransformDirection(_localForward), 1f, pose.rotation);
             }
         }
 
         private void OnDisable()
         {
-            foreach (Foot foot in _feet)
-            {
-                if (foot == null) continue;
-                foot.Shin.localPosition = foot.ShinPosition;
-                foot.Ankle.localPosition = foot.AnklePosition;
-            }
             _swing = -1;
             _feet[0] = _feet[1] = null;
         }

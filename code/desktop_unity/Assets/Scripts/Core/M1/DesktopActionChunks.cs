@@ -56,16 +56,20 @@ namespace FuXuanPet.Core.M1
 
     // One presentation owner for a desktop travel/turn chunk or a landing chunk.
     // The normal idle pose resumes whenever neither chunk owns the rig.
-    internal sealed class DesktopActionChunks : IDisposable
+    internal sealed class DesktopActionChunks : IDisposable, IPoseSource
     {
         private readonly Animator _rig;
         private readonly M1LandingProfile _landing;
         private M1AnimationBridge _landingBridge;
         private M1LocomotionSampler _travelSampler;
+        private PoseFrame _frame;
+        private float _presentationRemainder;
+        private double _presentationTime;
         public DesktopLandingFeed Contact { get; }
         public M1LocomotionDemo Travel { get; private set; }
         public bool LandingOwnsPose => _landingBridge != null && Contact.Landed;
         public bool LandingPlaying => _landingBridge?.IsPlaying ?? false;
+        public bool HasPose => LandingOwnsPose || Travel != null;
 
         public DesktopActionChunks(Animator rig, M1LandingProfile landing)
         {
@@ -105,8 +109,18 @@ namespace FuXuanPet.Core.M1
 
         public void UpdatePose(float dt, float remainder, double now)
         {
+            _presentationRemainder = remainder;
+            _presentationTime = now;
             if (LandingOwnsPose) _landingBridge.UpdatePose(dt, restoreBodyTranslations: true);
-            else Travel?.Present(remainder, now);
+        }
+
+        public void BindFrame(PoseFrame frame) => _frame = frame;
+
+        public void WritePose(PoseFrame frame)
+        {
+            if (frame == null) return;
+            if (LandingOwnsPose) _landingBridge.WritePose(frame);
+            else Travel?.Present(_presentationRemainder, _presentationTime, frame);
         }
 
         public void Dispose()

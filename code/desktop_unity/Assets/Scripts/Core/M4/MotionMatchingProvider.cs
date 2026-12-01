@@ -27,6 +27,7 @@ namespace FuXuanPet.Core.M4
         public Vector3 Hips { get; internal set; }
         public Vector3 Translation { get; internal set; }
         public float Yaw { get; internal set; }
+        public float YawDelta { get; internal set; }
         public byte FootContact { get; internal set; }
         public long ControlEpoch { get; internal set; }
         public ActionChunk(HumanBodyBones[] bones)
@@ -114,6 +115,7 @@ namespace FuXuanPet.Core.M4
             _previousHips = Current.Hips = outgoing == null ? _data.Hips[0] : outgoing.Hips;
             Current.Translation = Vector3.zero;
             Current.Yaw = _facing;
+            Current.YawDelta = 0f;
             Current.FootContact = outgoing == null ? _data.Contacts[0] : outgoing.FootContact;
             Current.ControlEpoch = _control.Epoch;
             BeginInertialization(0);
@@ -152,6 +154,7 @@ namespace FuXuanPet.Core.M4
         public void Advance(float deltaTime)
         {
             Current.Translation = Vector3.zero;
+            Current.YawDelta = 0f;
             LastSearchTicks = 0;
             _remainder += Mathf.Clamp(deltaTime, 0, .10f);
             while (_remainder + 1e-6f >= Step)
@@ -276,6 +279,7 @@ namespace FuXuanPet.Core.M4
                 Mathf.Max(0f, Mathf.Sign(facingError) * _yawVelocity) * Step);
             if (Mathf.Abs(facingError) < .55f) delta = Mathf.Clamp(targetYaw * Step, -.55f, .55f);
             _facing = Mathf.DeltaAngle(0, _facing + delta);
+            Current.YawDelta += delta;
             Current.Yaw = _facing;
         }
 

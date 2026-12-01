@@ -18,6 +18,7 @@ MonoBehaviour:
   maxCrossDepth: 160
   restDepthAtUnitScale: 112
   returnClearance: 74
+  peekDepthRatio: 0.22
   hitAlpha: 80
   maxSpineLean: 28
   maxLookAtOffset: 0.72

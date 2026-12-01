@@ -149,6 +149,7 @@ public class FuXuanMotionDirector : MonoBehaviour
     private Vector3 _firstSampleHipsPosition;
 
     private Animator _animator;
+    private BodyPoseCommit _poseCommit;
     private FuXuanExpressionController _expressionController;
     private readonly Dictionary<string, CustomClipEntry> _customClips =
         new Dictionary<string, CustomClipEntry>(StringComparer.OrdinalIgnoreCase);
@@ -193,6 +194,7 @@ public class FuXuanMotionDirector : MonoBehaviour
     {
         ReleaseSampler();
         _animator = animator;
+        _poseCommit = modelRoot != null ? modelRoot.GetComponent<BodyPoseCommit>() : null;
         _expressionController = expressionController;
         _customClips.Clear();
         _activeAction = null;
@@ -581,6 +583,24 @@ public class FuXuanMotionDirector : MonoBehaviour
         }
     }
 
+    public void ApplyExternalPose(PoseFrame frame)
+    {
+        if (frame == null || !_sampleGraph.IsValid() || _externalAnimatorWeight <= 0f) return;
+        foreach (SampleBone bone in _sampleBones)
+        {
+            if (_externalUpperBody && IsLowerBody(bone.Id)) continue;
+            frame.SetRotation(bone.Id, Quaternion.Slerp(frame.GetRotation(bone.Id),
+                bone.Source.localRotation, _externalAnimatorWeight));
+            if (bone.Id == HumanBodyBones.Hips)
+            {
+                Vector3 delta = bone.Source.localPosition - _firstSampleHipsPosition;
+                Vector2 sway = Vector2.ClampMagnitude(new Vector2(delta.x, delta.z), 0.12f);
+                Vector3 offset = new Vector3(sway.x, Mathf.Clamp(delta.y, -0.12f, 0.16f), sway.y);
+                frame.HipsLocalPosition = _hipsRestPosition + offset * _externalAnimatorWeight;
+            }
+        }
+    }
+
     private static bool IsLowerBody(HumanBodyBones bone)
     {
         return bone == HumanBodyBones.Hips ||
@@ -599,7 +619,7 @@ public class FuXuanMotionDirector : MonoBehaviour
         if (!_externalUpperBody && _animator != null && _sampleBones.Count != 0)
         {
             Transform hips = _animator.GetBoneTransform(HumanBodyBones.Hips);
-            if (hips != null) hips.localPosition = _hipsRestPosition;
+            if (hips != null && _poseCommit == null) hips.localPosition = _hipsRestPosition;
         }
     }
 

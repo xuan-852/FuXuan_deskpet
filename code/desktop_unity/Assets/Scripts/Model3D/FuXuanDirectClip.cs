@@ -131,7 +131,8 @@ public sealed class FuXuanDirectClip
         float weight,
         Dictionary<string, Transform> boneMap,
         out Vector3 rootOffset,
-        out float[] morphWeightsOut)
+        out float[] morphWeightsOut,
+        Action<Transform, Quaternion> applyRotation = null)
     {
         rootOffset = Vector3.zero;
         morphWeightsOut = _morphScratch;
@@ -152,9 +153,11 @@ public sealed class FuXuanDirectClip
             if (!boneMap.TryGetValue(BoneNames[b], out Transform tr) || tr == null)
                 continue;
             Quaternion target = Quaternion.Slerp(BoneRotations[base0 + b], BoneRotations[base1 + b], frac);
-            tr.localRotation = weight >= 0.999f
+            Quaternion rotation = weight >= 0.999f
                 ? target
                 : Quaternion.Slerp(tr.localRotation, target, weight);
+            if (applyRotation != null) applyRotation(tr, rotation);
+            else tr.localRotation = rotation;
         }
 
         int morphCount = MorphNames.Length;

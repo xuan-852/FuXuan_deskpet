@@ -27,6 +27,7 @@ namespace FuXuanPet.Core.M4
         private Transform _body;
         private ActionChunkBridge _bridge;
         private FuXuanSpringBone _cloth;
+        private BodyPoseCommit _poseCommit;
         private MicroLifeLayer _micro;
         private FuXuanLookAtController _look;
         private RenderTexture _target;
@@ -71,6 +72,9 @@ namespace FuXuanPet.Core.M4
             _body = Instantiate(official).transform;
             Animator animator = _body.GetComponentInChildren<Animator>();
             animator.enabled = false;
+            _poseCommit = _body.gameObject.AddComponent<BodyPoseCommit>();
+            _poseCommit.Initialize(animator);
+            _poseCommit.enabled = false;
             _bridge = new ActionChunkBridge(animator, rigProfile, reviewOptions);
             if (!_bridge.TryEnableConfigured(0))
                 throw new InvalidOperationException("Build MotionMatching.bytes before launching the review.");
@@ -90,7 +94,8 @@ namespace FuXuanPet.Core.M4
                 _micro.ResetSignals(402, false);
             }
 
-            _bridge.Present(Vector3.forward, 0);
+            _bridge.BindFrame(_poseCommit.Frame);
+            _poseCommit.Source = _bridge;
             _cloth = _body.gameObject.AddComponent<FuXuanSpringBone>();
             _cloth.Initialize(_body.gameObject);
             _cloth.IsGrounded = true;
@@ -136,8 +141,9 @@ namespace FuXuanPet.Core.M4
 
             var chunk = source.Current;
             Vector3 position = _stage.ClosestPoint(_body.position + chunk.Translation);
-            _body.SetPositionAndRotation(position, Quaternion.Euler(0, chunk.Yaw, 0));
-            _bridge.Present(_body.forward, delta);
+            var root = new Pose(position, Quaternion.Euler(0, chunk.Yaw, 0));
+            _bridge.AdvanceFootLocks(_poseCommit.Frame, root, delta);
+            _poseCommit.CommitPreparedFrame(_bridge, root);
 
             Vector3 velocity = source.Velocity;
             _previousVelocity = velocity;

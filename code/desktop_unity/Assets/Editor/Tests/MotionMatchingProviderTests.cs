@@ -73,6 +73,132 @@ public class MotionMatchingProviderTests
     }
 
     [Test]
+    public void VisibleHumanoidPoseAndYawSeedTheMotionBrainAfterControlHandoff()
+    {
+        var prefab = Resources.Load<GameObject>(Model3DRenderer.OfficialPrefabResourceName);
+        if (prefab == null)
+            prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(Model3DRenderer.OfficialPrefabEditorPath);
+        Assert.That(prefab, Is.Not.Null);
+        var model = Object.Instantiate(prefab);
+        try
+        {
+            Animator animator = model.GetComponentInChildren<Animator>(true);
+            var commit = model.AddComponent<BodyPoseCommit>();
+            commit.Initialize(animator);
+            var bridge = new ActionChunkBridge(animator,
+                Resources.Load<FuXuanPet.Core.M1.CharacterRigProfile>("M1/CharacterRigProfile"), _profile);
+            bridge.SwitchTo(new MotionMatchingProvider(Fixture(), _profile), 0f);
+            bridge.BindFrame(commit.Frame);
+
+            Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            Quaternion visibleRotation = Quaternion.Euler(7f, -14f, 3f);
+            Vector3 visiblePosition = hips.localPosition + new Vector3(.025f, .018f, -.01f);
+            hips.SetLocalPositionAndRotation(visiblePosition, visibleRotation);
+            commit.CaptureVisiblePose();
+            bridge.SeedVisiblePose(commit.Frame, 23f);
+
+            Assert.That(Quaternion.Angle(bridge.Source.Current.Rotations[0], visibleRotation), Is.LessThan(.01f));
+            Assert.That(Vector3.Distance(bridge.Source.Current.Hips, visiblePosition), Is.LessThan(.0001f));
+            Assert.That(((MotionMatchingProvider)bridge.Source).Facing, Is.EqualTo(23f).Within(.001f));
+            Assert.That(bridge.Source.Current.FootContact, Is.EqualTo(0));
+        }
+        finally { Object.DestroyImmediate(model); }
+    }
+
+    [UnityEngine.TestTools.UnityTest]
+    public System.Collections.IEnumerator TurningGrabHoverReleaseAndLandingCommitBeforeBrainResumes()
+    {
+        yield return new UnityEngine.TestTools.EnterPlayMode();
+        var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(Model3DRenderer.OfficialPrefabEditorPath)
+            ?? Resources.Load<GameObject>(Model3DRenderer.OfficialPrefabResourceName);
+        Assert.That(prefab, Is.Not.Null);
+        var model = Object.Instantiate(prefab);
+        var host = new GameObject("handoff test");
+        host.SetActive(false);
+        var renderer = host.AddComponent<Model3DRenderer>();
+        var animator = model.GetComponentInChildren<Animator>(true);
+        var commit = model.AddComponent<BodyPoseCommit>();
+        commit.Initialize(animator);
+        var profile = Resources.Load<MotionBrainProfile>("M4/MotionBrainProfile");
+        var bridge = new ActionChunkBridge(animator,
+            Resources.Load<FuXuanPet.Core.M1.CharacterRigProfile>("M1/CharacterRigProfile"), profile);
+        var provider = new MotionMatchingProvider(Fixture(), profile);
+        bridge.SwitchTo(provider, 0f);
+        bridge.BindFrame(commit.Frame);
+        provider.Submit(new LocomotionIntent(Vector3.forward * .36f, 36f, 0));
+        for (int i = 0; i < 25; i++) provider.Advance(Step);
+        Assert.That(provider.Facing, Is.GreaterThan(5f));
+        Assert.That(provider.Velocity.magnitude, Is.GreaterThan(.05f));
+        commit.CommitPreparedFrame(bridge, new Pose(Vector3.zero, Quaternion.Euler(0, provider.Facing, 0)));
+
+        var landingProfile = Resources.Load<FuXuanPet.Core.M1.M1LandingProfile>("M1/LandingProfile");
+        var feed = new FuXuanPet.Core.M1.DesktopLandingFeed(landingProfile);
+        feed.Reset();
+        var motion = new FuXuanPet.Core.M1.M1AnimationBridge(animator, feed, landingProfile.landingCushionClip,
+            landingProfile.fadeIn, landingProfile.fadeOut, landingProfile.blendCurve);
+        const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var sample = (GameObject)motion.GetType().GetField("_sampleRoot", fields).GetValue(motion);
+        var grabType = typeof(Model3DRenderer).Assembly.GetType("FuXuanPet.Core.M0.M0GrabProbe", true);
+        object grab = Activator.CreateInstance(grabType, model.transform, animator,
+            Enum.Parse(grabType.GetNestedType("Scenario", System.Reflection.BindingFlags.Public |
+                System.Reflection.BindingFlags.NonPublic), "Mouse"), 0d, (Action<string>)(_ => { }), null,
+            (Vector3?)animator.GetBoneTransform(HumanBodyBones.Chest).position, .55f, 85f);
+        try
+        {
+            grabType.GetEvent("SnapshotCommitted").AddEventHandler(grab,
+                (Action<FuXuanPet.Core.M0.BodyStateSnapshot, float>)feed.Read);
+            var step = grabType.GetMethod("Step");
+            var present = grabType.GetMethod("PresentDesktop");
+            var current = grabType.GetProperty("Current");
+            var presentedRoot = grabType.GetProperty("PresentedRootPose");
+            for (int i = 0; i < 55; i++)
+            {
+                grabType.GetMethod("MoveMouse").Invoke(grab, new object[] { Vector3.up * Mathf.Min(.42f, i * .016f) });
+                step.Invoke(grab, new object[] { i * (double)Step, Step });
+                present.Invoke(grab, new object[] { 0f, false });
+                commit.CommitPreparedFrame((IPoseSource)grab);
+            }
+            Assert.That(((FuXuanPet.Core.M0.BodyStateSnapshot)current.GetValue(grab)).ActiveGrab.HasValue, Is.True);
+            Assert.That(model.transform.position.y, Is.GreaterThan(.12f));
+            grabType.GetMethod("ReleaseMouse").Invoke(grab, null);
+            bool finished = false, cushioned = false;
+            for (int i = 55; i < 400; i++)
+            {
+                finished |= (bool)step.Invoke(grab, new object[] { i * (double)Step, Step });
+                present.Invoke(grab, new object[] { 0f, feed.Landed });
+                if (feed.Landed) motion.UpdatePose(Step);
+                cushioned |= (bool)motion.GetType().GetProperty("IsPlaying", fields).GetValue(motion);
+                commit.CommitPreparedFrame(feed.Landed ? (IPoseSource)motion : (IPoseSource)grab,
+                    (Pose?)presentedRoot.GetValue(grab));
+                if (finished && !(bool)motion.GetType().GetProperty("IsPlaying", fields).GetValue(motion)) break;
+            }
+            Assert.That(feed.Landed && finished && cushioned, Is.True);
+            Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            Pose visibleHips = new Pose(hips.localPosition, hips.localRotation);
+            float visibleYaw = model.transform.eulerAngles.y;
+            typeof(Model3DRenderer).GetField("_bodyPoseCommit", fields).SetValue(renderer, commit);
+            typeof(Model3DRenderer).GetField("_brain", fields).SetValue(renderer, bridge);
+            typeof(Model3DRenderer).GetField("_frontFacingYaw", fields).SetValue(renderer, 0f);
+            typeof(Model3DRenderer).GetField("_smoothYaw", fields).SetValue(renderer, visibleYaw);
+            typeof(Model3DRenderer).GetMethod("SeedBrainPresentation", fields).Invoke(renderer, null);
+            commit.CommitPreparedFrame();
+            Assert.That(Quaternion.Angle(visibleHips.rotation, hips.localRotation), Is.LessThan(.01f));
+            Assert.That(Vector3.Distance(visibleHips.position, hips.localPosition), Is.LessThan(.0001f));
+            Assert.That(Mathf.Abs(Mathf.DeltaAngle(visibleYaw, provider.Facing)), Is.LessThan(.01f));
+            Assert.That(provider.Current.YawDelta, Is.Zero);
+        }
+        finally
+        {
+            Object.DestroyImmediate(sample);
+            motion.Dispose();
+            ((IDisposable)grab).Dispose();
+            Object.DestroyImmediate(host);
+            Object.DestroyImmediate(model);
+        }
+        yield return new UnityEngine.TestTools.ExitPlayMode();
+    }
+
+    [Test]
     public void MasksOutFacialAndAccessoryChannels()
     {
         Assert.That(() => Fixture("LeftEye"), Throws.TypeOf<InvalidDataException>());

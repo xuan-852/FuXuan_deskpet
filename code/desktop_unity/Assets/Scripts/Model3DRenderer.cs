@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using FuXuanPet.Core.M1;
 using FuXuanPet.Core.M0;
+using FuXuanPet.Core.M3;
 using UnityEngine;
 using UnityEngine.Rendering;
 using static FuXuan3DDefaults;
@@ -52,6 +53,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     private SkinnedMeshRenderer _meshRenderer;
     private FuXuanExpressionController _expressionController;
     private FuXuanProceduralMotion _proceduralMotion;
+    private BodyPoseCommit _bodyPoseCommit;
     private FuXuanLookAtController _lookAtController;
     private FuXuanMotionDirector _motionDirector;
     private bool _ownsImportedMovementLock;
@@ -207,8 +209,15 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             }
         }
 
+        if (_animator != null && _animator.isHuman)
+        {
+            _bodyPoseCommit = _modelRoot.AddComponent<BodyPoseCommit>();
+            _bodyPoseCommit.Initialize(_animator);
+        }
         _proceduralMotion = _modelRoot.AddComponent<FuXuanProceduralMotion>();
         _proceduralMotion.Initialize(_modelRoot);
+        _bodyPoseCommit ??= _modelRoot.GetComponent<BodyPoseCommit>();
+        if (_bodyPoseCommit != null) _bodyPoseCommit.Source = _proceduralMotion;
 
         // 根据校准到的本地前向量计算面向屏幕相机(-Z)所需 Yaw 角
         Vector3 localFwd = _proceduralMotion.LocalCharacterForward;
@@ -221,9 +230,11 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _expressionController = _modelRoot.AddComponent<FuXuanExpressionController>();
         _expressionController.Initialize(_modelRoot);
 
-        _lookAtController = _modelRoot.AddComponent<FuXuanLookAtController>();
-        _lookAtController.Initialize(_modelRoot, _proceduralMotion);
+            _lookAtController = _modelRoot.AddComponent<FuXuanLookAtController>();
+            _lookAtController.Initialize(_modelRoot, _proceduralMotion);
+            _bodyPoseCommit?.RegisterLayer(_lookAtController);
         _expressionController.SetExternalLookAtActive(true);
+        EnsureDialogue();
         var microProfile = microLifeProfile != null ? microLifeProfile :
             Resources.Load<MicroLifeProfile>("M1/MicroLifeProfile");
         var rigProfile = characterRigProfile != null ? characterRigProfile :
@@ -233,6 +244,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             _microLife = _modelRoot.AddComponent<MicroLifeLayer>();
             _microLife.Initialize(microProfile, rigProfile, _animator, _meshRenderer,
                 _expressionController, _lookAtController, localFwd, _proceduralMotion.LocalCharacterUp);
+            _bodyPoseCommit?.RegisterLayer(_microLife);
         }
 
         _motionDirector = _modelRoot.AddComponent<FuXuanMotionDirector>();
@@ -403,15 +415,15 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     {
         PollScreenPerception();
         AdvanceDialogue();
-        _boundaryLean?.Restore();
         PrepareMicroLifeFrame();
         _m1LandingBridge?.UpdatePose(Time.deltaTime);
         PresentDesktopActions();
         if (_m12Locomotion != null)
         {
             float remainder = Mathf.Clamp((float)(Time.timeAsDouble - Time.fixedTimeAsDouble), 0f, Time.fixedDeltaTime);
-            _m12Locomotion.Present(remainder, Time.realtimeSinceStartupAsDouble);
+            _m12Locomotion.SetPresentationTime(remainder, Time.realtimeSinceStartupAsDouble);
         }
+        UpdateBodyPoseSource();
     }
 
     private void LateUpdate()
@@ -466,9 +478,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         float targetYaw = _frontFacingYaw + desiredYawOffset;
         float prevYaw = _smoothYaw;
         _brainObservationYaw = desiredYawOffset;
-        if (_brainActive) _smoothYaw = _frontFacingYaw + _brain.Source.Current.Yaw;
-        else if (RuleTravel) _smoothYaw = _modelRoot.transform.eulerAngles.y;
-        else _smoothYaw = Mathf.LerpAngle(_smoothYaw, targetYaw, dt * 8f);
+        if (RuleTravel) _smoothYaw = _modelRoot.transform.eulerAngles.y;
+        else if (!_brainActive && !_desktopGrab) _smoothYaw = Mathf.LerpAngle(_smoothYaw, targetYaw, dt * 8f);
         float yawRateTilt = Mathf.Clamp(Mathf.DeltaAngle(prevYaw, _smoothYaw) * 0.45f, -10f, 10f);
 
         _proceduralMotion?.UpdateState(isWalking, _pet.onGround, _pet.isDragging, yawRateTilt);
@@ -496,8 +507,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             bool finished;
             if (_desktopGrab)
             {
+                finished = false;
                 _m0GrabProbe.PresentDesktop(FixedFrameRemainder(), _desktopActions.LandingOwnsPose);
-                finished = _desktopGrabFinished && !_desktopActions.LandingPlaying;
+                _desktopGrabPresentedFinalFrame = _desktopGrabFinished && !_desktopActions.LandingPlaying;
             }
             else
             {
@@ -509,17 +521,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
                 _m0ReportedRefusal = true;
                 FindObjectOfType<DragHandler>()?.ReportM0Refusal(_m0GrabProbe.LimitReason);
             }
-            if (finished)
-            {
-                if (_m0GrabProbe.IsMouse)
-                {
-                    _pet.petX += Mathf.RoundToInt((_m0GrabProbe.Current?.RootPose.position.x ?? 0f) * pixelsPerMeter);
-                    _pet.isDragging = false;
-                }
-                _m0GrabProbe.Dispose();
-                _m0GrabProbe = null;
-                EndDesktopGrab();
-            }
+            if (finished) FinishPresentedGrab(pixelsPerMeter);
         }
         else if (m1LandingActive)
         {
@@ -530,6 +532,10 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
                 Debug.Log("[M1Landing] low/high comparison complete");
                 FinishM1LandingProbe();
             }
+        }
+        else if (_brainActive)
+        {
+            _modelRoot.transform.SetPositionAndRotation(isolatedWorldOrigin, Quaternion.Euler(0f, _smoothYaw, 0f));
         }
         else if (!m12Active && !OwnsDesktopTravel)
         {
@@ -574,6 +580,12 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         float footScreenX = RuleTravel
             ? DesktopTravelScreenX(_desktopActions.Travel.DesktopVisualX(FixedFrameRemainder()))
             : _pet.petX + _pet.petWidth * 0.5f;
+        if (_brainActive && _stageSide != StageSide.Inside && _boundaryLean != null)
+        {
+            // Project the lean inward without moving the stage center across its boundary.
+            float exposure = Mathf.Abs(_boundaryLean.Angle) / Mathf.Max(1f, BoundaryProfile.maxSpineLean);
+            footScreenX += (_stageSide == StageSide.Left ? 1f : -1f) * targetHeightPx * .16f * exposure;
+        }
         float footScreenY = _pet.petY + _pet.petHeight + verticalOffset;
         if ((grabProbeActive && !mouseGrabActive) || m1LandingActive || _m0GazeTurn != null)
         {
@@ -801,7 +813,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     {
         if (_pet == null) return;
         bool needsLock = _overlayOwnerActive && !_pet.isDragging
-            && (DialogueOwnsAttention || (_motionDirector != null && _motionDirector.NeedsGroundAnchor));
+            && ((DialogueOwnsAttention && _brain == null) || (_motionDirector != null && _motionDirector.NeedsGroundAnchor));
         if (_ownsImportedMovementLock && !needsLock)
         {
             _pet.SetActionMovementLock(false);

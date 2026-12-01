@@ -7,15 +7,18 @@ namespace FuXuanPet.Core.M4
 {
     // Animation-side presentation adapter. The host applies Translation and
     // Yaw from the chunk via its own body and stage owner before Present().
-    public sealed class ActionChunkBridge
+    public sealed class ActionChunkBridge : IPoseSource
     {
         private readonly Animator _animator;
         private readonly CharacterRigProfile _rig;
         private readonly MotionBrainProfile _options;
-        private Transform[] _targets;
-        private Vector3[] _basePositions;
-        private int _hips;
-        private SupportFoot[] _support;
+        private HumanBodyBones[] _joints;
+        private PoseFrame _boundFrame;
+        private readonly SupportFoot[] _support =
+        {
+            new SupportFoot(0, HumanBodyBones.LeftFoot),
+            new SupportFoot(1, HumanBodyBones.RightFoot)
+        };
         public IActionChunkSource Source { get; private set; }
 
         public ActionChunkBridge(Animator animator, CharacterRigProfile rig, MotionBrainProfile options)
@@ -59,46 +62,73 @@ namespace FuXuanPet.Core.M4
 
         private void Bind(HumanBodyBones[] joints)
         {
-            _targets = new Transform[joints.Length];
-            _basePositions = new Vector3[joints.Length];
-            _hips = Array.IndexOf(joints, HumanBodyBones.Hips);
+            _joints = (HumanBodyBones[])joints.Clone();
             for (int i = 0; i < joints.Length; i++)
             {
                 Transform transform = _rig.ResolveBone(_animator, joints[i]);
                 if (transform == null) throw new InvalidOperationException($"Missing rig role {joints[i]}.");
-                _targets[i] = transform;
-                _basePositions[i] = transform.localPosition;
             }
-            _support = new[]
-            {
-                new SupportFoot(_rig.ResolveBone(_animator, HumanBodyBones.LeftUpperLeg),
-                    _rig.ResolveBone(_animator, HumanBodyBones.LeftLowerLeg),
-                    _rig.ResolveBone(_animator, HumanBodyBones.LeftFoot)),
-                new SupportFoot(_rig.ResolveBone(_animator, HumanBodyBones.RightUpperLeg),
-                    _rig.ResolveBone(_animator, HumanBodyBones.RightLowerLeg),
-                    _rig.ResolveBone(_animator, HumanBodyBones.RightFoot))
-            };
+            foreach (SupportFoot foot in _support) foot.Reset();
         }
 
-        public void Present(Vector3 forward, float dt)
+        public void AdvanceFootLocks(PoseFrame frame, Pose root, float dt)
+        {
+            ActionChunk chunk = Source?.Current;
+            if (chunk == null || !_options.pinSupportFeet) return;
+            frame.CaptureRestPose();
+            frame.SetRootPose(root.position, root.rotation);
+            WriteSample(frame, chunk);
+            for (int foot = 0; foot < _support.Length; foot++)
+                _support[foot].Advance(frame, (chunk.FootContact & (1 << foot)) != 0, dt, _options.footPinFade);
+        }
+
+        public void WritePose(PoseFrame frame)
         {
             ActionChunk chunk = Source?.Current;
             if (chunk == null) return;
-            for (int i = 0; i < _targets.Length; i++)
-                _targets[i].SetLocalPositionAndRotation(i == _hips ? chunk.Hips : _basePositions[i],
-                    chunk.Rotations[i]);
+            WriteSample(frame, chunk);
             if (!_options.pinSupportFeet) return;
-            for (int foot = 0; foot < _support.Length; foot++)
-                _support[foot].Correct((chunk.FootContact & (1 << foot)) != 0, forward, dt, _options);
+            foreach (SupportFoot foot in _support)
+                foot.Apply(frame, (frame.HasRootPose ? frame.RootWorldRotation : _animator.transform.rotation) *
+                    Vector3.forward, _options.maxFootCorrection);
         }
+
+        private void WriteSample(PoseFrame frame, ActionChunk chunk)
+        {
+            for (int i = 0; i < _joints.Length; i++) frame.SetRotation(_joints[i], chunk.Rotations[i]);
+            frame.HipsLocalPosition = chunk.Hips;
+            frame.RootDelta = chunk.Translation;
+            frame.YawDelta = chunk.YawDelta;
+            frame.LeftFootContact = (chunk.FootContact & 1) != 0 ? 1f : 0f;
+            frame.RightFootContact = (chunk.FootContact & 2) != 0 ? 1f : 0f;
+        }
+
+        public void BindFrame(PoseFrame frame) => _boundFrame = frame;
 
         public void ResumeVisiblePose(float facing)
         {
+            if (_boundFrame != null)
+            {
+                _boundFrame.CaptureVisiblePose();
+                SeedVisiblePose(_boundFrame, facing);
+                return;
+            }
             var pose = Source.Current;
-            for (int i = 0; i < _targets.Length; i++) pose.Rotations[i] = _targets[i].localRotation;
-            pose.Hips = _targets[_hips].localPosition;
             pose.FootContact = 0;
             Source.Seed(pose, facing);
+            foreach (var foot in _support) foot.Reset();
+        }
+
+        public void SeedVisiblePose(PoseFrame frame, float facing)
+        {
+            if (Source == null || frame == null) return;
+            ActionChunk seed = Source.Current;
+            for (int i = 0; i < _joints.Length; i++) seed.Rotations[i] = frame.GetRotation(_joints[i]);
+            seed.Hips = frame.HipsLocalPosition;
+            seed.Translation = Vector3.zero;
+            seed.Yaw = facing;
+            seed.FootContact = 0;
+            Source.Seed(seed, facing);
             foreach (var foot in _support) foot.Reset();
         }
 
@@ -109,35 +139,41 @@ namespace FuXuanPet.Core.M4
 
         private sealed class SupportFoot
         {
-            private readonly Transform _ankle;
-            private readonly M0TwoBoneLeg _leg;
+            private readonly int _side;
+            private readonly HumanBodyBones _ankle;
             private bool _planted;
             private Pose _anchor;
             private float _weight;
 
-            public SupportFoot(Transform thigh, Transform shin, Transform ankle)
+            public SupportFoot(int side, HumanBodyBones ankle)
             {
+                _side = side;
                 _ankle = ankle;
-                if (thigh != null && shin != null && ankle != null)
-                    _leg = new M0TwoBoneLeg(thigh, shin, ankle);
             }
 
-            public void Correct(bool contact, Vector3 forward, float dt, MotionBrainProfile options)
+            public void Advance(PoseFrame frame, bool contact, float dt, float fade)
             {
-                if (_leg == null) return;
+                if (!frame.HasBone(_ankle)) return;
                 if (contact && !_planted)
                 {
-                    _anchor = new Pose(_ankle.position, _ankle.rotation);
+                    _anchor = new Pose(frame.WorldMatrix(_ankle).GetColumn(3), frame.WorldRotation(_ankle));
                     _weight = 0;
                 }
                 _planted = contact;
-                _weight = Mathf.MoveTowards(_weight, contact ? 1 : 0, dt / options.footPinFade);
-                if (_weight <= 0) return;
-                Vector3 error = _anchor.position - _ankle.position;
+                _weight = Mathf.MoveTowards(_weight, contact ? 1 : 0, dt / fade);
+            }
+
+            public void Apply(PoseFrame frame, Vector3 forward, float maxCorrection)
+            {
+                if (_weight <= 0 || !frame.HasBone(_ankle)) return;
+                Vector3 anklePosition = frame.WorldMatrix(_ankle).GetColumn(3);
+                Vector3 error = _anchor.position - anklePosition;
                 error.y = 0; // vertical articulation and pelvis stay with the sampled pose
-                Vector3 correction = Vector3.ClampMagnitude(error, options.maxFootCorrection);
-                Quaternion rotation = Quaternion.Slerp(_ankle.rotation, _anchor.rotation, _weight * .45f);
-                _leg.Solve(_ankle.position + correction, forward, Mathf.SmoothStep(0, 1, _weight), rotation);
+                Vector3 correction = Vector3.ClampMagnitude(error, maxCorrection);
+                Quaternion rotation = Quaternion.Slerp(frame.WorldRotation(_ankle),
+                    _anchor.rotation, _weight * .45f);
+                frame.SolveLeg(_side, anklePosition + correction, forward,
+                    Mathf.SmoothStep(0, 1, _weight), rotation);
             }
             public void Reset() { _weight = 0; _planted = false; }
             public void Shift(Vector3 offset) => _anchor.position += offset;

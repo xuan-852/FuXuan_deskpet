@@ -101,8 +101,11 @@ public class Model3DRendererTests
         GameObject prefab = LoadOfficialPrefabOrIgnore();
         _instance = UnityEngine.Object.Instantiate(prefab);
 
+        var commit = _instance.AddComponent<BodyPoseCommit>();
+        commit.Initialize(_instance.GetComponentInChildren<Animator>(true));
         var motion = _instance.AddComponent<FuXuanProceduralMotion>();
         motion.Initialize(_instance);
+        commit.Source = motion;
         var spring = _instance.AddComponent<FuXuanSpringBone>();
         spring.Initialize(_instance);
 
@@ -116,6 +119,7 @@ public class Model3DRendererTests
         for (int f = 0; f < 10; f++)
         {
             motion.Step(0.016f);
+            commit.CommitPreparedFrame();
             spring.AddExternalImpulse(new Vector3(0.05f, 0f, 0f));
             spring.Step(0.016f);
         }
@@ -136,6 +140,7 @@ public class Model3DRendererTests
         for (int f = 0; f < 8; f++)
         {
             motion.Step(0.016f);
+            commit.CommitPreparedFrame();
             spring.AddExternalImpulse(new Vector3(-0.25f, 0.12f, 0f));
             spring.Step(0.016f);
         }
@@ -147,6 +152,7 @@ public class Model3DRendererTests
         for (int f = 0; f < 6; f++)
         {
             motion.Step(0.016f);
+            commit.CommitPreparedFrame();
             spring.Step(0.016f);
         }
 
@@ -158,8 +164,11 @@ public class Model3DRendererTests
     public void SleeveRootsKeepTheProceduralPoseDuringWalkingAndDrag()
     {
         _instance = UnityEngine.Object.Instantiate(LoadOfficialPrefabOrIgnore());
+        var commit = _instance.AddComponent<BodyPoseCommit>();
+        commit.Initialize(_instance.GetComponentInChildren<Animator>(true));
         var motion = _instance.AddComponent<FuXuanProceduralMotion>();
         motion.Initialize(_instance);
+        commit.Source = motion;
         var spring = _instance.AddComponent<FuXuanSpringBone>();
         spring.Initialize(_instance);
         Transform sleeve = Array.Find(_instance.GetComponentsInChildren<Transform>(true),
@@ -173,6 +182,7 @@ public class Model3DRendererTests
             if (!walking)
                 motion.ApplyDragDelta(new Vector2(14f, -8f));
             motion.Step(1f / 60f);
+            commit.CommitPreparedFrame();
             Quaternion animatedRotation = sleeve.localRotation;
             spring.AddExternalImpulse(new Vector3(-0.22f, 0.09f, 0f));
             spring.Step(1f / 60f);
@@ -354,6 +364,164 @@ public class Model3DRendererTests
         Assert.Greater(lookAt.CurrentEyeAnglesDeg.x, 8f);
         Assert.Greater(lookAt.CurrentHeadAnglesDeg.x, 8f);
         Assert.Greater(lookAt.CurrentChestAnglesDeg.x, 3f);
+    }
+
+    [Test]
+    public void BodyPoseCommitStagesHumanoidPoseBeforeSpringBone()
+    {
+        _instance = UnityEngine.Object.Instantiate(LoadOfficialPrefabOrIgnore());
+        Animator animator = _instance.GetComponentInChildren<Animator>(true);
+        var commit = _instance.AddComponent<BodyPoseCommit>();
+        commit.Initialize(animator);
+        var source = new PoseTestSource(HumanBodyBones.Spine,
+            Quaternion.Euler(8f, -3f, 5f), Vector3.zero, 0f);
+        commit.Source = source;
+        commit.PrepareFrame();
+        Assert.That(commit.Frame.GetRotation(HumanBodyBones.Spine), Is.EqualTo(source.Rotation));
+        Assert.That(commit.Frame.HasBone(HumanBodyBones.Head), Is.True);
+        Assert.That(commit.Frame.HasBone(HumanBodyBones.Jaw), Is.False);
+    }
+
+    [Test]
+    public void BodyPoseCommitSeedsVisiblePoseWithoutLosingFacing()
+    {
+        _instance = UnityEngine.Object.Instantiate(LoadOfficialPrefabOrIgnore());
+        Animator animator = _instance.GetComponentInChildren<Animator>(true);
+        var commit = _instance.AddComponent<BodyPoseCommit>();
+        commit.Initialize(animator);
+        Transform spine = animator.GetBoneTransform(HumanBodyBones.Spine);
+        Quaternion visible = Quaternion.Euler(-13f, 22f, 9f);
+        spine.localRotation = visible;
+        commit.CaptureVisiblePose();
+        Assert.That(Quaternion.Angle(commit.Frame.GetRotation(HumanBodyBones.Spine), visible), Is.LessThan(0.01f));
+        Assert.That(commit.Frame.HipsLocalPosition, Is.EqualTo(animator.GetBoneTransform(HumanBodyBones.Hips).localPosition));
+    }
+
+    [TestCase(-12f, 0f, 0f, 0f, 8.4f, 0f)]
+    [TestCase(12f, 0f, 0f, 0f, 0f, 8.4f)]
+    [TestCase(-12f, 18f, 24f, 20f, 21.12f, 24f)]
+    [TestCase(0f, 0f, 0f, 100f, 0f, 0f)]
+    public void DialogueGazeEyelidsRemainBoundedWithExpressionAndBlink(float pitch,
+        float wide, float squint, float blink, float expectedWide, float expectedSquint)
+    {
+        Vector2 result = FuXuanPet.Core.M2.DialogueFace.GazeEyelidBlend(pitch, wide, squint, blink);
+        Assert.That(result.x, Is.EqualTo(expectedWide).Within(0.01f));
+        Assert.That(result.y, Is.EqualTo(expectedSquint).Within(0.01f));
+        Assert.That(result.y + blink, Is.LessThanOrEqualTo(100.01f));
+    }
+
+    [Test]
+    public void HumanoidLayersUseUnityExecutionOrderAndCommitInTheSameOrder()
+    {
+        _instance = UnityEngine.Object.Instantiate(LoadOfficialPrefabOrIgnore());
+        var animator = _instance.GetComponentInChildren<Animator>(true);
+        var commit = _instance.AddComponent<BodyPoseCommit>();
+        commit.Initialize(animator);
+        var orders = new[] { 7, 8, 9, 12, 18, 19, 20 };
+        var names = new[] { "FuXuanPet.Core.M2.ObservationFootSupport", "FuXuanPet.Core.M1.MicroLifeLayer",
+            "FuXuanPet.Core.M3.BoundaryLean", nameof(FuXuanLookAtController), "FuXuanPet.Core.M0.M0GazeTurnView",
+            nameof(BodyPoseCommit), nameof(FuXuanSpringBone) };
+        var observed = new System.Collections.Generic.List<int>();
+        Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+        Quaternion before = hips.localRotation;
+        for (int i = names.Length - 1; i >= 0; i--)
+        {
+            Type type = typeof(BodyPoseCommit).Assembly.GetType(names[i], throwOnError: true);
+            var component = i == 5 ? commit : (MonoBehaviour)_instance.AddComponent(type);
+            var script = UnityEditor.MonoScript.FromMonoBehaviour(component);
+            int explicitOrder = UnityEditor.MonoImporter.GetExecutionOrder(script);
+            var defaultOrder = (DefaultExecutionOrder)Attribute.GetCustomAttribute(type, typeof(DefaultExecutionOrder));
+            Assert.That(explicitOrder != 0 ? explicitOrder : defaultOrder.order, Is.EqualTo(orders[i]), names[i]);
+            if (component is IPoseLayer layer)
+                commit.RegisterLayer(new TracedPoseLayer(layer, observed, hips, before));
+        }
+        Quaternion target = before * Quaternion.Euler(3f, 12f, 5f);
+        commit.Source = new PoseTestSource(HumanBodyBones.Hips, target, Vector3.zero, 0f);
+        commit.CommitPreparedFrame();
+        Assert.That(observed, Is.EqualTo(new[] { 7, 8, 9, 12, 18 }));
+        Assert.That(Quaternion.Angle(hips.localRotation, target), Is.LessThan(.01f));
+    }
+
+    private sealed class TracedPoseLayer : IPoseLayer
+    {
+        private readonly IPoseLayer _layer;
+        private readonly System.Collections.Generic.List<int> _observed;
+        private readonly Transform _hips;
+        private readonly Quaternion _before;
+        public int Order => _layer.Order;
+
+        public TracedPoseLayer(IPoseLayer layer, System.Collections.Generic.List<int> observed,
+            Transform hips, Quaternion before)
+        {
+            _layer = layer;
+            _observed = observed;
+            _hips = hips;
+            _before = before;
+        }
+
+        public void ApplyPose(PoseFrame frame)
+        {
+            Assert.That(Quaternion.Angle(_hips.localRotation, _before), Is.LessThan(.01f));
+            _observed.Add(Order);
+            _layer.ApplyPose(frame);
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void GazeEyelidsComposeWithActualBlendShapesInIdleAndDialogue(bool speaking)
+    {
+        var rig = Resources.Load<FuXuanPet.Core.M1.CharacterRigProfile>("M2/DialogueCharacterRig");
+        var profile = Resources.Load<FuXuanPet.Core.M2.ExpressionProfile>("M2/ExpressionProfile");
+        _instance = UnityEngine.Object.Instantiate(LoadOfficialPrefabOrIgnore());
+        var skin = _instance.GetComponentInChildren<SkinnedMeshRenderer>(true);
+        var dialogue = new FuXuanPet.Core.M2.DialoguePerformance(profile);
+        var face = _instance.AddComponent<FuXuanPet.Core.M2.DialogueFace>();
+        Assert.That(face.Bind(skin, rig, profile, dialogue), Is.True);
+        if (speaking) Assert.That(dialogue.Start("我在这里。"), Is.True);
+        int blink = rig.ResolveExpression(skin, FuXuanPet.Core.M1.CanonicalExpression.Blink);
+        int wide = rig.ResolveExpression(skin, FuXuanPet.Core.M1.CanonicalExpression.EyeWide);
+        int squint = rig.ResolveExpression(skin, FuXuanPet.Core.M1.CanonicalExpression.EyeSquint);
+        int mouth = rig.ResolveExpression(skin, FuXuanPet.Core.M1.CanonicalExpression.MouthA);
+        var present = typeof(FuXuanPet.Core.M2.DialogueFace).GetMethod("Present",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        skin.SetBlendShapeWeight(wide, 13f);
+        skin.SetBlendShapeWeight(squint, 9f);
+        skin.SetBlendShapeWeight(mouth, 36f);
+        present.Invoke(face, new object[] { -12f });
+        Assert.That(skin.GetBlendShapeWeight(wide), Is.EqualTo(21.4f).Within(.01f));
+        present.Invoke(face, new object[] { 12f });
+        Assert.That(skin.GetBlendShapeWeight(wide), Is.EqualTo(13f).Within(.01f));
+        Assert.That(skin.GetBlendShapeWeight(squint), Is.EqualTo(17.4f).Within(.01f));
+        Assert.That(skin.GetBlendShapeWeight(mouth), Is.EqualTo(36f).Within(.01f));
+        face.Restore();
+        skin.SetBlendShapeWeight(blink, 100f);
+        present.Invoke(face, new object[] { 12f });
+        Assert.That(skin.GetBlendShapeWeight(blink), Is.EqualTo(100f));
+        Assert.That(skin.GetBlendShapeWeight(squint), Is.EqualTo(9f));
+    }
+
+    private sealed class PoseTestSource : IPoseSource
+    {
+        private readonly HumanBodyBones _bone;
+        public Quaternion Rotation { get; }
+        private readonly Vector3 _rootDelta;
+        private readonly float _yawDelta;
+
+        public PoseTestSource(HumanBodyBones bone, Quaternion rotation, Vector3 rootDelta, float yawDelta)
+        {
+            _bone = bone;
+            Rotation = rotation;
+            _rootDelta = rootDelta;
+            _yawDelta = yawDelta;
+        }
+
+        public void WritePose(PoseFrame frame)
+        {
+            frame.SetRotation(_bone, Rotation);
+            frame.RootDelta = _rootDelta;
+            frame.YawDelta = _yawDelta;
+        }
     }
 
     [Test]

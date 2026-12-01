@@ -7,7 +7,7 @@ using UnityEngine.Playables;
 namespace FuXuanPet.Core.M1
 {
     // Animation owns the rendered skeleton; the playable never writes to the physics body.
-    public sealed class M1AnimationBridge : IDisposable
+    public sealed class M1AnimationBridge : IDisposable, IPoseSource
     {
         private sealed class PoseChannel
         {
@@ -18,6 +18,7 @@ namespace FuXuanPet.Core.M1
             public Vector3 IdlePosition;
             public Vector3 ReferencePosition;
             public bool IsHips;
+            public HumanBodyBones Bone;
         }
 
         private readonly IM1LandingSource _source;
@@ -34,6 +35,8 @@ namespace FuXuanPet.Core.M1
         private bool _playing;
         private bool _peakChecked;
         private bool _disposed;
+        private Quaternion[] _poseRotations;
+        private Vector3 _hipsPosition;
 
         public M1AnimationBridge(Animator visible, IM1LandingSource source, AnimationClip clip,
             float fadeIn, float fadeOut, AnimationCurve blendCurve)
@@ -61,7 +64,8 @@ namespace FuXuanPet.Core.M1
                     Sample = mapping[live],
                     IdleRotation = live.localRotation,
                     IdlePosition = live.localPosition,
-                    IsHips = bone == HumanBodyBones.Hips
+                    IsHips = bone == HumanBodyBones.Hips,
+                    Bone = bone
                 });
             }
 
@@ -85,6 +89,9 @@ namespace FuXuanPet.Core.M1
                 channel.ReferenceRotation = channel.Sample.localRotation;
                 channel.ReferencePosition = channel.Sample.localPosition;
             }
+            _poseRotations = new Quaternion[_channels.Count];
+            PoseChannel hips = _channels.Find(channel => channel.IsHips);
+            _hipsPosition = hips != null ? hips.IdlePosition : Vector3.zero;
             source.OnLanded += PlayLanding;
         }
 
@@ -135,17 +142,23 @@ namespace FuXuanPet.Core.M1
                 _playing = _elapsed < _clip.length;
             }
 
-            // Reset the base every Update so look-at offsets cannot accumulate across frames.
-            foreach (PoseChannel channel in _channels)
+            for (int i = 0; i < _channels.Count; i++)
             {
+                PoseChannel channel = _channels[i];
                 Quaternion delta = Quaternion.Inverse(channel.ReferenceRotation) * channel.Sample.localRotation;
-                channel.Target.localRotation = channel.IdleRotation * Quaternion.Slerp(Quaternion.identity, delta, weight);
+                _poseRotations[i] = channel.IdleRotation * Quaternion.Slerp(Quaternion.identity, delta, weight);
                 if (channel.IsHips)
-                    channel.Target.localPosition = channel.IdlePosition +
+                    _hipsPosition = channel.IdlePosition +
                         (channel.Sample.localPosition - channel.ReferencePosition) * weight;
-                else if (restoreBodyTranslations)
-                    channel.Target.localPosition = channel.IdlePosition;
             }
+        }
+
+        public void WritePose(PoseFrame frame)
+        {
+            if (frame == null || _poseRotations == null) return;
+            for (int i = 0; i < _channels.Count; i++)
+                frame.SetRotation(_channels[i].Bone, _poseRotations[i]);
+            frame.HipsLocalPosition = _hipsPosition;
         }
 
         private void Sample(float time)
@@ -159,12 +172,6 @@ namespace FuXuanPet.Core.M1
             if (_disposed) return;
             _disposed = true;
             _source.OnLanded -= PlayLanding;
-            foreach (PoseChannel channel in _channels)
-            {
-                if (channel.Target == null) continue;
-                channel.Target.localRotation = channel.IdleRotation;
-                if (channel.IsHips) channel.Target.localPosition = channel.IdlePosition;
-            }
             if (_graph.IsValid()) _graph.Destroy();
             if (_sampleRoot != null) UnityEngine.Object.Destroy(_sampleRoot);
         }

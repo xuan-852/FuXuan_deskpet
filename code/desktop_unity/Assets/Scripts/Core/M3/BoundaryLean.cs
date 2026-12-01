@@ -3,14 +3,13 @@
 namespace FuXuanPet.Core.M3
 {
     [DefaultExecutionOrder(9)]
-    internal sealed class BoundaryLean : MonoBehaviour
+    internal sealed class BoundaryLean : MonoBehaviour, IPoseLayer
     {
         private Transform _spine, _chest;
-        private Quaternion _baseSpine, _baseChest;
-        private bool _wrotePose;
         private float _velocity;
         private float _target, _damping;
         public float Angle { get; private set; }
+        public int Order => 9;
 
         public void Initialize(Animator rig)
         {
@@ -27,10 +26,7 @@ namespace FuXuanPet.Core.M3
 
         public void Restore()
         {
-            if (!_wrotePose) return;
-            if (_spine != null) _spine.localRotation = _baseSpine;
-            if (_chest != null) _chest.localRotation = _baseChest;
-            _wrotePose = false;
+            // PoseFrame layers are recomputed from the base pose every frame.
         }
 
         private void LateUpdate()
@@ -38,18 +34,17 @@ namespace FuXuanPet.Core.M3
             if (_spine == null) return;
             Angle = Mathf.SmoothDamp(Angle, _target, ref _velocity, Mathf.Max(.02f, _damping),
                 Mathf.Infinity, Time.deltaTime);
-            if (Mathf.Abs(Angle) < .02f) return;
-            _baseSpine = _spine.localRotation;
-            if (_chest != null) _baseChest = _chest.localRotation;
-            _wrotePose = true;
-            _spine.rotation = Quaternion.AngleAxis(Angle * .77f, Vector3.forward) * _spine.rotation;
-            if (_chest != null)
-                _chest.rotation = Quaternion.AngleAxis(Angle * .23f, Vector3.forward) * _chest.rotation;
+        }
+
+        public void ApplyPose(PoseFrame frame)
+        {
+            if (_spine == null || frame == null) return;
+            frame.AddWorldRotation(_spine, Vector3.forward, Angle * .77f);
+            if (_chest != null) frame.AddWorldRotation(_chest, Vector3.forward, Angle * .23f);
         }
 
         private void OnDisable()
         {
-            Restore();
             _velocity = _target = Angle = 0f;
         }
     }
