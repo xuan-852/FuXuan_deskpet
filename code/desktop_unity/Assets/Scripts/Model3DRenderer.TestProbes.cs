@@ -211,6 +211,8 @@ public partial class Model3DRenderer
 
     private LookBackBenchmarkLayer _lookBackBenchmark;
     private string _lookBackScaleMode = "desktop";
+    private bool _lookBackFramingLogPending;
+    private int _lookBackFramingReadyFrame;
 
     internal bool PrepareDialogueGoldenScene()
     {
@@ -230,12 +232,9 @@ public partial class Model3DRenderer
         _screenTracePath = Path.Combine(DataPathConfig.DataRoot, $"a1-lookback-{_lookBackScaleMode}.jsonl");
         modelScale = closeup ? 1.58f : 1.0f;
         _pet.petX = Mathf.RoundToInt(Screen.width * .42f) - _pet.petWidth / 2;
-        bool ok = EnsureDialogue();
-        bool clipped = _overlayDrawRect.yMax > Screen.height + 1f || _overlayDrawRect.yMin < -1f;
-        Debug.Log($"[A1LookBack] scene_ready scale_mode={_lookBackScaleMode} modelScale={modelScale:F2} " +
-                  $"res={Screen.width}x{Screen.height} dpi={Screen.dpi:F0} " +
-                  $"visible_px_h={_overlayDrawRect.height:F1} clipped={clipped}");
-        return ok;
+        _lookBackFramingLogPending = true;
+        _lookBackFramingReadyFrame = Time.frameCount + 2;
+        return EnsureDialogue();
     }
 
     internal bool StartLookBackReference()
@@ -267,11 +266,24 @@ public partial class Model3DRenderer
 
     private void StepLookBackBenchmark()
     {
+        if (_lookBackFramingLogPending && Time.frameCount >= _lookBackFramingReadyFrame && _overlayDrawRect.height > 1f)
+        {
+            _lookBackFramingLogPending = false;
+            bool clipped = _overlayDrawRect.yMax > Screen.height + 1f || _overlayDrawRect.yMin < -1f;
+            Debug.Log($"[A1LookBack] scene_ready scale_mode={_lookBackScaleMode} modelScale={modelScale:F2} " +
+                      $"res={Screen.width}x{Screen.height} dpi={Screen.dpi:F0} " +
+                      $"visible_px_h={_overlayDrawRect.height:F1} clipped={clipped}");
+        }
+
         if (_lookBackBenchmark == null || !_lookBackBenchmark.IsActive) return;
         if ((_pet != null && _pet.isDragging) || _m0GrabProbe != null)
         {
             _lookBackBenchmark.CancelImmediate("grab");
             return;
+        }
+        if (_lookBackBenchmark.ActiveDialogueTurn != _dialogueTurn)
+        {
+            _lookBackBenchmark.InterruptByDialogueTurn(_dialogueTurn);
         }
         _lookBackBenchmark.Step(Time.unscaledDeltaTime);
         while (_lookBackBenchmark.TryConsumeKeyframeCapture(out string tag))
@@ -283,7 +295,11 @@ public partial class Model3DRenderer
                 Directory.CreateDirectory(dir);
                 string file = Path.Combine(dir, $"a1_lookback_{_lookBackScaleMode}_{tag}.png");
                 File.WriteAllBytes(file, png);
-                Debug.Log($"[A1LookBack] captured tag={tag} file={file} bytes={png.Length}");
+                bool clipped = _overlayDrawRect.yMax > Screen.height + 1f || _overlayDrawRect.yMin < -1f;
+                Debug.Log($"[A1LookBack] captured tag={tag} file={file} bytes={png.Length} " +
+                          $"scale_mode={_lookBackScaleMode} modelScale={modelScale:F2} " +
+                          $"res={Screen.width}x{Screen.height} dpi={Screen.dpi:F0} " +
+                          $"visible_px_h={_overlayDrawRect.height:F1} clipped={clipped}");
             }
         }
     }

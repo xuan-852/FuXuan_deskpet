@@ -64,6 +64,11 @@ public partial class Model3DRenderer
         _dialogueInterrupted = false;
         _dialogueTextLogged = false;
         _dialogueTurn++;
+        if (_lookBackBenchmark != null && _lookBackBenchmark.IsActive &&
+            _lookBackBenchmark.ActiveDialogueTurn != _dialogueTurn)
+        {
+            _lookBackBenchmark.InterruptByDialogueTurn(_dialogueTurn);
+        }
         TraceDialogue("dialogue_started", "local preset started");
         return true;
     }
@@ -73,6 +78,8 @@ public partial class Model3DRenderer
         if (!DialogueOwnsAttention) return;
         _dialogueInterrupted = true;
         _dialogue.Cancel();
+        if (_lookBackBenchmark != null && _lookBackBenchmark.IsActive)
+            _lookBackBenchmark.CancelImmediate("dialogue_interrupted:" + reason);
         TraceDialogue("dialogue_interrupted", reason);
     }
 

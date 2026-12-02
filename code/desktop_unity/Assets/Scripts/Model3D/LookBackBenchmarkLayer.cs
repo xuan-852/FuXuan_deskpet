@@ -201,8 +201,7 @@ public sealed class LookBackBenchmarkLayer : MonoBehaviour, IPoseLayer
 
         if (_lookAt != null)
         {
-            _lookAt.SetDampingWeight(0f);
-            _lookAt.SetMicroLifeEyeOffset(true, _lastSample.EyeDeg * _lastSample.Weight);
+            _lookAt.SetBenchmarkEyeOverride(true, _lastSample.EyeDeg * _lastSample.Weight, suppressBody: true);
         }
     }
 
@@ -284,8 +283,7 @@ public sealed class LookBackBenchmarkLayer : MonoBehaviour, IPoseLayer
     private void ReleaseLookAtOwnership()
     {
         if (_lookAt == null) return;
-        _lookAt.SetMicroLifeEyeOffset(false, Vector2.zero);
-        _lookAt.SetDampingWeight(1f);
+        _lookAt.SetBenchmarkEyeOverride(false, Vector2.zero, suppressBody: false);
     }
 
     private static void ApplyEulerDelta(PoseFrame frame, HumanBodyBones bone, Vector3 deg,

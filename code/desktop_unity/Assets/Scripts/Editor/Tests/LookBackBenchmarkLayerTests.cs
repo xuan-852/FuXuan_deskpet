@@ -75,4 +75,48 @@ public class LookBackBenchmarkLayerTests
             Object.DestroyImmediate(go);
         }
     }
+
+    [Test]
+    public void BenchmarkEyeOverrideSurvivesMicroLifeAndZeroDamping()
+    {
+        var root = new GameObject("LookAtHost");
+        var head = new GameObject("頭");
+        var leftEye = new GameObject("目.L");
+        var rightEye = new GameObject("目.R");
+        head.transform.SetParent(root.transform, false);
+        leftEye.transform.SetParent(head.transform, false);
+        rightEye.transform.SetParent(head.transform, false);
+        try
+        {
+            var lookAt = root.AddComponent<FuXuanLookAtController>();
+            lookAt.Initialize(root, null);
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(FuXuanLookAtController).GetMethod("BindMicroLifeEyes", flags)
+                .Invoke(lookAt, new object[] { leftEye.transform, rightEye.transform });
+
+            // Simulate renderer setting damping=0 and MicroLife writing conflicting eye offset in Order 8
+            lookAt.SetDampingWeight(0f);
+            typeof(FuXuanLookAtController).GetMethod("SetMicroLifeEyeOffset", flags)
+                .Invoke(lookAt, new object[] { true, new Vector2(-9f, -4f) });
+            lookAt.SetBenchmarkEyeOverride(true, new Vector2(16f, -2f), suppressBody: true);
+
+            var lateUpdate = typeof(FuXuanLookAtController).GetMethod("LateUpdate", flags);
+            Assert.NotNull(lateUpdate);
+            lateUpdate.Invoke(lookAt, null);
+
+            Assert.IsTrue(lookAt.BenchmarkEyeOwned);
+            Assert.AreEqual(16f, lookAt.CurrentEyeAnglesDeg.x, 1e-3f);
+            Assert.AreEqual(-2f, lookAt.CurrentEyeAnglesDeg.y, 1e-3f);
+            Assert.AreEqual(0f, lookAt.CurrentHeadAnglesDeg.x, 1e-3f);
+            Assert.AreEqual(0f, lookAt.CurrentChestAnglesDeg.x, 1e-3f);
+
+            // Releasing benchmark override cleanly restores MicroLife/LookAt ownership
+            lookAt.SetBenchmarkEyeOverride(false, Vector2.zero, suppressBody: false);
+            Assert.IsFalse(lookAt.BenchmarkEyeOwned);
+        }
+        finally
+        {
+            Object.DestroyImmediate(root);
+        }
+    }
 }

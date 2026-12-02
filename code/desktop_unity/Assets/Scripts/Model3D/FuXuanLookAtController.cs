@@ -61,6 +61,19 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
     private Quaternion _microLifeLeftRest;
     private Quaternion _microLifeRightRest;
 
+    private bool _benchmarkEyeOwned;
+    private bool _benchmarkSuppressBody;
+    private Vector2 _benchmarkEyeDeg;
+
+    public bool BenchmarkEyeOwned => _benchmarkEyeOwned;
+
+    public void SetBenchmarkEyeOverride(bool owned, Vector2 degrees, bool suppressBody = true)
+    {
+        _benchmarkEyeOwned = owned;
+        _benchmarkSuppressBody = owned && suppressBody;
+        _benchmarkEyeDeg = owned ? degrees : Vector2.zero;
+    }
+
     internal void BindMicroLifeEyes(Transform leftEye, Transform rightEye)
     {
         _microLifeLeftEye = leftEye;
@@ -188,7 +201,20 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
         float chestYaw = _chestCurrent.x * 6.2f;
         float chestPitch = _chestCurrent.y * 3.2f;
 
-        if (_microLifeEyes)
+        if (_benchmarkEyeOwned)
+        {
+            eyeYaw = _benchmarkEyeDeg.x;
+            eyePitch = _benchmarkEyeDeg.y;
+            if (_benchmarkSuppressBody)
+            {
+                headYaw = 0f;
+                headPitch = 0f;
+                headRoll = 0f;
+                chestYaw = 0f;
+                chestPitch = 0f;
+            }
+        }
+        else if (_microLifeEyes)
         {
             eyeYaw += _microLifeEyeOffset.x * _dampingWeight;
             eyePitch += _microLifeEyeOffset.y * _dampingWeight;
@@ -203,16 +229,20 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
         if (pitchAxis.sqrMagnitude < 1e-4f) pitchAxis = _modelRoot.right;
 
         // 叠加到基础姿态之上（不覆盖走路/表情动作，由胸→颈→头→眼逐层传播）
-        AdditiveRotation(_spineBone, charUp, chestYaw * 0.35f, pitchAxis, chestPitch * 0.35f, charFwd, 0f);
-        AdditiveRotation(_chestBone, charUp, chestYaw * 0.65f, pitchAxis, chestPitch * 0.65f, charFwd, 0f);
-        AdditiveRotation(_neckBone, charUp, headYaw * 0.40f, pitchAxis, headPitch * 0.40f, charFwd, headRoll * 0.35f);
-        AdditiveRotation(_headBone, charUp, headYaw * 0.60f, pitchAxis, headPitch * 0.60f, charFwd, headRoll * 0.65f);
+        if (!_benchmarkSuppressBody)
+        {
+            AdditiveRotation(_spineBone, charUp, chestYaw * 0.35f, pitchAxis, chestPitch * 0.35f, charFwd, 0f);
+            AdditiveRotation(_chestBone, charUp, chestYaw * 0.65f, pitchAxis, chestPitch * 0.65f, charFwd, 0f);
+            AdditiveRotation(_neckBone, charUp, headYaw * 0.40f, pitchAxis, headPitch * 0.40f, charFwd, headRoll * 0.35f);
+            AdditiveRotation(_headBone, charUp, headYaw * 0.60f, pitchAxis, headPitch * 0.60f, charFwd, headRoll * 0.65f);
+        }
 
         // 眼球相对 RestLocal 旋转（避免每帧累积，始终贴合最新头部朝向）
-        PoseEyeFromRest(_microLifeEyes ? _microLifeLeftEye : _leftEyeBone,
-            _microLifeEyes ? _microLifeLeftRest : _leftEyeRestLocal, eyeYaw, eyePitch);
-        PoseEyeFromRest(_microLifeEyes ? _microLifeRightEye : _rightEyeBone,
-            _microLifeEyes ? _microLifeRightRest : _rightEyeRestLocal, eyeYaw, eyePitch);
+        bool useMicroLifeRefs = _microLifeEyes && !_benchmarkEyeOwned;
+        PoseEyeFromRest(useMicroLifeRefs ? _microLifeLeftEye : _leftEyeBone,
+            useMicroLifeRefs ? _microLifeLeftRest : _leftEyeRestLocal, eyeYaw, eyePitch);
+        PoseEyeFromRest(useMicroLifeRefs ? _microLifeRightEye : _rightEyeBone,
+            useMicroLifeRefs ? _microLifeRightRest : _rightEyeRestLocal, eyeYaw, eyePitch);
     }
 
     public void ApplyPose(PoseFrame frame)
