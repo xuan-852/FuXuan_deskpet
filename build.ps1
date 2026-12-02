@@ -504,6 +504,17 @@ try {
             }
             $size = [math]::Round($exeItem.Length / 1MB, 1)
             Write-Host "[OK] Output: $exe ($size MB)" -ForegroundColor Green
+            if (-not $ProbeWindow) {
+                $bundledSrc = Join-Path $RootDir "motion_gen\exports\v6_heading"
+                $onnxSrc = Join-Path $bundledSrc "fuxuan_cfm_v1.onnx"
+                $manifestSrc = Join-Path $bundledSrc "model_manifest.json"
+                if ((Test-Path -LiteralPath $onnxSrc) -and (Test-Path -LiteralPath $manifestSrc)) {
+                    $motionDst = Join-Path $exeOutputDir "DesktopPet_Data\MotionModel"
+                    New-Item -ItemType Directory -Path $motionDst -Force | Out-Null
+                    Copy-Item -LiteralPath $onnxSrc, $manifestSrc -Destination $motionDst -Force
+                    Write-Host "[OK] Bundled MotionModel -> $motionDst" -ForegroundColor Green
+                }
+            }
         }
         Write-Host "[OK] Build succeeded! ($elapsed)" -ForegroundColor Green
         exit 0

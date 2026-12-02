@@ -47,6 +47,19 @@ _ACCAD_JOINTS = {
 }
 
 
+_CMU_JOINTS = _ACCAD_JOINTS
+_LAYOUT_SCALES = {
+    "bandai": 0.01,
+    "100style": 0.01,
+    "accad": 0.01,
+    "cmu": 0.056444,
+}
+
+
+def default_source_scale(layout: str) -> float:
+    return _LAYOUT_SCALES.get(layout, 0.01)
+
+
 @dataclass
 class SourcePose:
     positions: np.ndarray  # (joints, 3)
@@ -65,6 +78,8 @@ def source_indices(bvh: Bvh, layout: str) -> dict[str, int]:
         mapping = _100STYLE_JOINTS
     elif layout == "accad":
         mapping = _ACCAD_JOINTS
+    elif layout == "cmu":
+        mapping = _CMU_JOINTS
     else:
         raise ValueError(f"Unknown BVH source layout: {layout}")
     missing = sorted(set(mapping.values()) - available.keys())

@@ -11,17 +11,19 @@ import sys
 
 import numpy as np
 
-from schema import CORE_BONES, FUT_LEN, HIST_LEN, TARGET_FPS, quat_to_rot6d
+from schema import (
+    CONDITION_SCHEMA, CONDITION_SCHEMA_V2, CORE_BONES, FUT_LEN, HIST_LEN,
+    TARGET_FPS, compute_daily_condition_features, quat_to_rot6d,
+)
 
 PIPELINE = Path(__file__).resolve().parents[1] / "tools/motion_pipeline"
 sys.path.insert(0, str(PIPELINE / "scripts"))
 
-from clean import load_source, process_clip, standing_reference  # noqa: E402
+from clean import default_source_scale, load_source, process_clip, standing_reference  # noqa: E402
 from rig import load_rig  # noqa: E402
 
-CONDITION_SCHEMA = "local-trajectory-0.2-0.4-0.6-v1"
 HORIZON_STEPS = tuple(round(seconds * TARGET_FPS) for seconds in (0.2, 0.4, 0.6))
-ACTIONS = {"idle", "walk", "turn_left", "turn_right", "start", "stop"}
+ACTIONS = {"idle", "walk", "turn_left", "turn_right", "start", "stop", "sit", "gesture"}
 SPLITS = {"train", "validation", "test"}
 
 
@@ -173,7 +175,15 @@ def prepare(manifest_path: Path, rig_path: Path, output: Path) -> dict:
         if name in calibration:
             continue
         calibration[name] = standing_reference(
-            paths[name], reference["trim_start"], reference["trim_end"], source_layout=reference["layout"])
+            paths[name], reference["trim_start"], reference["trim_end"],
+            source_layout=reference["layout"],
+            source_scale=default_source_scale(reference["layout"]),
+        )
+
+    condition_schema = str(config.get("condition_schema", CONDITION_SCHEMA))
+    if condition_schema not in (CONDITION_SCHEMA, CONDITION_SCHEMA_V2):
+        raise ValueError(f"Unsupported condition_schema: {condition_schema}")
+    standing_hips_y = 0.28  # Fu Xuan scaled standing Hips Y; refined from train idle median below if v2
 
     poses, conditions, bounds, provenance = [], [], [], []
     offset = 0
@@ -195,7 +205,8 @@ def prepare(manifest_path: Path, rig_path: Path, output: Path) -> dict:
             parsed_source = load_source(last_path)
         clip = process_clip(name, paths[name], rig, entry["trim_start"], entry["trim_end"], False,
                              entry["action"], target_fps=TARGET_FPS, reference=reference,
-                             source_layout=layout, parsed_source=parsed_source)
+                             source_layout=layout, source_scale=default_source_scale(layout),
+                             parsed_source=parsed_source)
         count = clip["frameCount"]
         if count < HIST_LEN + FUT_LEN:
             raise ValueError(f"{name}: {count} frames at {TARGET_FPS} Hz; "
@@ -204,11 +215,20 @@ def prepare(manifest_path: Path, rig_path: Path, output: Path) -> dict:
         rotations = clip["local_quaternions"][:, joints]
         ankle = check_ankles(name, rotations, ankle_limit)
         velocity = frame_velocities(clip)
-        poses.append(np.column_stack((
+        pose_arr = np.column_stack((
             quat_to_rot6d(rotations).reshape(count, -1), clip["hips_position"], velocity,
             clip["left_foot_contact"], clip["right_foot_contact"]
-        )).astype(np.float32))
-        conditions.append(plan_trajectory(velocity, entry["intent"], linear, angular))
+        )).astype(np.float32)
+        poses.append(pose_arr)
+        traj_cond = plan_trajectory(velocity, entry["intent"], linear, angular)
+        if condition_schema == CONDITION_SCHEMA_V2:
+            poise_grace = float(entry.get("poise_grace", 0.0))
+            daily_cond = compute_daily_condition_features(
+                pose_arr, standing_hips_y=standing_hips_y, poise_grace=poise_grace,
+            )
+            conditions.append(np.hstack((traj_cond, daily_cond)).astype(np.float32))
+        else:
+            conditions.append(traj_cond)
         bounds.append((offset, offset + count))
         provenance.append(dict(entry, first_frame=offset, frame_count=count,
                                max_ankle_step_deg=ankle, source_fps=clip["sourceFps"]))
@@ -221,14 +241,14 @@ def prepare(manifest_path: Path, rig_path: Path, output: Path) -> dict:
     mean[-2:], std[-2:] = 0.0, 1.0
     output.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
-        output, fps=np.int32(TARGET_FPS), condition_schema=np.str_(CONDITION_SCHEMA),
+        output, fps=np.int32(TARGET_FPS), condition_schema=np.str_(condition_schema),
         poses=data, conds=np.concatenate(conditions), pose_mean=mean, pose_std=std,
         clip_bounds=np.array(bounds, dtype=np.int32), bone_names=np.array(CORE_BONES),
         clip_splits=np.array([entry["split"] for entry in entries]),
         clip_groups=np.array([entry["group_id"] for entry in entries]),
         clip_actions=np.array([entry["action"] for entry in entries]),
     )
-    report = dict(condition_schema=CONDITION_SCHEMA, fps=TARGET_FPS, total_frames=offset,
+    report = dict(condition_schema=condition_schema, fps=TARGET_FPS, total_frames=offset,
                   manifest_sha256=hashlib.sha256(manifest_bytes).hexdigest(), sources=config.get("sources", {}),
                   standing_references=config["standing_references"], planner=planner, clips=provenance,
                   calibration_only=[entry for entry in declared if entry.get("calibration_only")])

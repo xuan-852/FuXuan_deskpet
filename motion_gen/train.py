@@ -14,8 +14,8 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
 from schema import (
-    CORE_BONES, NUM_BONES, POSE_DIM, COND_DIM, CONDITION_SCHEMA,
-    HIST_LEN, FUT_LEN, EXEC_LEN, TARGET_FPS, rot6d_to_matrix,
+    CORE_BONES, NUM_BONES, POSE_DIM, COND_DIM, CONDITION_DIMS, CONDITION_SCHEMA,
+    DEFAULT_DAILY_COND, HIST_LEN, FUT_LEN, EXEC_LEN, TARGET_FPS, rot6d_to_matrix,
 )
 from model import FuXuanCFM, FuXuanCFMSampler
 from prepare_training_data import plan_trajectory
@@ -78,9 +78,10 @@ class SplitMotionDataset(Dataset):
         return WeightedRandomSampler(weights, num_samples=len(weights), replacement=True)
 
 
-def make_planned_cond(vx: float, vz: float, yaw_rate: float) -> np.ndarray:
-    """Build 12-dim local-trajectory-0.2-0.4-0.6-v1 condition matching prepare_training_data.py."""
-    out = np.zeros(COND_DIM, dtype=np.float32)
+def make_planned_cond(vx: float, vz: float, yaw_rate: float, cond_dim: int = COND_DIM,
+                      daily: np.ndarray | None = None) -> np.ndarray:
+    """Build 12-dim v1 or 18-dim v2 local-trajectory condition matching prepare_training_data.py."""
+    out = np.zeros(cond_dim, dtype=np.float32)
     for k, dt in enumerate((0.2, 0.4, 0.6)):
         yaw = yaw_rate * dt
         if abs(yaw_rate) < 1e-4:
@@ -92,6 +93,9 @@ def make_planned_cond(vx: float, vz: float, yaw_rate: float) -> np.ndarray:
         out[k * 4 + 1] = rz
         out[k * 4 + 2] = math.sin(yaw)
         out[k * 4 + 3] = math.cos(yaw)
+    if cond_dim > COND_DIM:
+        tail = DEFAULT_DAILY_COND if daily is None else np.asarray(daily, dtype=np.float32)
+        out[COND_DIM:cond_dim] = tail[:cond_dim - COND_DIM]
     return out
 
 
@@ -131,13 +135,19 @@ def run_closed_loop_audit(model, pose_mean, pose_std, val_ds, device, ode_steps=
     idle_target = np.array([0.0, 0.0, 0.0])
     walk_target = np.array([0.0, walk_speed, 0.0])
 
-    def rollout(init_hist, cond_schedule, n_chunks, seed):
+    cond_dim = int(val_ds.conds.shape[1])
+
+    def rollout(init_hist, cond_schedule, n_chunks, seed, daily_override=None):
         gen = torch.Generator(device=device).manual_seed(seed + 1337)
         hist = torch.from_numpy(init_hist[None, :, :]).to(device)
         traj = []
         previous = init_hist[-1:, 129:132]
+        daily_vec = DEFAULT_DAILY_COND if daily_override is None else np.asarray(daily_override, dtype=np.float32)
         for c_idx in range(n_chunks):
             condition = plan_trajectory(previous, cond_schedule(c_idx), 1.5, 3.0)
+            if cond_dim > COND_DIM:
+                tail = np.broadcast_to(daily_vec[:cond_dim - COND_DIM], (len(condition), cond_dim - COND_DIM))
+                condition = np.hstack((condition, tail)).astype(np.float32)
             c_t = torch.from_numpy(condition).to(device)
             noise = torch.randn((1, FUT_LEN, POSE_DIM), generator=gen, device=device)
             fut = sampler(hist, c_t, noise)  # (1, 16, 134) raw
@@ -201,6 +211,23 @@ def run_closed_loop_audit(model, pose_mean, pose_std, val_ds, device, ode_steps=
     if any_nan or not idle_drifts:
         return {"ok": False, "nan": True, "score": 1e9}
 
+    v2_probes = {}
+    if cond_dim > COND_DIM:
+        n_probe = int(math.ceil(4.0 * TARGET_FPS / EXEC_LEN))  # 4s probe
+        stand_daily = np.array([1.0, 0.10, 0.10, 0.0, 0.0, 0.5], dtype=np.float32)
+        sit_daily = np.array([0.45, 0.15, 0.15, 0.0, 0.0, 0.5], dtype=np.float32)
+        gest_daily = np.array([1.0, 0.80, 0.70, 0.0, 0.0, 0.5], dtype=np.float32)
+        s_stand = rollout(seed_idle, lambda _: idle_target, n_probe, seeds[0] + 300, daily_override=stand_daily)
+        s_sit = rollout(seed_idle, lambda _: idle_target, n_probe, seeds[0] + 300, daily_override=sit_daily)
+        s_gest = rollout(seed_idle, lambda _: idle_target, n_probe, seeds[0] + 300, daily_override=gest_daily)
+        if np.isfinite(s_stand).all() and np.isfinite(s_sit).all() and np.isfinite(s_gest).all():
+            # Last 2 seconds mean hips_y drop when requesting sit vs stand
+            v2_probes["v2_sit_pelvis_drop_m"] = round(float(s_stand[-60:, 127].mean() - s_sit[-60:, 127].mean()), 4)
+            # Mean per-frame joint step delta (deg) when requesting active gesture vs quiet stand
+            v2_probes["v2_gesture_step_delta_deg"] = round(
+                float(max_frame_joint_angle_deg(s_gest).mean() - max_frame_joint_angle_deg(s_stand).mean()), 2
+            )
+
     res = {
         "ok": True,
         "nan": False,
@@ -215,6 +242,7 @@ def run_closed_loop_audit(model, pose_mean, pose_std, val_ds, device, ode_steps=
         "stop_15s_final_speed_mps": round(float(np.mean(stop_final_spds)), 3),
         "stop_15s_worst_final_speed_mps": round(float(np.max(stop_final_spds)), 3),
         "stop_15s_step_p95_deg": round(float(np.mean(stop_p95s)), 2),
+        **v2_probes,
     }
     # Lower is better composite stability score
     res["score"] = round(
@@ -286,7 +314,9 @@ def train(args):
 
     npz_data = np.load(args.data, allow_pickle=True)
     cond_schema = str(npz_data["condition_schema"]) if "condition_schema" in npz_data else CONDITION_SCHEMA
-    assert int(npz_data["conds"].shape[1]) == COND_DIM, f"Expected cond_dim={COND_DIM}, got {npz_data['conds'].shape[1]}"
+    cond_dim = int(npz_data["conds"].shape[1])
+    expected_cond_dim = CONDITION_DIMS.get(cond_schema, COND_DIM)
+    assert cond_dim == expected_cond_dim, f"Expected cond_dim={expected_cond_dim} for {cond_schema}, got {cond_dim}"
 
     use_rollout = args.cumulative_root_weight > 0 and not args.export_only
     rollout_frames = args.cumulative_root_blocks * EXEC_LEN
@@ -311,7 +341,7 @@ def train(args):
 
     model = FuXuanCFM(
         pose_dim=POSE_DIM,
-        cond_dim=COND_DIM,
+        cond_dim=cond_dim,
         d_model=args.d_model,
         nhead=args.nhead,
         num_layers=args.layers,
@@ -360,6 +390,11 @@ def train(args):
             hist = hist.to(device)
             fut = fut.to(device)
             cond = cond.to(device)
+            if args.cond_dropout > 0.0 and cond_dim > COND_DIM:
+                drop_mask = (torch.rand((cond.shape[0], 1), device=device) < args.cond_dropout)
+                default_tail = torch.from_numpy(DEFAULT_DAILY_COND[:cond_dim - COND_DIM]).to(device)
+                cond = cond.clone()
+                cond[:, COND_DIM:] = torch.where(drop_mask, default_tail[None, :], cond[:, COND_DIM:])
 
             # History Gaussian noise augmentation (prevents closed-loop exposure bias drift)
             if args.hist_noise > 0.0:
@@ -493,8 +528,9 @@ def export_model(args, ema_model, train_ds, test_ds, device, cond_schema, best_r
         steps=args.ode_steps,
     ).eval()
 
+    cond_dim = int(train_ds.conds.shape[1])
     dummy_hist = torch.from_numpy(train_ds.poses[:HIST_LEN][None, :, :])
-    dummy_cond = torch.from_numpy(make_planned_cond(0.0, 0.5, 0.0)[None, :])
+    dummy_cond = torch.from_numpy(make_planned_cond(0.0, 0.5, 0.0, cond_dim=cond_dim)[None, :])
     dummy_noise = torch.randn(1, FUT_LEN, POSE_DIM)
     torch.onnx.export(
         sampler,
@@ -554,7 +590,7 @@ def export_model(args, ema_model, train_ds, test_ds, device, cond_schema, best_r
         "exec_len": EXEC_LEN,
         "ode_steps": args.ode_steps,
         "pose_dim": POSE_DIM,
-        "cond_dim": COND_DIM,
+        "cond_dim": cond_dim,
         "condition_schema": cond_schema,
         "bone_order": CORE_BONES,
         "normalization_baked_in": True,
@@ -613,6 +649,8 @@ if __name__ == "__main__":
     parser.add_argument("--layers", type=int, default=6)
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--hist-noise", type=float, default=0.03)
+    parser.add_argument("--cond-dropout", type=float, default=0.0,
+                        help="Probability of replacing v2 daily condition dims (12..) with neutral defaults.")
     parser.add_argument("--root-history-noise-scale", type=float, default=1.0,
                         help="Scale history noise on root velocity and yaw rate only.")
     parser.add_argument("--root-bias-weight", type=float, default=0.0)
