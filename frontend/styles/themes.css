@@ -1,0 +1,263 @@
+/* ==========================================================================
+   Fu Xuan Desktop Companion — TaiBuSi Light-Glass & 5 Oriental Festival Skins
+   Pure CSS custom properties: zero neon, zero visual clutter, WCAG AA+ legibility.
+   ========================================================================== */
+
+:root,
+[data-theme="starlight"] {
+  --theme-name: "星夜琉璃";
+  --theme-badge: "默认 · 深色";
+  --bg-canvas: linear-gradient(160deg, #111526 0%, #0b0d19 55%, #121024 100%);
+  --bg-sidebar: rgba(16, 19, 36, 0.78);
+  --bg-surface: rgba(24, 28, 50, 0.68);
+  --bg-surface-hover: rgba(34, 39, 68, 0.78);
+  --bg-elevated: rgba(30, 35, 62, 0.86);
+  --bg-input: rgba(18, 21, 38, 0.84);
+  --bg-bubble-fx: linear-gradient(155deg, rgba(44, 39, 72, 0.86) 0%, rgba(28, 26, 52, 0.90) 100%);
+  --bg-bubble-user: linear-gradient(155deg, rgba(43, 66, 98, 0.84) 0%, rgba(30, 48, 76, 0.88) 100%);
+
+  --border-subtle: rgba(216, 194, 146, 0.14);
+  --border-strong: rgba(216, 194, 146, 0.34);
+  --border-user: rgba(142, 182, 232, 0.28);
+
+  --accent: #9b82d6;
+  --accent-soft: rgba(155, 130, 214, 0.18);
+  --gold: #dfc794;
+  --gold-soft: rgba(223, 199, 148, 0.14);
+
+  --text-primary: #f2eff9;
+  --text-secondary: #b7b2c9;
+  --text-muted: #7c7792;
+  --text-on-accent: #ffffff;
+
+  --status-ready: #63c78a;
+  --status-warn: #e0b05c;
+  --status-err: #e06c75;
+
+  --ambient-glow-1: radial-gradient(circle at 86% 10%, rgba(155, 130, 214, 0.18) 0%, transparent 48%);
+  --ambient-glow-2: radial-gradient(circle at 12% 92%, rgba(223, 199, 148, 0.09) 0%, transparent 45%);
+  --motif-color: rgba(223, 199, 148, 0.12);
+  --shadow-card: 0 8px 24px rgba(4, 6, 16, 0.32);
+}
+
+/* 清雅浅色 · 月白宣纸 */
+[data-theme="moonpaper"] {
+  --theme-name: "月白宣纸";
+  --theme-badge: "清雅 · 浅色";
+  --bg-canvas: linear-gradient(160deg, #f8f6f2 0%, #f1eee9 55%, #f5f2f7 100%);
+  --bg-sidebar: rgba(244, 241, 236, 0.86);
+  --bg-surface: rgba(255, 255, 255, 0.78);
+  --bg-surface-hover: rgba(255, 255, 255, 0.94);
+  --bg-elevated: rgba(255, 254, 252, 0.94);
+  --bg-input: rgba(255, 255, 255, 0.92);
+  --bg-bubble-fx: linear-gradient(155deg, rgba(255, 255, 255, 0.95) 0%, rgba(246, 242, 250, 0.92) 100%);
+  --bg-bubble-user: linear-gradient(155deg, rgba(107, 85, 138, 0.92) 0%, rgba(88, 69, 118, 0.95) 100%);
+
+  --border-subtle: rgba(114, 96, 138, 0.14);
+  --border-strong: rgba(176, 146, 88, 0.36);
+  --border-user: rgba(107, 85, 138, 0.25);
+
+  --accent: #735a99;
+  --accent-soft: rgba(115, 90, 153, 0.12);
+  --gold: #a68545;
+  --gold-soft: rgba(166, 133, 69, 0.12);
+
+  --text-primary: #23202b;
+  --text-secondary: #5a5468;
+  --text-muted: #8a8399;
+  --text-on-accent: #ffffff;
+
+  --status-ready: #2f9960;
+  --status-warn: #c48422;
+  --status-err: #c94a54;
+
+  --ambient-glow-1: radial-gradient(circle at 88% 8%, rgba(155, 130, 214, 0.12) 0%, transparent 46%);
+  --ambient-glow-2: radial-gradient(circle at 14% 92%, rgba(196, 162, 98, 0.10) 0%, transparent 45%);
+  --motif-color: rgba(166, 133, 69, 0.14);
+  --shadow-card: 0 6px 20px rgba(45, 36, 66, 0.07);
+}
+
+/* 新春 · 暗朱砂鎏金 */
+[data-theme="cn_new_year"] {
+  --theme-name: "新春 · 朱砂鎏金";
+  --theme-badge: "农历新春";
+  --bg-canvas: linear-gradient(160deg, #210e12 0%, #14080b 58%, #1d0c10 100%);
+  --bg-sidebar: rgba(28, 12, 16, 0.84);
+  --bg-surface: rgba(42, 18, 22, 0.72);
+  --bg-surface-hover: rgba(56, 24, 28, 0.82);
+  --bg-elevated: rgba(48, 20, 24, 0.90);
+  --bg-input: rgba(30, 12, 15, 0.88);
+  --bg-bubble-fx: linear-gradient(155deg, rgba(66, 24, 28, 0.88) 0%, rgba(44, 15, 19, 0.92) 100%);
+  --bg-bubble-user: linear-gradient(155deg, rgba(102, 42, 36, 0.86) 0%, rgba(72, 28, 25, 0.90) 100%);
+
+  --border-subtle: rgba(232, 195, 122, 0.16);
+  --border-strong: rgba(232, 195, 122, 0.42);
+  --border-user: rgba(224, 138, 108, 0.34);
+
+  --accent: #d45d4e;
+  --accent-soft: rgba(212, 93, 78, 0.20);
+  --gold: #ebd094;
+  --gold-soft: rgba(235, 208, 148, 0.16);
+
+  --text-primary: #faf3e8;
+  --text-secondary: #d4b8a6;
+  --text-muted: #99796b;
+  --text-on-accent: #fffaf5;
+
+  --status-ready: #72c484;
+  --status-warn: #f0be66;
+  --status-err: #f07167;
+
+  --ambient-glow-1: radial-gradient(circle at 86% 10%, rgba(212, 93, 78, 0.20) 0%, transparent 48%);
+  --ambient-glow-2: radial-gradient(circle at 12% 90%, rgba(235, 208, 148, 0.12) 0%, transparent 45%);
+  --motif-color: rgba(235, 208, 148, 0.15);
+  --shadow-card: 0 8px 24px rgba(12, 3, 5, 0.42);
+}
+
+/* 元宵 · 绯霞暖玉 */
+[data-theme="lantern_festival"] {
+  --theme-name: "元宵 · 绯霞暖玉";
+  --theme-badge: "上元灯夕";
+  --bg-canvas: linear-gradient(160deg, #20121b 0%, #140b12 58%, #1d1016 100%);
+  --bg-sidebar: rgba(28, 15, 24, 0.84);
+  --bg-surface: rgba(42, 23, 34, 0.72);
+  --bg-surface-hover: rgba(56, 31, 45, 0.82);
+  --bg-elevated: rgba(48, 26, 38, 0.90);
+  --bg-input: rgba(29, 15, 23, 0.88);
+  --bg-bubble-fx: linear-gradient(155deg, rgba(64, 30, 44, 0.88) 0%, rgba(44, 20, 32, 0.92) 100%);
+  --bg-bubble-user: linear-gradient(155deg, rgba(98, 54, 48, 0.85) 0%, rgba(70, 38, 36, 0.90) 100%);
+
+  --border-subtle: rgba(242, 198, 134, 0.16);
+  --border-strong: rgba(242, 198, 134, 0.38);
+  --border-user: rgba(236, 154, 132, 0.32);
+
+  --accent: #d97672;
+  --accent-soft: rgba(217, 118, 114, 0.20);
+  --gold: #f2ca88;
+  --gold-soft: rgba(242, 202, 136, 0.16);
+
+  --text-primary: #faf2ee;
+  --text-secondary: #d4b8c0;
+  --text-muted: #967a84;
+  --text-on-accent: #ffffff;
+
+  --status-ready: #6ec78d;
+  --status-warn: #f2c06b;
+  --status-err: #eb6f75;
+
+  --ambient-glow-1: radial-gradient(circle at 86% 8%, rgba(242, 180, 102, 0.22) 0%, transparent 45%);
+  --ambient-glow-2: radial-gradient(circle at 14% 90%, rgba(217, 118, 114, 0.12) 0%, transparent 45%);
+  --motif-color: rgba(242, 202, 136, 0.15);
+  --shadow-card: 0 8px 24px rgba(12, 5, 10, 0.40);
+}
+
+/* 端午 · 天青竹影 */
+[data-theme="dragon_boat"] {
+  --theme-name: "端午 · 天青竹影";
+  --theme-badge: "端阳清夏";
+  --bg-canvas: linear-gradient(160deg, #0f1d1d 0%, #0a1314 58%, #101d1c 100%);
+  --bg-sidebar: rgba(14, 26, 26, 0.84);
+  --bg-surface: rgba(22, 39, 39, 0.72);
+  --bg-surface-hover: rgba(30, 52, 51, 0.82);
+  --bg-elevated: rgba(25, 44, 44, 0.90);
+  --bg-input: rgba(15, 27, 27, 0.88);
+  --bg-bubble-fx: linear-gradient(155deg, rgba(28, 54, 52, 0.88) 0%, rgba(19, 38, 38, 0.92) 100%);
+  --bg-bubble-user: linear-gradient(155deg, rgba(44, 78, 72, 0.85) 0%, rgba(30, 56, 52, 0.90) 100%);
+
+  --border-subtle: rgba(162, 212, 194, 0.15);
+  --border-strong: rgba(214, 198, 140, 0.36);
+  --border-user: rgba(122, 186, 166, 0.34);
+
+  --accent: #63ab96;
+  --accent-soft: rgba(99, 171, 150, 0.18);
+  --gold: #d8c88c;
+  --gold-soft: rgba(216, 200, 140, 0.15);
+
+  --text-primary: #edf6f3;
+  --text-secondary: #aec8c0;
+  --text-muted: #708d86;
+  --text-on-accent: #091514;
+
+  --status-ready: #6fd19c;
+  --status-warn: #dfc068;
+  --status-err: #e07272;
+
+  --ambient-glow-1: radial-gradient(circle at 86% 10%, rgba(99, 171, 150, 0.18) 0%, transparent 48%);
+  --ambient-glow-2: radial-gradient(circle at 14% 92%, rgba(216, 200, 140, 0.10) 0%, transparent 45%);
+  --motif-color: rgba(162, 212, 194, 0.14);
+  --shadow-card: 0 8px 24px rgba(3, 10, 10, 0.40);
+}
+
+/* 七夕 · 银汉星河 */
+[data-theme="qixi"] {
+  --theme-name: "七夕 · 银汉星河";
+  --theme-badge: "乞巧星桥";
+  --bg-canvas: linear-gradient(160deg, #101730 0%, #090d1e 58%, #14132e 100%);
+  --bg-sidebar: rgba(14, 20, 42, 0.84);
+  --bg-surface: rgba(24, 32, 62, 0.72);
+  --bg-surface-hover: rgba(34, 44, 82, 0.82);
+  --bg-elevated: rgba(28, 38, 72, 0.90);
+  --bg-input: rgba(15, 22, 46, 0.88);
+  --bg-bubble-fx: linear-gradient(155deg, rgba(46, 44, 92, 0.88) 0%, rgba(30, 32, 68, 0.92) 100%);
+  --bg-bubble-user: linear-gradient(155deg, rgba(44, 72, 118, 0.86) 0%, rgba(30, 52, 90, 0.90) 100%);
+
+  --border-subtle: rgba(168, 194, 248, 0.16);
+  --border-strong: rgba(214, 182, 245, 0.36);
+  --border-user: rgba(138, 188, 248, 0.34);
+
+  --accent: #9a8ef2;
+  --accent-soft: rgba(154, 142, 242, 0.20);
+  --gold: #e6cc92;
+  --gold-soft: rgba(230, 204, 146, 0.14);
+
+  --text-primary: #f0f3fc;
+  --text-secondary: #b4bfe0;
+  --text-muted: #7683ab;
+  --text-on-accent: #ffffff;
+
+  --status-ready: #68cfa0;
+  --status-warn: #e6c270;
+  --status-err: #e67582;
+
+  --ambient-glow-1: radial-gradient(circle at 86% 12%, rgba(130, 178, 248, 0.20) 0%, transparent 48%);
+  --ambient-glow-2: radial-gradient(circle at 12% 88%, rgba(196, 138, 232, 0.14) 0%, transparent 46%);
+  --motif-color: rgba(186, 206, 250, 0.14);
+  --shadow-card: 0 8px 24px rgba(4, 7, 20, 0.42);
+}
+
+/* 中秋 · 月魄桂华 */
+[data-theme="mid_autumn"] {
+  --theme-name: "中秋 · 月魄桂华";
+  --theme-badge: "清秋望月";
+  --bg-canvas: linear-gradient(160deg, #131928 0%, #0b0f1a 58%, #161b28 100%);
+  --bg-sidebar: rgba(17, 22, 36, 0.84);
+  --bg-surface: rgba(27, 34, 52, 0.72);
+  --bg-surface-hover: rgba(36, 46, 68, 0.82);
+  --bg-elevated: rgba(31, 40, 60, 0.90);
+  --bg-input: rgba(18, 24, 38, 0.88);
+  --bg-bubble-fx: linear-gradient(155deg, rgba(40, 48, 70, 0.88) 0%, rgba(28, 34, 52, 0.92) 100%);
+  --bg-bubble-user: linear-gradient(155deg, rgba(64, 60, 48, 0.84) 0%, rgba(46, 44, 36, 0.90) 100%);
+
+  --border-subtle: rgba(232, 206, 142, 0.16);
+  --border-strong: rgba(232, 206, 142, 0.40);
+  --border-user: rgba(220, 196, 138, 0.32);
+
+  --accent: #cfb472;
+  --accent-soft: rgba(207, 180, 114, 0.18);
+  --gold: #edd394;
+  --gold-soft: rgba(237, 211, 148, 0.16);
+
+  --text-primary: #f4f2ec;
+  --text-secondary: #bcc2d4;
+  --text-muted: #7c859e;
+  --text-on-accent: #141722;
+
+  --status-ready: #6bc792;
+  --status-warn: #edc66e;
+  --status-err: #e07272;
+
+  --ambient-glow-1: radial-gradient(circle at 86% 10%, rgba(237, 211, 148, 0.20) 0%, transparent 44%);
+  --ambient-glow-2: radial-gradient(circle at 14% 92%, rgba(126, 162, 214, 0.12) 0%, transparent 45%);
+  --motif-color: rgba(237, 211, 148, 0.16);
+  --shadow-card: 0 8px 24px rgba(5, 8, 16, 0.40);
+}

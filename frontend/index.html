@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="starlight">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>符玄 · 太卜司</title>
+  <link rel="stylesheet" href="./styles/themes.css" />
+  <link rel="stylesheet" href="./styles/app.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div class="ambient-layer"></div>
+    <div id="corner-motif" class="corner-motif" aria-hidden="true"></div>
+
+    <!-- Single-Layer Frameless Glass Titlebar -->
+    <header class="titlebar">
+      <div class="titlebar-left">
+        <button id="btn-toggle-sidebar" class="icon-btn" title="折叠/展开侧栏" aria-label="折叠侧栏">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <rect x="3" y="4" width="18" height="16" rx="3" />
+            <line x1="9" y1="4" x2="9" y2="20" />
+          </svg>
+        </button>
+        <div class="brand-crest" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+            <circle cx="12" cy="12" r="8.5" />
+            <circle cx="12" cy="12" r="3" />
+            <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div class="brand-meta">
+          <span class="brand-title">符玄 · 太卜司</span>
+          <span class="status-pill">
+            <span id="bridge-dot" class="status-dot"></span>
+            <span id="bridge-label">本地就绪</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="titlebar-right">
+        <button id="btn-theme-pill" class="theme-pill-btn" title="切换皮肤主题">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77" stroke-linecap="round" />
+          </svg>
+          <span id="theme-pill-label">星夜琉璃</span>
+        </button>
+        <button id="btn-win-min" class="icon-btn" title="最小化" aria-label="最小化">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <line x1="5" y1="12" x2="19" y2="12" stroke-linecap="round" />
+          </svg>
+        </button>
+        <button id="btn-win-close" class="icon-btn danger" title="关闭" aria-label="关闭">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <line x1="6" y1="6" x2="18" y2="18" stroke-linecap="round" />
+            <line x1="18" y1="6" x2="6" y2="18" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- Sleek Collapsible Sidebar -->
+      <aside id="sidebar" class="sidebar">
+        <div>
+          <div class="nav-section-label">太卜司</div>
+          <nav class="nav-list">
+            <button class="nav-item active" data-view="chat">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
+              </svg>
+              <span>对话</span>
+            </button>
+            <button class="nav-item" data-view="skins">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2.5a9.5 9.5 0 1 0 0 19c1.5 0 2.5-1 2.5-2.2 0-.6-.2-1.1-.6-1.5-.4-.4-.6-.9-.6-1.5 0-1.2 1-2.2 2.2-2.2H18a4 4 0 0 0 3.5-5.9A9.5 9.5 0 0 0 12 2.5z" />
+                <circle cx="8" cy="10" r="1" fill="currentColor" />
+                <circle cx="12" cy="7.5" r="1" fill="currentColor" />
+                <circle cx="16" cy="10" r="1" fill="currentColor" />
+              </svg>
+              <span>气韵皮肤</span>
+            </button>
+            <button class="nav-item" data-view="reminders">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="4" width="16" height="16" rx="3" />
+                <path d="M9 12l2 2 4-4" />
+              </svg>
+              <span>便签提醒</span>
+            </button>
+            <button class="nav-item" data-view="report">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 19h16M7 15v-4M12 15V7M17 15v-6" />
+              </svg>
+              <span>今日玉兆</span>
+            </button>
+            <button class="nav-item" data-view="settings">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+              <span>偏好设置</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="mini-stat-row">
+            <span>动作小脑</span>
+            <span id="sidebar-brain-status" class="mini-stat-val">神经 V1</span>
+          </div>
+          <div class="mini-stat-row">
+            <span>当前气韵</span>
+            <span id="sidebar-theme-name" class="mini-stat-val">星夜琉璃</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Stage -->
+      <main class="stage">
+        <!-- 1. Chat View -->
+        <section id="view-chat" class="view-panel active">
+          <div id="chat-messages" class="chat-scroll"></div>
+
+          <div class="composer-wrap">
+            <div class="quick-chips">
+              <button class="chip" data-prompt="帮我整理一下今天的工作重点">整理今日重点</button>
+              <button class="chip" data-prompt="看看我现在的项目进度">项目进度</button>
+              <button class="chip" data-prompt="提醒我 30 分钟后站起来活动一下">30 分钟后提醒</button>
+              <button class="chip" data-prompt="切到月白宣纸皮肤看看">切换清雅浅色</button>
+            </div>
+            <div class="composer-box">
+              <textarea id="composer-input" class="composer-input" rows="1" placeholder="向符玄交代事宜，回车发送，Shift+Enter 换行…"></textarea>
+              <button id="btn-send" class="send-btn" title="发送" aria-label="发送">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="22" y1="2" x2="11" y2="13" />
+                  <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Skins Gallery View -->
+        <section id="view-skins" class="view-panel">
+          <div class="subview-scroll">
+            <div class="subview-header">
+              <h2>气韵皮肤 · 太卜司与五节令</h2>
+              <p>低饱和东方美学轻玻璃色盘，边角极简矢量纹样不干扰正文阅读，支持按节令日历自动切换。</p>
+            </div>
+
+            <div class="card">
+              <div class="card-title">
+                <span>日常基础皮肤</span>
+                <button id="btn-auto-holiday" class="toggle-btn">节令自动轮换：开</button>
+              </div>
+              <div id="skin-grid-base" class="skin-grid"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">
+                <span>中国传统五节令皮肤</span>
+                <span style="font-size:11.5px;color:var(--text-muted);font-weight:400;">新春 · 元宵 · 端午 · 七夕 · 中秋</span>
+              </div>
+              <div id="skin-grid-festival" class="skin-grid"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Reminders View -->
+        <section id="view-reminders" class="view-panel">
+          <div class="subview-scroll">
+            <div class="subview-header">
+              <h2>便签与待办</h2>
+              <p>清雅克制的桌面提醒，重要事项由符玄按分寸轻声提示。</p>
+            </div>
+            <div class="card">
+              <div class="card-title"><span>当前待办</span></div>
+              <div class="list-item">
+                <div>
+                  <strong style="font-size:13.5px;">验收系统 2 WebView2 轻玻璃态前端与七套皮肤</strong>
+                  <div style="font-size:12px;color:var(--text-muted);">优先检查清晰度、对比度与边角氛围克制感</div>
+                </div>
+                <span class="status-pill">进行中</span>
+              </div>
+              <div class="list-item">
+                <div>
+                  <strong style="font-size:13.5px;">同步 BlueLake 3D 回眸标杆实机复验</strong>
+                  <div style="font-size:12px;color:var(--text-muted);">动作与前端双线并行，互不改同一文件</div>
+                </div>
+                <span class="status-pill">已交棒</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Report View -->
+        <section id="view-report" class="view-panel">
+          <div class="subview-scroll">
+            <div class="subview-header">
+              <h2>今日玉兆 · 工作脉络</h2>
+              <p>本地优先，只汇总经你显式授权的项目与协作记录。</p>
+            </div>
+            <div class="card">
+              <div class="card-title"><span>系统状态速览</span></div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <strong>本地桥接服务（127.0.0.1:19876）</strong>
+                  <span id="report-bridge-detail">正在检测本地 OpenClaw 桥接连通性…</span>
+                </div>
+                <span id="report-bridge-badge" class="status-pill">检测中</span>
+              </div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <strong>3D 动作小脑底座</strong>
+                  <span>V1（12D）随包可用 · V2（18D）实机 3/3 跑通</span>
+                </div>
+                <span class="status-pill">健康</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. Settings View -->
+        <section id="view-settings" class="view-panel">
+          <div class="subview-scroll">
+            <div class="subview-header">
+              <h2>偏好设置</h2>
+              <p>告别旧版调参面板，只保留真正有用的日常开关。</p>
+            </div>
+            <div class="card">
+              <div class="card-title"><span>伴侣行为与显示</span></div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <strong>动作小脑模式</strong>
+                  <span>在 ONNX 神经小脑与经典 M4 之间平滑切换</span>
+                </div>
+                <button id="btn-brain-toggle" class="toggle-btn">神经小脑 (开)</button>
+              </div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <strong>专注免打扰模式</strong>
+                  <span>写代码或全屏游戏时安静守候，不主动弹气泡</span>
+                </div>
+                <button id="btn-focus-toggle" class="toggle-btn muted">未开启</button>
+              </div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <strong>本地桥接地址</strong>
+                  <span>http://127.0.0.1:19876（仅限本机回环访问）</span>
+                </div>
+                <button id="btn-recheck-bridge" class="toggle-btn muted">重新检测</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

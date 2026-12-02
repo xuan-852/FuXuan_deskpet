@@ -500,3 +500,9 @@
 > **2026-09-14 稳定发布基线**：聊天列表、聊天页与子面板依据 Windows 主屏工作区计算尺寸和位置，并额外保留边缘安全区。窗口在拖动、切换视图或工作区不足时完整夹紧，避免任务栏遮挡关闭、返回、帮助和输入区。
 
 > **2026-12-01 头顶气泡与模型体量比例对齐**：`ChatBubble.ComputeDisplayScale()` 改为以角色实际渲染缩放（`modelScale` / `294px` 基准高度）为主轴，高分屏仅叠加克制的 `+12%` 清晰度微调，不再独立乘以 1.5× DPI 放大导致气泡相对 294px 角色过大失衡；同步收紧默认字号（`15px`）、对称内边距（12~15px / 7~9px）、圆角/尾标及最大宽度上限（`ExpressionProfile.asset` `bubbleWidth=248`、`fontSize=15`、`headOffset.y=12`）。`ChatBubbleLayoutTests` 2 项及全量 EditMode（477 项，failed=0）已静默通过。
+
+> **2026-12-03 系统 2 WebView2 轻玻璃态前端与七套东方气韵皮肤（首期落地）**：
+> - 新增零依赖轻玻璃态前端 `frontend/`（`index.html`、`styles/themes.css`、`styles/app.css`、`app.js`、`launch_app.ps1`），通过本机 Edge/WebView2 `--app` 无框模式独立运行，彻底取代旧版双层标题栏、`[聊][设][签]` 缩写与遮挡文字的像素粒子。
+> - 内置 **7 套低饱和东方美学皮肤**（纯 CSS 变量 + 边角极简 SVG 纹样，零干扰正文）：`starlight`（星夜琉璃·默认深色）、`moonpaper`（月白宣纸·清雅浅色）、`cn_new_year`（新春·朱砂鎏金）、`lantern_festival`（元宵·绯霞暖玉）、`dragon_boat`（端午·天青竹影）、`qixi`（七夕·银汉星河）、`mid_autumn`（中秋·月魄桂华），支持节令自动轮换与 `气韵皮肤` 卡片画廊一键切换。
+> - 内置本地桥接（`127.0.0.1:19876/health`）连通性检测、无网独立预览模式及 `window.chrome.webview.postMessage` 原生宿主协议钩子。
+> - 验证：`node --check frontend/app.js` 通过；静默无头 Edge 渲染全部 7 套皮肤 + 皮肤画廊共 8 张 PNG（`logs/ui_v2_preview/`），目视核验并修复了端午/中秋用户气泡文字对比度与次级滚动条样式，零文本遮挡/重叠。
