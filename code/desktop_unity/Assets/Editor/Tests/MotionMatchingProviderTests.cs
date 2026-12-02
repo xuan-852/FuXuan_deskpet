@@ -72,6 +72,59 @@ public class MotionMatchingProviderTests
         Assert.That(replacement.Current.Translation, Is.EqualTo(Vector3.zero));
     }
 
+    [TestCase(1)]
+    [TestCase(-1)]
+    public void NeuralWalkingKeepsTheSameLimbPhaseAsDesktopTranslation(int direction)
+    {
+        var fallback = new MotionMatchingProvider(Fixture(), _profile);
+        var type = typeof(MotionMatchingProvider).Assembly.GetType("FuXuanPet.Core.M4.NeuralActionChunkSource", true);
+        const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var source = (IActionChunkSource)Activator.CreateInstance(type, fields, null,
+            new object[] { fallback, IntPtr.Zero, false, null }, null);
+        float yaw = -direction * 32f;
+        source.Seed(null, yaw);
+        Assert.That(source.Submit(new LocomotionIntent(Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * .36f, yaw, 0)), Is.True);
+
+        // Simulate a prediction that would raise a knee, displace the hips and break arm timing.
+        var future = new float[8 * 134];
+        var exaggerated = Quaternion.Euler(87f, 0f, 0f);
+        Vector3 x = exaggerated * Vector3.right;
+        Vector3 y = exaggerated * Vector3.up;
+        for (int frame = 0; frame < 8; frame++)
+        {
+            for (int joint = 0; joint < source.Current.Bones.Length; joint++)
+            {
+                int offset = frame * 134 + joint * 6;
+                future[offset] = x.x; future[offset + 1] = x.y; future[offset + 2] = x.z;
+                future[offset + 3] = y.x; future[offset + 4] = y.y; future[offset + 5] = y.z;
+            }
+            future[frame * 134 + 127] = .16f;
+        }
+        type.GetField("_future", fields).SetValue(source, future);
+        type.GetField("_blend", fields).SetValue(source, .92f);
+        var inFlight = new System.Threading.Tasks.TaskCompletionSource<(float[], float[], long)>();
+        type.GetField("_job", fields).SetValue(source, inFlight.Task);
+        type.GetField("_started", fields).SetValue(source, System.Diagnostics.Stopwatch.GetTimestamp());
+        source.Advance(Step);
+
+        Quaternion Rotation(HumanBodyBones bone) => source.Current.Rotations[Array.IndexOf(source.Current.Bones, bone)];
+        Assert.That(source.Current.Translation.x * direction, Is.LessThan(0f));
+        Assert.That(source.Current.Translation, Is.EqualTo(fallback.Current.Translation));
+        Assert.That(source.Current.FootContact, Is.EqualTo(fallback.Current.FootContact));
+        Assert.That(source.Current.Hips, Is.EqualTo(fallback.Current.Hips));
+        Assert.That(Quaternion.Angle(Rotation(HumanBodyBones.LeftUpperLeg), Quaternion.identity), Is.LessThan(.1f));
+        Assert.That(Quaternion.Angle(Rotation(HumanBodyBones.RightUpperLeg), Quaternion.identity), Is.LessThan(.1f));
+        Assert.That(Quaternion.Angle(Rotation(HumanBodyBones.LeftUpperArm), Quaternion.identity), Is.LessThan(.1f));
+        Assert.That(Quaternion.Angle(Rotation(HumanBodyBones.RightUpperArm), Quaternion.identity), Is.LessThan(.1f));
+        Assert.That(Quaternion.Angle(Rotation(HumanBodyBones.Chest), Quaternion.identity), Is.GreaterThan(20f));
+
+        type.GetField("_frame", fields).SetValue(source, 8);
+        for (int frame = 0; frame < 16; frame++) source.Advance(Step);
+        Assert.That(Quaternion.Angle(Rotation(HumanBodyBones.Chest), Quaternion.identity), Is.LessThan(.1f),
+            "While the next chunk is late, the expired prediction must fade away");
+        Assert.That(source.Current.Translation.x * direction, Is.LessThan(0f));
+    }
+
     [Test]
     public void VisibleHumanoidPoseAndYawSeedTheMotionBrainAfterControlHandoff()
     {

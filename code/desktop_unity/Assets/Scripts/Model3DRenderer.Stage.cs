@@ -14,6 +14,7 @@ public partial class Model3DRenderer
     private bool _stageReturning;
     private int? _stageGoalX;
     private bool _stageReview;
+    internal bool HasPeekIntent { get; private set; }
     private bool _stageLeaning;
     private string _stageEvent;
     private float _stageObservationX;
@@ -21,6 +22,7 @@ public partial class Model3DRenderer
     private DesktopStageSpace StageSpace => new DesktopStageSpace(Screen.width, BoundaryProfile.leftEdge,
         BoundaryProfile.rightEdge, BoundaryProfile.maxCrossDepth, BoundaryProfile.allowCrossing);
     private int StageCenter => _pet.petX + _pet.petWidth / 2;
+    private int StageSafeClearance => _pet.petWidth / 2;
     private int StageRestDepth => Mathf.RoundToInt(BoundaryProfile.restDepthAtUnitScale * modelScale);
     private bool CanConstrainStageWalk => BoundaryProfile != null && _overlayOwnerActive && _pet.onGround &&
         !_pet.isDragging && _m0GrabProbe == null && _m0AttentionProbe == null &&
@@ -28,7 +30,7 @@ public partial class Model3DRenderer
     private bool StageReturnInProgress => _stageReturning && _stageGoalX.HasValue;
     internal bool HoldStageGroundTasks => _stageReview || _stageGoalX.HasValue ||
         _stageReturnSide != StageSide.Inside || (_stageSide != StageSide.Inside && ScreenOwnsPose) ||
-        (CanConstrainStageWalk && BoundaryProfile.allowCrossing && BoundaryProfile.maxCrossDepth > 0 &&
+        (CanConstrainStageWalk &&
         (_pet.currentTask == DesktopPet.GroundTask.MoveLeftEdge || _pet.currentTask == DesktopPet.GroundTask.MoveRightEdge));
 
     private void InitializeStage()
@@ -52,19 +54,15 @@ public partial class Model3DRenderer
         int oldCenter = oldX + halfWidth;
         int proposed = newX + halfWidth;
         int? goal = _stageGoalX;
-        if (!goal.HasValue && stage.CrossDepth > 0)
+        if (!goal.HasValue)
         {
-            if (task == DesktopPet.GroundTask.MoveLeftEdge) goal = stage.OutsideGoal(StageSide.Left, StageRestDepth);
-            if (task == DesktopPet.GroundTask.MoveRightEdge) goal = stage.OutsideGoal(StageSide.Right, StageRestDepth);
-        }
-        if (!goal.HasValue && stage.SideOf(oldCenter) == StageSide.Inside)
-        {
-            if (stage.Left == 0 && stage.Right == Screen.width) return false;
-            if (proposed < stage.Left) goal = stage.Left;
-            else if (proposed >= stage.Right) goal = stage.Right - 1;
+            if (task == DesktopPet.GroundTask.MoveLeftEdge)
+                goal = stage.EdgeTravelGoal(StageSide.Left, StageSafeClearance, HasPeekIntent, StageRestDepth);
+            if (task == DesktopPet.GroundTask.MoveRightEdge)
+                goal = stage.EdgeTravelGoal(StageSide.Right, StageSafeClearance, HasPeekIntent, StageRestDepth);
         }
 
-        int center = stage.LimitWalk(oldCenter, proposed, goal, out arrived);
+        int center = stage.LimitWalk(oldCenter, proposed, goal, out arrived, HasPeekIntent, StageSafeClearance);
         if (arrived || (center != proposed && velocity != 0))
         {
             velocity = 0;
@@ -90,9 +88,13 @@ public partial class Model3DRenderer
                 TraceBoundary("boundary_entered", "center crossed the clipping plane", side);
         }
 
-        bool observingInside = side != StageSide.Inside && (_screenAttention?.Observing ?? false) &&
+        bool observingInside = HasPeekIntent && side != StageSide.Inside && (_screenAttention?.Observing ?? false) &&
             stage.ContainsX(_stageObservationX) && !_pet.isDragging;
-        if (!_stageGoalX.HasValue) _stageReturning = false;
+        if (!_stageGoalX.HasValue && _stageReturning)
+        {
+            if (side == StageSide.Inside) HasPeekIntent = false;
+            _stageReturning = false;
+        }
         bool holdingPeek = side != StageSide.Inside &&
             (_stageReturnSide != StageSide.Inside || StageReturnInProgress);
         float lean = holdingPeek ? _boundaryLean.Angle : (observingInside
@@ -113,13 +115,20 @@ public partial class Model3DRenderer
 
         bool canReturn = !ScreenOwnsPose ||
             (_screenAttention.CurrentControl.Authority == ControlAuthority.UserDirectCall && !_screenAttention.Observing);
+        int safeCenter = stage.InsideClamp(StageCenter, StageSafeClearance);
+        if (!HasPeekIntent && safeCenter != StageCenter && CanConstrainStageWalk &&
+            !StageReturnInProgress && !_pet.isPaused && !_pet.IsActionMovementLocked)
+        {
+            _stageReturnSide = safeCenter > StageCenter ? StageSide.Left : StageSide.Right;
+            canReturn = true;
+        }
         if (_stageReturnSide != StageSide.Inside && canReturn &&
             _pet.onGround && !_pet.isDragging && !_pet.IsActionMovementLocked)
         {
             StageSide returningFrom = _stageReturnSide;
             _stageReturning = true;
             _stageReturnSide = StageSide.Inside;
-            MoveStageTo(stage.InsideGoal(returningFrom, BoundaryProfile.returnClearance));
+            MoveStageTo(stage.InsideGoal(returningFrom, Mathf.Max(BoundaryProfile.returnClearance, StageSafeClearance)));
             TraceBoundary("boundary_return_started", "in-stage travel began", returningFrom);
         }
     }
@@ -147,10 +156,13 @@ public partial class Model3DRenderer
 
     internal float ClampStageDrag(float left)
     {
-        if (_stageSide == StageSide.Inside || BoundaryProfile == null)
+        if (BoundaryProfile == null)
             return Mathf.Clamp(left, 0f, Mathf.Max(0f, Screen.width - _pet.petWidth));
         var stage = StageSpace;
         int halfWidth = _pet.petWidth / 2;
+        if (!HasPeekIntent || _stageSide == StageSide.Inside)
+            return Mathf.Clamp(left, stage.InsideGoal(StageSide.Left, StageSafeClearance) - halfWidth,
+                stage.InsideGoal(StageSide.Right, StageSafeClearance) - halfWidth);
         return Mathf.Clamp(left, stage.Left - stage.CrossDepth - halfWidth,
             stage.Right + stage.CrossDepth - halfWidth);
     }
@@ -211,6 +223,7 @@ public partial class Model3DRenderer
         _stageLeaning = false;
         _boundaryLean?.SetTarget(0f, BoundaryProfile != null ? BoundaryProfile.leanDampingSeconds : .25f);
         _stageReview = false;
+        HasPeekIntent = false;
         _v1ReviewHold = false;
         if (_stageReviewProfile != null) Destroy(_stageReviewProfile);
         _stageReviewProfile = null;

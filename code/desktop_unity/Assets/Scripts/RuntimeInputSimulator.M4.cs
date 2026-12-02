@@ -104,6 +104,10 @@ public static partial class RuntimeInputSimulator
                 }
                 else if (body == "v1:edge:left" || body == "v1:edge:right")
                     accepted = renderer.WalkV1ReviewEdge(body.EndsWith(":right", StringComparison.Ordinal));
+                else if (body is "v1:patrol:left" or "v1:patrol:right" or "v1:reentry:left" or "v1:reentry:right")
+                    accepted = renderer.PrepareV1StagePatrol(body.EndsWith(":right", StringComparison.Ordinal),
+                        body.StartsWith("v1:reentry:", StringComparison.Ordinal));
+                else if (body == "v1:stage-status") accepted = renderer.ReportV1StageState();
                 else if (body == "v1:lift" && renderer.TryGetV1LiftReview(out Vector2 start, out Vector2 end))
                     accepted = UnityEngine.Object.FindObjectOfType<DragHandler>()?.SimulateDrag(start, end, 58) ?? false;
             }

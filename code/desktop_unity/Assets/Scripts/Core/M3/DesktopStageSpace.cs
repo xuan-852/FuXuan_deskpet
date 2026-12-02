@@ -33,18 +33,37 @@ namespace FuXuanPet.Core.M3
             return side == StageSide.Left ? Left + margin : Right - 1 - margin;
         }
 
+        public int InsideClamp(int center, int clearance) =>
+            Mathf.Clamp(center, InsideGoal(StageSide.Left, clearance), InsideGoal(StageSide.Right, clearance));
+
+        public int CrossClamp(int center) =>
+            Mathf.Clamp(center, Left - CrossDepth, CrossDepth > 0 ? Right + CrossDepth : Right - 1);
+
+        public int EdgeTravelGoal(StageSide side, int clearance, bool hasPeekIntent, int depth) =>
+            hasPeekIntent && CrossDepth > 0 ? OutsideGoal(side, depth) : InsideGoal(side, clearance);
+
+        public float ClampTravelStep(float oldCenter, float proposed, bool hasPeekIntent, int clearance)
+        {
+            int min = hasPeekIntent && CrossDepth > 0 ? Left - CrossDepth : InsideGoal(StageSide.Left, clearance);
+            int max = hasPeekIntent && CrossDepth > 0 ? Right + CrossDepth : InsideGoal(StageSide.Right, clearance);
+            // If the work area moved underneath the pet, permit only movement back toward it.
+            return Mathf.Clamp(proposed, Mathf.Min(oldCenter, min), Mathf.Max(oldCenter, max));
+        }
+
         public bool ContainsX(float x) => x >= Left && x < Right;
         public bool IsExposed(float x, byte alpha, int alphaThreshold) =>
             ContainsX(x) && alpha >= Mathf.Clamp(alphaThreshold, 1, 255);
 
-        public int LimitWalk(int oldCenter, int newCenter, int? destination, out bool arrived)
+        public int LimitWalk(int oldCenter, int newCenter, int? destination, out bool arrived,
+            bool hasPeekIntent = false, int clearance = 0)
         {
-            int maximum = CrossDepth == 0 ? Right - 1 : Right + CrossDepth;
-            int clamped = Mathf.Clamp(newCenter, Left - CrossDepth, maximum);
+            int clamped = Mathf.RoundToInt(ClampTravelStep(oldCenter, newCenter, hasPeekIntent, clearance));
             arrived = false;
             if (!destination.HasValue) return clamped;
 
-            int goal = Mathf.Clamp(destination.Value, Left - CrossDepth, maximum);
+            int goal = hasPeekIntent && CrossDepth > 0
+                ? CrossClamp(destination.Value)
+                : InsideClamp(destination.Value, clearance);
             arrived = oldCenter == goal || (oldCenter < goal ? clamped >= goal : clamped <= goal);
             return arrived ? goal : clamped;
         }

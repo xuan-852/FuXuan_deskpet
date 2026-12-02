@@ -67,7 +67,7 @@ namespace FuXuanPet.Core.M4
         private float[] _futureFeedback, _readyFeedback;
         private int _frame;
         private int _revision, _jobRevision;
-        private float _carry, _blend;
+        private float _carry, _blend, _idleArmWeight;
         private long _started;
         private bool _reported;
         private int _presentedChunks;
@@ -197,12 +197,13 @@ namespace FuXuanPet.Core.M4
 
             if (_future != null)
             {
-                _blend = Mathf.MoveTowards(_blend, .92f, deltaTime * 4f);
+                bool predictionCurrent = _frame < HistoryFrames;
+                _blend = Mathf.MoveTowards(_blend, predictionCurrent ? .92f : 0f, deltaTime * 4f);
+                bool travelling = _intent.Velocity.sqrMagnitude > 0f ||
+                    !_fallback.Settled || _fallback.CurrentKind != MotionKind.Idle;
+                _idleArmWeight = Mathf.MoveTowards(_idleArmWeight, travelling ? 0f : 1f, deltaTime * 8f);
                 int offset = Mathf.Min(_frame, HistoryFrames - 1) * PoseSize;
-                for (int i = 0; i < Bones.Length; i++)
-                    Current.Rotations[i] = Quaternion.Slerp(Current.Rotations[i], DecodeRotation(_future, offset + i * 6), _blend);
-                Vector3 hips = new Vector3(_future[offset + 126], _future[offset + 127], _future[offset + 128]);
-                Current.Hips += Vector3.ClampMagnitude(hips - Current.Hips, .065f) * _blend;
+                BlendNeuralPose(offset);
                 if (!_reported)
                 {
                     _reported = true;
@@ -216,6 +217,42 @@ namespace FuXuanPet.Core.M4
                 }
             }
             if (_job == null && _ready == null && (_future == null || _frame >= 6)) Schedule();
+        }
+
+        private void BlendNeuralPose(int offset)
+        {
+            // Keep pelvis, legs and support in the same phase as the provider moving
+            // the desktop root. Moving arms share that gait's counter-swing.
+            float arms = _blend * _idleArmWeight;
+            for (int joint = 0; joint < Bones.Length; joint++)
+            {
+                switch (Bones[joint])
+                {
+                    case HumanBodyBones.Spine:
+                    case HumanBodyBones.Chest:
+                    case HumanBodyBones.Neck:
+                    case HumanBodyBones.Head:
+                        BlendJoint(joint, offset, _blend);
+                        break;
+                    case HumanBodyBones.LeftShoulder:
+                    case HumanBodyBones.LeftUpperArm:
+                    case HumanBodyBones.LeftLowerArm:
+                    case HumanBodyBones.LeftHand:
+                    case HumanBodyBones.RightShoulder:
+                    case HumanBodyBones.RightUpperArm:
+                    case HumanBodyBones.RightLowerArm:
+                    case HumanBodyBones.RightHand:
+                        BlendJoint(joint, offset, arms);
+                        break;
+                }
+            }
+        }
+
+        private void BlendJoint(int joint, int offset, float weight)
+        {
+            if (weight <= 0f) return;
+            Current.Rotations[joint] = Quaternion.Slerp(Current.Rotations[joint],
+                DecodeRotation(_future, offset + joint * 6), weight);
         }
 
         private void CopyRotations(ActionChunk from)
@@ -410,6 +447,7 @@ namespace FuXuanPet.Core.M4
             _futureFeedback = null;
             _readyFeedback = null;
             _blend = 0f;
+            _idleArmWeight = 0f;
             _carry = 0f;
             _headingError = _plannedHistoryYaw = _historyTargetYaw = _nominalYawRate = 0f;
         }

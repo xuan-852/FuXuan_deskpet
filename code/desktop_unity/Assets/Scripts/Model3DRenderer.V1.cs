@@ -161,20 +161,19 @@ public partial class Model3DRenderer
         if (edgeTask)
         {
             StageSide side = direction < 0 ? StageSide.Left : StageSide.Right;
-            return stage.CrossDepth == 0 ? stage.InsideGoal(side, 0) : stage.OutsideGoal(side, StageRestDepth);
+            return stage.EdgeTravelGoal(side, StageSafeClearance, HasPeekIntent, StageRestDepth);
         }
 
         int distance = _pet.RemainingTimedWalkPixels;
-        float target = center + direction * distance;
-        bool outside = stage.SideOf(center) != StageSide.Inside;
-        return Mathf.Clamp(Mathf.RoundToInt(target),
-            outside ? stage.Left - stage.CrossDepth : stage.Left,
-            outside && stage.CrossDepth > 0 ? stage.Right + stage.CrossDepth : stage.Right - 1);
+        int target = center + direction * distance;
+        return HasPeekIntent && stage.CrossDepth > 0 ? stage.CrossClamp(target) : stage.InsideClamp(target, StageSafeClearance);
     }
 
     private float DesktopTravelScreenX(float worldX) =>
-        Mathf.Clamp(_desktopTravelStartX + (worldX - _desktopTravelStartWorldX) * _desktopTravelPixelsPerMeter,
-            Mathf.Min(_desktopTravelStartX, _desktopTravelGoalX), Mathf.Max(_desktopTravelStartX, _desktopTravelGoalX));
+        StageSpace.ClampTravelStep(StageCenter,
+            Mathf.Clamp(_desktopTravelStartX + (worldX - _desktopTravelStartWorldX) * _desktopTravelPixelsPerMeter,
+                Mathf.Min(_desktopTravelStartX, _desktopTravelGoalX), Mathf.Max(_desktopTravelStartX, _desktopTravelGoalX)),
+            HasPeekIntent, StageSafeClearance);
 
     private void EndDesktopTravel()
     {
@@ -270,7 +269,7 @@ public partial class Model3DRenderer
             ? System.Math.Sign(_pet.petVx) : 0;
         if (sign != 0 && (sign != _brainDirection || _stageGoalX.HasValue))
             _brainGoal = _stageGoalX ?? ResolveDesktopTravelGoal(StageSpace, StageCenter, sign);
-        bool edgeAdjustment = !returningToStage && sign == 0 && _stageSide != StageSide.Inside && !_stageGoalX.HasValue &&
+        bool edgeAdjustment = HasPeekIntent && !returningToStage && sign == 0 && _stageSide != StageSide.Inside && !_stageGoalX.HasValue &&
             _stageReturnSide == StageSide.Inside && !DialogueActive;
         if (edgeAdjustment)
         {
@@ -328,15 +327,17 @@ public partial class Model3DRenderer
         }
         ActionChunk motion = source.Current;
         float ppm = FuXuan3DDefaults.BasePixelHeight * modelScale / _modelHeightMeters;
+        // Motion faces camera by default, so the source's +X maps to desktop left.
         _brainPixelRemainder -= motion.Translation.x * ppm;
         _smoothYaw = Mathf.DeltaAngle(0f, _smoothYaw + motion.YawDelta);
         int delta = Mathf.RoundToInt(_brainPixelRemainder);
         _brainPixelRemainder -= delta;
-        int x = StageCenter + delta;
-        bool arrived = !audition && sign != 0 && sign * (x - _brainGoal) >= 0;
-        x = Mathf.Clamp(arrived ? _brainGoal : x, StageSpace.Left - StageSpace.CrossDepth,
-            StageSpace.CrossDepth == 0 ? StageSpace.Right - 1 : StageSpace.Right + StageSpace.CrossDepth);
-        _brain.RebaseSupports(Vector3.left * ((x - StageCenter) / ppm));
+        int center = StageCenter;
+        int? goal = !audition && sign != 0 ? (int?)_brainGoal : null;
+        int x = StageSpace.LimitWalk(center, center + delta, goal, out bool arrived, HasPeekIntent, StageSafeClearance);
+        // The overlay moves in camera space. Keep planted feet stationary by rebasing
+        // against the desktop displacement we actually applied, including a boundary stop.
+        _brain.RebaseSupports(Vector3.left * ((x - center) / ppm));
         _pet.petX = x - _pet.petWidth / 2;
         _brain.AdvanceFootLocks(_bodyPoseCommit.Frame, new Pose(isolatedWorldOrigin,
             Quaternion.Euler(0f, _smoothYaw, 0f)), Time.fixedDeltaTime);

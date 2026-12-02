@@ -334,6 +334,7 @@ public partial class Model3DRenderer
         if (stageBoundaryProfile == null || ScreenOwnsPose || ScreenRegionAuthorized || !PrepareScreenGoldenScene())
             return false;
         EndDesktopTravel();
+        ResetStageTravel();
         _stageEvent = null;
         if (_stageReviewProfile == null) _stageReviewProfile = Instantiate(stageBoundaryProfile);
         // Two on-monitor crop lines allow Windows to deliver pointer coordinates on either side.
@@ -345,7 +346,7 @@ public partial class Model3DRenderer
         modelScale = 1.42f;
         var stage = StageSpace;
         StageSide side = right ? StageSide.Right : StageSide.Left;
-        _pet.petX = stage.InsideGoal(side, 48) - _pet.petWidth / 2;
+        _pet.petX = stage.InsideGoal(side, Mathf.Max(48, StageSafeClearance)) - _pet.petWidth / 2;
         _pet.petVx = 0;
         _hasScreenAnchor = false;
         return true;
@@ -353,7 +354,9 @@ public partial class Model3DRenderer
 
     internal bool StartStageReviewTravel(bool right)
     {
-        if (!_stageReview || !ChatManager.IsTestMode || !_pet.onGround || _pet.isDragging) return false;
+        if (!_stageReview || !ChatManager.IsTestMode || !_pet.onGround || _pet.isDragging || StageSpace.CrossDepth <= 0)
+            return false;
+        HasPeekIntent = true;
         MoveStageTo(StageSpace.OutsideGoal(right ? StageSide.Right : StageSide.Left, StageRestDepth));
         return true;
     }
@@ -389,6 +392,7 @@ public partial class Model3DRenderer
         if (!ChatManager.IsTestMode || _desktopActions == null || !_pet.onGround || _pet.isDragging)
             return false;
         EndDesktopTravel();
+        ResetStageTravel();
         _v1ReviewHold = true;
         _stageEvent = null;
         _pet.petX = Mathf.RoundToInt(Screen.width * .08f) - _pet.petWidth / 2;
@@ -411,7 +415,40 @@ public partial class Model3DRenderer
     internal bool WalkV1ReviewEdge(bool right)
     {
         if (!ChatManager.IsTestMode || !_v1ReviewHold || !_pet.onGround || _pet.isDragging) return false;
+        ResetStageTravel();
+        HasPeekIntent = StageSpace.CrossDepth > 0;
         _pet.StartGroundTask(right ? DesktopPet.GroundTask.MoveRightEdge : DesktopPet.GroundTask.MoveLeftEdge);
         return true;
+    }
+
+    internal bool PrepareV1StagePatrol(bool right, bool recovery)
+    {
+        if (BoundaryProfile == null || !PositionV1Review()) return false;
+        StageSide side = right ? StageSide.Right : StageSide.Left;
+        int direction = right ? 1 : -1;
+        int safeEdge = StageSpace.InsideGoal(side, StageSafeClearance);
+        int startingCenter = recovery ? StageSpace.OutsideGoal(side, 24) : safeEdge - 96 * direction;
+        _pet.petX = startingCenter - _pet.petWidth / 2;
+        if (!recovery)
+            _pet.StartGroundTask(right ? DesktopPet.GroundTask.MoveRightEdge : DesktopPet.GroundTask.MoveLeftEdge);
+        return ReportV1StageState();
+    }
+
+    internal bool ReportV1StageState()
+    {
+        if (!ChatManager.IsTestMode || !IsReady || BoundaryProfile == null) return false;
+        var stage = StageSpace;
+        Debug.Log($"[V1Stage] center={StageCenter} safeLeft={stage.InsideGoal(StageSide.Left, StageSafeClearance)} " +
+                  $"safeRight={stage.InsideGoal(StageSide.Right, StageSafeClearance)} peek={HasPeekIntent} returning={StageReturnInProgress} " +
+                  $"vx={_pet.petVx} neural={IsNeuralMotionActive}");
+        return true;
+    }
+
+    private void ResetStageTravel()
+    {
+        HasPeekIntent = false;
+        _stageGoalX = null;
+        _stageReturnSide = StageSide.Inside;
+        _stageReturning = false;
     }
 }
