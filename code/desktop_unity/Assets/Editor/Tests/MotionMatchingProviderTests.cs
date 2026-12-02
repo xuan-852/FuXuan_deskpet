@@ -206,6 +206,80 @@ public class MotionMatchingProviderTests
         Assert.That(_profile.enableMotionMatching, Is.False);
     }
 
+    [TestCase(24f)]
+    [TestCase(-24f)]
+    public void ReturningFromObservationDoesNotLatchSoleTilt(float observationYaw)
+    {
+        var prefab = Resources.Load<GameObject>("FuXuan_Official");
+        var model = Object.Instantiate(prefab);
+        var options = Object.Instantiate(Resources.Load<MotionBrainProfile>("M4/MotionBrainProfile"));
+        try
+        {
+            Animator animator = model.GetComponentInChildren<Animator>(true);
+            var commit = model.AddComponent<BodyPoseCommit>();
+            commit.Initialize(animator);
+            var bridge = new ActionChunkBridge(animator,
+                Resources.Load<FuXuanPet.Core.M1.CharacterRigProfile>("M1/CharacterRigProfile"), options);
+            Assert.That(bridge.TryEnableConfigured(0f), Is.True);
+            bridge.BindFrame(commit.Frame);
+            var source = (MotionMatchingProvider)bridge.Source;
+            Transform left = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+            Transform right = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+            Vector3 leftSole = left.InverseTransformDirection(Vector3.up);
+            Vector3 rightSole = right.InverseTransformDirection(Vector3.up);
+            bridge.ResumeVisiblePose(0f);
+
+            const float delta = 0.02f;
+            Pose Advance()
+            {
+                source.Advance(delta);
+                var root = new Pose(Vector3.zero, Quaternion.Euler(0f, 180f + source.Facing, 0f));
+                bridge.AdvanceFootLocks(commit.Frame, root, delta);
+                commit.CommitPreparedFrame(bridge, root);
+                return root;
+            }
+
+            for (int i = 0; i < 25; i++) Advance();
+            Assert.That(source.Submit(new LocomotionIntent(Vector3.zero, observationYaw, 0L)), Is.True);
+            for (int i = 0; i < 63; i++) Advance();
+            var control = new BodyControl();
+            Assert.That(control.TryTakeControl(ControlAuthority.UserDirectCall), Is.True);
+            source.ObserveControl(control.Current);
+            Pose settledRoot = default;
+            float doubleSupportTime = 0f;
+            float maxPlantedTilt = 0f;
+            for (int i = 0; i < 500; i++)
+            {
+                settledRoot = Advance();
+                doubleSupportTime = source.Current.FootContact == 3 ? doubleSupportTime + delta : 0f;
+                if (doubleSupportTime < options.footPinFade) continue;
+                maxPlantedTilt = Mathf.Max(maxPlantedTilt,
+                    Mathf.Max(Vector3.Angle(Vector3.up, left.TransformDirection(leftSole)),
+                              Vector3.Angle(Vector3.up, right.TransformDirection(rightSole))));
+            }
+
+            Assert.That(source.Settled, Is.True, $"Facing {source.Facing:F2}, velocity {source.Velocity}");
+            Assert.That(source.CurrentKind, Is.EqualTo(MotionKind.Idle));
+            Assert.That(source.Current.FootContact, Is.EqualTo(3));
+            Assert.That(maxPlantedTilt, Is.LessThanOrEqualTo(options.maxPlantedSoleTilt + 0.2f),
+                "The supported pose should reject excessive roll or pitch from a turning transition");
+            Quaternion pinnedLeft = left.rotation;
+            Quaternion pinnedRight = right.rotation;
+            options.pinSupportFeet = false;
+            commit.CommitPreparedFrame(bridge, settledRoot);
+            float rawLeft = Vector3.Angle(Vector3.up, left.TransformDirection(leftSole));
+            float rawRight = Vector3.Angle(Vector3.up, right.TransformDirection(rightSole));
+            Assert.That(Mathf.Max(rawLeft, rawRight), Is.LessThan(5f), "The matched idle should have both soles down");
+            Assert.That(Quaternion.Angle(left.rotation, pinnedLeft), Is.LessThan(1f), "Left plant must release an old heading");
+            Assert.That(Quaternion.Angle(right.rotation, pinnedRight), Is.LessThan(1f), "Right plant must release an old heading");
+        }
+        finally
+        {
+            Object.DestroyImmediate(model);
+            Object.DestroyImmediate(options);
+        }
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public void DesktopAssetSelectsConfiguredSource(bool enabled)

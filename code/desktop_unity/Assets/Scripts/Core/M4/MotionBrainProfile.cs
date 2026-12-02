@@ -31,5 +31,6 @@ namespace FuXuanPet.Core.M4
         public bool pinSupportFeet = true;
         [Min(.005f)] public float footPinFade = .066f;
         [Min(.01f)] public float maxFootCorrection = .092f;
+        [Range(5f, 90f)] public float maxPlantedSoleTilt = 40f;
     }
 }

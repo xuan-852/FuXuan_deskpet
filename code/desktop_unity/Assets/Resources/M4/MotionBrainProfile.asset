@@ -41,3 +41,4 @@ MonoBehaviour:
   pinSupportFeet: 1
   footPinFade: 0.066
   maxFootCorrection: 0.095
+  maxPlantedSoleTilt: 40

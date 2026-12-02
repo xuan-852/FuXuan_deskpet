@@ -77,9 +77,13 @@ namespace FuXuanPet.Core.M4
             if (chunk == null || !_options.pinSupportFeet) return;
             frame.CaptureRestPose();
             frame.SetRootPose(root.position, root.rotation);
+            foreach (SupportFoot foot in _support) foot.CalibrateSole(frame);
             WriteSample(frame, chunk);
+            bool doubleSupport = (chunk.FootContact & 3) == 3;
+            float facing = root.rotation.eulerAngles.y;
             for (int foot = 0; foot < _support.Length; foot++)
-                _support[foot].Advance(frame, (chunk.FootContact & (1 << foot)) != 0, dt, _options.footPinFade);
+                _support[foot].Advance(frame, (chunk.FootContact & (1 << foot)) != 0,
+                    doubleSupport, facing, dt, _options.footPinFade);
         }
 
         public void WritePose(PoseFrame frame)
@@ -88,9 +92,9 @@ namespace FuXuanPet.Core.M4
             if (chunk == null) return;
             WriteSample(frame, chunk);
             if (!_options.pinSupportFeet) return;
+            Quaternion rootRotation = frame.HasRootPose ? frame.RootWorldRotation : _animator.transform.rotation;
             foreach (SupportFoot foot in _support)
-                foot.Apply(frame, (frame.HasRootPose ? frame.RootWorldRotation : _animator.transform.rotation) *
-                    Vector3.forward, _options.maxFootCorrection);
+                foot.Apply(frame, rootRotation, _options.maxFootCorrection, _options.maxPlantedSoleTilt);
         }
 
         private void WriteSample(PoseFrame frame, ActionChunk chunk)
@@ -142,8 +146,8 @@ namespace FuXuanPet.Core.M4
             private readonly int _side;
             private readonly HumanBodyBones _ankle;
             private bool _planted;
-            private Pose _anchor;
-            private float _weight;
+            private Vector3 _anchor, _soleUp;
+            private float _anchorFacing, _weight;
 
             public SupportFoot(int side, HumanBodyBones ankle)
             {
@@ -151,32 +155,49 @@ namespace FuXuanPet.Core.M4
                 _ankle = ankle;
             }
 
-            public void Advance(PoseFrame frame, bool contact, float dt, float fade)
+            public void CalibrateSole(PoseFrame frame)
+            {
+                if (_soleUp == Vector3.zero && frame.HasBone(_ankle))
+                    _soleUp = Quaternion.Inverse(frame.WorldRotation(_ankle)) * Vector3.up;
+            }
+
+            public void Advance(PoseFrame frame, bool contact, bool doubleSupport, float facing, float dt, float fade)
             {
                 if (!frame.HasBone(_ankle)) return;
                 if (contact && !_planted)
                 {
-                    _anchor = new Pose(frame.WorldMatrix(_ankle).GetColumn(3), frame.WorldRotation(_ankle));
+                    _anchor = frame.WorldMatrix(_ankle).GetColumn(3);
+                    _anchorFacing = facing;
                     _weight = 0;
                 }
+                if (doubleSupport)
+                    _anchorFacing = Mathf.LerpAngle(_anchorFacing, facing, 1f - Mathf.Exp(-dt / fade));
                 _planted = contact;
                 _weight = Mathf.MoveTowards(_weight, contact ? 1 : 0, dt / fade);
             }
 
-            public void Apply(PoseFrame frame, Vector3 forward, float maxCorrection)
+            public void Apply(PoseFrame frame, Quaternion rootRotation, float maxCorrection, float maxSoleTilt)
             {
                 if (_weight <= 0 || !frame.HasBone(_ankle)) return;
                 Vector3 anklePosition = frame.WorldMatrix(_ankle).GetColumn(3);
-                Vector3 error = _anchor.position - anklePosition;
+                Vector3 error = _anchor - anklePosition;
                 error.y = 0; // vertical articulation and pelvis stay with the sampled pose
                 Vector3 correction = Vector3.ClampMagnitude(error, maxCorrection);
-                Quaternion rotation = Quaternion.Slerp(frame.WorldRotation(_ankle),
-                    _anchor.rotation, _weight * .68f);
-                frame.SolveLeg(_side, anklePosition + correction, forward,
+                // Compensate stage yaw without capturing a transient ankle rotation from the motion blend.
+                float yaw = Mathf.DeltaAngle(rootRotation.eulerAngles.y, _anchorFacing);
+                Quaternion rotation = Quaternion.AngleAxis(yaw * _weight * .68f, Vector3.up) * frame.WorldRotation(_ankle);
+                Vector3 soleUp = rotation * _soleUp;
+                float excessTilt = Vector3.Angle(soleUp, Vector3.up) - maxSoleTilt;
+                if (excessTilt > 0f)
+                {
+                    Quaternion upright = Quaternion.FromToRotation(soleUp, Vector3.up) * rotation;
+                    rotation = Quaternion.RotateTowards(rotation, upright, excessTilt * _weight);
+                }
+                frame.SolveLeg(_side, anklePosition + correction, rootRotation * Vector3.forward,
                     Mathf.SmoothStep(0, 1, _weight), rotation);
             }
             public void Reset() { _weight = 0; _planted = false; }
-            public void Shift(Vector3 offset) => _anchor.position += offset;
+            public void Shift(Vector3 offset) => _anchor += offset;
         }
     }
 }
