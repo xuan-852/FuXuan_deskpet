@@ -16,7 +16,7 @@ from schema import CORE_BONES, FUT_LEN, HIST_LEN, TARGET_FPS, quat_to_rot6d
 PIPELINE = Path(__file__).resolve().parents[1] / "tools/motion_pipeline"
 sys.path.insert(0, str(PIPELINE / "scripts"))
 
-from clean import process_clip, standing_reference  # noqa: E402
+from clean import load_source, process_clip, standing_reference  # noqa: E402
 from rig import load_rig  # noqa: E402
 
 CONDITION_SCHEMA = "local-trajectory-0.2-0.4-0.6-v1"
@@ -25,21 +25,31 @@ ACTIONS = {"idle", "walk", "turn_left", "turn_right", "start", "stop"}
 SPLITS = {"train", "validation", "test"}
 
 
-def plan_trajectory(observed: np.ndarray, target: np.ndarray,
-                    linear_acceleration: float, yaw_acceleration: float) -> np.ndarray:
-    """Predict from the current root velocity and a declared control target."""
+def planned_velocities(observed: np.ndarray, target: np.ndarray,
+                       linear_acceleration: float, yaw_acceleration: float, frames: int) -> np.ndarray:
+    """Advance the root velocity towards a control target at the dataset frame rate."""
     velocity = np.asarray(observed, dtype=np.float64).copy()
     target = np.asarray(target, dtype=np.float64)
-    position = np.zeros((len(velocity), 2))
-    facing = np.zeros(len(velocity))
-    samples = []
-    for frame in range(1, HORIZON_STEPS[-1] + 1):
+    velocities = []
+    for _ in range(frames):
         delta = target - velocity
         speed_change = np.linalg.norm(delta[:, :2], axis=1, keepdims=True)
         velocity[:, :2] += delta[:, :2] * np.minimum(
             1.0, linear_acceleration / TARGET_FPS / np.maximum(speed_change, 1e-9))
         velocity[:, 2] += np.clip(delta[:, 2], -yaw_acceleration / TARGET_FPS,
-                                  yaw_acceleration / TARGET_FPS)
+                                   yaw_acceleration / TARGET_FPS)
+        velocities.append(velocity.copy())
+    return np.stack(velocities, axis=1)
+
+
+def plan_trajectory(observed: np.ndarray, target: np.ndarray,
+                    linear_acceleration: float, yaw_acceleration: float) -> np.ndarray:
+    """Predict from the current root velocity and a declared control target."""
+    velocities = planned_velocities(observed, target, linear_acceleration, yaw_acceleration, HORIZON_STEPS[-1])
+    position = np.zeros((len(velocities), 2))
+    facing = np.zeros(len(velocities))
+    samples = []
+    for frame, velocity in enumerate(velocities.transpose(1, 0, 2), 1):
         middle = facing + velocity[:, 2] / (2 * TARGET_FPS)
         c, s = np.cos(middle), np.sin(middle)
         vx, vz = velocity[:, 0], velocity[:, 1]
@@ -175,12 +185,17 @@ def prepare(manifest_path: Path, rig_path: Path, output: Path) -> dict:
         raise ValueError("Planner accelerations must be positive and finite")
     if not 0 < ankle_limit <= 180:
         raise ValueError("Ankle step limit must be in (0, 180] degrees")
+    last_path = None
+    parsed_source = None
     for entry in entries:
         name, layout = entry["name"], entry["layout"]
         reference = calibration[references[name]["name"]]
+        if paths[name] != last_path:
+            last_path = paths[name]
+            parsed_source = load_source(last_path)
         clip = process_clip(name, paths[name], rig, entry["trim_start"], entry["trim_end"], False,
-                            entry["action"], target_fps=TARGET_FPS, reference=reference,
-                            source_layout=layout)
+                             entry["action"], target_fps=TARGET_FPS, reference=reference,
+                             source_layout=layout, parsed_source=parsed_source)
         count = clip["frameCount"]
         if count < HIST_LEN + FUT_LEN:
             raise ValueError(f"{name}: {count} frames at {TARGET_FPS} Hz; "

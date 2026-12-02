@@ -131,4 +131,6 @@ installer/dist/
 /motion_gen/data/
 /motion_gen/checkpoints/
 /motion_gen/exports/
+/code/desktop_unity/Assets/Plugins/FuXuanMotion/
+/code/desktop_unity/Assets/Plugins/FuXuanMotion.meta
 /motion_gen/__pycache__/

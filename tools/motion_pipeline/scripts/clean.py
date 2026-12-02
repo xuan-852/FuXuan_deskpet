@@ -305,8 +305,9 @@ def process_clip(
     *,
     source_layout: str = "bandai",
     source_scale: float = 0.01,
+    parsed_source: Bvh | None = None,
 ) -> dict:
-    bvh = load_source(bvh_path)
+    bvh = parsed_source if parsed_source is not None else load_source(bvh_path)
     indices = source_indices(bvh, source_layout)
     poses, times, source_frames = resample_to_fps(bvh, start, end, target_fps, scale=source_scale,
                                                  speed=playback_speed)

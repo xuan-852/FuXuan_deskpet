@@ -2,6 +2,8 @@
 using FuXuanPet.Core.M1;
 using FuXuanPet.Core.M3;
 using FuXuanPet.Core.M4;
+using Newtonsoft.Json;
+using System.IO;
 using UnityEngine;
 
 public partial class Model3DRenderer
@@ -16,6 +18,18 @@ public partial class Model3DRenderer
     private float _desktopTravelStartWorldX, _desktopTravelPixelsPerMeter;
     private bool _v1ReviewHold;
     private ActionChunkBridge _brain;
+    private int _neuralAuditSeed;
+    private int _neuralAuditTick;
+    private int _neuralAuditBlock;
+    private int _neuralAuditPoseTick;
+    private string _neuralAuditScenario;
+    private string _neuralAuditPath;
+    private MotionMatchingProvider _matchingSource;
+    private NeuralActionChunkSource _neuralSource;
+    private System.Threading.Tasks.Task<NeuralActionChunkSource> _neuralLoad;
+    private bool _watchMotionModel;
+    private double _nextMotionModelCheck;
+    private System.DateTime _motionManifestTime;
     private DesktopGrabLandingPoseSource _desktopGrabLandingPoseSource;
     private MotionBrainProfile _brainProfile;
     private bool _brainActive, _brainWriterEnabled;
@@ -45,6 +59,7 @@ public partial class Model3DRenderer
             if (bridge.TryEnableConfigured(0))
             {
                 _brain = bridge;
+                _matchingSource = (MotionMatchingProvider)bridge.Source;
                 if (_bodyPoseCommit != null)
                 {
                     bridge.BindFrame(_bodyPoseCommit.Frame);
@@ -54,6 +69,7 @@ public partial class Model3DRenderer
             if (_brain != null) _springBone.TurnTuning = _brainProfile;
         }
         Debug.Log(_brain == null ? "[DesktopMotion] V1 rules" : "[DesktopMotion] MotionMatchingProvider");
+        _watchMotionModel = _brain != null && System.Environment.GetEnvironmentVariable("FU_XUAN_NEURAL_MOTION") == "1";
         _desktopActions.Contact.OnLanded += impact =>
         {
             if (_v1ReviewHold)
@@ -233,6 +249,12 @@ public partial class Model3DRenderer
 
     private void StepBrain()
     {
+        var token = _screenAttention?.CurrentControl ?? default;
+        if (token.Authority == ControlAuthority.Autonomous && !DialogueOwnsAttention)
+        {
+            WatchMotionModel();
+            CompleteNeuralLoad();
+        }
         var source = _brain.Source;
         if (!_brainActive)
         {
@@ -241,7 +263,6 @@ public partial class Model3DRenderer
             _brainWriterEnabled = _proceduralMotion.enabled;
             _proceduralMotion.enabled = false;
         }
-        var token = _screenAttention?.CurrentControl ?? default;
         source.ObserveControl(token);
         if (_bodyPoseCommit.PresentingSeed) return;
         bool returningToStage = StageReturnInProgress;
@@ -262,8 +283,46 @@ public partial class Model3DRenderer
         float yaw = ScreenOwnsPose && !returningToStage ? _brainObservationYaw : -sign * locomotionProfile.travelFacing;
         Vector3 velocity = sign == 0 ? Vector3.zero : Quaternion.Euler(0, yaw, 0) * Vector3.forward * locomotionProfile.walkSpeed;
         if (edgeAdjustment) velocity = Vector3.left * sign * locomotionProfile.walkSpeed;
+        bool audition = _neuralAuditPath != null && source == _neuralSource;
+        float localTurnRate = 0f;
+        if (audition)
+        {
+            float time = _neuralAuditTick++ * Time.fixedDeltaTime;
+            string scenario = time < 60f ? "idle" : time < 120f ? "slow_walk" : "start_turn_stop";
+            if (_neuralAuditScenario != scenario)
+            {
+                _neuralAuditScenario = scenario;
+                _neuralAuditBlock = 0;
+                _neuralSource.SetAuditSeed(_neuralAuditSeed);
+                source.Seed(source.Current, Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw));
+                LoadNeuralAuditReplay(scenario);
+            }
+            float transition = time - 120f;
+            bool walking = scenario == "slow_walk" || (transition >= 4f && transition < 20f);
+            localTurnRate = transition >= 12f && transition < 16f ? .5f :
+                transition >= 16f && transition < 20f ? -.5f : 0f;
+            float turnRadians = .5f * (Mathf.Clamp(transition - 12f, 0f, 4f) -
+                Mathf.Clamp(transition - 16f, 0f, 4f));
+            yaw = scenario == "slow_walk" ? -locomotionProfile.travelFacing : turnRadians * Mathf.Rad2Deg;
+            velocity = walking ? Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * .36f : Vector3.zero;
+            if (time >= 152f)
+            {
+                WriteNeuralAudit(new { kind = "completed", tick = _neuralAuditTick });
+                _neuralSource.AuditChunk = null;
+                _neuralSource.SetAuditReplay(null, null);
+                _bodyPoseCommit.PoseCommitted -= RecordNeuralAuditPose;
+                _neuralAuditPath = null;
+            }
+        }
+        if (source == _neuralSource && _neuralSource != null)
+            _neuralSource.LocalTurnRate = localTurnRate;
         source.Submit(new LocomotionIntent(velocity, yaw, token.Epoch, returningToStage));
         source.Advance(Time.fixedDeltaTime);
+        if (_neuralSource?.Fault != null)
+        {
+            UseMatchingMotion(_neuralSource.Fault);
+            return;
+        }
         ActionChunk motion = source.Current;
         float ppm = FuXuan3DDefaults.BasePixelHeight * modelScale / _modelHeightMeters;
         _brainPixelRemainder -= motion.Translation.x * ppm;
@@ -271,7 +330,7 @@ public partial class Model3DRenderer
         int delta = Mathf.RoundToInt(_brainPixelRemainder);
         _brainPixelRemainder -= delta;
         int x = StageCenter + delta;
-        bool arrived = sign != 0 && sign * (x - _brainGoal) >= 0;
+        bool arrived = !audition && sign != 0 && sign * (x - _brainGoal) >= 0;
         x = Mathf.Clamp(arrived ? _brainGoal : x, StageSpace.Left - StageSpace.CrossDepth,
             StageSpace.CrossDepth == 0 ? StageSpace.Right - 1 : StageSpace.Right + StageSpace.CrossDepth);
         _brain.RebaseSupports(Vector3.left * ((x - StageCenter) / ppm));
@@ -284,6 +343,144 @@ public partial class Model3DRenderer
             _brainDirection = 0;
             _pet.StartGroundTask(DesktopPet.GroundTask.StopTime);
         }
+    }
+
+    internal bool RequestNeuralMotion(bool enable)
+    {
+        if (_brain == null || _bodyPoseCommit == null) return false;
+        if (!enable)
+        {
+            _watchMotionModel = false;
+            CancelNeuralLoad();
+            if (_neuralSource != null) UseMatchingMotion("disabled by user");
+            return true;
+        }
+        if (_neuralLoad != null) return false;
+        string directory = System.IO.Path.Combine(DataPathConfig.DataRoot, "MotionModel");
+        MotionMatchingProvider fallback = _matchingSource;
+        _neuralLoad = System.Threading.Tasks.Task.Run(() => NeuralActionChunkSource.Load(directory, fallback));
+        Debug.Log("[NeuralMotion] loading model from data directory");
+        return true;
+    }
+
+    private void WatchMotionModel()
+    {
+        if (!_watchMotionModel || _neuralLoad != null || Time.realtimeSinceStartupAsDouble < _nextMotionModelCheck)
+            return;
+        _nextMotionModelCheck = Time.realtimeSinceStartupAsDouble + 2d;
+        string path = System.IO.Path.Combine(DataPathConfig.DataRoot, "MotionModel", "model_manifest.json");
+        System.DateTime updated = System.IO.File.GetLastWriteTimeUtc(path);
+        if (updated == _motionManifestTime || !System.IO.File.Exists(path)) return;
+        _motionManifestTime = updated;
+        RequestNeuralMotion(true);
+    }
+
+    private void CompleteNeuralLoad()
+    {
+        if (_neuralLoad == null || !_neuralLoad.IsCompleted) return;
+        var task = _neuralLoad;
+        _neuralLoad = null;
+        NeuralActionChunkSource candidate = null;
+        try
+        {
+            candidate = task.GetAwaiter().GetResult();
+            var previous = _neuralSource;
+            _brain.SwitchTo(candidate, Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw));
+            _neuralSource = candidate;
+            if (ChatManager.IsTestMode && _neuralAuditTick == 0 &&
+                int.TryParse(System.Environment.GetEnvironmentVariable("FU_XUAN_NEURAL_AUDIT_SEED"), out _neuralAuditSeed))
+            {
+                _neuralAuditPath = Path.Combine(DataPathConfig.DataRoot, "neural-audit.jsonl");
+                candidate.AuditChunk = (condition, future, intent) =>
+                {
+                    var samples = new float[8 * 134];
+                    System.Array.Copy(future, samples, samples.Length);
+                    WriteNeuralAudit(new { kind = "chunk", scenario = _neuralAuditScenario,
+                        tick = _neuralAuditTick, block = ++_neuralAuditBlock, condition, samples,
+                        history = candidate.AuditHistory, noise = candidate.AuditNoise, revision = candidate.AuditRevision,
+                        targetYaw = intent.Facing, targetSpeed = intent.Velocity.magnitude });
+                };
+                _bodyPoseCommit.PoseCommitted += RecordNeuralAuditPose;
+                WriteNeuralAudit(new { kind = "start", seed = _neuralAuditSeed, fixedDt = Time.fixedDeltaTime,
+                    stageLeft = StageSpace.Left, stageRight = StageSpace.Right, crossDepth = StageSpace.CrossDepth,
+                    pixelsPerMeter = FuXuan3DDefaults.BasePixelHeight * modelScale / _modelHeightMeters });
+            }
+            SeedBrainPresentation();
+            previous?.Dispose();
+            Debug.Log("[NeuralMotion] model activated");
+        }
+        catch (System.Exception error)
+        {
+            candidate?.Dispose();
+            Debug.LogWarning("[NeuralMotion] model rejected: " + error.Message);
+        }
+    }
+
+    private void UseMatchingMotion(string reason)
+    {
+        if (_neuralAuditPath != null)
+        {
+            WriteNeuralAudit(new { kind = "fault", reason, tick = _neuralAuditTick });
+            _bodyPoseCommit.PoseCommitted -= RecordNeuralAuditPose;
+            _neuralAuditPath = null;
+        }
+        _brain.SwitchTo(_matchingSource, Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw));
+        SeedBrainPresentation();
+        _neuralSource.Dispose();
+        _neuralSource = null;
+        Debug.Log("[NeuralMotion] MotionMatchingProvider restored: " + reason);
+    }
+
+    private void RecordNeuralAuditPose(IPoseSource source)
+    {
+        if (_neuralAuditPath == null || source != _brain || _brain.Source != _neuralSource ||
+            _neuralAuditBlock == 0 || _neuralAuditPoseTick == _neuralAuditTick) return;
+        _neuralAuditPoseTick = _neuralAuditTick;
+        PoseFrame frame = _bodyPoseCommit.Frame;
+        var pose = new float[129];
+        var bones = _neuralSource.Current.Bones;
+        for (int i = 0; i < bones.Length; i++)
+        {
+            Quaternion rotation = frame.GetRotation(bones[i]);
+            Vector3 x = rotation * Vector3.right, y = rotation * Vector3.up;
+            int j = i * 6;
+            pose[j] = x.x; pose[j + 1] = x.y; pose[j + 2] = x.z;
+            pose[j + 3] = y.x; pose[j + 4] = y.y; pose[j + 5] = y.z;
+        }
+        Vector3 hips = frame.HipsLocalPosition;
+        pose[126] = hips.x; pose[127] = hips.y; pose[128] = hips.z;
+        WriteNeuralAudit(new { kind = "pose", scenario = _neuralAuditScenario, tick = _neuralAuditTick,
+            block = _neuralAuditBlock, stageYaw = _smoothYaw, stageX = StageCenter, pose });
+    }
+
+    private void WriteNeuralAudit(object row) => File.AppendAllText(_neuralAuditPath, JsonConvert.SerializeObject(row) + "\n");
+
+    private void LoadNeuralAuditReplay(string scenario)
+    {
+        string path = Path.Combine(DataPathConfig.DataRoot, "audit-" + scenario + ".bin");
+        if (!File.Exists(path)) return;
+        using var input = new BinaryReader(File.OpenRead(path));
+        var history = new float[8 * 134];
+        for (int i = 0; i < history.Length; i++) history[i] = input.ReadSingle();
+        int blocks = scenario == "start_turn_stop" ? 120 : 225;
+        var noise = new float[blocks][];
+        for (int block = 0; block < blocks; block++)
+        {
+            noise[block] = new float[16 * 134];
+            for (int i = 0; i < noise[block].Length; i++) noise[block][i] = input.ReadSingle();
+        }
+        _neuralSource.SetAuditReplay(history, noise);
+    }
+
+    private void CancelNeuralLoad()
+    {
+        if (_neuralLoad == null) return;
+        _neuralLoad.ContinueWith(task =>
+        {
+            if (task.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) task.Result.Dispose();
+            else _ = task.Exception;
+        }, System.Threading.Tasks.TaskScheduler.Default);
+        _neuralLoad = null;
     }
 
     private void SeedBrainPresentation()

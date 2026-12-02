@@ -82,6 +82,14 @@ public static partial class RuntimeInputSimulator
             return true;
         }
 
+        if (body == "neural:load" || body == "neural:off")
+        {
+            var renderer = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            bool accepted = ChatManager.IsTestMode && renderer != null && renderer.RequestNeuralMotion(body == "neural:load");
+            Debug.Log($"[TestInbox] {body} accepted={accepted}");
+            return true;
+        }
+
         if (body.StartsWith("v1:", StringComparison.OrdinalIgnoreCase))
         {
             var renderer = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();

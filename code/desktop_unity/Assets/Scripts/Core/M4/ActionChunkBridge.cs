@@ -62,12 +62,12 @@ namespace FuXuanPet.Core.M4
 
         private void Bind(HumanBodyBones[] joints)
         {
-            _joints = (HumanBodyBones[])joints.Clone();
             for (int i = 0; i < joints.Length; i++)
             {
                 Transform transform = _rig.ResolveBone(_animator, joints[i]);
                 if (transform == null) throw new InvalidOperationException($"Missing rig role {joints[i]}.");
             }
+            _joints = (HumanBodyBones[])joints.Clone();
             foreach (SupportFoot foot in _support) foot.Reset();
         }
 

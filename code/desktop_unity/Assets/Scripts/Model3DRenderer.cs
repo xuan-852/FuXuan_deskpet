@@ -938,6 +938,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         FinishM12Locomotion();
         FinishM1LandingProbe();
         EndDesktopTravel();
+        CancelNeuralLoad();
+        _neuralSource?.Dispose();
         _desktopActions?.Dispose();
         _m0GrabProbe?.Dispose();
         _m0GrabProbe = null;
