@@ -73,6 +73,10 @@ def score(trace):
     metadata = rows[0]
     if metadata["kind"] != "start" or rows[-1]["kind"] != "completed":
         raise ValueError(f"Incomplete Player trace: {trace}")
+    widths = {len(row['condition']) for row in rows if row['kind'] == 'chunk'}
+    if widths not in ({12}, {18}):
+        raise ValueError(f"Unexpected or inconsistent Player conditions: {trace}")
+    condition_width = next(iter(widths))
     dt = metadata["fixedDt"]
     report = {}
     for scenario, (start, schedule, limits) in SCENARIOS.items():
@@ -86,7 +90,7 @@ def score(trace):
         sequence = np.asarray([row["samples"] for row in chunks], dtype=np.float32).reshape(-1, POSE_DIM)
         condition = np.asarray([row["condition"] for row in chunks], dtype=np.float32)
         submitted = np.asarray([row["pose"] for row in poses], dtype=np.float32)
-        if condition.shape != (len(chunks), 12) or not all(np.isfinite(x).all() for x in (sequence, condition, submitted)):
+        if condition.shape != (len(chunks), condition_width) or not all(np.isfinite(x).all() for x in (sequence, condition, submitted)):
             raise ValueError(f"Invalid Player sample: {scenario} in {trace}")
         targets = target_frames(schedule)
         # Use the Player tick at chunk acceptance to align reference commands, rather than stretching a short run.
@@ -135,6 +139,9 @@ def summarize(results):
 
 def compare_inputs(trace, model, baseline_trace=None):
     session = open_session(model)
+    inputs = {value.name: value.shape for value in session.get_inputs()}
+    condition_width = inputs['cond'][-1]
+    stabilized = 'previous_display' in inputs
     rows = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
     baseline = None
     if baseline_trace is not None:
@@ -169,11 +176,15 @@ def compare_inputs(trace, model, baseline_trace=None):
 
         exact_error = 0.
         for row in blocks:
-            predicted = session.run(None, {
+            tensors = {
                 "hist_raw": tensor(row, "history", (1, HIST_LEN, POSE_DIM)),
-                "cond": tensor(row, "condition", (1, 12)),
+                "cond": tensor(row, "condition", (1, condition_width)),
                 "noise": tensor(row, "noise", (1, FUT_LEN, POSE_DIM)),
-            })[0][0, :EXEC_LEN]
+            }
+            if stabilized:
+                tensors['previous_display'] = tensor(row, 'previousDisplay', (1, 1, POSE_DIM))
+            output_name = 'stabilized_future' if stabilized else 'future_raw'
+            predicted = session.run([output_name], tensors)[0][0, :EXEC_LEN]
             exact_error = max(exact_error, float(np.abs(predicted - tensor(row, "samples", predicted.shape)).max()))
         if exact_error > 1e-5:
             raise ValueError(f"{scenario}: identical-input inference mismatch ({exact_error})")
@@ -182,7 +193,8 @@ def compare_inputs(trace, model, baseline_trace=None):
         offline = []
         noises = (tensor(row, "noise", (1, FUT_LEN, POSE_DIM)) for row in blocks)
         sequence = rollout(session, initial, targets, rows[0]["seed"], "model", [], offline,
-                           yaw_feedback_band=.15, heading_gain=.25, recorded_noise=noises)
+                           yaw_feedback_band=.15, heading_gain=.25, recorded_noise=noises,
+                           daily_cond=blocks[0]['condition'][12:] if condition_width > 12 else None)
         deltas = []
         for index, (player, reference) in enumerate(zip(blocks, offline), 1):
             history = tensor(player, "history", (HIST_LEN, POSE_DIM))

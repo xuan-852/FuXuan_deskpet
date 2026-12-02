@@ -416,6 +416,7 @@ public partial class Model3DRenderer
                     WriteNeuralAudit(new { kind = "chunk", scenario = _neuralAuditScenario,
                         tick = _neuralAuditTick, block = ++_neuralAuditBlock, condition, samples,
                         history = candidate.AuditHistory, noise = candidate.AuditNoise, revision = candidate.AuditRevision,
+                        previousDisplay = candidate.AuditPreviousDisplay,
                         targetYaw = intent.Facing, targetSpeed = intent.Velocity.magnitude });
                 };
                 _bodyPoseCommit.PoseCommitted += RecordNeuralAuditPose;

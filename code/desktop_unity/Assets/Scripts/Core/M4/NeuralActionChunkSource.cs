@@ -26,8 +26,9 @@ namespace FuXuanPet.Core.M4
         {
             public int schema_version, fps, pose_dim, cond_dim, hist_len, fut_len, exec_len;
             public bool normalization_baked_in;
-            public string model_file, sha256, condition_schema;
+            public string model_file, sha256, condition_schema, execution_policy;
             public string[] bone_order;
+            public float[] daily_defaults;
             public bool heading_feedback_v1;
         }
 
@@ -36,6 +37,7 @@ namespace FuXuanPet.Core.M4
         private float[] _auditCondition;
         internal float[] AuditHistory { get; private set; }
         internal float[] AuditNoise { get; private set; }
+        internal float[] AuditPreviousDisplay { get; private set; }
         internal int AuditRevision => _jobRevision;
         private float[] _auditInitialHistory;
         private float[][] _auditReplayNoise;
@@ -53,14 +55,16 @@ namespace FuXuanPet.Core.M4
         internal void SetAuditSeed(int seed) => _random = new System.Random(seed);
         private readonly float[] _history = new float[HistoryFrames * PoseSize];
         private readonly bool _headingFeedback;
+        private readonly float[] _dailyDefaults;
         private float _headingError, _plannedHistoryYaw, _historyTargetYaw, _nominalYawRate;
         private bool _reportedHeadingCorrection;
-        private Task<(float[] Pose, long Completed)> _job;
+        private Task<(float[] Pose, float[] Feedback, long Completed)> _job;
         private IntPtr _model;
         private ControlToken _control;
         private LocomotionIntent _intent;
         private float[] _future;
         private float[] _ready;
+        private float[] _futureFeedback, _readyFeedback;
         private int _frame;
         private int _revision, _jobRevision;
         private float _carry, _blend;
@@ -71,20 +75,24 @@ namespace FuXuanPet.Core.M4
         public ActionChunk Current { get; } = new ActionChunk(Bones);
         public bool Settled => _fallback.Settled;
 
-        private NeuralActionChunkSource(MotionMatchingProvider fallback, IntPtr model, bool headingFeedback)
+        private NeuralActionChunkSource(MotionMatchingProvider fallback, IntPtr model, bool headingFeedback,
+            float[] dailyDefaults)
         {
             _fallback = fallback;
             _model = model;
             _headingFeedback = headingFeedback;
+            _dailyDefaults = dailyDefaults;
         }
 
         public static NeuralActionChunkSource Load(string directory, MotionMatchingProvider fallback)
         {
             var manifest = JsonUtility.FromJson<Manifest>(File.ReadAllText(Path.Combine(directory, "model_manifest.json")));
+            bool v1 = manifest?.cond_dim == 12 && manifest.condition_schema == "local-trajectory-0.2-0.4-0.6-v1";
+            bool v2 = manifest?.cond_dim == 18 && manifest.condition_schema == "local-trajectory-daily-v2" &&
+                manifest.execution_policy == "stationary_root_pose_continuity_v1" && ValidDailyDefaults(manifest.daily_defaults);
             if (manifest == null || manifest.schema_version != 1 || manifest.fps != 30 ||
                 manifest.hist_len != HistoryFrames || manifest.fut_len != FutureFrames || manifest.exec_len != HistoryFrames ||
-                manifest.pose_dim != PoseSize || manifest.cond_dim != 12 || !manifest.normalization_baked_in ||
-                manifest.condition_schema != "local-trajectory-0.2-0.4-0.6-v1" ||
+                manifest.pose_dim != PoseSize || !(v1 || v2) || !manifest.normalization_baked_in ||
                 manifest.bone_order == null || manifest.bone_order.Length != Bones.Length ||
                 string.IsNullOrEmpty(manifest.model_file) || Path.GetFileName(manifest.model_file) != manifest.model_file)
                 throw new InvalidDataException("Unsupported motion model manifest.");
@@ -97,9 +105,19 @@ namespace FuXuanPet.Core.M4
             using (SHA256 sha = SHA256.Create())
                 if (!string.Equals(BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", ""), manifest.sha256,
                     StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Motion model SHA-256 mismatch.");
-            IntPtr model = FxMotionOpen(bytes, bytes.Length);
+            IntPtr model = v2 ? FxMotionOpenStabilizedV2(bytes, bytes.Length) : FxMotionOpen(bytes, bytes.Length);
             if (model == IntPtr.Zero) throw new InvalidDataException("ONNX Runtime could not open the motion model.");
-            return new NeuralActionChunkSource(fallback, model, manifest.heading_feedback_v1);
+            return new NeuralActionChunkSource(fallback, model, manifest.heading_feedback_v1,
+                v2 ? manifest.daily_defaults : null);
+        }
+
+        private static bool ValidDailyDefaults(float[] values)
+        {
+            if (values == null || values.Length != 6) return false;
+            for (int i = 0; i < values.Length; i++)
+                if (!(values[i] >= (i == 3 || i == 4 ? -1f : 0f) && values[i] <= (i == 0 ? 1.2f : 1f)))
+                    return false;
+            return true;
         }
 
         public void Seed(ActionChunk outgoing, float facing)
@@ -151,7 +169,11 @@ namespace FuXuanPet.Core.M4
                         Fault = "inference deadline exceeded";
                     else if (result.Pose == null)
                         Fault = "inference failed or returned an invalid pose";
-                    else _ready = result.Pose;
+                    else
+                    {
+                        _ready = result.Pose;
+                        _readyFeedback = result.Feedback;
+                    }
                 }
             }
             if (_job != null && (Stopwatch.GetTimestamp() - _started) / (double)Stopwatch.Frequency > .25)
@@ -162,7 +184,9 @@ namespace FuXuanPet.Core.M4
             if ((_future == null || _frame >= HistoryFrames) && _ready != null)
             {
                 _future = _ready;
+                _futureFeedback = _readyFeedback;
                 _ready = null;
+                _readyFeedback = null;
                 _frame = 0;
                 _presentedChunks++;
                 AuditChunk?.Invoke(_auditCondition, _future, _auditIntent);
@@ -240,7 +264,7 @@ namespace FuXuanPet.Core.M4
         {
             if (_future != null)
             {
-                Array.Copy(_future, _history, _history.Length);
+                Array.Copy(_futureFeedback ?? _future, _history, _history.Length);
                 if (_headingFeedback)
                 {
                     for (int frame = 0; frame < HistoryFrames; frame++)
@@ -255,6 +279,14 @@ namespace FuXuanPet.Core.M4
             else FillHistory();
             if (_auditInitialHistory != null && _auditAcceptedBlocks == 0)
                 Array.Copy(_auditInitialHistory, _history, _history.Length);
+            float[] previousDisplay = null;
+            if (_dailyDefaults != null)
+            {
+                previousDisplay = new float[PoseSize];
+                // Inference can start before the current chunk finishes. Its
+                // final committed frame anchors the next presentation chunk.
+                Array.Copy(_future ?? _history, (HistoryFrames - 1) * PoseSize, previousDisplay, 0, PoseSize);
+            }
             float[] history = (float[])_history.Clone();
             float[] condition = BuildCondition();
             if (AuditChunk != null)
@@ -276,16 +308,22 @@ namespace FuXuanPet.Core.M4
             {
                 AuditHistory = history;
                 AuditNoise = noise;
+                AuditPreviousDisplay = previousDisplay;
             }
             _jobRevision = _revision;
             _started = Stopwatch.GetTimestamp();
             IntPtr model = _model;
-            _job = Task.Run(() => (Infer(model, history, condition, noise), Stopwatch.GetTimestamp()));
+            _job = Task.Run(() =>
+            {
+                var result = Infer(model, history, condition, noise, previousDisplay);
+                return (result.Pose, result.Feedback, Stopwatch.GetTimestamp());
+            });
         }
 
         private float[] BuildCondition()
         {
-            var condition = new float[12];
+            var condition = new float[12 + (_dailyDefaults?.Length ?? 0)];
+            if (_dailyDefaults != null) Array.Copy(_dailyDefaults, 0, condition, 12, _dailyDefaults.Length);
             Quaternion toLocal = Quaternion.Euler(0f, -Current.Yaw, 0f);
             Vector3 velocity = toLocal * _fallback.Velocity;
             Vector3 target = toLocal * _intent.Velocity;
@@ -341,17 +379,27 @@ namespace FuXuanPet.Core.M4
             return z.sqrMagnitude > .0001f ? Quaternion.LookRotation(z, Vector3.Cross(z, x)) : Quaternion.identity;
         }
 
-        private static float[] Infer(IntPtr model, float[] history, float[] condition, float[] noise)
+        private static (float[] Pose, float[] Feedback) Infer(IntPtr model, float[] history, float[] condition,
+            float[] noise, float[] previousDisplay)
         {
-            var result = new float[FutureFrames * PoseSize];
+            var raw = new float[FutureFrames * PoseSize];
             try
             {
-                if (FxMotionRun(model, history, condition, noise, result) == 0) return null;
-                foreach (float value in result)
-                    if (float.IsNaN(value) || float.IsInfinity(value) || Mathf.Abs(value) > 20f) return null;
-                return result;
+                if (previousDisplay == null)
+                    return FxMotionRun(model, history, condition, noise, raw) != 0 && ValidPose(raw)
+                        ? (raw, null) : (null, null);
+                var presented = new float[FutureFrames * PoseSize];
+                return FxMotionRunStabilizedV2(model, history, condition, noise, previousDisplay, raw, presented) != 0 &&
+                    ValidPose(raw) && ValidPose(presented) ? (presented, raw) : (null, null);
             }
-            catch (Exception) { return null; }
+            catch (Exception) { return (null, null); }
+        }
+
+        private static bool ValidPose(float[] pose)
+        {
+            foreach (float value in pose)
+                if (!(Mathf.Abs(value) <= 20f)) return false;
+            return true;
         }
 
         private void Invalidate()
@@ -359,6 +407,8 @@ namespace FuXuanPet.Core.M4
             _revision++;
             _future = null;
             _ready = null;
+            _futureFeedback = null;
+            _readyFeedback = null;
             _blend = 0f;
             _carry = 0f;
             _headingError = _plannedHistoryYaw = _historyTargetYaw = _nominalYawRate = 0f;
@@ -376,7 +426,12 @@ namespace FuXuanPet.Core.M4
         [DllImport("FuXuanMotionOrt", CallingConvention = CallingConvention.Cdecl)]
         private static extern IntPtr FxMotionOpen(byte[] bytes, int length);
         [DllImport("FuXuanMotionOrt", CallingConvention = CallingConvention.Cdecl)]
+        private static extern IntPtr FxMotionOpenStabilizedV2(byte[] bytes, int length);
+        [DllImport("FuXuanMotionOrt", CallingConvention = CallingConvention.Cdecl)]
         private static extern int FxMotionRun(IntPtr model, float[] history, float[] condition, float[] noise, [Out] float[] output);
+        [DllImport("FuXuanMotionOrt", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int FxMotionRunStabilizedV2(IntPtr model, float[] history, float[] condition, float[] noise,
+            float[] previousDisplay, [Out] float[] raw, [Out] float[] presented);
         [DllImport("FuXuanMotionOrt", CallingConvention = CallingConvention.Cdecl)]
         private static extern void FxMotionClose(IntPtr model);
     }

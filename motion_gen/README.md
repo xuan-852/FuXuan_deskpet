@@ -144,3 +144,18 @@ RTX 5070 Ti 完成 30 轮，按原门槛选中第 10 轮作为诊断候选。Fem
 `heading_feedback_v1` 使用独立的局部偏航率。普通桌面走位使用零局部转向率，固定回放的转向段使用 ±0.5 rad/s。M4 继续按舞台朝向目标追踪。`audit_player.py --replay-from logs/build/goal_audit/n3-input-history-corrected --compare-inputs` 将基线首块历史和每块噪声带入新 Player，并校验 ONNX SHA-256 与这些张量逐元素一致。
 
 原三个种子的九个场景全部通过。最差待机漂移 0.4913 米，骨盆高度漂移 0.04996 米，直走峰值偏航 5.33°，完整启停峰值偏航 24.04°，末段残速 0.0555 米/秒。达标场景的原始模型窗口近重复分别为待机 0/180、直走 0/180、完整启停 0/96。按提交姿态混合计分分别为 0/177、0/177、0/93。直走首块偏航与离线对齐为 0°，平面位移条件仍有差异。完整启停的首块条件一致，第 16 块首次分叉。报告与逐块对照见 `logs/build/goal_audit/n3-input-local-turn/`。
+
+### V2 执行稳定化实验
+
+`stabilize_export.py` 在原六块权重上附加 `stationary_root_pose_continuity_v1` 执行层。原始模型帧继续回灌预测历史，显示帧使用上一块最后一帧作为姿态起点。执行层限制关节的逐帧旋转、平移静止指令下的根位移，以及站定时过大的骨盆高度变化。坐姿条件保留原模型生成的屈膝与骨盆动作。将约束后的姿态直接回灌模型会改变步态与偏航，本版本将两路数据分开。
+
+```powershell
+python -B motion_gen/stabilize_export.py motion_gen/exports/v2_6blk motion_gen/data/fuxuan_n2_daily_v2.npz motion_gen/exports/v2_6blk_stabilized
+python -B motion_gen/audit_export.py motion_gen/exports/v2_6blk_stabilized/fuxuan_cfm_v2.onnx motion_gen/data/fuxuan_n2_daily_v2.npz logs/build/goal_audit/v2-stabilized-audit.json --seeds-per-history 3 --yaw-feedback-band 0.15 --heading-gain 0.25
+```
+
+旧版 12 维模型沿用 `future_raw`。实验 V2 清单附带 18 维条件的六维默认值和执行层标识，ONNX 增加 `previous_display` 输入，分别输出 `future_raw` 和 `stabilized_future`。重新运行 `install_runtime.ps1` 并构建 Player 后，可把稳定化包放进隔离数据目录的 `MotionModel/`，通过 `FU_XUAN_NEURAL_MOTION=1` 或已有的动作小脑切换入口启用。默认随包模型仍为 `v6_heading`。
+
+同一批留出历史和噪声的对照中，待机由 0/6 提升至 6/6，直走和起转停分别保持 15/15 与 6/6。两项移动场景的最大接缝 P99 由 49.65° 和 46.83° 降至约 16°。逐块限幅后的结果用于动作执行评测，原始模型输出在三个同输入复测中逐元素一致。坐姿配对仍主要是浅屈膝。骨架录像、配对评测与 Player 日志位于 `logs/build/goal_audit/codex-v2-execution-fix-20261202/`。
+
+隔离 Windows Player 用种子 600 完成 152 秒实机闭环，待机、直走和起转停各通过一次，共提交 570 个动作块。相同张量的离线复现最大绝对误差为 `2.27e-6`。提交姿态中待机检测到 `33/59` 个近重复窗口，慢走为 `30/59`，因而该轮结果只覆盖稳定性。实机另验证了 V1 到 V2 热换、坏哈希拒绝、异常回退和再次接管。

@@ -8,7 +8,7 @@ import numpy as np
 import onnxruntime as ort
 
 from prepare_training_data import plan_trajectory, planned_velocities
-from schema import EXEC_LEN, FUT_LEN, HIST_LEN, POSE_DIM, TARGET_FPS, rot6d_to_matrix
+from schema import COND_DIM, DEFAULT_DAILY_COND, EXEC_LEN, FUT_LEN, HIST_LEN, POSE_DIM, TARGET_FPS, rot6d_to_matrix
 
 
 def measure(sequence, targets, initial_hips_y=None):
@@ -77,26 +77,43 @@ def target_frames(schedule):
 
 
 def rollout(session, history, targets, seed, root_feedback, times, trace=None, yaw_feedback_band=None,
-            heading_gain=0., recorded_noise=None):
+            heading_gain=0., recorded_noise=None, daily_cond=None):
     rng = np.random.default_rng(seed)
     chunks = []
     reference_root = history[:, -1, 129:132].copy()
     heading_error = 0.
+    inputs = session.get_inputs() if hasattr(session, 'get_inputs') else ()
+    cond_input_shape = next((item.shape for item in inputs if item.name == 'cond'), ())
+    cond_dim = int(cond_input_shape[1]) if len(cond_input_shape) > 1 and isinstance(cond_input_shape[1], int) else COND_DIM
+    stabilized = any(item.name == 'previous_display' for item in inputs)
+    previous_display = history[:, -1:].copy()
+    daily_vec = DEFAULT_DAILY_COND if daily_cond is None else np.asarray(daily_cond, dtype=np.float32)
     for offset in range(0, len(targets), EXEC_LEN):
         target = targets[offset]
         planned_target = target.copy()
         if heading_gain and target[2] == 0 and np.linalg.norm(target[:2]) > .05:
             planned_target[2] = np.clip(-heading_gain * heading_error, -.5, .5)
         cond = plan_trajectory(history[0, -1:, 129:132], planned_target, 1.5, 3)
+        if cond_dim > COND_DIM:
+            tail = np.broadcast_to(daily_vec[:cond_dim - COND_DIM], (len(cond), cond_dim - COND_DIM))
+            cond = np.hstack((cond, tail)).astype(np.float32)
         noise = (rng.standard_normal((1, FUT_LEN, POSE_DIM), dtype=np.float32)
                  if recorded_noise is None else next(recorded_noise))
         begins = time.perf_counter()
-        future = session.run(None, {"hist_raw": history, "cond": cond, "noise": noise})[0]
+        tensors = {"hist_raw": history, "cond": cond, "noise": noise}
+        if stabilized:
+            tensors['previous_display'] = previous_display
+        outputs = session.run(None, tensors)
+        future = outputs[0]
         times.append(1000 * (time.perf_counter() - begins))
         if not np.isfinite(future).all():
             raise ValueError(f"Seed {seed}, frame {offset} returned a non-finite pose")
         committed = future[:, :EXEC_LEN]
-        chunks.append(committed[0].copy())
+        presented = outputs[1][:, :EXEC_LEN] if stabilized else committed
+        if not np.isfinite(presented).all():
+            raise ValueError(f"Seed {seed}, frame {offset} returned a non-finite presented pose")
+        chunks.append(presented[0].copy())
+        previous_display = presented[:, -1:].copy()
         chunk_targets = targets[offset:offset + EXEC_LEN]
         heading_error += float(np.sum(committed[0, :len(chunk_targets), 131] - chunk_targets[:, 2]) / TARGET_FPS)
         next_history = committed.copy()
