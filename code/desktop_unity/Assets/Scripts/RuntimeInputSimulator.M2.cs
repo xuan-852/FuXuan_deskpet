@@ -27,6 +27,26 @@ public static partial class RuntimeInputSimulator
             return true;
         }
 
+        if (body.StartsWith("m2:lookback:", StringComparison.OrdinalIgnoreCase))
+        {
+            var renderer = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            string sub = body.Substring("m2:lookback:".Length).Trim().ToLowerInvariant();
+            bool accepted = false;
+            if (renderer != null)
+            {
+                switch (sub)
+                {
+                    case "desktop": accepted = renderer.PrepareLookBackBenchmarkScene(closeup: false); break;
+                    case "closeup": accepted = renderer.PrepareLookBackBenchmarkScene(closeup: true); break;
+                    case "ref": accepted = renderer.StartLookBackReference(); break;
+                    case "interrupt": accepted = renderer.InterruptLookBackReference(); break;
+                    case "stop": renderer.StopLookBackReference("explicit_stop"); accepted = true; break;
+                }
+            }
+            Debug.Log($"[TestInbox] {body} accepted={accepted}");
+            return true;
+        }
+
         return false;
     }
 

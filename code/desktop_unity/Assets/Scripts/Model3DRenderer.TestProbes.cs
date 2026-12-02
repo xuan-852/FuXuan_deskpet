@@ -209,6 +209,9 @@ public partial class Model3DRenderer
         return true;
     }
 
+    private LookBackBenchmarkLayer _lookBackBenchmark;
+    private string _lookBackScaleMode = "desktop";
+
     internal bool PrepareDialogueGoldenScene()
     {
         if (!PrepareScreenGoldenScene()) return false;
@@ -217,6 +220,72 @@ public partial class Model3DRenderer
         modelScale = 1.58f;
         _pet.petX = Mathf.RoundToInt(Screen.width * .40f) - _pet.petWidth / 2;
         return EnsureDialogue();
+    }
+
+    internal bool PrepareLookBackBenchmarkScene(bool closeup)
+    {
+        if (!ChatManager.IsTestMode || !PrepareScreenGoldenScene()) return false;
+        _dialogueSuppressed = false;
+        _lookBackScaleMode = closeup ? "closeup" : "desktop";
+        _screenTracePath = Path.Combine(DataPathConfig.DataRoot, $"a1-lookback-{_lookBackScaleMode}.jsonl");
+        modelScale = closeup ? 1.58f : 1.0f;
+        _pet.petX = Mathf.RoundToInt(Screen.width * .42f) - _pet.petWidth / 2;
+        bool ok = EnsureDialogue();
+        bool clipped = _overlayDrawRect.yMax > Screen.height + 1f || _overlayDrawRect.yMin < -1f;
+        Debug.Log($"[A1LookBack] scene_ready scale_mode={_lookBackScaleMode} modelScale={modelScale:F2} " +
+                  $"res={Screen.width}x{Screen.height} dpi={Screen.dpi:F0} " +
+                  $"visible_px_h={_overlayDrawRect.height:F1} clipped={clipped}");
+        return ok;
+    }
+
+    internal bool StartLookBackReference()
+    {
+        if (!ChatManager.IsTestMode || _modelRoot == null || _bodyPoseCommit == null) return false;
+        if (_lookBackBenchmark == null)
+        {
+            _lookBackBenchmark = _modelRoot.GetComponent<LookBackBenchmarkLayer>()
+                                 ?? _modelRoot.AddComponent<LookBackBenchmarkLayer>();
+            _lookBackBenchmark.Bind(_lookAtController);
+            _bodyPoseCommit.RegisterLayer(_lookBackBenchmark);
+        }
+        bool started = _lookBackBenchmark.StartReference(_dialogueTurn);
+        Debug.Log($"[A1LookBack] ref_started={started} scale_mode={_lookBackScaleMode} turn={_dialogueTurn}");
+        return started;
+    }
+
+    internal bool InterruptLookBackReference()
+    {
+        if (!ChatManager.IsTestMode || _lookBackBenchmark == null || !_lookBackBenchmark.IsActive) return false;
+        _dialogueTurn++;
+        return _lookBackBenchmark.InterruptByDialogueTurn(_dialogueTurn);
+    }
+
+    internal void StopLookBackReference(string reason)
+    {
+        _lookBackBenchmark?.CancelImmediate(reason);
+    }
+
+    private void StepLookBackBenchmark()
+    {
+        if (_lookBackBenchmark == null || !_lookBackBenchmark.IsActive) return;
+        if ((_pet != null && _pet.isDragging) || _m0GrabProbe != null)
+        {
+            _lookBackBenchmark.CancelImmediate("grab");
+            return;
+        }
+        _lookBackBenchmark.Step(Time.unscaledDeltaTime);
+        while (_lookBackBenchmark.TryConsumeKeyframeCapture(out string tag))
+        {
+            byte[] png = CaptureModelSnapshot(cropToModelArea: true);
+            if (png != null && png.Length > 0)
+            {
+                string dir = Path.Combine(DataPathConfig.DataRoot, "action_captures");
+                Directory.CreateDirectory(dir);
+                string file = Path.Combine(dir, $"a1_lookback_{_lookBackScaleMode}_{tag}.png");
+                File.WriteAllBytes(file, png);
+                Debug.Log($"[A1LookBack] captured tag={tag} file={file} bytes={png.Length}");
+            }
+        }
     }
 
     internal bool PrepareStageReview(bool right)

@@ -491,3 +491,8 @@ Windows D3D11 Player 的 Unity 主窗口不再承担 Live2D 像素合成：DWM �
 > - `Model3DRenderer.V1`：`ResolveNeuralModelDirectory()` 按 `{DataRoot}/MotionModel` → `{Application.dataPath}/MotionModel` 顺序解析模型包，随包预置已验 `v6_heading`（`fuxuan_cfm_v1.onnx` + `model_manifest.json`）至 `Build/DesktopPet_Data/MotionModel/`，并暴露 `IsNeuralMotionActive` / `IsNeuralMotionLoading` / `HasNeuralMotionModel` 供 UI 读取。
 > - `RightPanel.SubPanels`：设置面板新增一键 **`🧠 动作小脑: 神经(开) / 经典M4`** 切换按钮（兼容外置窗点击热区）。
 > - 验证：无头 `.\build.ps1 -RunTests` 全量 EditMode 通过（`failed=0`），静默增量 `.\build.ps1` 构建成功（`[BuildScript] 构建完成: Succeeded`，`Assembly-CSharp.dll` 已更新）。
+
+> **2026-12-03 Level A 回眸回应视觉标杆与隔离双尺幅采样入口**：
+> - `Assets/Resources/M2/LookBackRefSpec.json` + `LookBackBenchmarkLayer.cs`（`BodyPoseCommit` 内 Order 13 `IPoseLayer` 单写入者）：落地「看屏幕（`0.00s`）→ 听见眼先动（`0.12s`）→ 头启身滞（`0.32s`）→ 从容回身颔首与非对称手型（`0.85s`）→ 收势（`3.00s`）」3 秒可复现手 K 标杆曲线；播放期间独占 LookAt 眼球通道并抑制双写入叠加，支持同 Epoch `dialogueTurn` 刷新平滑淡出与肩领抓取立即让位，不改默认 V1/M4 产品路径。
+> - `Model3DRenderer.TestProbes.cs` / `RuntimeInputSimulator.M2.cs`：新增 `.test_mode` 隔离入口 `@@sim:m2:lookback:desktop|closeup|ref|interrupt|stop`，区分真实默认桌面尺幅（`modelScale=1.0`）与诊断近景（`modelScale=1.58`），输出分辨率/DPI/可见像素高度/裁切标记并自动保存三关键帧（`a1_lookback_<mode>_0_observe|1_heard|2_settled.png`）。
+> - 验证：`.\build.ps1 -RunTests` 全量 EditMode 通过（含新增 `LookBackBenchmarkLayerTests` 2/2 PASS，`failed=0`），`.\build.ps1` 增量 Player 与 `.\build.ps1 -Quick` 均通过。

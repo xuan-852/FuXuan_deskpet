@@ -78,6 +78,7 @@ public partial class Model3DRenderer
 
     private void AdvanceDialogue()
     {
+        StepLookBackBenchmark();
         _dialogueFace?.Restore();
         if (!DialogueActive) return;
         if (_pet.isDragging || _m0GrabProbe != null)
