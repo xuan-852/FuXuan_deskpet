@@ -111,13 +111,23 @@
     </svg>`,
   };
 
+  const PIXEL_STICKERS = [
+    { mood: "smug", caption: "尽在掌握", sub: "像素符玄 · 笃定" },
+    { mood: "insight", caption: "法眼洞察", sub: "像素符玄 · 推演" },
+    { mood: "nod", caption: "本座准了", sub: "像素符玄 · 颔首" },
+    { mood: "calm", caption: "稍安勿躁", sub: "像素符玄 · 从容" },
+  ];
+
   const state = {
     theme: "starlight",
     autoHoliday: true,
+    ambientMotion: true,
     view: "chat",
     brainNeural: true,
     focusMode: false,
     bridgeOnline: false,
+    stickerIdx: 0,
+    ambient: null,
     messages: [
       {
         role: "assistant",
@@ -127,12 +137,13 @@
       {
         role: "user",
         time: "01:46",
-        text: "帮我看看现在的皮肤切换和桌面协作状态。",
+        text: "帮我看看现在的皮肤切换和动态像素表情。",
       },
       {
         role: "assistant",
         time: "01:46",
-        text: "已为你备好 **星夜琉璃**、**月白宣纸** 与 **五套传统节令** 气韵皮肤；点击右上角主题胶囊或左侧 `气韵皮肤` 即可实时预览。动作线已交由 `BlueLake` 继续打磨，互不干扰。",
+        text: "已为你备好 **星夜琉璃**、**月白宣纸** 与 **五套传统节令** 动态气韵背景；头像与动态表情包均已接回像素符玄。点击下方 `像素表情包` 可随时试看。",
+        sticker: { mood: "smug", caption: "尽在掌握", sub: "像素符玄 · 笃定" },
       },
     ],
   };
@@ -170,6 +181,10 @@
       el.classList.toggle("active", el.dataset.themeId === found.id);
     });
 
+    if (state.ambient) {
+      state.ambient.setTheme(found.id);
+    }
+
     if (persist) {
       try {
         localStorage.setItem("fuxuan_ui_theme", found.id);
@@ -205,16 +220,30 @@
     for (const msg of state.messages) {
       const row = document.createElement("div");
       row.className = `msg-row ${msg.role}`;
-      const avatar = msg.role === "assistant" ? "符" : "我";
+      const avatarHtml = msg.role === "assistant"
+        ? `<img src="./assets/fuxuan_avatar.png" alt="符玄" />`
+        : "我";
       const author = msg.role === "assistant" ? "符玄" : "你";
+      const stickerHtml = msg.sticker
+        ? `<div class="pixel-sticker-card" data-mood="${msg.sticker.mood}">
+             <div class="pixel-stage">
+               <img class="pixel-sprite" src="./assets/fuxuan_pixel.png" alt="${msg.sticker.caption}" />
+             </div>
+             <div class="pixel-sticker-meta">
+               <span class="pixel-sticker-caption">${msg.sticker.caption}</span>
+               <span class="pixel-sticker-sub">${msg.sticker.sub}</span>
+             </div>
+           </div>`
+        : "";
       row.innerHTML = `
-        <div class="avatar">${avatar}</div>
+        <div class="avatar">${avatarHtml}</div>
         <div class="msg-content-col">
           <div class="msg-meta">
             <span>${author}</span>
             <span>${msg.time}</span>
           </div>
           <div class="msg-bubble">${formatLiteMarkdown(msg.text)}</div>
+          ${stickerHtml}
         </div>
       `;
       container.appendChild(row);
@@ -285,6 +314,19 @@
         role: "assistant",
         time: nowHHMM(),
         text: "已切换至 **新春 · 朱砂鎏金**。暗朱砂配哑光金线，喜庆而不流俗。",
+      });
+      renderMessages();
+      return;
+    }
+
+    if (text.includes("表情包") || text.includes("像素")) {
+      const pick = PIXEL_STICKERS[state.stickerIdx % PIXEL_STICKERS.length];
+      state.stickerIdx++;
+      state.messages.push({
+        role: "assistant",
+        time: nowHHMM(),
+        text: `哼，既然想看，便赐你一枚 **${pick.caption}**。`,
+        sticker: pick,
       });
       renderMessages();
       return;
@@ -387,6 +429,14 @@
       postNative("motion_brain_toggle", { neural: state.brainNeural });
     });
 
+    document.getElementById("btn-motion-toggle").addEventListener("click", (e) => {
+      state.ambientMotion = !state.ambientMotion;
+      e.target.textContent = state.ambientMotion ? "动态氛围 (开)" : "静态省电 (关)";
+      e.target.classList.toggle("muted", !state.ambientMotion);
+      document.body.classList.toggle("motion-off", !state.ambientMotion);
+      if (state.ambient) state.ambient.setEnabled(state.ambientMotion);
+    });
+
     document.getElementById("btn-focus-toggle").addEventListener("click", (e) => {
       state.focusMode = !state.focusMode;
       e.target.textContent = state.focusMode ? "已开启" : "未开启";
@@ -397,6 +447,11 @@
   }
 
   function init() {
+    const canvas = document.getElementById("ambient-canvas");
+    if (canvas && window.FuXuanAmbientEngine) {
+      state.ambient = new window.FuXuanAmbientEngine(canvas);
+    }
+
     renderSkinGrids();
     renderMessages();
     bindEvents();
@@ -417,6 +472,10 @@
       applyTheme(savedTheme, false);
     } else {
       applyTheme(resolveAutoHoliday(), false);
+    }
+
+    if (state.ambient && state.ambientMotion) {
+      state.ambient.startLoop();
     }
 
     updateAutoHolidayBtn();

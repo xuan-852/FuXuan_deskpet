@@ -40,6 +40,15 @@ html, body {
   background-image: var(--ambient-glow-1), var(--ambient-glow-2);
 }
 
+.ambient-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
 .corner-motif {
   position: absolute;
   top: 44px;
@@ -49,8 +58,19 @@ html, body {
   color: var(--motif-color);
   pointer-events: none;
   z-index: 0;
-  opacity: 0.9;
+  opacity: 0.92;
+  transform-origin: 138px 64px;
+  animation: motifBreathe 11s ease-in-out infinite;
   transition: opacity 0.35s ease;
+}
+
+.motion-off .corner-motif {
+  animation: none !important;
+}
+
+@keyframes motifBreathe {
+  0%, 100% { transform: translateY(0px) rotate(0deg) scale(1); opacity: 0.85; }
+  50%      { transform: translateY(3px) rotate(2.4deg) scale(1.02); opacity: 1; }
 }
 
 /* ---------------- Single-Layer Frameless Titlebar (48px) ---------------- */
@@ -77,15 +97,23 @@ html, body {
 }
 
 .brand-crest {
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
   display: grid;
   place-items: center;
   background: var(--gold-soft);
   border: 1px solid var(--border-strong);
   color: var(--gold);
+  overflow: hidden;
   flex-shrink: 0;
+}
+
+.brand-crest img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .brand-meta {
@@ -344,9 +372,9 @@ html, body {
 }
 
 .avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
   display: grid;
   place-items: center;
   font-size: 13px;
@@ -356,6 +384,109 @@ html, body {
   background: var(--gold-soft);
   color: var(--gold);
   border: 1px solid var(--border-strong);
+  overflow: hidden;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* ---------------- Animated Pixel Fu Xuan Sticker Bubble ---------------- */
+.pixel-sticker-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 10px 14px 10px 12px;
+  border-radius: 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(12px);
+  width: fit-content;
+}
+
+.pixel-stage {
+  position: relative;
+  width: 46px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--gold-soft);
+  border: 1px solid var(--border-subtle);
+}
+
+.pixel-sprite {
+  width: 34px;
+  height: 48px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  transform-origin: center bottom;
+}
+
+.pixel-sticker-card[data-mood="smug"] .pixel-sprite {
+  animation: stickerSmug 1.6s ease-in-out infinite;
+}
+
+.pixel-sticker-card[data-mood="insight"] .pixel-sprite {
+  animation: stickerInsight 2.1s ease-in-out infinite;
+}
+
+.pixel-sticker-card[data-mood="nod"] .pixel-sprite {
+  animation: stickerNod 1.3s ease-in-out infinite;
+}
+
+.pixel-sticker-card[data-mood="calm"] .pixel-sprite {
+  animation: stickerCalm 2.6s ease-in-out infinite;
+}
+
+.motion-off .pixel-sprite {
+  animation: none !important;
+}
+
+@keyframes stickerSmug {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  35%      { transform: translateY(-4px) scale(0.97, 1.04); }
+  65%      { transform: translateY(0) scale(1.03, 0.96); }
+}
+
+@keyframes stickerInsight {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50%      { transform: translateY(-5px) rotate(-2deg); }
+}
+
+@keyframes stickerNod {
+  0%, 100% { transform: translateY(0); }
+  25%      { transform: translateY(2px) scale(1.03, 0.95); }
+  50%      { transform: translateY(-2px); }
+  75%      { transform: translateY(2px) scale(1.02, 0.96); }
+}
+
+@keyframes stickerCalm {
+  0%, 100% { transform: scale(1, 1); }
+  50%      { transform: scale(1.02, 0.98) translateY(1px); }
+}
+
+.pixel-sticker-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pixel-sticker-caption {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gold);
+  letter-spacing: 0.3px;
+}
+
+.pixel-sticker-sub {
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
 .msg-row.user .avatar {

@@ -10,6 +10,7 @@
 <body>
   <div class="app-shell">
     <div class="ambient-layer"></div>
+    <canvas id="ambient-canvas" class="ambient-canvas" aria-hidden="true"></canvas>
     <div id="corner-motif" class="corner-motif" aria-hidden="true"></div>
 
     <!-- Single-Layer Frameless Glass Titlebar -->
@@ -22,11 +23,7 @@
           </svg>
         </button>
         <div class="brand-crest" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-            <circle cx="12" cy="12" r="8.5" />
-            <circle cx="12" cy="12" r="3" />
-            <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" stroke-linecap="round" />
-          </svg>
+          <img src="./assets/fuxuan_avatar.png" alt="符玄" />
         </div>
         <div class="brand-meta">
           <span class="brand-title">符玄 · 太卜司</span>
@@ -124,7 +121,7 @@
           <div class="composer-wrap">
             <div class="quick-chips">
               <button class="chip" data-prompt="帮我整理一下今天的工作重点">整理今日重点</button>
-              <button class="chip" data-prompt="看看我现在的项目进度">项目进度</button>
+              <button class="chip" data-prompt="发一个像素符玄表情包看看">像素表情包</button>
               <button class="chip" data-prompt="提醒我 30 分钟后站起来活动一下">30 分钟后提醒</button>
               <button class="chip" data-prompt="切到月白宣纸皮肤看看">切换清雅浅色</button>
             </div>
@@ -238,6 +235,13 @@
               </div>
               <div class="setting-row">
                 <div class="setting-info">
+                  <strong>背景氛围动效</strong>
+                  <span>星轨微光、节令飘落与角落纹样呼吸（后台自动休眠）</span>
+                </div>
+                <button id="btn-motion-toggle" class="toggle-btn">动态氛围 (开)</button>
+              </div>
+              <div class="setting-row">
+                <div class="setting-info">
                   <strong>专注免打扰模式</strong>
                   <span>写代码或全屏游戏时安静守候，不主动弹气泡</span>
                 </div>
@@ -257,6 +261,7 @@
     </div>
   </div>
 
+  <script src="./ambient.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
