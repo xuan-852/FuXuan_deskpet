@@ -315,7 +315,10 @@ public partial class Model3DRenderer
             }
         }
         if (source == _neuralSource && _neuralSource != null)
+        {
+            _neuralSource.UseExplicitTurnRate = audition;
             _neuralSource.LocalTurnRate = localTurnRate;
+        }
         source.Submit(new LocomotionIntent(velocity, yaw, token.Epoch, returningToStage));
         source.Advance(Time.fixedDeltaTime);
         if (_neuralSource?.Fault != null)
@@ -345,6 +348,21 @@ public partial class Model3DRenderer
         }
     }
 
+    internal bool IsNeuralMotionActive => _neuralSource != null;
+    internal bool IsNeuralMotionLoading => _neuralLoad != null;
+    internal bool HasNeuralMotionModel => ResolveNeuralModelDirectory() != null;
+
+    private static string ResolveNeuralModelDirectory()
+    {
+        string userDir = System.IO.Path.Combine(DataPathConfig.DataRoot, "MotionModel");
+        if (System.IO.File.Exists(System.IO.Path.Combine(userDir, "model_manifest.json")))
+            return userDir;
+        string bundledDir = System.IO.Path.Combine(Application.dataPath, "MotionModel");
+        if (System.IO.File.Exists(System.IO.Path.Combine(bundledDir, "model_manifest.json")))
+            return bundledDir;
+        return null;
+    }
+
     internal bool RequestNeuralMotion(bool enable)
     {
         if (_brain == null || _bodyPoseCommit == null) return false;
@@ -356,10 +374,10 @@ public partial class Model3DRenderer
             return true;
         }
         if (_neuralLoad != null) return false;
-        string directory = System.IO.Path.Combine(DataPathConfig.DataRoot, "MotionModel");
+        string directory = ResolveNeuralModelDirectory() ?? System.IO.Path.Combine(DataPathConfig.DataRoot, "MotionModel");
         MotionMatchingProvider fallback = _matchingSource;
         _neuralLoad = System.Threading.Tasks.Task.Run(() => NeuralActionChunkSource.Load(directory, fallback));
-        Debug.Log("[NeuralMotion] loading model from data directory");
+        Debug.Log($"[NeuralMotion] loading model from {directory}");
         return true;
     }
 

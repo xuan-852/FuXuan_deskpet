@@ -47,6 +47,7 @@ namespace FuXuanPet.Core.M4
             _auditAcceptedBlocks = 0;
         }
         internal float LocalTurnRate { get; set; }
+        internal bool UseExplicitTurnRate { get; set; }
         private LocomotionIntent _auditIntent;
         internal Action<float[], float[], LocomotionIntent> AuditChunk;
         internal void SetAuditSeed(int seed) => _random = new System.Random(seed);
@@ -172,7 +173,7 @@ namespace FuXuanPet.Core.M4
 
             if (_future != null)
             {
-                _blend = Mathf.MoveTowards(_blend, .75f, deltaTime * 4f);
+                _blend = Mathf.MoveTowards(_blend, .92f, deltaTime * 4f);
                 int offset = Mathf.Min(_frame, HistoryFrames - 1) * PoseSize;
                 for (int i = 0; i < Bones.Length; i++)
                     Current.Rotations[i] = Quaternion.Slerp(Current.Rotations[i], DecodeRotation(_future, offset + i * 6), _blend);
@@ -292,8 +293,13 @@ namespace FuXuanPet.Core.M4
             float targetRate = Mathf.Clamp(Mathf.DeltaAngle(Current.Yaw, _intent.Facing) * Mathf.Deg2Rad * 2f, -2f, 2f);
             if (_headingFeedback)
             {
-                bool straightWalk = LocalTurnRate == 0f && target.sqrMagnitude > .0025f;
-                _nominalYawRate = LocalTurnRate;
+                float nominalRate = UseExplicitTurnRate
+                    ? LocalTurnRate
+                    : (Mathf.Abs(Mathf.DeltaAngle(Current.Yaw, _intent.Facing)) > 6f
+                        ? Mathf.Clamp(Mathf.DeltaAngle(Current.Yaw, _intent.Facing) * Mathf.Deg2Rad * 2f, -1.2f, 1.2f)
+                        : 0f);
+                bool straightWalk = Mathf.Abs(nominalRate) < .001f && target.sqrMagnitude > .0025f;
+                _nominalYawRate = nominalRate;
                 float correction = straightWalk ? Mathf.Clamp(-.25f * _headingError, -.5f, .5f) : 0f;
                 targetRate = _nominalYawRate + correction;
                 _historyTargetYaw = targetRate;

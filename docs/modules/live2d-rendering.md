@@ -485,3 +485,9 @@ Windows D3D11 Player 的 Unity 主窗口不再承担 Live2D 像素合成：DWM �
 > - `FuXuanAnimeToon.shader` / `FuXuanAnimeHair.shader`：将 `_ToonRampTex` 采样由单像素 `(0.5, 0.06)` 升级为完整 1D 垂直阶调曲线，并在赛璐璐明暗交界叠加暖粉次表面过渡带（SSS terminator）；脸部柔光改用视角空间（`vn`）球面柔光，消除转身/拖拽倾角下的 3D 脸影漂移；轮廓边缘光改为受主光调制的方向性亮侧边缘光；`_EyeGlow` 新增随视角微移的番剧瞳孔高光（Eye Catchlight）。
 > - `FuXuanAnimeToonTransparent.shader`：补齐与主着色器一致的相机英雄光权重（0.65），保持半透明衣纱/睫毛受光连贯。
 > - 验证：无头 EditMode 全量 477 项通过（473 通过 / 0 失败 / 4 既有跳过），着色器零编译报错/警告。
+
+> **2026-12-02 N3 神经动作小脑桌面开箱可用（Track B）**：
+> - `NeuralActionChunkSource`：新增 `UseExplicitTurnRate` 区分审计模式与正常桌面运行；正常运行时按 `DeltaAngle(Current.Yaw, intent.Facing)` 生成转向角速度（偏差 `> 6°` 走平滑转向，对齐后走直走航向修正），并将神经姿态混合权重由 `0.75` 提升至 `0.92`（故障或非自治权威时仍即时回退 M4）。
+> - `Model3DRenderer.V1`：`ResolveNeuralModelDirectory()` 按 `{DataRoot}/MotionModel` → `{Application.dataPath}/MotionModel` 顺序解析模型包，随包预置已验 `v6_heading`（`fuxuan_cfm_v1.onnx` + `model_manifest.json`）至 `Build/DesktopPet_Data/MotionModel/`，并暴露 `IsNeuralMotionActive` / `IsNeuralMotionLoading` / `HasNeuralMotionModel` 供 UI 读取。
+> - `RightPanel.SubPanels`：设置面板新增一键 **`🧠 动作小脑: 神经(开) / 经典M4`** 切换按钮（兼容外置窗点击热区）。
+> - 验证：无头 `.\build.ps1 -RunTests` 全量 EditMode 通过（`failed=0`），静默增量 `.\build.ps1` 构建成功（`[BuildScript] 构建完成: Succeeded`，`Assembly-CSharp.dll` 已更新）。

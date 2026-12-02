@@ -327,12 +327,29 @@ public partial class RightPanel
             OpenAbout();
         RegisterExtHit(aboutRect, OpenAbout);
 
-        Rect homeRect = new Rect(x + 420f, y, 190f, 40f);
+        Rect homeRect = new Rect(x + 420f, y, 175f, 40f);
         if (homeRect.Contains(mp))
             UiTextureFactory.DrawPixelRect(homeRect, new Color(0.50f, 0.35f, 0.80f, 0.22f));
         if (GUI.Button(homeRect, "⌂ 桌宠回到左侧", _subBtnStyle) && _pet != null)
             _pet.ResetPetPosition();
         RegisterExtHit(homeRect, () => { if (_pet != null) _pet.ResetPetPosition(); });
+
+        // —— 神经网络动作小脑一键切换（默认经典 M4，随包内置 v6_heading.onnx 可随时热切换） ——
+        var model3D = FindObjectOfType<Model3DRenderer>();
+        bool neuralActive = model3D != null && model3D.IsNeuralMotionActive;
+        bool neuralLoading = model3D != null && model3D.IsNeuralMotionLoading;
+        string neuralLabel = neuralLoading ? "🧠 动作小脑: 加载中..." : (neuralActive ? "🧠 动作小脑: 神经(开)" : "🧠 动作小脑: 经典M4");
+        Rect neuralRect = new Rect(x + 605f, y, Mathf.Max(185f, w - 605f), 40f);
+        if (neuralRect.Contains(mp))
+            UiTextureFactory.DrawPixelRect(neuralRect, new Color(0.50f, 0.35f, 0.80f, 0.22f));
+        System.Action toggleNeural = () =>
+        {
+            var r = FindObjectOfType<Model3DRenderer>();
+            if (r != null) r.RequestNeuralMotion(!r.IsNeuralMotionActive);
+        };
+        if (GUI.Button(neuralRect, neuralLabel, _subBtnStyle))
+            toggleNeural();
+        RegisterExtHit(neuralRect, toggleNeural);
 
         // —— 节日皮肤命令说明 ——
         float themeHelpY = y + 56f;
