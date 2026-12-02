@@ -1,4 +1,4 @@
-using NUnit.Framework;
+﻿using NUnit.Framework;
 using UnityEngine;
 
 public class LookBackBenchmarkLayerTests
@@ -14,22 +14,24 @@ public class LookBackBenchmarkLayerTests
         Assert.AreEqual(3, spec.captureBeats.Length);
 
         var observe = LookBackBenchmarkLayer.Evaluate(spec, 0.00f);
-        var heard = LookBackBenchmarkLayer.Evaluate(spec, 0.12f);
-        var settled = LookBackBenchmarkLayer.Evaluate(spec, 0.85f);
+        var heard = LookBackBenchmarkLayer.Evaluate(spec, spec.captureBeats[1].timeSec);
+        var held = LookBackBenchmarkLayer.Evaluate(spec, 0.36f);
+        var settled = LookBackBenchmarkLayer.Evaluate(spec, spec.captureBeats[2].timeSec);
         var done = LookBackBenchmarkLayer.Evaluate(spec, spec.durationSec);
 
-        // Beat 0 (observe): eyes & head look toward screen (negative yaw)
-        Assert.Less(observe.EyeDeg.x, -10f);
+        Assert.AreEqual(0f, observe.Weight, "Starting the reference preserves the incoming pose");
+        Assert.Less(observe.EyeDeg.x, 0f);
         Assert.Less(observe.HeadDeg.y, -5f);
 
-        // Beat 1 (0.12s heard): eyes lead toward user (+yaw) while head & chest remain turned toward screen (-yaw)
         Assert.Greater(heard.EyeDeg.x, 10f);
         Assert.Less(heard.HeadDeg.y, -5f);
-        Assert.Less(heard.ChestDeg.y, -5f);
+        Assert.AreEqual(observe.ChestDeg, heard.ChestDeg);
+        Assert.AreEqual(heard.HeadDeg, held.HeadDeg);
+        Assert.AreEqual(heard.ChestDeg, held.ChestDeg);
 
-        // Beat 3 (0.85s settled): head & chest settled toward user (+yaw), asymmetric hands/fingers
-        Assert.Greater(settled.HeadDeg.y, 4f);
-        Assert.Greater(settled.ChestDeg.y, 1f);
+        Assert.Greater(settled.HeadDeg.y, 0f);
+        Assert.Greater(settled.ChestDeg.y, 0f);
+        Assert.Less(settled.RightHandDeg.z, 0f);
         Assert.Greater(Mathf.Abs(settled.LeftFingerCurlDeg - settled.RightFingerCurlDeg), 5f);
 
         // Beat 4 (end): cleanly settles back to neutral weight 0
@@ -59,13 +61,19 @@ public class LookBackBenchmarkLayerTests
             Assert.IsTrue(layer.InterruptByDialogueTurn(newTurn: 2, fadeOutSec: 0.20f));
             Assert.AreEqual(2, layer.ActiveDialogueTurn);
             Assert.IsTrue(layer.IsActive);
+            layer.Step(0.05f);
+            float fadingWeight = layer.LastSample.Weight;
+            Assert.IsFalse(layer.InterruptByDialogueTurn(3, fadeOutSec: 0.20f), "A newer turn keeps the current fade");
+            Assert.AreEqual(3, layer.ActiveDialogueTurn);
+            layer.Step(0.05f);
+            Assert.Less(layer.LastSample.Weight, fadingWeight);
 
             for (int i = 0; i < 15; i++)
                 layer.Step(1f / 60f);
             Assert.IsFalse(layer.IsActive, "Expected smooth fade-out to complete cleanly");
 
             // Immediate grab preemption
-            Assert.IsTrue(layer.StartReference(dialogueTurn: 3));
+            Assert.IsTrue(layer.StartReference(dialogueTurn: 4));
             layer.Step(0.15f);
             layer.CancelImmediate("grab");
             Assert.IsFalse(layer.IsActive, "Expected immediate yield on grab");
@@ -109,6 +117,11 @@ public class LookBackBenchmarkLayerTests
             Assert.AreEqual(-2f, lookAt.CurrentEyeAnglesDeg.y, 1e-3f);
             Assert.AreEqual(0f, lookAt.CurrentHeadAnglesDeg.x, 1e-3f);
             Assert.AreEqual(0f, lookAt.CurrentChestAnglesDeg.x, 1e-3f);
+
+            lookAt.SetBenchmarkEyeOverride(true, new Vector2(16f, -2f), weight: 0.5f);
+            lateUpdate.Invoke(lookAt, null);
+            Assert.AreEqual(8f, lookAt.CurrentEyeAnglesDeg.x, 1e-3f);
+            Assert.AreEqual(-1f, lookAt.CurrentEyeAnglesDeg.y, 1e-3f);
 
             // Releasing benchmark override cleanly restores MicroLife/LookAt ownership
             lookAt.SetBenchmarkEyeOverride(false, Vector2.zero, suppressBody: false);

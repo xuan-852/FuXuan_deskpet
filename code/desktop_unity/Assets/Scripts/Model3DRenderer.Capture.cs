@@ -78,6 +78,26 @@ public partial class Model3DRenderer
         }
     }
 
+    private System.Collections.IEnumerator CaptureLookBackKeyframe(string scaleMode, string tag, float sampleTime)
+    {
+        yield return new WaitForEndOfFrame();
+        if (!_overlayOwnerActive || scaleMode != _lookBackScaleMode) yield break;
+        byte[] png = CaptureModelSnapshot(cropToModelArea: true);
+        if (png == null || png.Length == 0) yield break;
+
+        string dir = System.IO.Path.Combine(DataPathConfig.DataRoot, "action_captures");
+        System.IO.Directory.CreateDirectory(dir);
+        string file = System.IO.Path.Combine(dir, $"a1_lookback_{scaleMode}_{tag}.png");
+        System.IO.File.WriteAllBytes(file, png);
+        float rootYaw = Mathf.DeltaAngle(_frontFacingYaw, _modelRoot.transform.eulerAngles.y);
+        bool clipped = _overlayDrawRect.yMax > Screen.height + 1f || _overlayDrawRect.yMin < -1f;
+        Debug.Log($"[A1LookBack] captured tag={tag} file={file} bytes={png.Length} " +
+                  $"sample={sampleTime:F3}s frame={Time.frameCount} eye_yaw={_lookAtController.CurrentEyeAnglesDeg.x:F1} " +
+                  $"root_yaw={rootYaw:F1} scale_mode={scaleMode} modelScale={modelScale:F2} " +
+                  $"res={Screen.width}x{Screen.height} dpi={Screen.dpi:F0} " +
+                  $"draw_h={_overlayDrawRect.height:F1} clipped={clipped}");
+    }
+
     private static byte UnpremultiplyChannel(byte channel, byte alpha)
     {
         return (byte)Mathf.Min(255, (channel * 255 + alpha / 2) / alpha);

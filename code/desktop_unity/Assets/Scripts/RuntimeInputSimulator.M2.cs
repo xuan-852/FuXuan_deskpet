@@ -38,6 +38,8 @@ public static partial class RuntimeInputSimulator
                 {
                     case "desktop": accepted = renderer.PrepareLookBackBenchmarkScene(closeup: false); break;
                     case "closeup": accepted = renderer.PrepareLookBackBenchmarkScene(closeup: true); break;
+                    case "observe": accepted = renderer.StartLookBackObservation(); break;
+                    case "arm": accepted = renderer.ArmLookBackReference(); break;
                     case "ref": accepted = renderer.StartLookBackReference(); break;
                     case "interrupt": accepted = renderer.InterruptLookBackReference(); break;
                     case "stop": renderer.StopLookBackReference("explicit_stop"); accepted = true; break;

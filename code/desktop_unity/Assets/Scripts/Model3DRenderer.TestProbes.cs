@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using FuXuanPet.Core.M0;
 using FuXuanPet.Core.M2;
 using FuXuanPet.Core.M3;
 using UnityEngine;
@@ -210,7 +211,9 @@ public partial class Model3DRenderer
     }
 
     private LookBackBenchmarkLayer _lookBackBenchmark;
+    private LookBackBenchmarkLayer.BenchmarkSpec _lookBackSpec;
     private string _lookBackScaleMode = "desktop";
+    private bool _lookBackScenePrepared, _lookBackReferenceArmed;
     private bool _lookBackFramingLogPending;
     private int _lookBackFramingReadyFrame;
 
@@ -226,20 +229,53 @@ public partial class Model3DRenderer
 
     internal bool PrepareLookBackBenchmarkScene(bool closeup)
     {
-        if (!ChatManager.IsTestMode || !PrepareScreenGoldenScene()) return false;
+        if (!ChatManager.IsTestMode || DialogueActive || ScreenOwnsPose || ScreenRegionAuthorized ||
+            !PrepareScreenGoldenScene()) return false;
+        StopLookBackReference("reframe");
+        _lookBackScenePrepared = false;
+        _lookBackSpec = LookBackBenchmarkLayer.LoadDefaultSpec();
+        if (_lookBackSpec == null || !EnsureDialogue()) return false;
         _dialogueSuppressed = false;
         _lookBackScaleMode = closeup ? "closeup" : "desktop";
         _screenTracePath = Path.Combine(DataPathConfig.DataRoot, $"a1-lookback-{_lookBackScaleMode}.jsonl");
         modelScale = closeup ? 1.58f : 1.0f;
         _pet.petX = Mathf.RoundToInt(Screen.width * .42f) - _pet.petWidth / 2;
+        _pet.StartGroundTask(DesktopPet.GroundTask.StopTime);
+        _smoothYaw = _frontFacingYaw;
+        _lastWalkFacingSign = 0f;
         _lookBackFramingLogPending = true;
         _lookBackFramingReadyFrame = Time.frameCount + 2;
-        return EnsureDialogue();
+        _lookBackScenePrepared = true;
+        return true;
+    }
+
+    internal bool StartLookBackObservation()
+    {
+        if (!ChatManager.IsTestMode || !_lookBackScenePrepared || _screenAttention == null ||
+            _lookBackFramingLogPending || DialogueActive || !_pet.onGround || _pet.isDragging) return false;
+        double now = Time.realtimeSinceStartupAsDouble;
+        float yaw = Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw);
+        Vector3 direction = Quaternion.Euler(0f, _lookBackSpec.observationYawDeg, 0f) * Vector3.back;
+        var target = new StagePoint(_dialogueHead.position + direction * screenPerceptionProfile.screenDepthMeters,
+            _screenSpaceVersion);
+        var hotspot = new ScreenHotspot(_overlayDrawRect.center, 1f, now, now + screenPerceptionProfile.targetTtlSeconds);
+        Debug.Log($"[A1LookBack] synthetic observation angle={_lookBackSpec.observationYawDeg:F1} root_yaw={yaw:F1}");
+        return _screenAttention.Offer(hotspot, target, 1f, now,
+            _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, yaw);
+    }
+
+    internal bool ArmLookBackReference()
+    {
+        if (!ChatManager.IsTestMode || !_lookBackScenePrepared || (_lookBackBenchmark?.IsActive ?? false))
+            return false;
+        _lookBackReferenceArmed = true;
+        return true;
     }
 
     internal bool StartLookBackReference()
     {
         if (!ChatManager.IsTestMode || _modelRoot == null || _bodyPoseCommit == null) return false;
+        _lookBackReferenceArmed = false;
         if (_lookBackBenchmark == null)
         {
             _lookBackBenchmark = _modelRoot.GetComponent<LookBackBenchmarkLayer>()
@@ -247,7 +283,7 @@ public partial class Model3DRenderer
             _lookBackBenchmark.Bind(_lookAtController);
             _bodyPoseCommit.RegisterLayer(_lookBackBenchmark);
         }
-        bool started = _lookBackBenchmark.StartReference(_dialogueTurn);
+        bool started = _lookBackBenchmark.StartReference(_dialogueTurn, _lookBackSpec);
         Debug.Log($"[A1LookBack] ref_started={started} scale_mode={_lookBackScaleMode} turn={_dialogueTurn}");
         return started;
     }
@@ -261,6 +297,7 @@ public partial class Model3DRenderer
 
     internal void StopLookBackReference(string reason)
     {
+        _lookBackReferenceArmed = false;
         _lookBackBenchmark?.CancelImmediate(reason);
     }
 
@@ -275,33 +312,21 @@ public partial class Model3DRenderer
                       $"visible_px_h={_overlayDrawRect.height:F1} clipped={clipped}");
         }
 
-        if (_lookBackBenchmark == null || !_lookBackBenchmark.IsActive) return;
+        bool playing = _lookBackBenchmark?.IsActive ?? false;
+        if (!playing && !_lookBackReferenceArmed) return;
         if ((_pet != null && _pet.isDragging) || _m0GrabProbe != null)
         {
-            _lookBackBenchmark.CancelImmediate("grab");
+            StopLookBackReference("grab");
             return;
         }
+        if (!playing) return;
         if (_lookBackBenchmark.ActiveDialogueTurn != _dialogueTurn)
         {
             _lookBackBenchmark.InterruptByDialogueTurn(_dialogueTurn);
         }
         _lookBackBenchmark.Step(Time.unscaledDeltaTime);
         while (_lookBackBenchmark.TryConsumeKeyframeCapture(out string tag))
-        {
-            byte[] png = CaptureModelSnapshot(cropToModelArea: true);
-            if (png != null && png.Length > 0)
-            {
-                string dir = Path.Combine(DataPathConfig.DataRoot, "action_captures");
-                Directory.CreateDirectory(dir);
-                string file = Path.Combine(dir, $"a1_lookback_{_lookBackScaleMode}_{tag}.png");
-                File.WriteAllBytes(file, png);
-                bool clipped = _overlayDrawRect.yMax > Screen.height + 1f || _overlayDrawRect.yMin < -1f;
-                Debug.Log($"[A1LookBack] captured tag={tag} file={file} bytes={png.Length} " +
-                          $"scale_mode={_lookBackScaleMode} modelScale={modelScale:F2} " +
-                          $"res={Screen.width}x{Screen.height} dpi={Screen.dpi:F0} " +
-                          $"visible_px_h={_overlayDrawRect.height:F1} clipped={clipped}");
-            }
-        }
+            StartCoroutine(CaptureLookBackKeyframe(_lookBackScaleMode, tag, _lookBackBenchmark.ElapsedSec));
     }
 
     internal bool PrepareStageReview(bool right)

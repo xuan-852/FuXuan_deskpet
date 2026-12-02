@@ -64,14 +64,16 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
     private bool _benchmarkEyeOwned;
     private bool _benchmarkSuppressBody;
     private Vector2 _benchmarkEyeDeg;
+    private float _benchmarkWeight;
 
     public bool BenchmarkEyeOwned => _benchmarkEyeOwned;
 
-    public void SetBenchmarkEyeOverride(bool owned, Vector2 degrees, bool suppressBody = true)
+    public void SetBenchmarkEyeOverride(bool owned, Vector2 degrees, bool suppressBody = true, float weight = 1f)
     {
         _benchmarkEyeOwned = owned;
         _benchmarkSuppressBody = owned && suppressBody;
         _benchmarkEyeDeg = owned ? degrees : Vector2.zero;
+        _benchmarkWeight = owned ? Mathf.Clamp01(weight) : 0f;
     }
 
     internal void BindMicroLifeEyes(Transform leftEye, Transform rightEye)
@@ -201,23 +203,24 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
         float chestYaw = _chestCurrent.x * 6.2f;
         float chestPitch = _chestCurrent.y * 3.2f;
 
-        if (_benchmarkEyeOwned)
-        {
-            eyeYaw = _benchmarkEyeDeg.x;
-            eyePitch = _benchmarkEyeDeg.y;
-            if (_benchmarkSuppressBody)
-            {
-                headYaw = 0f;
-                headPitch = 0f;
-                headRoll = 0f;
-                chestYaw = 0f;
-                chestPitch = 0f;
-            }
-        }
-        else if (_microLifeEyes)
+        if (_microLifeEyes)
         {
             eyeYaw += _microLifeEyeOffset.x * _dampingWeight;
             eyePitch += _microLifeEyeOffset.y * _dampingWeight;
+        }
+        if (_benchmarkEyeOwned)
+        {
+            eyeYaw = Mathf.Lerp(eyeYaw, _benchmarkEyeDeg.x, _benchmarkWeight);
+            eyePitch = Mathf.Lerp(eyePitch, _benchmarkEyeDeg.y, _benchmarkWeight);
+            if (_benchmarkSuppressBody)
+            {
+                float ordinaryWeight = 1f - _benchmarkWeight;
+                headYaw *= ordinaryWeight;
+                headPitch *= ordinaryWeight;
+                headRoll *= ordinaryWeight;
+                chestYaw *= ordinaryWeight;
+                chestPitch *= ordinaryWeight;
+            }
         }
         CurrentEyeAnglesDeg = new Vector2(eyeYaw, eyePitch);
         CurrentHeadAnglesDeg = new Vector2(headYaw, headPitch);
@@ -229,16 +232,13 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
         if (pitchAxis.sqrMagnitude < 1e-4f) pitchAxis = _modelRoot.right;
 
         // 叠加到基础姿态之上（不覆盖走路/表情动作，由胸→颈→头→眼逐层传播）
-        if (!_benchmarkSuppressBody)
-        {
-            AdditiveRotation(_spineBone, charUp, chestYaw * 0.35f, pitchAxis, chestPitch * 0.35f, charFwd, 0f);
-            AdditiveRotation(_chestBone, charUp, chestYaw * 0.65f, pitchAxis, chestPitch * 0.65f, charFwd, 0f);
-            AdditiveRotation(_neckBone, charUp, headYaw * 0.40f, pitchAxis, headPitch * 0.40f, charFwd, headRoll * 0.35f);
-            AdditiveRotation(_headBone, charUp, headYaw * 0.60f, pitchAxis, headPitch * 0.60f, charFwd, headRoll * 0.65f);
-        }
+        AdditiveRotation(_spineBone, charUp, chestYaw * 0.35f, pitchAxis, chestPitch * 0.35f, charFwd, 0f);
+        AdditiveRotation(_chestBone, charUp, chestYaw * 0.65f, pitchAxis, chestPitch * 0.65f, charFwd, 0f);
+        AdditiveRotation(_neckBone, charUp, headYaw * 0.40f, pitchAxis, headPitch * 0.40f, charFwd, headRoll * 0.35f);
+        AdditiveRotation(_headBone, charUp, headYaw * 0.60f, pitchAxis, headPitch * 0.60f, charFwd, headRoll * 0.65f);
 
         // 眼球相对 RestLocal 旋转（避免每帧累积，始终贴合最新头部朝向）
-        bool useMicroLifeRefs = _microLifeEyes && !_benchmarkEyeOwned;
+        bool useMicroLifeRefs = _microLifeEyes;
         PoseEyeFromRest(useMicroLifeRefs ? _microLifeLeftEye : _leftEyeBone,
             useMicroLifeRefs ? _microLifeLeftRest : _leftEyeRestLocal, eyeYaw, eyePitch);
         PoseEyeFromRest(useMicroLifeRefs ? _microLifeRightEye : _rightEyeBone,

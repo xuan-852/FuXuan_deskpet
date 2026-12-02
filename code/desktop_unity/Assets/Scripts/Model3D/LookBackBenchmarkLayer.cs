@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -35,6 +35,7 @@ public sealed class LookBackBenchmarkLayer : MonoBehaviour, IPoseLayer
         public float[] leftForearmDeg;
         public float[] rightArmDeg;
         public float[] rightForearmDeg;
+        public float[] rightHandDeg;
         public float leftFingerCurlDeg;
         public float rightFingerCurlDeg;
     }
@@ -45,6 +46,7 @@ public sealed class LookBackBenchmarkLayer : MonoBehaviour, IPoseLayer
         public string schema;
         public string title;
         public float durationSec;
+        public float observationYawDeg;
         public CaptureBeat[] captureBeats;
         public KeyframeSpec[] keyframes;
     }
@@ -61,6 +63,7 @@ public sealed class LookBackBenchmarkLayer : MonoBehaviour, IPoseLayer
         public Vector3 LeftForearmDeg;
         public Vector3 RightArmDeg;
         public Vector3 RightForearmDeg;
+        public Vector3 RightHandDeg;
         public float LeftFingerCurlDeg;
         public float RightFingerCurlDeg;
     }
@@ -142,10 +145,11 @@ public sealed class LookBackBenchmarkLayer : MonoBehaviour, IPoseLayer
     /// </summary>
     public bool InterruptByDialogueTurn(long newTurn, float fadeOutSec = 0.22f)
     {
-        if (!_active) return false;
+        if (!IsActive || newTurn == _activeTurn) return false;
         long oldTurn = _activeTurn;
-        _active = false;
         _activeTurn = newTurn;
+        if (!_active) return false;
+        _active = false;
         _frozenSample = _lastSample;
         _blendOutWeight = 1f;
         _blendOutDuration = Mathf.Max(0.05f, fadeOutSec);
@@ -195,13 +199,14 @@ public sealed class LookBackBenchmarkLayer : MonoBehaviour, IPoseLayer
             {
                 _blendOutWeight = 0f;
                 ReleaseLookAtOwnership();
+                Debug.Log($"[A1LookBack] fade_completed turn={_activeTurn}");
                 return;
             }
         }
 
         if (_lookAt != null)
         {
-            _lookAt.SetBenchmarkEyeOverride(true, _lastSample.EyeDeg * _lastSample.Weight, suppressBody: true);
+            _lookAt.SetBenchmarkEyeOverride(true, _lastSample.EyeDeg, suppressBody: true, weight: _lastSample.Weight);
         }
     }
 
@@ -236,6 +241,7 @@ public sealed class LookBackBenchmarkLayer : MonoBehaviour, IPoseLayer
         ApplyEulerDelta(frame, HumanBodyBones.LeftLowerArm, _lastSample.LeftForearmDeg * w, right, up, forward);
         ApplyEulerDelta(frame, HumanBodyBones.RightUpperArm, _lastSample.RightArmDeg * w, right, up, forward);
         ApplyEulerDelta(frame, HumanBodyBones.RightLowerArm, _lastSample.RightForearmDeg * w, right, up, forward);
+        ApplyEulerDelta(frame, HumanBodyBones.RightHand, _lastSample.RightHandDeg * w, right, up, forward);
 
         ApplyFingerCurl(frame, LeftFingerBones, _lastSample.LeftFingerCurlDeg * w, forward);
         ApplyFingerCurl(frame, RightFingerBones, -_lastSample.RightFingerCurlDeg * w, forward);
@@ -320,6 +326,7 @@ public sealed class LookBackBenchmarkLayer : MonoBehaviour, IPoseLayer
             LeftForearmDeg = ToVec3(k.leftForearmDeg),
             RightArmDeg = ToVec3(k.rightArmDeg),
             RightForearmDeg = ToVec3(k.rightForearmDeg),
+            RightHandDeg = ToVec3(k.rightHandDeg),
             LeftFingerCurlDeg = k.leftFingerCurlDeg,
             RightFingerCurlDeg = k.rightFingerCurlDeg,
         };
@@ -339,6 +346,7 @@ public sealed class LookBackBenchmarkLayer : MonoBehaviour, IPoseLayer
             LeftForearmDeg = Vector3.Lerp(a.LeftForearmDeg, b.LeftForearmDeg, t),
             RightArmDeg = Vector3.Lerp(a.RightArmDeg, b.RightArmDeg, t),
             RightForearmDeg = Vector3.Lerp(a.RightForearmDeg, b.RightForearmDeg, t),
+            RightHandDeg = Vector3.Lerp(a.RightHandDeg, b.RightHandDeg, t),
             LeftFingerCurlDeg = Mathf.Lerp(a.LeftFingerCurlDeg, b.LeftFingerCurlDeg, t),
             RightFingerCurlDeg = Mathf.Lerp(a.RightFingerCurlDeg, b.RightFingerCurlDeg, t),
         };

@@ -59,7 +59,7 @@ public partial class Model3DRenderer
         }
         if (line == null || (!observationPreempted && !_screenAttention.TryBeginIdleDialogue(now, source))) return false;
 
-        if (DialogueOwnsAttention) InterruptDialogue("replaced by recall");
+        if (DialogueOwnsAttention) InterruptDialogue("replaced by recall", releaseLookBack: false);
         if (!_dialogue.Start(line)) return false;
         _dialogueInterrupted = false;
         _dialogueTextLogged = false;
@@ -69,17 +69,21 @@ public partial class Model3DRenderer
         {
             _lookBackBenchmark.InterruptByDialogueTurn(_dialogueTurn);
         }
+        else if (_lookBackReferenceArmed)
+        {
+            _lookBackReferenceArmed = false;
+            StartLookBackReference();
+        }
         TraceDialogue("dialogue_started", "local preset started");
         return true;
     }
 
-    internal void InterruptDialogue(string reason)
+    internal void InterruptDialogue(string reason, bool releaseLookBack = true)
     {
         if (!DialogueOwnsAttention) return;
         _dialogueInterrupted = true;
         _dialogue.Cancel();
-        if (_lookBackBenchmark != null && _lookBackBenchmark.IsActive)
-            _lookBackBenchmark.CancelImmediate("dialogue_interrupted:" + reason);
+        if (releaseLookBack) StopLookBackReference("dialogue_interrupted:" + reason);
         TraceDialogue("dialogue_interrupted", reason);
     }
 
@@ -125,6 +129,8 @@ public partial class Model3DRenderer
     private void HideDialogue()
     {
         InterruptDialogue("overlay hidden");
+        StopLookBackReference("overlay hidden");
+        _lookBackScenePrepared = false;
         _dialogueFace?.Restore();
         _dialogueBubble?.ClearDialogue(_dialogue);
     }
