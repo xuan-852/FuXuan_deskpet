@@ -121,7 +121,10 @@ namespace FuXuanPet.Core.Perception
             _x = x; _y = y; _lastInput = lastInput; _clipboard = clipboard;
             Trim(_mouse, now);
             Trim(_keyboard, now);
-            if (_mouse.Count + _keyboard.Count >= 4) _flowUntil = now + 1.25;
+            // Only treat sustained keyboard activity (typing/coding) or intense mixed bursts as flow,
+            // so casually moving the mouse toward Fu Xuan does not silence her gaze.
+            if (_keyboard.Count >= 3 || (_keyboard.Count >= 1 && _mouse.Count + _keyboard.Count >= 6))
+                _flowUntil = now + 1.25;
             return new InputRhythm(x, y, (int)Math.Min(600_000, (now - _lastMotion) * 1000),
                 _mouse.Count, _keyboard.Count, clipboardChanged, now < _flowUntil);
         }

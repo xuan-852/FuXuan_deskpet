@@ -42,21 +42,26 @@ public partial class Model3DRenderer
     private void UpdateAmbientPointerGaze(WorldStateSnapshot world)
     {
         if (_lookAtController == null || _screenAttention == null) return;
-        if (world.PrivacyProtected || world.InputRhythm.InFlow || _screenAttention.Busy || DialogueOwnsAttention ||
-            (_motion != null && _motion.HasPhysicalControl))
+        if (world.PrivacyProtected || world.InputRhythm.KeyboardPerSecond >= 3 || _screenAttention.Busy ||
+            DialogueOwnsAttention || (_motion != null && _motion.HasPhysicalControl))
         {
             return;
         }
         if (!world.Geometry.Valid) return;
 
-        // 3号鼠标节律（零像素元数据）：空闲/非心流期让视线自然跟随鼠标位置
+        // 3号鼠标节律（零像素元数据）：以符玄当前头部屏幕位置为原点，视线自然跟随鼠标
         var cursorCell = new DesktopRect(
             world.InputRhythm.CursorX, world.InputRhythm.CursorY,
             world.InputRhythm.CursorX + 1, world.InputRhythm.CursorY + 1);
         if (world.Geometry.TryStageCenter(cursorCell, out int sx, out int sy))
         {
-            float nx = Mathf.Clamp((sx / (float)Mathf.Max(1, Screen.width) - 0.5f) * 2f, -1f, 1f);
-            float ny = Mathf.Clamp((0.5f - sy / (float)Mathf.Max(1, Screen.height)) * 2f, -1f, 1f);
+            float headX = _overlayDrawRect.width > 1f ? _overlayDrawRect.x + _overlayDrawRect.width * 0.5f : StageCenter;
+            float headY = _overlayDrawRect.height > 1f ? _overlayDrawRect.y + _overlayDrawRect.height * 0.24f : (_pet.petY + _pet.petHeight * 0.24f);
+            float spanX = Mathf.Max(220f, Screen.width * 0.35f);
+            float spanY = Mathf.Max(180f, Screen.height * 0.35f);
+            float nx = Mathf.Clamp((sx - headX) / spanX, -1f, 1f);
+            // FuXuanLookAtController convention: targetY > 0 looks down.
+            float ny = Mathf.Clamp((sy - headY) / spanY, -1f, 1f);
             _lookAtController.SetGazeTarget(nx, ny);
         }
     }
