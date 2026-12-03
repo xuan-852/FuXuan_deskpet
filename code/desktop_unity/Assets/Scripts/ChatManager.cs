@@ -50,6 +50,7 @@ public partial class ChatManager : MonoBehaviour
             _systemPromptTemplate = "你是符玄，仙舟「罗浮」太卜司之首。";
 
         activityTracker = ActivityTracker.Instance;
+        BridgeRuntime.Attach(this);
 
         // 反思机制已接线：SendRequestCoroutine 每次对话结束后调用
         // PetMemory.CheckReflection() → DoReflection()（DeepSeek 提炼）→ CommitReflection()。

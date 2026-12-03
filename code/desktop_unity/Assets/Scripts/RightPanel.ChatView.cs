@@ -609,7 +609,7 @@ public partial class RightPanel
             string msg = _inputText.Trim();
             _inputText = "";
             if (_chat != null)
-                _chat.SendMessage(msg, null);
+                _chat.SendUserMessage(msg, null);
         }
 
         _inputText = GUI.TextField(inputBgRect, _inputText, MAX_INPUT_LENGTH, _termInputStyle);
@@ -728,7 +728,7 @@ public partial class RightPanel
         {
             if (waiting)
             {
-                _chat?.CancelCurrentRequest();
+                _chat?.StopUserRequest();
                 return;
             }
             string sendMsg = _inputText.Trim();
@@ -736,7 +736,7 @@ public partial class RightPanel
             {
                 _inputText = "";
                 if (_chat != null)
-                    _chat.SendMessage(sendMsg, null);
+                    _chat.SendUserMessage(sendMsg, null);
                 _inputFocused = true; // 发送后保持聚焦
             }
         }
@@ -745,7 +745,7 @@ public partial class RightPanel
         {
             if (_chat != null && _chat.IsWaiting)
             {
-                _chat.CancelCurrentRequest();
+                _chat.StopUserRequest();
                 return;
             }
             string sendMsg = _inputText.Trim();
@@ -753,7 +753,7 @@ public partial class RightPanel
             {
                 _inputText = "";
                 if (_chat != null)
-                    _chat.SendMessage(sendMsg, null);
+                    _chat.SendUserMessage(sendMsg, null);
             }
         });
 

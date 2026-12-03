@@ -57,7 +57,7 @@ public partial class Model3DRenderer
 
     private void AuthorizeScreenRegion(RectInt rect)
     {
-        RevokeScreenRegion();
+        ClearScreenRegion();
         _authorizedDisplaySize = WindowsScreenInput.Size;
         if (!_screenChanges.Authorize(rect, _authorizedDisplaySize)) return;
         if (ChatManager.IsTestMode)
@@ -65,6 +65,12 @@ public partial class Model3DRenderer
     }
 
     public void RevokeScreenRegion()
+    {
+        BridgeRuntime.Instance?.Control("privacy_revoked");
+        ClearScreenRegion();
+    }
+
+    private void ClearScreenRegion()
     {
         _screenInput?.ClearSelection();
         _screenChanges?.Revoke();
@@ -76,6 +82,7 @@ public partial class Model3DRenderer
     internal bool TryScreenRecall(string source)
     {
         if (_screenAttention == null || _pet == null || _pet.isDragging || _m0GrabProbe != null) return false;
+        BridgeRuntime.Instance?.Control("recall");
         double now = Time.realtimeSinceStartupAsDouble;
         bool preempted = _screenAttention.Call(now, source);
         bool returningFromEdge = _stageSide != StageSide.Inside;
@@ -86,6 +93,16 @@ public partial class Model3DRenderer
         RequestStageReturn();
         _motion?.SetGaze(Vector2.zero, true);
         return true;
+    }
+
+    internal void ApplyBridgeInterruption(string reason)
+    {
+        InterruptDialogue(reason ?? "cross-client interruption");
+        _screenAttention?.Cancel(Time.realtimeSinceStartupAsDouble, "cross-client interruption");
+        if (_pet == null || _pet.isDragging || _m0GrabProbe != null) return;
+        _dialogueBubble?.Hide();
+        _motion?.SetGaze(Vector2.zero, true);
+        if (_brain != null) _pet.StartGroundTask(DesktopPet.GroundTask.StopTime);
     }
 
     private float UpdateScreenObservation(bool walking, float pixelsPerMeter, float dt, float ordinaryYaw)

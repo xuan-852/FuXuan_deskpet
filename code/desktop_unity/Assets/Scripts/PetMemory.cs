@@ -2,6 +2,8 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 
 /// <summary>
@@ -103,6 +105,7 @@ public class PetMemory : MonoBehaviour
     }
 
     private MemoryData _data = new MemoryData();
+    private BridgeMemorySync _bridgeMemory;
     private Dictionary<string, float> _topicCooldowns = new Dictionary<string, float>();
     private float _lastReflectionTime = -999f;
     /// <summary>从上一次反思后累计的重要性积分</summary>
@@ -123,8 +126,31 @@ public class PetMemory : MonoBehaviour
         }
         Instance = this;
         DontDestroyOnLoad(gameObject);
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (!ChatManager.IsTestMode && OpenClawBridge.TryGetPhase2Connection(out var connection))
+        {
+            JObject baseline = CaptureBridgeMemory();
+            if (File.Exists(FilePath))
+            {
+                try { baseline = JObject.Parse(File.ReadAllText(FilePath)); }
+                catch (Exception e) when (e is IOException || e is JsonException) { }
+            }
+            _bridgeMemory = new BridgeMemorySync(connection, baseline, CaptureBridgeMemory, AcceptBridgeMemory);
+        }
+#endif
         Load();
         // 启动时根据 lastReflectionIndex 重建积分
+        RebuildReflectionAccum();
+        if (_bridgeMemory != null) StartCoroutine(_bridgeMemory.Run());
+    }
+
+    private JObject CaptureBridgeMemory() => JObject.Parse(JsonUtility.ToJson(_data));
+
+    private void AcceptBridgeMemory(JObject value)
+    {
+        var data = JsonUtility.FromJson<MemoryData>(value.ToString(Formatting.None));
+        if (data?.entries == null || data.coreFacts == null) return;
+        _data = data;
         RebuildReflectionAccum();
     }
 
@@ -640,6 +666,7 @@ public class PetMemory : MonoBehaviour
     {
         // 测试模式允许内存态验证治理逻辑，但禁止任何记忆落盘。
         if (System.IO.File.Exists(DataPathConfig.TestModeFile)) return;
+        if (_bridgeMemory != null) { _bridgeMemory.MarkChanged(); return; }
         try
         {
             string json = JsonUtility.ToJson(_data, prettyPrint: true);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 
 /// <summary>
@@ -28,6 +29,10 @@ public static class ToolConfirmManager
 
     /// <summary>解析回调（传 true=允许，false=拒绝），Resolve 后自动清空</summary>
     public static event Action<bool> OnResolved;
+    private static int _requestGeneration;
+    private static bool _bridgeOwned;
+    private static string _bridgeApprovalId;
+    private static bool? _decisionDuringRegistration;
 
     /// <summary>发起一次确认请求（同一时刻只允许一个待确认）</summary>
     public static void Request(string toolName, string argsJson, string description, Action<bool> onResolved)
@@ -43,6 +48,17 @@ public static class ToolConfirmManager
         PendingDescription = description;
         if (onResolved != null)
             OnResolved += onResolved;
+        var runtime = BridgeRuntime.Instance;
+        if (runtime == null || runtime.ActiveTurn == null) return;
+        _bridgeOwned = true;
+        int generation = ++_requestGeneration;
+        runtime.RegisterApproval(toolName, ToolRegistry.GetDangerDescription(toolName), id =>
+        {
+            if (generation != _requestGeneration || !HasPending) return;
+            if (id == null) { Finish(false); return; }
+            _bridgeApprovalId = id;
+            if (_decisionDuringRegistration.HasValue) Resolve(_decisionDuringRegistration.Value);
+        });
     }
 
     /// <summary>Shared approval wait; presentation remains with the caller.</summary>
@@ -65,7 +81,7 @@ public static class ToolConfirmManager
             {
                 if (Time.time >= deadline)
                 {
-                    Resolve(false);
+                    CancelPending();
                     break;
                 }
                 yield return null;
@@ -75,7 +91,7 @@ public static class ToolConfirmManager
         {
             // A busy request resolves synchronously; a completed wait must never
             // clear a subsequent request. Only an unresolved owner is cancelled.
-            if (!resolved) Resolve(false);
+            if (!resolved) CancelPending();
         }
         onResolved?.Invoke(confirmed);
     }
@@ -87,7 +103,31 @@ public static class ToolConfirmManager
     public static void Resolve(bool confirmed)
     {
         if (!HasPending) return;
-        string tool = PendingTool;
+        if (!_bridgeOwned) { Finish(confirmed); return; }
+        if (_bridgeApprovalId == null) _decisionDuringRegistration = confirmed;
+        else BridgeRuntime.Instance?.SendApprovalDecision(_bridgeApprovalId, confirmed);
+    }
+
+    internal static void ApplyBridgeDecision(JObject approval)
+    {
+        if (!_bridgeOwned || _bridgeApprovalId == null || approval.Value<string>("id") != _bridgeApprovalId) return;
+        string status = approval.Value<string>("status");
+        if (status != "pending") Finish(status == "allowed");
+    }
+
+    internal static void CancelPending()
+    {
+        if (_bridgeApprovalId != null) BridgeRuntime.Instance?.SendApprovalDecision(_bridgeApprovalId, false);
+        Finish(false);
+    }
+
+    private static void Finish(bool confirmed)
+    {
+        if (!HasPending) return;
+        ++_requestGeneration;
+        _bridgeOwned = false;
+        _bridgeApprovalId = null;
+        _decisionDuringRegistration = null;
         PendingTool = null;
         PendingArgs = null;
         PendingDescription = null;

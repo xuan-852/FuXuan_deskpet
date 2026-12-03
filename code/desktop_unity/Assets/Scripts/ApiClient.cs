@@ -226,7 +226,8 @@ public static class ApiClient
         Action<string> onContentDelta,   // 每段 content delta
         Action<string, string> onFinish, // (fullContent, toolCallsJsonOrNull)
         Action<string> onError,
-        string source = "chat")
+        string source = "chat",
+        Func<bool> cancelled = null)
     {
         // ★ 测试模式禁云端：直接短路，不烧 token
         if (ShouldBlockCloud())
@@ -269,6 +270,7 @@ public static class ApiClient
 
             while (!asyncOp.isDone)
             {
+                if (cancelled?.Invoke() == true) { req.Abort(); yield break; }
                 string raw = handler.Drain();
                 if (raw.Length > 0)
                     ProcessStreamData(raw, lineBuf, ref accumulatedContent, toolCallAcc, onContentDelta, source);
@@ -276,6 +278,7 @@ public static class ApiClient
             }
 
             // 最后一轮
+            if (cancelled?.Invoke() == true) yield break;
             string final = handler.Drain();
             if (final.Length > 0)
                 ProcessStreamData(final, lineBuf, ref accumulatedContent, toolCallAcc, onContentDelta, source);

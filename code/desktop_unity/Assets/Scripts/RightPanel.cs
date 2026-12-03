@@ -2731,7 +2731,7 @@ public partial class RightPanel : MonoBehaviour
         _externalInputDirty = true;
         GUI.changed = true;
 
-        if (_chat != null) _chat.SendMessage(message, null);
+        if (_chat != null) _chat.SendUserMessage(message, null);
         else Debug.LogWarning("[RightPanel] 外部窗口发送时 ChatManager 未就绪");
     }
 

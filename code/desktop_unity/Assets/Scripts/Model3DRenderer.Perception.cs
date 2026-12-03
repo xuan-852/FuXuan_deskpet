@@ -21,6 +21,10 @@ public partial class Model3DRenderer
         else
             _desktopPerception.SetViewport(Screen.width, Screen.height, allowRadar);
 
+        var bridge = BridgeRuntime.Instance;
+        bridge?.ObserveGrab(_pet.isDragging);
+        bridge?.Offer(_desktopPerception.Latest, _ambientOptIn);
+
         if (!_ambientObserving) return;
         if (!_screenAttention.Observing) { _ambientObserving = false; return; }
         if (ChatManager.IsTestMode && Time.realtimeSinceStartupAsDouble < _phase1aSyntheticUntil) return;
@@ -75,6 +79,7 @@ public partial class Model3DRenderer
         _desktopPerception?.RevokeFocusRoi();
         if (!_ambientOptIn) return;
         _ambientOptIn = false;
+        BridgeRuntime.Instance?.Control("privacy_revoked");
         _desktopPerception?.SetViewport(Screen.width, Screen.height, false);
         CancelAmbientObservation("local radar authorization revoked");
         Debug.Log("[DesktopPerception] Ambient radar revoked");

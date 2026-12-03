@@ -44,6 +44,7 @@ import { dirname, basename, extname, join, resolve, relative, isAbsolute } from 
 import { tmpdir } from 'node:os';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { createAuthority } from './phase2-authority.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -242,7 +243,7 @@ function handleGatewayEvent(evt) {
         const d = p.data || {};
         // ★ 并行化：agent 事件带 sessionKey，精确路由到对应任务 entry；
         //   无 sessionKey 的事件（罕见）回退到全局活跃任务
-        const entry = getTaskBySessionKey(p.sessionKey) || getActiveTask();
+        const entry = p.sessionKey ? getTaskBySessionKey(p.sessionKey) : getActiveTask();
 
         if (stream === 'tool' || stream === 'item') {
             // 工具调用进度：tool → {phase:'start'|'result', name, toolCallId, args}
@@ -291,7 +292,7 @@ function handleGatewayEvent(evt) {
     //     2026-08-12 E2E 实测：resolvePluginApproval 报 'unknown or expired approval id'）
     if (evt.event === 'exec.approval.requested') {
         const p = evt.payload || {};
-        const entry = getActiveTask();
+        const entry = p.request?.sessionKey ? getTaskBySessionKey(p.request.sessionKey) : getActiveTask();
         if (entry && entry.status === 'running' && !entry.pendingApproval) {
             const req = p.request || {};
             const command = req.command
@@ -336,17 +337,19 @@ async function sendChatAndWait(query, timeoutMs = CHAT_TIMEOUT_MS, onActivity, s
                 reject(new Error('Response timeout'));
             }, timeoutMs);
 
-            waiters.set(sessionKey, { resolve, reject, timeout, onActivity });
+            waiters.set(sessionKey, { resolve, reject, timeout, onActivity, runId });
         });
+        // Cancellation can arrive while the Gateway is still acknowledging chat.send.
+        responsePromise.catch(() => {});
 
         try {
-            await chatClient.client.request('chat.send', {
+            const sent = chatClient.client.request('chat.send', {
                 sessionKey: sessionKey,
                 message: query,
                 timeoutMs: timeoutMs,
                 idempotencyKey: runId,
             });
-
+            await Promise.race([sent, responsePromise]);
             const raw = await responsePromise;
             // ★ 健壮化：先规范化再校验——Gateway 可能返回字符串或
             //   [{type:'text',text:'...'}] 数组（cleanLatexFence 统一转纯文本），
@@ -384,10 +387,8 @@ const MAX_TASK_TEXT_CHARS = 60000;
 //   Gateway 的独立事件（exec.approval.requested）不带 sessionKey，
 //   只能按「当前在途任务」关联（与心跳 lastActivityAt 同思路）。
 function getActiveTask() {
-    for (const entry of taskStore.values()) {
-        if (entry.status === 'running') return entry;
-    }
-    return null;
+    const running = [...taskStore.values()].filter(entry => entry.status === 'running');
+    return running.length === 1 ? running[0] : null;
 }
 
 // ★ 并行化：按 sessionKey 精确路由到对应任务 entry。
@@ -509,18 +510,22 @@ function cancelTask(taskId) {
         const w = waiters.get(entry.sessionKey);
         clearTimeout(w.timeout);
         waiters.delete(entry.sessionKey);
-        // ★ BUG 修复：延迟到下一个宏任务再 reject。
-        // 之前直接 reject 会在 sendChatAndWait 尚未执行到 `await responsePromise`
-        // （还停在 chatClient.client.request 阶段）时触发，Node 判定为
-        // unhandled rejection → v15+ 默认崩溃进程 → PM2 反复重启（实测 14 次）→
-        // 桌宠搜索/任务撞上重启窗口报错。setImmediate 确保调用栈先让出，
-        // sendChatAndWait 的 catch 已注册后再 reject，不再 unhandled。
-        setImmediate(() => w.reject(new Error('Task cancelled')));
+        w.reject(new Error('Task cancelled'));
+        abortGatewayRun(entry.sessionKey, w.runId);
+    } else if (entry.status === 'running') {
+        abortGatewayRun(entry.sessionKey);
     }
     entry.status = 'cancelled';
     entry.error = 'cancelled by user';
     entry.pendingApproval = null; // ★ 取消时清理挂起审批
     return { ok: true };
+}
+
+function abortGatewayRun(sessionKey, runId) {
+    if (!chatClient || !connected) return;
+    const args = runId ? { sessionKey, runId } : { sessionKey };
+    Promise.resolve().then(() => chatClient.client.request('chat.abort', args))
+        .catch(() => console.warn('[Bridge] Gateway did not acknowledge task cancellation'));
 }
 
 // ─── LaTeX 清理工具 ──────────────────────────────────────────────────────────
@@ -1119,6 +1124,7 @@ function checkMissingExternalRefs(tex, baseDir) {
 
 // ─── HTTP Server ─────────────────────────────────────────────────────────────
 function startHttpServer() {
+    const phase2 = createAuthority({ dataRoot: DEFAULT_DATA_ROOT, readBody: readRequestBody, taskStore, cancelTask });
     const server = createServer(async (req, res) => {
         const u = new URL(req.url, `http://${req.headers.host}`);
         const path = u.pathname;
@@ -1140,11 +1146,15 @@ function startHttpServer() {
         const authToken = req.headers['x-bridge-token'];
         if (!hasValidBridgeToken(authToken)) {
             res.writeHead(401, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: 'Unauthorized: missing or invalid x-bridge-token header' }));
+            res.end(JSON.stringify({ success: false, error: 'Unauthorized: missing or invalid x-bridge-token header' }));
             return;
         }
 
         if (req.method === 'OPTIONS') { res.writeHead(405, { 'Content-Type': 'application/json' }); res.end(); return; }
+        if (path.startsWith('/v1/')) {
+            await phase2.handle(req, res, u);
+            return;
+        }
 
         if (path === '/search') {
             const query = u.searchParams.get('q') || u.searchParams.get('query') || '';
@@ -1289,7 +1299,8 @@ function startHttpServer() {
                             res.end(JSON.stringify({ success: false, error: `task ${taskId} not found` }));
                             return;
                         }
-                        if (!entry.pendingApproval) {
+                        if (!entry.pendingApproval || (entry.pendingApproval.expiresAtMs > 0 &&
+                            entry.pendingApproval.expiresAtMs <= Date.now())) {
                             res.writeHead(400, { 'Content-Type': 'application/json' });
                             res.end(JSON.stringify({ success: false, error: 'no pending approval for this task' }));
                             return;
@@ -1310,6 +1321,13 @@ function startHttpServer() {
                             res.end(JSON.stringify({ success: false, error: 'approval resolution already in flight' }));
                             return;
                         }
+                        const pending = entry.pendingApproval;
+                        if (body.approvalId !== undefined && body.approvalId !== pending.id) {
+                            res.writeHead(409, { 'Content-Type': 'application/json' });
+                            res.end(JSON.stringify({ success: false, error: 'Approval is stale' }));
+                            return;
+                        }
+                        phase2.auditTaskApproval(entry, pending, 'requested-' + decision);
                         entry.approvalResolutionInFlight = true;
                         const approvalId = entry.pendingApproval.id;
                         const kind = entry.pendingApproval.kind || 'plugin';
@@ -1342,7 +1360,8 @@ function startHttpServer() {
                                 }
                             }
                             if (!resolvedOk) throw lastErr || new Error('approval resolve failed');
-                            entry.pendingApproval = null; // 回执成功后清除
+                            if (entry.pendingApproval === pending) entry.pendingApproval = null;
+                            phase2.auditTaskApproval(entry, pending, decision);
                             console.log(`[Bridge] Task ${taskId} approval resolved: ${decision} (${kind} id=${approvalId})`);
                             res.writeHead(200, { 'Content-Type': 'application/json' });
                             res.end(JSON.stringify({ success: true, task_id: taskId, decision }));
@@ -1834,7 +1853,7 @@ function startHttpServer() {
         }
 
         res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Not found. Use /search?q=, /compile_latex, /generate_office, /extract_pdf, /task[/{id}[/cancel|/approve]], or /health' }));
+        res.end(JSON.stringify({ success: false, error: 'Not found. Use /v1/, /search?q=, /compile_latex, /generate_office, /extract_pdf, /task[/{id}[/cancel|/approve]], or /health' }));
     });
 
     // Bound the HTTP parser independently from the long-running Gateway/Python work.

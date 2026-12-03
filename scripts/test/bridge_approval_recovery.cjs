@@ -120,6 +120,7 @@ async function startBridge(mode) {
     const bridgePath = path.join(bridgeDir, 'openclaw_bridge.js');
     fs.writeFileSync(path.join(bridgeDir, 'package.json'), JSON.stringify({ type: 'module' }));
     fs.copyFileSync(BRIDGE_SOURCE, bridgePath);
+    fs.copyFileSync(path.join(path.dirname(BRIDGE_SOURCE), 'phase2-authority.mjs'), path.join(bridgeDir, 'phase2-authority.mjs'));
     const port = 19000 + Math.floor(Math.random() * 1000);
     const child = spawn(process.execPath, [bridgePath], {
         cwd: ROOT,

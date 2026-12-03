@@ -108,6 +108,7 @@ Copy-Tree $BuildDir $OutDir
 # ── 4. 拷贝桥接 ──
 Write-Host "`n── 桥接层 ──"
 Copy-Tree (Join-Path $ProjectDir "openclaw_bridge.js") (Join-Path $OutDir "bridge")
+Copy-Tree (Join-Path $ProjectDir "phase2-authority.mjs") (Join-Path $OutDir "bridge")
 # openclaw npm 包（桥接运行依赖，目标机免全局安装）
 if (-not $SkipOpenClaw) {
     $openClawPackage = Resolve-OpenClawPackage $OpenClawSource

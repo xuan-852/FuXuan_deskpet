@@ -12,6 +12,7 @@ public partial class ChatManager
     {
         // ★ 成本熔断：每次用户消息的工具循环开始时重置「openclaw_task 致命失败」标记
         _openclawTaskFatalSeen = false;
+        int generation = _requestGeneration;
 
         for (int round = 0; round <= MAX_TOOL_ROUNDS; round++)
         {
@@ -72,7 +73,8 @@ public partial class ChatManager
                         hadError = true;
                         _streamCompleted = true;
                         finished = true;
-                    }));
+                    }, cancelled: () => _abortRequested || generation != _requestGeneration));
+            if (_abortRequested || generation != _requestGeneration) yield break;
 
             if (!finished) _streamCompleted = true; // 超时保护
 
@@ -216,6 +218,7 @@ public partial class ChatManager
                     Debug.Log($"[ChatManager] ✅ 用户已确认: {call.name}");
                 }
 
+                if (_abortRequested || generation != _requestGeneration) yield break;
                 if (toolInvoker && toolInvoker.IsCoroutineTool(call.name))
                 {
                     // ★ 看门狗全程有效（不归零 _requestStartTime），卡死时自动超时

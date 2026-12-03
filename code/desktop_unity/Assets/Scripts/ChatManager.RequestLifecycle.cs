@@ -16,13 +16,36 @@ public partial class ChatManager
         SendMessageInternal(text, onUpdate, QualityTelemetry.CurrentCaseId);
     }
 
+    public void SendUserMessage(string text, Action onUpdate)
+    {
+        if (BridgeRuntime.Instance is BridgeRuntime runtime)
+            runtime.SubmitUserMessage(text, onUpdate);
+        else SendMessage(text, onUpdate);
+    }
+
+    internal void ReportBridgeSendFailure(string message)
+    {
+        _lastError = message;
+        OnRequestError?.Invoke(message);
+    }
+
+    public void StopUserRequest()
+    {
+        if (BridgeRuntime.Instance is BridgeRuntime runtime) runtime.Control("stop");
+        else CancelCurrentRequest();
+    }
+
     public bool CancelCurrentRequest()
     {
         if (!_isWaiting) return false;
         _abortRequested = true;
+        if (ToolConfirmManager.HasPending) ToolConfirmManager.CancelPending();
         _requestGeneration++;
         _isWaiting = false;
         _requestStartTime = 0f;
+        _isSentenceAnimating = false;
+        _streamCompleted = true;
+        CurrentSentence = "";
         _messageQueue.Clear();
         if (_activeRequestCoroutine != null)
         {
@@ -31,7 +54,6 @@ public partial class ChatManager
         }
         _lastError = "本次回复已停止";
         SetRequestStatus("已停止", RequestStage.Cancelled);
-        OnRequestError?.Invoke("⏹ 已停止本次回复");
         _onUpdate?.Invoke();
         return true;
     }
@@ -78,6 +100,7 @@ public partial class ChatManager
         TrimHistory(); // 裁剪旧历史，防止 token 无限增长
         _isWaiting = true;
         _lastReply = "";
+        _fullReplyText = "";
         _lastError = "";
         _replyPublished = false;
         _abortRequested = false; // 重置中止标志，允许新的请求

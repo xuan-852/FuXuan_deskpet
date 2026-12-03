@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Text;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -45,6 +46,52 @@ public static class OpenClawBridge
     }
 
     private static string BridgeToken => ConfiguredBridgeToken;
+
+    internal static bool TryGetPhase2Connection(out Phase2Connection connection)
+    {
+        connection = null;
+        string testUrl = Environment.GetEnvironmentVariable("FU_XUAN_PHASE2_TEST_URL");
+        string url = BASE_URL;
+        if (ChatManager.IsTestMode)
+        {
+            if (!Uri.TryCreate(testUrl, UriKind.Absolute, out var testUri) || testUri.Host != "127.0.0.1" ||
+                testUri.Scheme != "http" || testUri.Port == 19876) return false;
+            url = testUri.GetLeftPart(UriPartial.Authority);
+        }
+        string token = ConfiguredBridgeToken;
+        if (string.IsNullOrWhiteSpace(token)) return false;
+        connection = new Phase2Connection(url, token);
+        return true;
+    }
+
+    internal sealed class Phase2Connection
+    {
+        private readonly string _url, _token;
+
+        internal Phase2Connection(string url, string token)
+        {
+            _url = url;
+            _token = token;
+        }
+
+        internal IEnumerator Request(string method, string path, string json, Action<int, JObject> receive)
+        {
+            using var req = new UnityWebRequest(_url + path, method);
+            req.downloadHandler = new DownloadHandlerBuffer();
+            req.redirectLimit = 0;
+            req.timeout = 2;
+            req.SetRequestHeader("x-bridge-token", _token);
+            if (json != null)
+            {
+                req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(json));
+                req.SetRequestHeader("Content-Type", "application/json; charset=utf-8");
+            }
+            yield return req.SendWebRequest();
+            JObject payload = null;
+            try { payload = JObject.Parse(req.downloadHandler.text); } catch (Newtonsoft.Json.JsonException) { }
+            receive((int)req.responseCode, payload);
+        }
+    }
 
     /// <summary>桥接服务器是否可用（最近一次健康检查结果）</summary>
     public static bool IsAvailable { get; private set; } = false;

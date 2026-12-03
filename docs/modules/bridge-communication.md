@@ -147,3 +147,11 @@ C# (OpenClawBridge.cs) --HTTP JSON, x-bridge-token--> openclaw_bridge.js (:19876
 - `OPENCLAW_NODE_MODULES` 支持包根目录和 `node_modules` 父目录；LaTeX 默认输出跟随 `FU_XUAN_DATA/Documents`，不再固定到 D 盘。
 - 安装包服务 wrapper 固定使用内置 Node.js 与 OpenClaw 包根目录，不回退到机器 PATH；安装/升级会校验服务启动与健康状态，并拒绝 Bridge/Gateway 令牌复用；C# 首次启动可读取用户级环境变量。
 - 本轮验证：`node --check`、full-access `build.ps1 -Quick`、便携目录重打包、隔离端口 `/health` 和 Inno 编译/静默安装卸载均通过。
+
+## Phase 2A 三端权威
+
+- `/v1/world-state` 覆写内存快照，校验 v1 结构和 500 UTF-8 字节上限。快照五秒失效。Unity 仅在本地许可开启后发布，撤回通过 P0 控制清空在途发布和桥接读面。原始图像及本地 OCR 内容保留在采集端。
+- `/v1/control` 对抓取、急停、隐私撤回和用户显式交互递增 Epoch。单次提交中撤销旧轮、废弃挂起审批并停止当前任务，Gateway 取消与 Unity 收束各自在已有线路执行。旧 Epoch 的回复和决定不能重新取得控制。
+- `/v1/session` 与 `/v1/events` 由 Bridge 保持有界会话和流式视图。唯一有效的 `/v1/runtime` Unity 租约复用现有用户对话执行器。快照、回眸和抓取沿用本地快路径，HTTP 同步由独立协程完成。
+- `/v1/memory` 提供长期条目的查看、编辑和删除。带版本的写入由 Bridge 提交。并发时保留服务端更新或删除以及 Unity 新增的不同 ID。配置了桥接的 Unity 在服务暂离期间保留待写改动于运行内存。审批审计记录 ID、Epoch、工具名和决议。
+- `node scripts/test/bridge_phase2.cjs` 使用隔离端口和合成输入覆盖认证、超限、撤权、过期、跨端打断、记忆版本和审批状态。
