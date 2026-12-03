@@ -8,6 +8,8 @@ public partial class Model3DRenderer
     private DesktopPerceptionService _desktopPerception;
     private bool _ambientOptIn, _ambientObserving;
     private long _lastAmbientHotspot;
+    private string _lastForegroundSignature;
+    private double _nextWindowNoticeAt;
     private Vector2 _focusStagePoint;
     private ScreenHotspot? _phase1aSynthetic;
     private double _phase1aSyntheticUntil;
@@ -21,17 +23,46 @@ public partial class Model3DRenderer
         else
             _desktopPerception.SetViewport(Screen.width, Screen.height, allowRadar);
 
+        WorldStateSnapshot world = _desktopPerception.Latest;
         var bridge = BridgeRuntime.Instance;
         bridge?.ObserveGrab(_pet.isDragging);
-        bridge?.Offer(_desktopPerception.Latest, _ambientOptIn);
+        bridge?.Offer(world, _ambientOptIn);
+
+        if (world != null && !ChatManager.IsTestMode)
+            UpdateAmbientPointerGaze(world);
 
         if (!_ambientObserving) return;
         if (!_screenAttention.Observing) { _ambientObserving = false; return; }
         if (ChatManager.IsTestMode && Time.realtimeSinceStartupAsDouble < _phase1aSyntheticUntil) return;
-        if (!allowRadar || !CanObserveAmbient(_desktopPerception.Latest))
-            CancelAmbientObservation("local radar opportunity closed");
+        if ((!allowRadar && _lastForegroundSignature == null) || !CanObserveNonRadar(world))
+            CancelAmbientObservation("local perception opportunity closed");
 #endif
     }
+
+    private void UpdateAmbientPointerGaze(WorldStateSnapshot world)
+    {
+        if (_lookAtController == null || _screenAttention == null) return;
+        if (world.PrivacyProtected || world.InputRhythm.InFlow || _screenAttention.Busy || DialogueOwnsAttention ||
+            (_motion != null && _motion.HasPhysicalControl))
+        {
+            return;
+        }
+        if (!world.Geometry.Valid) return;
+
+        // 3号鼠标节律（零像素元数据）：空闲/非心流期让视线自然跟随鼠标位置
+        var cursorCell = new DesktopRect(
+            world.InputRhythm.CursorX, world.InputRhythm.CursorY,
+            world.InputRhythm.CursorX + 1, world.InputRhythm.CursorY + 1);
+        if (world.Geometry.TryStageCenter(cursorCell, out int sx, out int sy))
+        {
+            float nx = Mathf.Clamp((sx / (float)Mathf.Max(1, Screen.width) - 0.5f) * 2f, -1f, 1f);
+            float ny = Mathf.Clamp((0.5f - sy / (float)Mathf.Max(1, Screen.height)) * 2f, -1f, 1f);
+            _lookAtController.SetGazeTarget(nx, ny);
+        }
+    }
+
+    private static bool CanObserveNonRadar(WorldStateSnapshot state) => state != null && !state.PrivacyProtected &&
+        !state.InputRhythm.InFlow && (DateTime.UtcNow - state.TimestampUtc).TotalSeconds <= 1.5;
 
     private static bool CanObserveAmbient(WorldStateSnapshot state) => state != null && !state.PrivacyProtected &&
         !state.RadarPaused && !state.InputRhythm.InFlow && (DateTime.UtcNow - state.TimestampUtc).TotalSeconds <= 1;
@@ -46,7 +77,32 @@ public partial class Model3DRenderer
             if (canObserve && now < synthetic.ExpiresAt) { hit = synthetic; return true; }
         }
         WorldStateSnapshot state = _desktopPerception?.Latest;
-        if (!_ambientOptIn || state == null) return false;
+        if (state == null) return false;
+
+        // 1号前台窗口切换跃迁（无需按 F7 也能自然看一眼新切出的窗口）
+        if (state.ForegroundApp.HasValue)
+        {
+            string sig = $"{state.ForegroundApp.Value.Process}|{state.ForegroundApp.Value.Title}";
+            if (_lastForegroundSignature != null && sig != _lastForegroundSignature &&
+                canObserve && CanObserveNonRadar(state) && now >= _nextWindowNoticeAt &&
+                state.VisibleWindows.Count > 0)
+            {
+                _lastForegroundSignature = sig;
+                _nextWindowNoticeAt = now + 4.5;
+                _perchNovelty = true;
+                DesktopRect win = state.VisibleWindows[0].Stage;
+                if (win.Width > 0 && win.Height > 0)
+                {
+                    int wx = Mathf.Clamp((win.Left + win.Right) / 2, 0, Mathf.Max(1, Screen.width - 1));
+                    int wy = Mathf.Clamp((win.Top + win.Bottom) / 2, 0, Mathf.Max(1, Screen.height - 1));
+                    hit = MakeAmbientHotspot(wx, wy, 0.35, now);
+                    return true;
+                }
+            }
+            _lastForegroundSignature = sig;
+        }
+
+        if (!_ambientOptIn) return false;
         long newest = _lastAmbientHotspot;
         double greatestArea = 0;
         foreach (var hotspot in state.RadarHotspots)

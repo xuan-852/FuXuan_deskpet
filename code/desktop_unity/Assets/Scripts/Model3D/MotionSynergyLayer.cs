@@ -162,26 +162,26 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
         // 1. Contrapposto S-curve + non-periodic calm weight shift (gated by Basal Ganglia)
         if (_contrappostoGate > 0.01f)
         {
-            float slowDrift = Mathf.Sin(_clock * 0.41f) * 0.6f + Mathf.Sin(_clock * 0.19f + 1.1f) * 0.4f;
-            float shiftBias = (0.65f + 0.35f * slowDrift) * _contrappostoGate;
-            frame.AddWorldRotation(HumanBodyBones.Hips, forward, 3.2f * shiftBias);
-            frame.AddWorldRotation(HumanBodyBones.Spine, forward, -1.8f * shiftBias);
-            frame.AddWorldRotation(HumanBodyBones.Chest, forward, -1.6f * shiftBias);
-            frame.AddWorldRotation(HumanBodyBones.LeftUpperLeg, forward, -2.4f * shiftBias);
-            frame.AddWorldRotation(HumanBodyBones.RightUpperLeg, forward, 1.8f * shiftBias);
-            frame.AddWorldRotation(HumanBodyBones.LeftLowerLeg, right, 3.0f * Mathf.Max(0f, shiftBias));
+            float slowDrift = Mathf.Sin(_clock * 0.45f) * 0.6f + Mathf.Sin(_clock * 0.21f + 1.1f) * 0.4f;
+            float shiftBias = (0.70f + 0.30f * slowDrift) * _contrappostoGate;
+            frame.AddWorldRotation(HumanBodyBones.Hips, forward, 4.2f * shiftBias);
+            frame.AddWorldRotation(HumanBodyBones.Spine, forward, -2.2f * shiftBias);
+            frame.AddWorldRotation(HumanBodyBones.Chest, forward, -2.0f * shiftBias);
+            frame.AddWorldRotation(HumanBodyBones.LeftUpperLeg, forward, -3.0f * shiftBias);
+            frame.AddWorldRotation(HumanBodyBones.RightUpperLeg, forward, 2.2f * shiftBias);
+            frame.AddWorldRotation(HumanBodyBones.LeftLowerLeg, right, 3.6f * Mathf.Max(0f, shiftBias));
         }
 
         // 2. Subtle clavicle/shoulder & wrist follow-through modulated by LabanEffort
         if (_upperGate > 0.01f)
         {
-            float flow = 1f - 0.55f * _effort.Boundness;
-            float breath = Mathf.Sin(_clock * 1.32f) * 0.65f + Mathf.Sin(_clock * 0.47f + 0.6f) * 0.35f;
-            float shoulderDrop = (1.8f + 1.1f * breath) * flow * _upperGate;
+            float flow = 1f - 0.50f * _effort.Boundness;
+            float breath = Mathf.Sin(_clock * 1.42f) * 0.65f + Mathf.Sin(_clock * 0.51f + 0.6f) * 0.35f;
+            float shoulderDrop = (2.4f + 1.4f * breath) * flow * _upperGate;
             frame.AddWorldRotation(HumanBodyBones.LeftShoulder, forward, shoulderDrop);
             frame.AddWorldRotation(HumanBodyBones.RightShoulder, forward, -shoulderDrop);
-            frame.AddWorldRotation(HumanBodyBones.LeftHand, right, (3.5f + 2.5f * breath) * flow * _upperGate);
-            frame.AddWorldRotation(HumanBodyBones.RightHand, right, (3.0f - 2.0f * breath) * flow * _upperGate);
+            frame.AddWorldRotation(HumanBodyBones.LeftHand, right, (4.5f + 3.2f * breath) * flow * _upperGate);
+            frame.AddWorldRotation(HumanBodyBones.RightHand, right, (3.8f - 2.6f * breath) * flow * _upperGate);
         }
 
         // 3. Anti-T-Pose GuardedFold during mouse pickup/suspension

@@ -1182,6 +1182,11 @@ function startHttpServer() {
             return;
         }
         const path = u.pathname;
+        if (path === '/app') {
+            res.writeHead(302, { Location: '/app/' });
+            res.end();
+            return;
+        }
         if (path.startsWith('/app/')) {
             serveFrontend(req, res, path);
             return;
