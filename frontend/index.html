@@ -82,13 +82,16 @@
                 <rect x="4" y="4" width="16" height="16" rx="3" />
                 <path d="M9 12l2 2 4-4" />
               </svg>
-              <span>便签提醒</span>
+              <span>任务进度</span>
             </button>
             <button class="nav-item" data-view="report">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4 19h16M7 15v-4M12 15V7M17 15v-6" />
               </svg>
               <span>今日玉兆</span>
+            </button>
+            <button class="nav-item" data-view="memory">
+              <span>长期记忆</span>
             </button>
             <button class="nav-item" data-view="settings">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -101,10 +104,6 @@
         </div>
 
         <div class="sidebar-footer">
-          <div class="mini-stat-row">
-            <span>动作小脑</span>
-            <span id="sidebar-brain-status" class="mini-stat-val">神经 V1</span>
-          </div>
           <div class="mini-stat-row">
             <span>当前气韵</span>
             <span id="sidebar-theme-name" class="mini-stat-val">星夜琉璃</span>
@@ -119,14 +118,16 @@
           <div id="chat-messages" class="chat-scroll"></div>
 
           <div class="composer-wrap">
+            <p id="chat-status" class="inline-status" role="status"></p>
             <div class="quick-chips">
               <button class="chip" data-prompt="帮我整理一下今天的工作重点">整理今日重点</button>
-              <button class="chip" data-prompt="发一个像素符玄表情包看看">像素表情包</button>
+              <button class="chip" id="btn-sticker">像素表情包</button>
               <button class="chip" data-prompt="提醒我 30 分钟后站起来活动一下">30 分钟后提醒</button>
-              <button class="chip" data-prompt="切到月白宣纸皮肤看看">切换清雅浅色</button>
+              <button class="chip" id="btn-light-skin">切换清雅浅色</button>
             </div>
             <div class="composer-box">
-              <textarea id="composer-input" class="composer-input" rows="1" placeholder="向符玄交代事宜，回车发送，Shift+Enter 换行…"></textarea>
+              <textarea id="composer-input" class="composer-input" rows="1" maxlength="4000" placeholder="向符玄交代事宜，回车发送，Shift+Enter 换行…"></textarea>
+              <button id="btn-stop" class="toggle-btn" hidden>停止</button>
               <button id="btn-send" class="send-btn" title="发送" aria-label="发送">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <line x1="22" y1="2" x2="11" y2="13" />
@@ -166,31 +167,11 @@
         <!-- 3. Reminders View -->
         <section id="view-reminders" class="view-panel">
           <div class="subview-scroll">
-            <div class="subview-header">
-              <h2>便签与待办</h2>
-              <p>清雅克制的桌面提醒，重要事项由符玄按分寸轻声提示。</p>
-            </div>
-            <div class="card">
-              <div class="card-title"><span>当前待办</span></div>
-              <div class="list-item">
-                <div>
-                  <strong style="font-size:13.5px;">验收系统 2 WebView2 轻玻璃态前端与七套皮肤</strong>
-                  <div style="font-size:12px;color:var(--text-muted);">优先检查清晰度、对比度与边角氛围克制感</div>
-                </div>
-                <span class="status-pill">进行中</span>
-              </div>
-              <div class="list-item">
-                <div>
-                  <strong style="font-size:13.5px;">同步 BlueLake 3D 回眸标杆实机复验</strong>
-                  <div style="font-size:12px;color:var(--text-muted);">动作与前端双线并行，互不改同一文件</div>
-                </div>
-                <span class="status-pill">已交棒</span>
-              </div>
-            </div>
+            <div class="subview-header"><h2>任务进度</h2></div>
+            <div id="task-cards" class="bridge-card-list" hidden></div>
           </div>
         </section>
 
-        <!-- 4. Report View -->
         <section id="view-report" class="view-panel">
           <div class="subview-scroll">
             <div class="subview-header">
@@ -206,14 +187,16 @@
                 </div>
                 <span id="report-bridge-badge" class="status-pill">检测中</span>
               </div>
-              <div class="setting-row">
-                <div class="setting-info">
-                  <strong>3D 动作小脑底座</strong>
-                  <span>V1（12D）随包可用 · V2（18D）实机 3/3 跑通</span>
-                </div>
-                <span class="status-pill">健康</span>
-              </div>
             </div>
+          </div>
+        </section>
+
+        <section id="view-memory" class="view-panel">
+          <div class="subview-scroll">
+            <div class="subview-header"><h2>长期记忆</h2></div>
+            <button type="button" id="btn-refresh-memory" class="toggle-btn">刷新</button>
+            <p id="memory-feedback" class="inline-status" role="status"></p>
+            <div id="memory-list" class="bridge-card-list"></div>
           </div>
         </section>
 
@@ -228,24 +211,10 @@
               <div class="card-title"><span>伴侣行为与显示</span></div>
               <div class="setting-row">
                 <div class="setting-info">
-                  <strong>动作小脑模式</strong>
-                  <span>在 ONNX 神经小脑与经典 M4 之间平滑切换</span>
-                </div>
-                <button id="btn-brain-toggle" class="toggle-btn">神经小脑 (开)</button>
-              </div>
-              <div class="setting-row">
-                <div class="setting-info">
                   <strong>背景氛围动效</strong>
                   <span>星轨微光、节令飘落与角落纹样呼吸（后台自动休眠）</span>
                 </div>
                 <button id="btn-motion-toggle" class="toggle-btn">动态氛围 (开)</button>
-              </div>
-              <div class="setting-row">
-                <div class="setting-info">
-                  <strong>专注免打扰模式</strong>
-                  <span>写代码或全屏游戏时安静守候，不主动弹气泡</span>
-                </div>
-                <button id="btn-focus-toggle" class="toggle-btn muted">未开启</button>
               </div>
               <div class="setting-row">
                 <div class="setting-info">
@@ -261,6 +230,13 @@
     </div>
   </div>
 
+  <dialog id="tool-approval" class="bridge-dialog" aria-labelledby="approval-title">
+    <h2 id="approval-title">允许这次操作？</h2>
+    <p id="approval-detail"></p>
+    <p id="approval-error" class="inline-status" role="status"></p>
+    <button type="button" id="approval-deny" class="toggle-btn" autofocus>拒绝</button>
+    <button type="button" id="approval-allow" class="toggle-btn">仅允许一次</button>
+  </dialog>
   <script src="./ambient.js"></script>
   <script src="./app.js"></script>
 </body>

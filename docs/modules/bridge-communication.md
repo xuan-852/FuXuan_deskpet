@@ -155,3 +155,9 @@ C# (OpenClawBridge.cs) --HTTP JSON, x-bridge-token--> openclaw_bridge.js (:19876
 - `/v1/session` 与 `/v1/events` 由 Bridge 保持有界会话和流式视图。唯一有效的 `/v1/runtime` Unity 租约复用现有用户对话执行器。快照、回眸和抓取沿用本地快路径，HTTP 同步由独立协程完成。
 - `/v1/memory` 提供长期条目的查看、编辑和删除。带版本的写入由 Bridge 提交。并发时保留服务端更新或删除以及 Unity 新增的不同 ID。配置了桥接的 Unity 在服务暂离期间保留待写改动于运行内存。审批审计记录 ID、Epoch、工具名和决议。
 - `node scripts/test/bridge_phase2.cjs` 使用隔离端口和合成输入覆盖认证、超限、撤权、过期、跨端打断、记忆版本和审批状态。
+
+## Phase 2B WebView2
+
+- `frontend/launch_app.ps1` 启动原生 WebView2 宿主，开发机缺少程序时由 Visual Studio MSBuild 构建。宿主只允许加载本机 `/app/`，并为明确列出的业务路由加鉴权头。Bridge 和宿主的本机通信绕开 Windows 系统代理，前端代码只读取业务数据。[WebView2 请求拦截文档](https://learn.microsoft.com/en-us/microsoft-edge/webview2/how-to/webresourcerequested)
+- Web 前端从流式会话更新消息，调用同一个停止入口，复用现有 Gateway 任务状态和审批回执，并通过带版本的接口编辑长期记忆。被拒绝的在途任务结束，口型与气泡随跨端打断收束。
+- `node scripts/test/bridge_phase2_desktop.cjs <Player.exe> <宿主或Edge.exe> <验收目录> [--edge]` 使用本机隔离账号数据和合成 Gateway 验证对话回包、打断、任务审批和记忆更新。Edge 模式用于核验页面及实际 Windows Player 闭环。原生宿主编译通过，当前自动验收会话中 WebView2 控制器初始化返回 `0x8000FFFF`。

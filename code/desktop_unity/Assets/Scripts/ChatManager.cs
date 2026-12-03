@@ -190,8 +190,8 @@ public partial class ChatManager : MonoBehaviour
     private int _toolRound = 0;
 
     // ---- 消息队列：等待时输入不会丢 ----
-    private Queue<(string text, System.Action onUpdate, string caseId)> _messageQueue
-        = new Queue<(string, System.Action, string)>();
+    private Queue<(string text, System.Action onUpdate, string caseId, bool explicitTurn)> _messageQueue
+        = new Queue<(string, System.Action, string, bool)>();
 
     // Capture the case at request start. The inbox may advance to the next case
     // while a cloud/tool request is still completing.
@@ -383,7 +383,7 @@ public partial class ChatManager : MonoBehaviour
         if (_messageQueue.Count > 0)
         {
             var next = _messageQueue.Dequeue();
-            SendMessageInternal(next.text, next.onUpdate, next.caseId);
+            SendMessageInternal(next.text, next.onUpdate, next.caseId, next.explicitTurn);
         }
 
         // 失败请求不触发反思、人格演化和知识库后台检索，避免把失败状态写成有效交互。
@@ -423,7 +423,7 @@ public partial class ChatManager : MonoBehaviour
     private IEnumerator DoOllamaOnlyReply()
     {
         string userMessage = GetLastUserMessage();
-        if (LocalToolRouter.IsExplicitBodyRequest(userMessage))
+        if (ToolAccessGranted && LocalToolRouter.IsExplicitBodyRequest(userMessage))
         {
             // 明确身体请求先走确定性认证路由；聊天模型不可用时也能执行真实技能。
             // 仍复用原有白名单、参数加固和 ToolCallInvoker，不开放原始参数入口。
@@ -490,7 +490,7 @@ public partial class ChatManager : MonoBehaviour
 
         // 本地模型不直接接收 65 个 Function Calling schema。
         // 先用轻量模型分类，再按意图注入小型术式目录，减少上下文和误调用。
-        if (toolInvoker != null && LocalLLMAgentService.Instance != null
+        if (ToolAccessGranted && toolInvoker != null && LocalLLMAgentService.Instance != null
             && LocalLLMAgentService.Instance.CanProcess)
         {
             LocalLLMAgentService.IntentResult intent = new LocalLLMAgentService.IntentResult
@@ -593,7 +593,7 @@ public partial class ChatManager : MonoBehaviour
                                 result => localToolResult = result));
                             localToolResult = localToolResult ?? "❌ 本地术式没有返回结果";
                             localToolContext = "术式：「" + plan.ToolName + "」\n"
-                                + ToolResultBudget.Compact(plan.ToolName, localToolResult);
+                                + FormatToolContext(plan.ToolName, localToolResult);
                         }
                     }
                 }
@@ -639,6 +639,11 @@ public partial class ChatManager : MonoBehaviour
     /// </summary>
     private IEnumerator ExecuteLocalPlannedToolCoroutine(LocalToolPlan plan, System.Action<string> onResult)
     {
+        if (!ToolAccessGranted)
+        {
+            onResult?.Invoke("当前轮次仅允许文字回复。");
+            yield break;
+        }
         string result;
         if (toolInvoker == null || !toolInvoker.IsCoroutineTool(plan.ToolName))
         {
@@ -673,12 +678,11 @@ public partial class ChatManager : MonoBehaviour
 
         }
 
+        if (_abortRequested || !ToolAccessGranted) yield break;
         yield return StartCoroutine(toolInvoker.ExecuteCoroutine(plan.ToolName, plan.ArgumentsJson));
         if (_abortRequested) yield break;
         result = toolInvoker.GetCoroutineResult() ?? "❌ 本地术式没有返回结果";
-        Debug.Log($"[ChatManager] 🧭 本地术式结果: {plan.ToolName} → {ToolHelpers.SanitizeLogValue(plan.ToolName, result)}");
-        OnToolResult?.Invoke(plan.ToolName, result);
-        RecordMemoryForTool(plan.ToolName, plan.ArgumentsJson, result);
+        ReportToolResult(plan.ToolName, plan.ArgumentsJson, result);
         onResult?.Invoke(result);
     }
 
@@ -727,7 +731,7 @@ public partial class ChatManager : MonoBehaviour
             if (_messageQueue.Count > 0)
             {
                 var next = _messageQueue.Dequeue();
-                SendMessage(next.text, next.onUpdate);
+                SendMessageInternal(next.text, next.onUpdate, next.caseId, next.explicitTurn);
             }
             return;
         }
@@ -1139,7 +1143,7 @@ public partial class ChatManager : MonoBehaviour
 
         // 成功：先做零 Token 人设护栏，再加入历史和遥测，保证 UI/复核看到的是最终文本
         fallbackReply = LocalReplyPostProcessor.Process(fallbackReply, userMessage);
-        _history.Add(new Entry { role = "assistant", content = fallbackReply });
+        _history.Add(new Entry { role = "assistant", content = _sawPrivateToolData ? "已回答授权读取的内容。" : fallbackReply });
         // ★ 清洗后再赋值，避免 markdown/表情标记泄漏到 UI
         _lastReply = CleanDisplayText(fallbackReply);
         _fullReplyText = _lastReply;

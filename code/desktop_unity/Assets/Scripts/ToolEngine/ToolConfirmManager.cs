@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.IO;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 
@@ -124,6 +125,23 @@ public static class ToolConfirmManager
     private static void Finish(bool confirmed)
     {
         if (!HasPending) return;
+        if (!_bridgeOwned && !ChatManager.IsTestMode && ToolRegistry.IsDangerous(PendingTool))
+        {
+            try
+            {
+                Directory.CreateDirectory(DataPathConfig.DataRoot);
+                var row = new JObject { ["at"] = DateTime.UtcNow.ToString("O"),
+                    ["id"] = Guid.NewGuid().ToString("N"), ["tool"] = PendingTool,
+                    ["outcome"] = confirmed ? "allowed" : "denied", ["origin"] = "unity-offline" };
+                File.AppendAllText(Path.Combine(DataPathConfig.DataRoot, "phase2-approval-audit.jsonl"),
+                    row.ToString(Newtonsoft.Json.Formatting.None) + "\n");
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                confirmed = false;
+                Debug.LogWarning("[ToolConfirmManager] 审计未写入，审批已拒绝。");
+            }
+        }
         ++_requestGeneration;
         _bridgeOwned = false;
         _bridgeApprovalId = null;

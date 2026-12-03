@@ -36,6 +36,7 @@ async function run() {
     const url = 'http://127.0.0.1:' + port;
     async function call(method, route, body, status = 200, auth = true) {
         if (route === '/v1/runtime' || route === '/v1/runtime/reply') body = { workerId, ...body };
+        if (route === '/v1/runtime/reply') body = { sensitive: false, ...body };
         const response = await fetch(url + route, { method, headers: {
             'content-type': 'application/json', ...(auth ? { 'x-bridge-token': token } : {}),
         }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -72,6 +73,7 @@ async function run() {
         assert.equal(current.snapshot.foregroundApp[0], 'synthetic');
 
         await call('POST', '/v1/session', { text: 'autonomous text', origin: 'autonomous' }, 400);
+        await call('POST', '/v1/session', { text: '长'.repeat(4001), origin: 'webview' }, 400);
         await call('POST', '/v1/session', { text: 'explicit operator', origin: 'webview' }, 503);
         await call('POST', '/v1/runtime', { grabActive: false });
         const stream = new AbortController();
@@ -85,7 +87,8 @@ async function run() {
 
         const { turn } = await call('POST', '/v1/session', { text: 'explicit operator', origin: 'webview' }, 201);
         assert.equal((await call('POST', '/v1/runtime', { grabActive: false })).turn.id, turn.id);
-        await call('POST', '/v1/runtime/reply', { id: turn.id, epoch: turn.epoch, reply: '逐步回应', status: 'running' });
+        await call('POST', '/v1/runtime/reply', { id: turn.id, epoch: turn.epoch, reply: '逐步回应',
+            status: 'running', sensitive: true });
         const { approval } = await call('POST', '/v1/runtime/approval', {
             turnId: turn.id, epoch: turn.epoch, tool: 'file_example', description: '合成测试',
         }, 201);
@@ -100,6 +103,7 @@ async function run() {
         await call('POST', '/v1/runtime/reply', { id: turn.id, epoch: turn.epoch, reply: '不应出现', status: 'completed' }, 409);
         await call('POST', '/v1/approvals/' + approval.id, { allow: true }, 409);
         assert.equal((await call('GET', '/v1/session')).turns[0].status, 'interrupted');
+        assert.equal((await call('GET', '/v1/session')).turns[0].reply, '');
         stream.abort();
 
         await call('POST', '/v1/runtime', { grabActive: true });

@@ -160,6 +160,8 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
     function advance(reason, origin, priority) {
         // All mutations, stream invalidation and task cancellation happen in this event-loop turn.
         control = { epoch: control.epoch + 1, priority, reason, origin };
+        if (reason === 'privacy_revoked')
+            for (const turn of turns) if (turn.sensitive) turn.reply = '';
         retire('interrupted');
         for (const task of taskStore.values()) {
             if (activeTask(task)) cancelTask(task.id);
@@ -271,13 +273,15 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
 
         if (path === '/v1/runtime/reply' && method === 'POST') {
             const body = await readJson(req, 128 * 1024);
-            demand(exact(body, ['id', 'epoch', 'reply', 'status', 'workerId']) &&
+            demand(exact(body, ['id', 'epoch', 'reply', 'status', 'workerId', 'sensitive']) &&
+                typeof body.sensitive === 'boolean' &&
                 isText(body.reply, maxReply) && ['running', 'completed', 'error'].includes(body.status),
                 400, 'Invalid reply update');
             demand(workerId === body.workerId, 409, 'Reply is from a stale DesktopPet worker');
             const turn = requireCurrent(body.id, body.epoch);
             demand(turn.status === 'running', 409, 'Turn has not been accepted');
             turn.reply = body.reply;
+            turn.sensitive ||= body.sensitive;
             if (body.status !== 'running') retire(body.status);
             publish();
             return send(res, 200, profile());
@@ -370,6 +374,7 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
     timer.unref();
 
     return {
+        taskEpoch() { return grabUntil <= now() ? control.epoch : null; },
         async handle(req, res, url) {
             try { await route(req, res, url); }
             catch (error) {

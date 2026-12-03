@@ -431,6 +431,14 @@ public class FuXuanExpressionController : MonoBehaviour
         _speakUntil = Mathf.Max(_speakUntil, _clock + Mathf.Max(0.15f, duration));
     }
 
+    public void StopSpeaking()
+    {
+        _speakUntil = _clock;
+        _syllableQueue.Clear();
+        _syllableIndex = 0;
+        _syllableElapsed = 0f;
+    }
+
     public void SetExternalMorphFrame(string[] morphNames, float[] morphWeights, float weight)
     {
         _externalMorphTargets.Clear();

@@ -109,6 +109,13 @@ Copy-Tree $BuildDir $OutDir
 Write-Host "`n── 桥接层 ──"
 Copy-Tree (Join-Path $ProjectDir "openclaw_bridge.js") (Join-Path $OutDir "bridge")
 Copy-Tree (Join-Path $ProjectDir "phase2-authority.mjs") (Join-Path $OutDir "bridge")
+foreach ($asset in @("index.html", "app.js", "ambient.js", "launch_app.ps1", "assets", "styles")) {
+    Copy-Tree (Join-Path $RootDir "frontend\$asset") (Join-Path $OutDir "frontend")
+}
+$webViewHost = Join-Path $RootDir "frontend\host\bin\Release"
+if (Test-Path (Join-Path $webViewHost "FuXuan.WebView.exe")) {
+    Copy-Tree $webViewHost (Join-Path $OutDir "frontend\host\bin\Release")
+}
 # openclaw npm 包（桥接运行依赖，目标机免全局安装）
 if (-not $SkipOpenClaw) {
     $openClawPackage = Resolve-OpenClawPackage $OpenClawSource

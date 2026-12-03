@@ -123,39 +123,16 @@
     autoHoliday: true,
     ambientMotion: true,
     view: "chat",
-    brainNeural: true,
-    focusMode: false,
-    bridgeOnline: false,
     stickerIdx: 0,
     ambient: null,
-    messages: [
-      {
-        role: "assistant",
-        time: "01:45",
-        text: "法眼已开，新窗初成。比起先前那套拥挤的旧面板，如今这般清雅琉璃气象才配得上太卜司。有事直说便是。",
-      },
-      {
-        role: "user",
-        time: "01:46",
-        text: "帮我看看现在的皮肤切换和动态像素表情。",
-      },
-      {
-        role: "assistant",
-        time: "01:46",
-        text: "已为你备好 **星夜琉璃**、**月白宣纸** 与 **五套传统节令** 动态气韵背景；头像与动态表情包均已接回像素符玄。点击下方 `像素表情包` 可随时试看。",
-        sticker: { mood: "smug", caption: "尽在掌握", sub: "像素符玄 · 笃定" },
-      },
-    ],
+    messages: [],
+    activeTurn: null,
+    stream: null,
+    approval: null,
   };
 
-  function postNative(type, payload = {}) {
-    try {
-      if (window.chrome && window.chrome.webview) {
-        window.chrome.webview.postMessage({ type, ...payload });
-      }
-    } catch (_) {
-      // Standalone browser preview mode
-    }
+  function postNative(action) {
+    window.chrome?.webview?.postMessage(action);
   }
 
   function resolveAutoHoliday(now = new Date()) {
@@ -190,7 +167,6 @@
         localStorage.setItem("fuxuan_ui_theme", found.id);
       } catch (_) {}
     }
-    postNative("theme_changed", { theme: found.id });
   }
 
   function switchView(viewId) {
@@ -201,6 +177,7 @@
     document.querySelectorAll(".nav-item").forEach((n) => {
       n.classList.toggle("active", n.dataset.view === viewId);
     });
+    if (viewId === "memory") void refreshMemory();
   }
 
   function formatLiteMarkdown(text) {
@@ -216,8 +193,11 @@
 
   function renderMessages() {
     const container = document.getElementById("chat-messages");
+    const atBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 80;
+    const scrollTop = container.scrollTop;
     container.innerHTML = "";
-    for (const msg of state.messages) {
+    const rows = state.sticker ? [...state.messages, state.sticker] : state.messages;
+    for (const msg of rows) {
       const row = document.createElement("div");
       row.className = `msg-row ${msg.role}`;
       const avatarHtml = msg.role === "assistant"
@@ -242,13 +222,19 @@
             <span>${author}</span>
             <span>${msg.time}</span>
           </div>
-          <div class="msg-bubble">${formatLiteMarkdown(msg.text)}</div>
+          ${msg.text ? '<div class="msg-bubble">' + formatLiteMarkdown(msg.text) + '</div>' : ''}
           ${stickerHtml}
         </div>
       `;
+      if (msg.status) {
+        const status = document.createElement("small");
+        status.className = "inline-status";
+        status.textContent = msg.status;
+        row.querySelector(".msg-content-col").append(status);
+      }
       container.appendChild(row);
     }
-    container.scrollTop = container.scrollHeight;
+    container.scrollTop = atBottom ? container.scrollHeight : scrollTop;
   }
 
   function renderSkinGrids() {
@@ -291,82 +277,222 @@
     return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   }
 
-  function handleSend(rawText) {
+  function showSticker() {
+    const pick = PIXEL_STICKERS[state.stickerIdx++ % PIXEL_STICKERS.length];
+    state.sticker = { role: "assistant", time: nowHHMM(), text: pick.caption, sticker: pick };
+    renderMessages();
+  }
+
+  async function api(path, options = {}) {
+    if (location.protocol !== "http:" || location.hostname !== "127.0.0.1")
+      throw new Error("请通过符玄的 WebView2 窗口连接本地 Bridge。");
+    const { method = "GET", body, signal } = options;
+    const response = await fetch(path, {
+      method, signal, cache: "no-store",
+      headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const value = await response.json();
+    if (!response.ok || !value.success) throw new Error(value.error || "本地请求失败");
+    return value;
+  }
+
+  function setChatStatus(message) {
+    document.getElementById("chat-status").textContent = message;
+  }
+
+  async function handleSend(rawText) {
     const text = (rawText || "").trim();
     if (!text) return;
-    state.messages.push({ role: "user", time: nowHHMM(), text });
+    try {
+      await api("/v1/session", { method: "POST", body: { origin: "webview", text } });
+      setChatStatus("");
+    } catch (error) {
+      const input = document.getElementById("composer-input");
+      if (!input.value) input.value = text;
+      setChatStatus(error.message);
+    }
+  }
+
+  function applySession(session) {
+    state.activeTurn = session.activeId;
+    const statusText = { interrupted: "已打断", expired: "已超时", error: "生成失败" };
+    state.messages = session.turns.flatMap((turn) => {
+      const time = new Date(turn.createdAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+      const rows = [{ role: "user", time, text: turn.text }];
+      if (turn.reply || statusText[turn.status])
+        rows.push({ role: "assistant", time, text: turn.reply, status: statusText[turn.status] });
+      return rows;
+    });
+    document.getElementById("btn-stop").hidden = !state.activeTurn;
+    showBridgeStatus(session.unityReady ? "ready" : "no-unity");
     renderMessages();
+  }
 
-    // Instant in-app theme shortcut
-    if (text.includes("月白") || text.includes("浅色")) {
-      applyTheme("moonpaper");
-      state.messages.push({
-        role: "assistant",
-        time: nowHHMM(),
-        text: "已为你换上 **月白宣纸**。清雅留白，久看也不累眼。",
-      });
-      renderMessages();
-      return;
-    }
-    if (text.includes("新春") || text.includes("春节")) {
-      applyTheme("cn_new_year");
-      state.messages.push({
-        role: "assistant",
-        time: nowHHMM(),
-        text: "已切换至 **新春 · 朱砂鎏金**。暗朱砂配哑光金线，喜庆而不流俗。",
-      });
-      renderMessages();
-      return;
-    }
+  function showBridgeStatus(status) {
+    const ready = status === "ready";
+    const label = ready ? "太卜司在线" : status === "no-unity" ? "等待桌宠" : "未连接";
+    const detail = ready ? "本地会话已连通。" : status === "no-unity" ? "Bridge 在线，等待 DesktopPet 启动。" :
+      "请在 WebView2 窗口使用本地 Bridge。";
+    document.getElementById("bridge-dot").classList.toggle("offline", !ready);
+    document.getElementById("bridge-label").textContent = label;
+    document.getElementById("report-bridge-detail").textContent = detail;
+    document.getElementById("report-bridge-badge").textContent = label;
+  }
 
-    if (text.includes("表情包") || text.includes("像素")) {
-      const pick = PIXEL_STICKERS[state.stickerIdx % PIXEL_STICKERS.length];
-      state.stickerIdx++;
-      state.messages.push({
-        role: "assistant",
-        time: nowHHMM(),
-        text: `哼，既然想看，便赐你一枚 **${pick.caption}**。`,
-        sticker: pick,
-      });
-      renderMessages();
-      return;
+  async function connectSession() {
+    if (state.stream || document.hidden || location.protocol !== "http:") return;
+    const controller = new AbortController();
+    state.stream = controller;
+    try {
+      const response = await fetch("/v1/events", { signal: controller.signal, cache: "no-store" });
+      if (!response.ok || !response.body) throw new Error("本地流未连接");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let pending = "";
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          pending += decoder.decode(value, { stream: true });
+          let end;
+          while ((end = pending.indexOf("\n\n")) >= 0) {
+            const row = pending.slice(0, end);
+            pending = pending.slice(end + 2);
+            if (row.startsWith("data: ")) applySession(JSON.parse(row.slice(6)));
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    } catch (_) {
+      if (!controller.signal.aborted) showBridgeStatus("offline");
+    } finally {
+      if (state.stream === controller) state.stream = null;
     }
-
-    setTimeout(() => {
-      const reply = state.bridgeOnline
-        ? `已收到「${text}」。本地 OpenClaw 桥接在线，后续可直接接入实时任务流。`
-        : `已记下「${text}」。当前为轻玻璃态独立前端预览模式（本地桥接未启动），界面交互与七套气韵皮肤均可直接体验。`;
-      state.messages.push({ role: "assistant", time: nowHHMM(), text: reply });
-      renderMessages();
-    }, 240);
   }
 
   async function checkBridge() {
-    const dot = document.getElementById("bridge-dot");
-    const label = document.getElementById("bridge-label");
-    const detail = document.getElementById("report-bridge-detail");
-    const badge = document.getElementById("report-bridge-badge");
+    try { applySession(await api("/v1/session")); }
+    catch (_) { showBridgeStatus("offline"); }
+    void connectSession();
+  }
+
+  const taskStatus = { queued: "排队中", running: "执行中", done: "完成", error: "失败", cancelled: "已取消" };
+
+  function makeButton(label, onClick) {
+    const button = document.createElement("button");
+    button.className = "toggle-btn";
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  async function refreshTasksAndApprovals() {
+    if (document.hidden || location.protocol !== "http:" || state.refreshing) return;
+    state.refreshing = true;
     try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 1400);
-      const res = await fetch("http://127.0.0.1:19876/health", { signal: ctrl.signal });
-      clearTimeout(timer);
-      if (res.ok) {
-        state.bridgeOnline = true;
-        dot.classList.remove("offline");
-        label.textContent = "太卜司在线";
-        detail.textContent = "已连接本地 OpenClaw 桥接（:19876），可实时对话与调度工具。";
-        badge.textContent = "在线";
-        return;
+      const [{ tasks }, { approvals }] = await Promise.all([api("/v1/tasks"), api("/v1/approvals")]);
+      const root = document.getElementById("task-cards");
+      const version = JSON.stringify(tasks);
+      if (state.taskVersion !== version) {
+        state.taskVersion = version;
+        root.replaceChildren();
+        for (const task of tasks) {
+          const card = document.createElement("article");
+          card.className = "bridge-card";
+          const title = document.createElement("strong");
+          title.textContent = (taskStatus[task.status] || task.status) + " · " + task.text.slice(0, 130);
+          const detail = document.createElement("p");
+          detail.textContent = task.result || task.error || task.steps.slice(-3).map((step) =>
+            [step.tool, step.summary].filter(Boolean).join(" · ")).join("\n");
+          card.append(title, detail);
+          if (["queued", "running"].includes(task.status))
+            card.append(makeButton("取消任务", async () => {
+              try { await api("/task/" + task.id + "/cancel", { method: "POST", body: {} }); }
+              catch (error) { setChatStatus(error.message); }
+            }));
+          root.append(card);
+        }
+        root.hidden = tasks.length === 0;
       }
+      presentApproval(approvals[0] || null);
     } catch (_) {
-      // Offline preview mode
+      presentApproval(null);
+    } finally {
+      state.refreshing = false;
     }
-    state.bridgeOnline = false;
-    dot.classList.add("offline");
-    label.textContent = "独立预览";
-    detail.textContent = "本地桥接（:19876）未运行；当前以独立轻玻璃态预览模式展示。";
-    badge.textContent = "离线预览";
+  }
+
+  function presentApproval(approval) {
+    const dialog = document.getElementById("tool-approval");
+    if (approval?.id === state.approval?.id) return;
+    state.approval = approval;
+    if (!approval) {
+      if (dialog.open) dialog.close();
+      return;
+    }
+    document.getElementById("approval-detail").textContent =
+      [approval.tool, approval.description].filter(Boolean).join("\n");
+    document.getElementById("approval-error").textContent = "";
+    if (!dialog.open) dialog.showModal();
+  }
+
+  async function decideApproval(allow) {
+    const approval = state.approval;
+    if (!approval || state.deciding) return;
+    state.deciding = true;
+    try {
+      if (approval.taskId) {
+        await api("/task/" + approval.taskId + "/approve", { method: "POST", body: {
+          decision: allow ? "allow-once" : "deny", approvalId: approval.id,
+        } });
+      } else {
+        await api("/v1/approvals/" + approval.id, { method: "POST", body: { allow } });
+      }
+      presentApproval(null);
+    } catch (error) {
+      document.getElementById("approval-error").textContent = error.message;
+    } finally {
+      state.deciding = false;
+    }
+  }
+
+  async function refreshMemory() {
+    const list = document.getElementById("memory-list");
+    const feedback = document.getElementById("memory-feedback");
+    try {
+      const current = await api("/v1/memory");
+      list.replaceChildren();
+      if (!current.entries.length) feedback.textContent = "暂无长期记忆";
+      else feedback.textContent = "";
+      for (const entry of current.entries) {
+        const card = document.createElement("article");
+        card.className = "bridge-card";
+        const input = document.createElement("textarea");
+        input.className = "composer-input";
+        input.maxLength = 180;
+        input.value = entry.summary;
+        input.setAttribute("aria-label", "记忆内容");
+        input.rows = 2;
+        async function save(method) {
+          try {
+            if (method === "DELETE" && !window.confirm("删除这条长期记忆？")) return;
+            const body = method === "DELETE" ? { revision: current.revision } :
+              { revision: current.revision, summary: input.value };
+            await api("/v1/memory/" + encodeURIComponent(entry.id), { method, body });
+            await refreshMemory();
+          } catch (error) {
+            feedback.textContent = error.message;
+          }
+        }
+        card.append(input, makeButton("保存", () => save("PATCH")), makeButton("删除", () => save("DELETE")));
+        list.append(card);
+      }
+    } catch (error) {
+      feedback.textContent = error.message;
+    }
   }
 
   function bindEvents() {
@@ -393,10 +519,7 @@
     });
 
     document.getElementById("btn-win-min").addEventListener("click", () => postNative("minimize"));
-    document.getElementById("btn-win-close").addEventListener("click", () => {
-      postNative("close");
-      window.close();
-    });
+    document.getElementById("btn-win-close").addEventListener("click", () => postNative("close"));
 
     const input = document.getElementById("composer-input");
     const send = () => {
@@ -417,17 +540,26 @@
       input.style.height = `${Math.min(112, input.scrollHeight)}px`;
     });
 
-    document.querySelectorAll(".chip").forEach((chip) => {
-      chip.addEventListener("click", () => handleSend(chip.dataset.prompt));
+    document.querySelectorAll(".chip[data-prompt]").forEach((chip) => {
+      chip.addEventListener("click", () => void handleSend(chip.dataset.prompt));
     });
-
-    document.getElementById("btn-brain-toggle").addEventListener("click", (e) => {
-      state.brainNeural = !state.brainNeural;
-      e.target.textContent = state.brainNeural ? "神经小脑 (开)" : "经典 M4";
-      e.target.classList.toggle("muted", !state.brainNeural);
-      document.getElementById("sidebar-brain-status").textContent = state.brainNeural ? "神经 V1" : "经典 M4";
-      postNative("motion_brain_toggle", { neural: state.brainNeural });
+    document.getElementById("btn-sticker").addEventListener("click", showSticker);
+    document.getElementById("btn-light-skin").addEventListener("click", () => {
+      state.autoHoliday = false;
+      updateAutoHolidayBtn();
+      applyTheme("moonpaper");
     });
+    document.getElementById("btn-stop").addEventListener("click", async () => {
+      try { await api("/v1/control", { method: "POST", body: { origin: "webview", reason: "stop" } }); }
+      catch (error) { setChatStatus(error.message); }
+    });
+    document.getElementById("approval-allow").addEventListener("click", () => void decideApproval(true));
+    document.getElementById("approval-deny").addEventListener("click", () => void decideApproval(false));
+    document.getElementById("tool-approval").addEventListener("cancel", (event) => {
+      event.preventDefault();
+      void decideApproval(false);
+    });
+    document.getElementById("btn-refresh-memory").addEventListener("click", refreshMemory);
 
     document.getElementById("btn-motion-toggle").addEventListener("click", (e) => {
       state.ambientMotion = !state.ambientMotion;
@@ -435,12 +567,6 @@
       e.target.classList.toggle("muted", !state.ambientMotion);
       document.body.classList.toggle("motion-off", !state.ambientMotion);
       if (state.ambient) state.ambient.setEnabled(state.ambientMotion);
-    });
-
-    document.getElementById("btn-focus-toggle").addEventListener("click", (e) => {
-      state.focusMode = !state.focusMode;
-      e.target.textContent = state.focusMode ? "已开启" : "未开启";
-      e.target.classList.toggle("muted", !state.focusMode);
     });
 
     document.getElementById("btn-recheck-bridge").addEventListener("click", checkBridge);
@@ -479,10 +605,22 @@
     }
 
     updateAutoHolidayBtn();
-    if (paramView && ["chat", "skins", "reminders", "report", "settings"].includes(paramView)) {
+    if (paramView && ["chat", "skins", "reminders", "report", "memory", "settings"].includes(paramView)) {
       switchView(paramView);
     }
-    checkBridge();
+    void checkBridge();
+    void refreshTasksAndApprovals();
+    setInterval(() => {
+      void connectSession();
+      void refreshTasksAndApprovals();
+    }, 800);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) state.stream?.abort();
+      else {
+        void checkBridge();
+        void refreshTasksAndApprovals();
+      }
+    });
   }
 
   document.addEventListener("DOMContentLoaded", init);

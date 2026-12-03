@@ -198,7 +198,7 @@ public class AutoChat : MonoBehaviour
 
         _lastInteractionTime = Time.time;
         _bubble.ShowMessage("🌸 哎呀，别摸头啦……", 4f, ChatBubble.MsgPriority.Low);
-        _chat.SendMessage("*你温柔地抚摸了符玄的头发*", null);
+        _chat.SendReadOnlyReaction("*你温柔地抚摸了符玄的头发*");
     }
 
     // ==================== AI 回复监听 ====================

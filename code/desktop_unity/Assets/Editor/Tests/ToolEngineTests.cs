@@ -644,8 +644,8 @@ public class ToolEngineTests
         Assert.IsTrue(ToolRegistry.IsDangerous("run_command"));
         Assert.IsTrue(ToolRegistry.IsDangerous("file_delete"));
         // 安全工具不应误判为危险
-        Assert.IsFalse(ToolRegistry.IsDangerous("open_app"));
-        Assert.IsFalse(ToolRegistry.IsDangerous("open_url"));
+        Assert.IsTrue(ToolRegistry.IsDangerous("open_app"), "启动应用或经系统关联打开文件需审批");
+        Assert.IsTrue(ToolRegistry.IsDangerous("open_url"), "外部网站访问纳入 Tier 2");
         Assert.IsFalse(ToolRegistry.IsDangerous("notify"));
     }
 

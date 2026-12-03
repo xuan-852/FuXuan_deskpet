@@ -488,7 +488,7 @@ public partial class RightPanel
             System.Action mascotAction = () =>
             {
                 _mascotJumpStart = Time.time;
-                if (_chat != null) _chat.SendMessage("*你伸出手指，轻轻戳了戳符玄的额头*", null);
+                _chat?.SendReadOnlyReaction("*你伸出手指，轻轻戳了戳符玄的额头*");
             };
             if (!_externalRender && Event.current.type == EventType.MouseDown && Event.current.button == 0 && mascotRect.Contains(mp))
             {

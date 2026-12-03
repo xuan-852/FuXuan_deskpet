@@ -125,12 +125,14 @@ public partial class ChatManager
                 (fullContent ?? "").Length, hasToolCalls, _activeRequestCaseId);
 
             // ——— 如果没有 tool_call，结束 ———
-            if (!hasToolCalls)
+            if (!hasToolCalls || !ToolAccessGranted)
             {
                 if (!string.IsNullOrEmpty(fullContent))
                 {
-                    _history.Add(new Entry { role = "assistant", content = fullContent });
+                    _history.Add(new Entry { role = "assistant", content = !_sawPrivateToolData
+                        ? fullContent : "已回答授权读取的内容。" });
                 }
+                _readOnlyToolResults.Clear();
                 PublishFinalReply(_fullReplyText);
                 // ℹ️ 不调 StartSentenceQueue：流式路径 AddStreamSentence 已经显示了内容
                 RecordConversationMemory(fullContent);
@@ -152,6 +154,12 @@ public partial class ChatManager
 
             foreach (var call in calls)
             {
+                if (!ToolAccessGranted)
+                {
+                    _history.Add(new Entry { role = "tool", tool_call_id = call.id, name = call.name,
+                        content = "本轮工具权限已经收束。" });
+                    continue;
+                }
                 // ★ 本轮准入：只允许执行本轮请求体实际提供过的工具。
                 //   必须在 SetRequestStatus(RunningTool)、OnToolCalled、危险工具审批和
                 //   执行之前判定；被拒绝时不产生“正在执行”的状态或事件，也不发起审批，
@@ -201,6 +209,7 @@ public partial class ChatManager
 
                     if (!confirmed)
                     {
+                        _toolTurnRevoked = true;
                         result = "❌ 用户拒绝了此操作";
                         Debug.Log($"[ChatManager] 🚫 用户拒绝执行: {call.name}");
                         OnToolResult?.Invoke(call.name, result);
@@ -224,7 +233,7 @@ public partial class ChatManager
                     // ★ 看门狗全程有效（不归零 _requestStartTime），卡死时自动超时
                     yield return StartCoroutine(toolInvoker.ExecuteCoroutine(call.name, call.arguments));
                     // 如果超时标志被设置，立即终止整个循环
-                    if (_abortRequested) yield break;
+                    if (_abortRequested || generation != _requestGeneration) yield break;
                     result = toolInvoker.GetCoroutineResult();
                 }
                 else
@@ -234,9 +243,12 @@ public partial class ChatManager
                         : "法阵未就绪";
                 }
 
-                Debug.Log($"[ChatManager] 📜 结果: {ToolHelpers.SanitizeLogValue(call.name, result)}");
-                OnToolResult?.Invoke(call.name, result);
-                RecordMemoryForTool(call.name, call.arguments, result);
+                ReportToolResult(call.name, call.arguments, result);
+                bool readOnlySource = Phase2PromptBoundary.IsUntrustedSource(call.name);
+                if (readOnlySource)
+                {
+                    _readOnlyToolResults[call.id ?? ""] = FormatToolContext(call.name, result);
+                }
 
                 // ★ 成本熔断：openclaw_task 返回不可重试错误 → 标记，后续轮次禁止重复调用
                 if (call.name == "openclaw_task" &&
@@ -249,7 +261,7 @@ public partial class ChatManager
                 _history.Add(new Entry
                 {
                     role = "tool",
-                    content = ToolResultBudget.Compact(call.name, result),
+                    content = readOnlySource ? "授权读取内容已清除。" : ToolResultBudget.Compact(call.name, result),
                     tool_call_id = call.id,
                     name = call.name
                 });

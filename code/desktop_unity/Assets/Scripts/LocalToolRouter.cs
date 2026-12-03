@@ -323,14 +323,15 @@ public static class LocalToolRouter
             "用户明确要求打开课表网页");
     }
 
-    /// <summary>本地模型只能调用当前意图白名单中的工具；危险工具不走自动白名单，必须走审批。</summary>
+    /// <summary>本地模型只可为意图白名单中的工具拟定计划。实际执行还要通过风险审批。</summary>
     public static bool IsAllowed(string toolName, string intent)
     {
         if (string.IsNullOrWhiteSpace(toolName)) return false;
         string trimmed = toolName.Trim();
         // 危险工具（file_delete/power/run_command/openclaw_task 等）不可以被本地模型自动规划执行，
         // 必须走主流程审批（ToolConfirmManager），避免低价值模型误触发破坏性操作。
-        if (ToolRegistry.IsDangerous(trimmed)) return false;
+        if (trimmed is "file_read" or "get_clipboard" or "take_screenshot" or "file_delete" or
+            "power" or "lock_screen" or "run_command" or "set_volume" or "mute" or "openclaw_task") return false;
         foreach (string allowed in GetAllowedTools(intent))
         {
             if (string.Equals(allowed, trimmed, StringComparison.Ordinal)) return true;

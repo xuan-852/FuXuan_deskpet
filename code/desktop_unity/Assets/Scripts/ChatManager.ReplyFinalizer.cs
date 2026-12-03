@@ -24,7 +24,7 @@ public partial class ChatManager
     /// <summary>记录纯文字回复到长期记忆（按重要性过滤）</summary>
     private void RecordConversationMemory(string reply)
     {
-        if (IsTestMode) return; // 测试模式：不写任何对话记忆/摘要/提取
+        if (IsTestMode || !_explicitToolTurn || _sawPrivateToolData) return;
         if (PetMemory.Instance == null || string.IsNullOrEmpty(reply)) return;
 
         _conversationSinceSummary++;

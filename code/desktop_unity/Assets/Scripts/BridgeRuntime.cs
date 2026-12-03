@@ -71,6 +71,8 @@ public sealed class BridgeRuntime : MonoBehaviour
             _reportedPrivacy = true;
         }
         if (reason != "grab_released") InterruptTurn();
+        if (reason != "grab_released" && reason != "recall")
+            FindObjectOfType<Model3DRenderer>()?.ApplyBridgeInterruption(reason);
         _controls.Enqueue(reason);
     }
 
@@ -217,6 +219,7 @@ public sealed class BridgeRuntime : MonoBehaviour
                         var replyBody = new JObject
                         {
                             ["id"] = _turnId, ["epoch"] = _epoch, ["reply"] = reply, ["workerId"] = _workerId,
+                            ["sensitive"] = _chat.ActiveReplyContainsPrivateData,
                             ["status"] = !finished ? "running" : _startedTurn && reply.Length > 0 ? "completed" : "error"
                         };
                         yield return _connection.Request("POST", "/v1/runtime/reply", replyBody.ToString(Formatting.None),

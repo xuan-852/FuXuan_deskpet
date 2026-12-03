@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -66,6 +67,12 @@ public static class OpenClawBridge
 
     internal sealed class Phase2Connection
     {
+        // The credential is scoped to the local Bridge, including on Windows
+        // installations with a system-wide HTTP proxy.
+        private static readonly HttpClient Client = new HttpClient(new HttpClientHandler
+        {
+            UseProxy = false, AllowAutoRedirect = false, UseCookies = false
+        }) { Timeout = TimeSpan.FromSeconds(2) };
         private readonly string _url, _token;
 
         internal Phase2Connection(string url, string token)
@@ -76,20 +83,27 @@ public static class OpenClawBridge
 
         internal IEnumerator Request(string method, string path, string json, Action<int, JObject> receive)
         {
-            using var req = new UnityWebRequest(_url + path, method);
-            req.downloadHandler = new DownloadHandlerBuffer();
-            req.redirectLimit = 0;
-            req.timeout = 2;
-            req.SetRequestHeader("x-bridge-token", _token);
-            if (json != null)
+            using var req = new HttpRequestMessage(new HttpMethod(method), _url + path);
+            req.Headers.TryAddWithoutValidation("x-bridge-token", _token);
+            if (json != null) req.Content = new StringContent(json, Encoding.UTF8, "application/json");
+            var sending = Client.SendAsync(req);
+            while (!sending.IsCompleted) yield return null;
+            if (!sending.IsCompletedSuccessfully)
             {
-                req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(json));
-                req.SetRequestHeader("Content-Type", "application/json; charset=utf-8");
+                _ = sending.Exception;
+                receive(0, null);
+                yield break;
             }
-            yield return req.SendWebRequest();
+            using var response = sending.Result;
+            var reading = response.Content.ReadAsStringAsync();
+            while (!reading.IsCompleted) yield return null;
             JObject payload = null;
-            try { payload = JObject.Parse(req.downloadHandler.text); } catch (Newtonsoft.Json.JsonException) { }
-            receive((int)req.responseCode, payload);
+            if (reading.IsCompletedSuccessfully)
+            {
+                try { payload = JObject.Parse(reading.Result); } catch (Newtonsoft.Json.JsonException) { }
+            }
+            else _ = reading.Exception;
+            receive((int)response.StatusCode, payload);
         }
     }
 

@@ -1,38 +1,42 @@
-<#
+﻿<#
 .SYNOPSIS
-    Launch Fu Xuan's System 2 WebView2/Edge Light-Glass Frontend as a clean standalone desktop app window.
+    Launch the Windows WebView2 window for Fu Xuan's authenticated local Bridge.
 #>
 param(
-    [string]$Theme = "",
+    [string]$Theme = "auto",
     [string]$View = "chat",
-    [int]$Width = 940,
-    [int]$Height = 660
+    [ValidateRange(420,2200)][int]$Width = 940,
+    [ValidateRange(350,1700)][int]$Height = 660,
+    [ValidateRange(1,65535)][int]$Port = 19876
 )
 
 $ErrorActionPreference = "Stop"
-$indexPath = (Resolve-Path (Join-Path $PSScriptRoot "index.html")).Path
-$uri = ([System.Uri]$indexPath).AbsoluteUri
-$query = @()
-if (-not [string]::IsNullOrWhiteSpace($Theme)) { $query += "theme=$Theme" }
-if (-not [string]::IsNullOrWhiteSpace($View)) { $query += "view=$View" }
-if ($query.Count -gt 0) { $uri += "?" + ($query -join "&") }
-
-$edgeCandidates = @(
-    "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
-    "${env:ProgramFiles}\Microsoft\Edge\Application\msedge.exe"
-)
-$edge = $edgeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $edge) {
-    throw "Microsoft Edge / WebView2 runtime not found."
+if ($Theme -notmatch '^[a-z_]+$' -or $View -notmatch '^[a-z_]+$') {
+    throw "Theme and view must be application identifiers."
 }
 
-$profileDir = Join-Path $env:LOCALAPPDATA "FuXuan\WebView2Profile"
-New-Item -ItemType Directory -Path $profileDir -Force | Out-Null
+$hostRoot = Join-Path $PSScriptRoot 'host'
+$exe = Join-Path $hostRoot 'bin\Release\FuXuan.WebView.exe'
+$project = Join-Path $hostRoot 'FuXuan.WebView.csproj'
+$source = Join-Path $hostRoot 'Program.cs'
+$buildNeeded = !(Test-Path -LiteralPath $exe)
+if (!$buildNeeded -and (Test-Path -LiteralPath $source)) {
+    $buildNeeded = (Get-Item -LiteralPath $source).LastWriteTimeUtc -gt (Get-Item -LiteralPath $exe).LastWriteTimeUtc
+}
 
-Start-Process -FilePath $edge -ArgumentList @(
-    "--app=$uri",
-    "--window-size=$Width,$Height",
-    "--user-data-dir=$profileDir",
-    "--disable-features=msEdgeSidebarV2"
-)
-Write-Host "[OK] Launched Fu Xuan Light-Glass Frontend -> $uri"
+if ($buildNeeded) {
+    $vswhere = Join-Path "${env:ProgramFiles(x86)}" 'Microsoft Visual Studio\Installer\vswhere.exe'
+    $msbuild = Get-Command msbuild.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1
+    if (!$msbuild -and (Test-Path -LiteralPath $vswhere)) {
+        $msbuild = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\Current\Bin\MSBuild.exe' |
+            Select-Object -First 1
+    }
+    if (!$msbuild -or !(Test-Path -LiteralPath $project)) {
+        throw "WebView2 host is missing. Build frontend/host/FuXuan.WebView.csproj with Visual Studio MSBuild and .NET Framework 4.8 targeting pack."
+    }
+    & $msbuild $project -restore '-p:Configuration=Release' -nologo -verbosity:minimal
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $exe)) { throw "WebView2 host build failed." }
+}
+
+Start-Process -FilePath $exe -ArgumentList @($Port, $Width, $Height, $Theme, $View)
+Write-Host "[OK] WebView2 started ($View, loopback port $Port)"

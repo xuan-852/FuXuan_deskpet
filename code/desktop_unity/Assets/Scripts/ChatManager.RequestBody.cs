@@ -61,7 +61,8 @@ public partial class ChatManager
             {
                 msg["tool_call_id"] = e.tool_call_id ?? "";
                 msg["name"] = e.name ?? "";
-                msg["content"] = e.content ?? "";
+                msg["content"] = _readOnlyToolResults.TryGetValue(e.tool_call_id ?? "", out string observation)
+                    ? observation : e.content ?? "";
             }
             else if (e.role == "assistant" && !string.IsNullOrEmpty(e.toolCallsJson))
             {
@@ -81,7 +82,7 @@ public partial class ChatManager
         body["messages"] = msgs;
 
         // ——— 附加 tools 定义（按意图过滤 + 回环子集，控制体积） ———
-        if (enableTools && toolInvoker != null)
+        if (ToolAccessGranted && toolInvoker != null)
         {
             string toolsJson;
             string[] subset = BuildToolSubsetForRound();

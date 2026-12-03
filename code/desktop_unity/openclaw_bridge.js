@@ -89,6 +89,20 @@ const SESSION_KEY     = process.env.SESSION_KEY     || 'agent:main:main';
 const CHAT_TIMEOUT_MS = parseInt(process.env.CHAT_TIMEOUT_MS || '180000', 10);
 const DEFAULT_DATA_ROOT = process.env.FU_XUAN_DATA
     || join(process.env.LOCALAPPDATA || process.env.TEMP || '.', 'FuXuan', 'DesktopPetData');
+function resolveAuthorityDataRoot() {
+    // Match the Unity DataPathConfig precedence, including installations that
+    // still keep user data in the original Windows directories.
+    const configured = process.env.FU_XUAN_DATA?.trim().replace(/^"|"$/g, '');
+    const previous = process.platform === 'win32' ? ['C:/DesktopPetData', 'D:/DesktopPetData'] : [];
+    const existing = [configured, ...previous].find(dir => {
+        try { return dir && lstatSync(dir).isDirectory(); }
+        catch { return false; }
+    });
+    return existing || configured || DEFAULT_DATA_ROOT;
+}
+const bridgeDirectory = dirname(fileURLToPath(import.meta.url));
+const frontendDirectory = [resolve(bridgeDirectory, '../../frontend'), resolve(bridgeDirectory, '../frontend')]
+    .find(root => existsSync(join(root, 'index.html')));
 const LATEX_DOCUMENTS_ROOT = resolve(process.env.LATEX_DOCUMENTS_ROOT || join(DEFAULT_DATA_ROOT, 'Documents'));
 const MAX_COMPILE_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_REQUEST_BODY_BYTES = 256 * 1024;
@@ -444,7 +458,7 @@ function buildTaskPrompt(taskText, mode, maxSteps) {
     return `【桌面助手·任务模式】请使用你拥有的工具（浏览器/搜索/定时/文件/命令等）完成以下任务。涉及系统命令、文件写操作、浏览器提交等敏感操作前先向用户说明。完成后用中文简洁总结结果：\n\n${budgetRule}\n\n${heartbeatRule}\n\n${taskText}`;
 }
 
-function startTask(taskText, mode, timeoutMs, maxSteps) {
+function startTask(taskText, mode, timeoutMs, maxSteps, epoch) {
     const id = randomUUID();
     // ★ 并行化：每个任务使用独立 sessionKey（agent:main:task-<id>）。
     //   → 任务与任务、任务与 /search 主会话之间完全并行（Gateway 真并行已实测）；
@@ -453,6 +467,7 @@ function startTask(taskText, mode, timeoutMs, maxSteps) {
     const sessionKey = `agent:main:task-${id}`;
     const entry = {
         id,
+        epoch,
         sessionKey,        // ★ 任务的独立会话 key（事件路由 + 取消中断 + per-session 锁用）
         status: 'queued',
         mode,
@@ -1093,6 +1108,39 @@ function readRequestBody(req, maxBytes = MAX_REQUEST_BODY_BYTES) {
     });
 }
 
+const frontendFiles = new Map([
+    ['/app/', ['index.html', 'text/html; charset=utf-8']],
+    ['/app/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+    ['/app/ambient.js', ['ambient.js', 'text/javascript; charset=utf-8']],
+    ['/app/styles/themes.css', ['styles/themes.css', 'text/css; charset=utf-8']],
+    ['/app/styles/app.css', ['styles/app.css', 'text/css; charset=utf-8']],
+    ['/app/assets/fuxuan_avatar.png', ['assets/fuxuan_avatar.png', 'image/png']],
+    ['/app/assets/fuxuan_pixel.png', ['assets/fuxuan_pixel.png', 'image/png']],
+]);
+
+function serveFrontend(req, res, path) {
+    const file = frontendFiles.get(path);
+    if (!frontendDirectory || !file || req.method !== 'GET') {
+        res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: false, error: 'Unknown frontend asset' }));
+        return;
+    }
+    let content;
+    try { content = readFileSync(join(frontendDirectory, file[0])); }
+    catch {
+        res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: false, error: 'Frontend asset unavailable' }));
+        return;
+    }
+    res.writeHead(200, {
+        'Content-Type': file[1], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'same-origin',
+        'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+            "img-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
+    });
+    res.end(content);
+}
+
 // ─── 编译前检查外部文件引用 ────────────────────────────────────────────────
 // AI 生成的文档可能引用不存在的代码/图片文件（如 \lstinputlisting{code/gpio_poll.c}），
 // 直接编译必然失败且报错晦涩。这里提前检查并给出明确提示。
@@ -1124,10 +1172,20 @@ function checkMissingExternalRefs(tex, baseDir) {
 
 // ─── HTTP Server ─────────────────────────────────────────────────────────────
 function startHttpServer() {
-    const phase2 = createAuthority({ dataRoot: DEFAULT_DATA_ROOT, readBody: readRequestBody, taskStore, cancelTask });
+    const phase2 = createAuthority({ dataRoot: resolveAuthorityDataRoot(), readBody: readRequestBody, taskStore, cancelTask });
     const server = createServer(async (req, res) => {
-        const u = new URL(req.url, `http://${req.headers.host}`);
+        let u;
+        try { u = new URL(req.url, `http://127.0.0.1:${BRIDGE_PORT}`); }
+        catch {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: 'Invalid request URL' }));
+            return;
+        }
         const path = u.pathname;
+        if (path.startsWith('/app/')) {
+            serveFrontend(req, res, path);
+            return;
+        }
 
         if (path === '/health') {
             const ready = Boolean(GatewayChatClient) && connected;
@@ -1234,7 +1292,13 @@ function startHttpServer() {
                         ? Math.min(Math.max(requestedTimeout, 10000), 600000) : CHAT_TIMEOUT_MS;
                     const maxSteps = Number.isFinite(requestedSteps)
                         ? Math.min(Math.max(requestedSteps, 0), MAX_TASK_STEPS) : 0;
-                    const entry = startTask(task, body.mode || 'agent', timeoutMs, maxSteps);
+                    const epoch = phase2.taskEpoch();
+                    if (epoch === null) {
+                        res.writeHead(409, { 'Content-Type': 'application/json' });
+                        res.end(JSON.stringify({ success: false, error: 'P0 grab owns control' }));
+                        return;
+                    }
+                    const entry = startTask(task, body.mode || 'agent', timeoutMs, maxSteps, epoch);
                     console.log(`[Bridge] Task ${entry.id} queued (mode=${entry.mode}, timeout=${entry.timeoutMs}ms, maxSteps=${entry.maxSteps}): "${sanitizeLogText(task, 80)}"`);
                     res.writeHead(200, { 'Content-Type': 'application/json' });
                     res.end(JSON.stringify({ success: true, task_id: entry.id, status: entry.status }));
@@ -1362,6 +1426,7 @@ function startHttpServer() {
                             if (!resolvedOk) throw lastErr || new Error('approval resolve failed');
                             if (entry.pendingApproval === pending) entry.pendingApproval = null;
                             phase2.auditTaskApproval(entry, pending, decision);
+                            if (decision === 'deny') cancelTask(taskId);
                             console.log(`[Bridge] Task ${taskId} approval resolved: ${decision} (${kind} id=${approvalId})`);
                             res.writeHead(200, { 'Content-Type': 'application/json' });
                             res.end(JSON.stringify({ success: true, task_id: taskId, decision }));

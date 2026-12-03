@@ -19,20 +19,21 @@ public static class ToolRegistry
     /// <summary>已注册的全部工具数量</summary>
     public static int ToolCount => (_syncTools?.Count ?? 0) + (_asyncTools?.Count ?? 0);
 
-    // ⚠️ 危险工具清单 — 执行前必须经用户确认（ToolConfirmManager）
-    // 这些工具会删除数据 / 控制系统 / 关机锁屏，AI 幻觉或 prompt 注入时不能静默执行
-    private static readonly HashSet<string> DangerousTools = new HashSet<string>
+    public enum RiskTier { ReadOnly = 0, ReversibleLocal = 1, ConfirmEachTime = 2 }
+
+    private static readonly HashSet<string> ReadOnlyTools = new HashSet<string>(StringComparer.Ordinal)
     {
-        "file_read",
-        "get_clipboard",
-        "take_screenshot",
-        "file_delete",     // 删除文件（permanent=true 永久删除）
-        "power",           // 关机 / 重启 / 睡眠
-        "lock_screen",     // 锁定屏幕
-        "run_command",     // 执行系统命令
-        "set_volume",      // 修改系统音量
-        "mute",            // 静音切换
-        "openclaw_task",   // 外包给 OpenClaw 的任务可能含浏览器操作/命令执行等
+        "get_system_info", "get_mouse_pos", "inspect_motion_memory", "inspect_personality",
+        "query_preferences", "query_reminders", "query_task_templates", "query_user_status",
+        "file_info", "list_files", "search_files", "search_file",
+    };
+
+    private static readonly Dictionary<string, string> LocalRollback = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["set_expression"] = "使用 stop_action 清除临时表情。",
+        ["request_body_skill"] = "使用 stop_action 取消技能并回到常态。",
+        ["stop_action"] = "恢复至常态。需要继续时可重新请求原姿态或表情。",
+        ["notify"] = "关闭通知，或等待其自行消失。",
     };
 
     // Explicit product-boundary denials. A disabled name is neither registered
@@ -51,7 +52,16 @@ public static class ToolRegistry
         !string.IsNullOrEmpty(name) && DisabledToolReasons.ContainsKey(name);
 
     /// <summary>危险工具是否需要用户确认</summary>
-    public static bool IsDangerous(string name) => DangerousTools.Contains(name);
+    public static RiskTier GetRiskTier(string name)
+    {
+        if (name != null && ReadOnlyTools.Contains(name)) return RiskTier.ReadOnly;
+        return name != null && LocalRollback.ContainsKey(name) ? RiskTier.ReversibleLocal : RiskTier.ConfirmEachTime;
+    }
+
+    public static string GetRollback(string name) =>
+        name != null && LocalRollback.TryGetValue(name, out string rollback) ? rollback : null;
+
+    public static bool IsDangerous(string name) => GetRiskTier(name) == RiskTier.ConfirmEachTime;
 
     /// <summary>危险操作的中文说明（用于确认气泡展示）</summary>
     public static string GetDangerDescription(string name)
@@ -68,6 +78,8 @@ public static class ToolRegistry
             case "set_volume":  return "修改系统音量";
             case "mute":        return "切换静音状态";
             case "openclaw_task": return "外包给 OpenClaw 智能体执行任务（可能涉及浏览器操作、命令执行）";
+            case "open_url":     return "打开外部链接，浏览器将访问该网站";
+            case "open_app":     return "启动应用或通过系统关联打开指定文件";
             default:            return name;
         }
     }

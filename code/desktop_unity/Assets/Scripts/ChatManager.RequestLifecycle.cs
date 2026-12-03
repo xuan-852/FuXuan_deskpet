@@ -13,8 +13,10 @@ public partial class ChatManager
     /// <summary>直接发送一条消息（外部调用，如 AutoChat）</summary>
     public void SendMessage(string text, Action onUpdate)
     {
-        SendMessageInternal(text, onUpdate, QualityTelemetry.CurrentCaseId);
+        SendMessageInternal(text, onUpdate, QualityTelemetry.CurrentCaseId, explicitTurn: true);
     }
+
+    internal void SendReadOnlyReaction(string text) => SendMessageInternal(text, null, "", explicitTurn: false);
 
     public void SendUserMessage(string text, Action onUpdate)
     {
@@ -39,6 +41,7 @@ public partial class ChatManager
     {
         if (!_isWaiting) return false;
         _abortRequested = true;
+        _readOnlyToolResults.Clear();
         if (ToolConfirmManager.HasPending) ToolConfirmManager.CancelPending();
         _requestGeneration++;
         _isWaiting = false;
@@ -67,14 +70,14 @@ public partial class ChatManager
         if (changed) OnRequestStatusChanged?.Invoke(text);
     }
 
-    private void SendMessageInternal(string text, Action onUpdate, string caseId)
+    private void SendMessageInternal(string text, Action onUpdate, string caseId, bool explicitTurn)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
 
         // 开发者指令必须在排队、写历史和启动 LLM 之前处理。
         // 这样在模型忙碌时切换模式也不会被排到普通对话队列，更不会消耗 token。
         string developerReply;
-        if (DeveloperCommandSet.TryHandle(text, out developerReply))
+        if (explicitTurn && DeveloperCommandSet.TryHandle(text, out developerReply))
         {
             OnDeveloperCommandReply?.Invoke(developerReply);
             onUpdate?.Invoke();
@@ -90,11 +93,15 @@ public partial class ChatManager
                 _messageQueue.Dequeue();
                 UnityEngine.Debug.LogWarning($"[ChatManager] 消息队列已满（>{MAX_QUEUED_MESSAGES}），丢弃最旧消息");
             }
-            _messageQueue.Enqueue((text.Trim(), onUpdate, caseId ?? ""));
+            _messageQueue.Enqueue((text.Trim(), onUpdate, caseId ?? "", explicitTurn));
             return;
         }
 
         _activeRequestCaseId = caseId ?? "";
+        _explicitToolTurn = explicitTurn;
+        _toolTurnRevoked = false;
+        _sawPrivateToolData = false;
+        _readOnlyToolResults.Clear();
 
         _history.Add(new Entry { role = "user", content = text.Trim() });
         TrimHistory(); // 裁剪旧历史，防止 token 无限增长
@@ -122,7 +129,7 @@ public partial class ChatManager
         _activeRequestCoroutine = StartCoroutine(SendRequestCoroutine(_requestGeneration, _activeRequestCaseId));
 
         // 🧠 功能1：意图/情绪分类（异步，SendRequestCoroutine 首轮会等待其结果）
-        if (!ChatConfig.UseOllamaMode && !ChatConfig.UseCloudBaseline
+        if (ToolAccessGranted && !ChatConfig.UseOllamaMode && !ChatConfig.UseCloudBaseline
             && LocalLLMAgentService.Instance != null && LocalLLMAgentService.Instance.CanProcess)
         {
             LocalLLMAgentService.Instance.ClassifyIntent(text.Trim(), intent =>

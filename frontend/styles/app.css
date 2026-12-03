@@ -814,3 +814,52 @@ html, body {
 .list-item:last-child {
   margin-bottom: 0;
 }
+
+.bridge-card-list {
+  display: grid;
+  gap: 12px;
+}
+
+.bridge-card-list[hidden] { display: none; }
+
+.bridge-card,
+.bridge-dialog {
+  padding: 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+}
+
+.bridge-card textarea {
+  display: block;
+  min-height: 3.4em;
+  width: 100%;
+  padding: 8px;
+  margin-bottom: 8px;
+  resize: vertical;
+  background: var(--bg-input);
+}
+
+.bridge-card p,
+.bridge-dialog p {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  user-select: text;
+}
+
+.bridge-card button + button,
+.bridge-dialog button + button { margin-left: 8px; }
+
+.bridge-dialog {
+  margin: auto;
+  width: min(420px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  box-shadow: var(--shadow-card);
+}
+
+.bridge-dialog::backdrop { background: rgba(10, 12, 19, .55); }
+.inline-status { color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.inline-status:empty { display: none; }

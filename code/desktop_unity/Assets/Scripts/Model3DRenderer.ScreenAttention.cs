@@ -99,8 +99,9 @@ public partial class Model3DRenderer
     {
         InterruptDialogue(reason ?? "cross-client interruption");
         _screenAttention?.Cancel(Time.realtimeSinceStartupAsDouble, "cross-client interruption");
-        if (_pet == null || _pet.isDragging || _m0GrabProbe != null) return;
         _dialogueBubble?.Hide();
+        _expressionController?.StopSpeaking();
+        if (_pet == null || _pet.isDragging || _m0GrabProbe != null) return;
         _motion?.SetGaze(Vector2.zero, true);
         if (_brain != null) _pet.StartGroundTask(DesktopPet.GroundTask.StopTime);
     }
