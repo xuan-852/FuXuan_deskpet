@@ -10,7 +10,7 @@ public partial class Model3DRenderer
     private readonly System.Random _perchExpressionRandom = new System.Random();
     private CompanionActivity? _perchReview;
     private int? _perchDestination;
-    private bool _perchTravelling, _perchOwnsAutonomy, _perchNovelty, _priorDirectorAutonomy, _perchProbeFraming;
+    private bool _perchTravelling, _perchOwnsAutonomy, _perchNovelty, _priorDirectorAutonomy, _perchProbeFraming, _perchWarmedUp;
 
     private void UpdateCompanionAutonomy()
     {
@@ -49,6 +49,12 @@ public partial class Model3DRenderer
             {
                 _priorDirectorAutonomy = _motionDirector.enableAutonomousIdle;
                 _motionDirector.enableAutonomousIdle = false;
+            }
+            if (!_perchWarmedUp)
+            {
+                _perchWarmedUp = true;
+                // Warm up 95s so desktop launch transitions into sitting / quiet-watch / purposeful walk within ~25s.
+                _companionUtility.Tick(95.0, new CompanionContext(false, false, false, true, false, NightWeight(DateTime.Now.Hour)));
             }
         }
 

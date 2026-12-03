@@ -30,8 +30,8 @@ namespace FuXuanPet.Core.Autonomy
 
     public sealed class CompanionUtility
     {
-        public const double MinimumStay = 120, MaximumStay = 600, MaximumTravel = 12;
-        private const float Commitment = .25f;
+        public const double MinimumStay = 120, MaximumStay = 220, MaximumTravel = 12;
+        private const float Commitment = .16f;
         private readonly Random _random;
         private readonly float[] _preferences = new float[3];
         private double _activityAge, _perchTime, _travelTime, _nextSpeech;
@@ -91,7 +91,7 @@ namespace FuXuanPet.Core.Autonomy
             {
                 bool hasBudget = _perchTime * .25 - _travelTime >= MaximumTravel;
                 bool dueForChange = _activityAge >= MaximumStay;
-                float relocationScore = .35f + _curiosity * .65f - _rest * .15f;
+                float relocationScore = .42f + _curiosity * .60f - _rest * .12f;
                 if (!context.InFlow && context.DestinationAvailable && hasBudget &&
                     (dueForChange || relocationScore > Score(_base, context) + Commitment))
                 {
