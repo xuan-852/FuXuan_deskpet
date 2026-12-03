@@ -103,7 +103,7 @@ public partial class Model3DRenderer
         if (!_ambientObserving) return;
         _ambientObserving = false;
         _screenAttention.Cancel(Time.realtimeSinceStartupAsDouble, reason);
-        _lookAtController?.SetScreenObservation(null, true);
+        _motion?.SetGaze(null, true);
     }
 
     private void StopDesktopPerception()

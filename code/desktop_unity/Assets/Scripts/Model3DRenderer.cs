@@ -218,7 +218,6 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _proceduralMotion = _modelRoot.AddComponent<FuXuanProceduralMotion>();
         _proceduralMotion.Initialize(_modelRoot);
         _bodyPoseCommit ??= _modelRoot.GetComponent<BodyPoseCommit>();
-        if (_bodyPoseCommit != null) _bodyPoseCommit.Source = _proceduralMotion;
 
         // 根据校准到的本地前向量计算面向屏幕相机(-Z)所需 Yaw 角
         Vector3 localFwd = _proceduralMotion.LocalCharacterForward;
@@ -257,6 +256,12 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
         InitializeStage();
         InitializeDesktopActions();
+        if (_bodyPoseCommit != null)
+        {
+            _motion = new MotionCerebellum(_bodyPoseCommit, _proceduralMotion, _brain,
+                _proceduralMotion.LocalCharacterForward, _frontFacingYaw, _lookAtController);
+            _motion.BindDesktopChunks(_desktopActions);
+        }
         _loaded = true;
         ApplyVisualProfile(FuXuanVisualProfile.LoadOrDefault(out bool loadedProfile, out _), rebuildRt: false);
         Debug.Log(
@@ -310,8 +315,6 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             EndDesktopTravel();
             if (_desktopGrab)
             {
-                _m0GrabProbe?.Dispose();
-                _m0GrabProbe = null;
                 EndDesktopGrab();
                 if (_pet != null) _pet.isDragging = false;
             }
@@ -427,7 +430,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             float remainder = Mathf.Clamp((float)(Time.timeAsDouble - Time.fixedTimeAsDouble), 0f, Time.fixedDeltaTime);
             _m12Locomotion.SetPresentationTime(remainder, Time.realtimeSinceStartupAsDouble);
         }
-        UpdateBodyPoseSource();
+        UpdateDiagnosticPose();
     }
 
     private void LateUpdate()
@@ -511,8 +514,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             if (_desktopGrab)
             {
                 finished = false;
-                _m0GrabProbe.PresentDesktop(FixedFrameRemainder(), _desktopActions.LandingOwnsPose || _desktopGrabPoseReturned);
-                _desktopGrabPresentedFinalFrame = _desktopGrabFinished && !_desktopActions.LandingPlaying;
+                _motion.PresentGrab(FixedFrameRemainder());
             }
             else
             {
@@ -538,7 +540,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         }
         else if (_brainActive)
         {
-            _modelRoot.transform.SetPositionAndRotation(isolatedWorldOrigin, Quaternion.Euler(0f, _smoothYaw, 0f));
+            _modelRoot.transform.SetPositionAndRotation(isolatedWorldOrigin + Vector3.up * _motion.GroundOffset,
+                Quaternion.Euler(0f, _smoothYaw, 0f));
         }
         else if (!m12Active && !OwnsDesktopTravel)
         {
@@ -619,8 +622,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         float drawX = Mathf.Clamp(footScreenX - actualCropW * 0.5f, 0f, Mathf.Max(0f, Screen.width - actualCropW));
         float footBottomMargin = fullBodyInspection ? targetHeightPx * 0.15f : FootBottomMarginPx;
         float desiredFootY = footScreenY;
-        if (PerchOwnsPose && !_perchProbeFraming)
-            desiredFootY += _perch.SeatProjectionMeters * pixelsPerMeter;
+        float seatProjection = !_perchProbeFraming ? (_motion?.SeatProjection ?? 0) : 0;
+        desiredFootY += seatProjection * pixelsPerMeter;
         if (m12Active || _microLifeInspection)
             desiredFootY += Mathf.Max(0f, Screen.height - _pet.GetGroundFloor()) + calfSinkPx;
         float idealDrawY = desiredFootY - actualCropH + footBottomMargin;
@@ -628,7 +631,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _overlayDrawRect = new Rect(drawX, drawY, actualCropW, actualCropH);
 
         float projectedFootY = drawY + actualCropH - footBottomMargin;
-        if ((m12Active || (PerchOwnsPose && _perch.Seated)) && idealDrawY >= 0f && desiredFootY >= Screen.height)
+        if ((m12Active || seatProjection > 0) && idealDrawY >= 0f && desiredFootY >= Screen.height)
             projectedFootY = desiredFootY;
         float inputTop = Mathf.Max(0f, projectedFootY - targetHeightPx);
         float inputBottom = Mathf.Min(projectedFootY, Screen.height);
@@ -947,6 +950,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         EndDesktopTravel();
         CancelNeuralLoad();
         _neuralSource?.Dispose();
+        if (_desktopGrab) EndDesktopGrab();
+        _motion?.Dispose();
         _desktopActions?.Dispose();
         _m0GrabProbe?.Dispose();
         _m0GrabProbe = null;
@@ -1077,17 +1082,18 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             return false;
 
         if (!_pet.onGround && !LegacyMouseProbe) return false;
-        YieldPerchToGrab(ref localAnchor);
+        EndCompanionRelocation();
         EndDesktopTravel();
-        _desktopGrab = _desktopActions != null && !LegacyMouseProbe;
-        if (_desktopGrab) _desktopActions.BeginGrab();
 
         _m0MouseStart = start;
         _m0PixelsPerMeter = BasePixelHeight * Mathf.Max(0.25f, modelScale) / Mathf.Max(0.5f, _modelHeightMeters);
         _m0ReportedRefusal = false;
         _pet.isDragging = true;
         InterruptDialogue("grab took control");
-        StartM0Grab(FuXuanPet.Core.M0.M0GrabProbe.Scenario.Mouse, _modelRoot.transform.TransformPoint(localAnchor));
+        Vector3 anchor = _modelRoot.transform.TransformPoint(localAnchor);
+        if (_desktopActions != null && _motion != null && !LegacyMouseProbe)
+            StartDesktopGrab(anchor);
+        else StartM0Grab(FuXuanPet.Core.M0.M0GrabProbe.Scenario.Mouse, anchor);
         return true;
     }
 
@@ -1102,25 +1108,22 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     private static readonly bool CaptureLiftExternally =
         System.Environment.GetEnvironmentVariable("FU_XUAN_M0_LIFT_EXTERNAL_CAPTURE") == "1";
 
+    private void StartDesktopGrab(Vector3 anchor)
+    {
+        Action<string> trace = _ => { };
+        if (_v1ReviewHold)
+        {
+            string path = System.IO.Path.Combine(DataPathConfig.DataRoot, "v1-grab.jsonl");
+            trace = row => System.IO.File.AppendAllText(path, row + System.Environment.NewLine);
+        }
+        _m0GrabProbe = _motion.BeginGrab(anchor, Time.realtimeSinceStartupAsDouble, trace,
+            landingProfile.maxMouseLift, landingProfile.maxMouseTilt);
+        Debug.Log("[V1] desktop shoulder/collar grab engaged");
+        StartCoroutine(RunM0GrabProbe());
+    }
+
     private void StartM0Grab(FuXuanPet.Core.M0.M0GrabProbe.Scenario mode, Vector3? mouseAnchor)
     {
-        if (_desktopGrab)
-        {
-            Action<string> traceDesktopGrab = _ => { };
-            if (_v1ReviewHold)
-            {
-                string path = System.IO.Path.Combine(DataPathConfig.DataRoot, "v1-grab.jsonl");
-                traceDesktopGrab = row => System.IO.File.AppendAllText(path, row + System.Environment.NewLine);
-            }
-            _m0GrabProbe = new M0GrabProbe(_modelRoot.transform, _animator, mode,
-                Time.realtimeSinceStartupAsDouble, traceDesktopGrab, mouseAnchor: mouseAnchor,
-                mouseHeightLimit: landingProfile.maxMouseLift, mouseTiltLimit: landingProfile.maxMouseTilt);
-            _m0GrabProbe.SnapshotCommitted += _desktopActions.Contact.Read;
-            Debug.Log("[V1] desktop shoulder/collar grab engaged");
-            StartCoroutine(RunM0GrabProbe());
-            return;
-        }
-
         string name = "m0-grab-" + mode.ToString().ToLowerInvariant() + "-" + System.Guid.NewGuid().ToString("N").Substring(0, 8);
         string directory = System.IO.Path.Combine(DataPathConfig.DataRoot, "action_captures", name);
         System.IO.Directory.CreateDirectory(directory);
@@ -1165,7 +1168,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
                 _springBone.M0ClothMeasurement = null;
             }
             for (int i = 0; i < poseWriters.Length; i++)
-                if (poseWriters[i] != null) poseWriters[i].enabled = prior[i];
+                if (poseWriters[i] != null && (poseWriters[i] != _proceduralMotion || !_brainActive))
+                    poseWriters[i].enabled = prior[i];
         }
     }
 
@@ -1173,7 +1177,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     {
         if (_m0AttentionProbe != null || _m0GrabProbe != null) return;
         if (_microLifeGaze || ScreenOwnsPose) return;
-        _lookAtController?.SetGazeTarget(targetX, targetY);
+        _motion?.SetPointerGaze(targetX, targetY);
         _expressionController?.SetEyeTarget(targetX, targetY);
     }
 

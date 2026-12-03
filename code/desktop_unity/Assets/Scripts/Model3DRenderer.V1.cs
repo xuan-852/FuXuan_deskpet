@@ -9,10 +9,8 @@ using UnityEngine;
 public partial class Model3DRenderer
 {
     private DesktopActionChunks _desktopActions;
-    private bool _desktopGrab;
-    private bool _desktopGrabFinished;
-    private bool _desktopGrabPresentedFinalFrame;
-    private bool _desktopGrabPoseReturned;
+    private MotionCerebellum _motion;
+    private bool _desktopGrab => _motion?.HasPhysicalControl ?? false;
     private bool _desktopTravelWriterWasEnabled;
     private int _desktopTravelStartX, _desktopTravelGoalX, _desktopTravelSign;
     private float _desktopTravelStartWorldX, _desktopTravelPixelsPerMeter;
@@ -30,14 +28,14 @@ public partial class Model3DRenderer
     private bool _watchMotionModel;
     private double _nextMotionModelCheck;
     private System.DateTime _motionManifestTime;
-    private DesktopGrabLandingPoseSource _desktopGrabLandingPoseSource;
     private MotionBrainProfile _brainProfile;
-    private bool _brainActive, _brainWriterEnabled;
+    private bool _brainActive => _motion?.UsesLocomotion ?? false;
     private float _brainPixelRemainder, _brainObservationYaw;
     private int _brainDirection, _brainGoal;
     private bool RuleTravel => _desktopActions?.Travel != null;
-    internal bool OwnsDesktopTravel => RuleTravel || _brainActive || PerchOwnsPose;
-    internal bool HoldsDesktopGroundIntent => RuleTravel || _brainDirection != 0 || _v1ReviewHold || _perchOwnsAutonomy || PerchOwnsPose;
+    internal bool OwnsDesktopTravel => RuleTravel || _brainActive || (_motion?.MaintainsPosture ?? false);
+    internal bool HoldsDesktopGroundIntent => RuleTravel || _brainDirection != 0 || _v1ReviewHold || _perchOwnsAutonomy ||
+        (_motion?.MaintainsPosture ?? false);
     private static bool LegacyMouseProbe => ChatManager.IsTestMode &&
         System.Environment.GetEnvironmentVariable("FU_XUAN_M0_MOUSE") == "1";
 
@@ -50,7 +48,6 @@ public partial class Model3DRenderer
             landingProfile.landingCushionClip.legacy || landingProfile.landingCushionClip.length <= 0f) return;
         _m12RestFeet = M1LocomotionDemo.CaptureRestFeet(_modelRoot.transform, _animator);
         _desktopActions = new DesktopActionChunks(_animator, landingProfile);
-        _desktopGrabLandingPoseSource = new DesktopGrabLandingPoseSource(this);
         _brainProfile = Resources.Load<MotionBrainProfile>("M4/MotionBrainProfile");
         var rig = Resources.Load<CharacterRigProfile>("M1/CharacterRigProfile");
         if (_brainProfile != null && rig != null)
@@ -60,11 +57,6 @@ public partial class Model3DRenderer
             {
                 _brain = bridge;
                 _matchingSource = (MotionMatchingProvider)bridge.Source;
-                if (_bodyPoseCommit != null)
-                {
-                    bridge.BindFrame(_bodyPoseCommit.Frame);
-                    _bodyPoseCommit.Source = bridge;
-                }
             }
             if (_brain != null) _springBone.TurnTuning = _brainProfile;
         }
@@ -83,10 +75,9 @@ public partial class Model3DRenderer
         if (!_overlayOwnerActive || _desktopActions == null) return;
         if (_desktopGrab)
         {
-            if (!_desktopGrabPresentedFinalFrame)
+            if (!_motion.GrabCanFinish)
             {
-                if (!_desktopGrabFinished)
-                    _desktopGrabFinished = _m0GrabProbe.Step(Time.realtimeSinceStartupAsDouble, Time.fixedDeltaTime);
+                _motion.StepGrab(Time.realtimeSinceStartupAsDouble, Time.fixedDeltaTime);
                 return;
             }
             FinishPresentedGrab(FuXuan3DDefaults.BasePixelHeight * Mathf.Max(.25f, modelScale) /
@@ -105,7 +96,6 @@ public partial class Model3DRenderer
             return;
         }
 
-        if (PerchOwnsPose) return;
         if (_brain != null && !_stageReview)
         {
             StepBrain();
@@ -180,10 +170,9 @@ public partial class Model3DRenderer
     {
         if (_brainActive)
         {
-            _brainActive = false;
+            _motion.SuspendLocomotion();
             _brainDirection = 0;
             _brainPixelRemainder = _brainObservationYaw = 0;
-            if (_proceduralMotion != null) _proceduralMotion.enabled = _brainWriterEnabled;
         }
         if (!RuleTravel) return;
         _desktopActions.EndTravel();
@@ -193,79 +182,28 @@ public partial class Model3DRenderer
 
     private void PresentDesktopActions()
     {
-        if (!_overlayOwnerActive || _desktopActions == null) return;
-        _desktopActions.UpdatePose(Time.deltaTime, FixedFrameRemainder(), Time.realtimeSinceStartupAsDouble);
-        if (!_desktopGrab || !_desktopActions.Contact.Landed || _desktopActions.LandingOwnsPose) return;
-
-        if (!_desktopGrabPoseReturned)
-        {
-            _brain?.ResumeVisiblePose(Mathf.DeltaAngle(_frontFacingYaw, _modelRoot.transform.eulerAngles.y));
-            _desktopGrabPoseReturned = true;
-            if (_v1ReviewHold) Debug.Log("[V1] landing pose returned");
-            return;
-        }
-        _brain?.Source.Advance(Time.deltaTime);
+        if (!_overlayOwnerActive || _motion == null) return;
+        if (_motion.UpdatePresentation(Time.deltaTime, FixedFrameRemainder(), Time.realtimeSinceStartupAsDouble) && _v1ReviewHold)
+            Debug.Log("[V1] landing pose returned");
     }
 
-    private void UpdateBodyPoseSource()
+    private void UpdateDiagnosticPose()
     {
-        if (_bodyPoseCommit == null) return;
-
-        IPoseSource source = _proceduralMotion;
-        if (_desktopGrab && _m0GrabProbe != null)
-            source = _desktopActions.LandingOwnsPose || _desktopGrabPoseReturned
-                ? _desktopGrabLandingPoseSource : _m0GrabProbe;
-        else if (_m0GrabProbe != null)
-            source = _m0GrabProbe;
-        else if (_m1LandingDemo != null && _m1LandingBridge != null)
-            source = _m1LandingBridge;
-        else if (_m12Locomotion != null)
-            source = _m12Locomotion;
-        else if (PerchOwnsPose)
-            source = _perch;
-        else if (_desktopActions != null && _desktopActions.HasPose)
-            source = _desktopActions;
-        else if (_brainActive && _brain != null)
-            source = _brain;
-
-        _bodyPoseCommit.Source = source;
-    }
-
-    private sealed class DesktopGrabLandingPoseSource : IPoseSource
-    {
-        private readonly Model3DRenderer _owner;
-
-        public DesktopGrabLandingPoseSource(Model3DRenderer owner) => _owner = owner;
-
-        public void WritePose(PoseFrame frame)
-        {
-            _owner._m0GrabProbe?.WriteRootPose(frame);
-            if (_owner._desktopActions.LandingOwnsPose)
-                _owner._desktopActions.WritePose(frame);
-            else if (_owner._brain != null)
-                _owner._brain.WritePose(frame);
-            else
-                _owner._proceduralMotion.WritePose(frame);
-        }
+        IPoseSource diagnostic = !_desktopGrab && _m0GrabProbe != null ? _m0GrabProbe :
+            _m1LandingDemo != null ? _m1LandingBridge : (IPoseSource)_m12Locomotion;
+        _motion?.SetDiagnosticPose(diagnostic);
     }
 
     private void StepBrain()
     {
         var token = _screenAttention?.CurrentControl ?? default;
+        if (!_motion.BeginLocomotionStep(token, Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw))) return;
         if (token.Authority == ControlAuthority.Autonomous && !DialogueOwnsAttention)
         {
             WatchMotionModel();
             CompleteNeuralLoad();
         }
         var source = _brain.Source;
-        if (!_brainActive)
-        {
-            SeedBrainPresentation();
-            _brainActive = true;
-            _brainWriterEnabled = _proceduralMotion.enabled;
-            _proceduralMotion.enabled = false;
-        }
-        source.ObserveControl(token);
         if (_bodyPoseCommit.PresentingSeed) return;
         bool returningToStage = StageReturnInProgress;
         int sign = !_pet.isPaused && (returningToStage || (!ScreenOwnsPose && !DialogueOwnsAttention))
@@ -321,14 +259,13 @@ public partial class Model3DRenderer
             _neuralSource.UseExplicitTurnRate = audition;
             _neuralSource.LocalTurnRate = localTurnRate;
         }
-        source.Submit(new LocomotionIntent(velocity, yaw, token.Epoch, returningToStage));
-        source.Advance(Time.fixedDeltaTime);
+        ActionChunk motion = _motion.AdvanceLocomotion(new LocomotionIntent(velocity, yaw, token.Epoch, returningToStage), Time.fixedDeltaTime);
+        if (motion == null) return;
         if (_neuralSource?.Fault != null)
         {
             UseMatchingMotion(_neuralSource.Fault);
             return;
         }
-        ActionChunk motion = source.Current;
         float ppm = FuXuan3DDefaults.BasePixelHeight * modelScale / _modelHeightMeters;
         // Motion faces camera by default, so the source's +X maps to desktop left.
         _brainPixelRemainder -= motion.Translation.x * ppm;
@@ -342,7 +279,7 @@ public partial class Model3DRenderer
         // against the desktop displacement we actually applied, including a boundary stop.
         _brain.RebaseSupports(Vector3.left * ((x - center) / ppm));
         _pet.petX = x - _pet.petWidth / 2;
-        _brain.AdvanceFootLocks(_bodyPoseCommit.Frame, new Pose(isolatedWorldOrigin,
+        _brain.AdvanceFootLocks(_bodyPoseCommit.Frame, new Pose(isolatedWorldOrigin + Vector3.up * _motion.GroundOffset,
             Quaternion.Euler(0f, _smoothYaw, 0f)), Time.fixedDeltaTime);
         if (arrived && !edgeAdjustment)
         {
@@ -456,7 +393,7 @@ public partial class Model3DRenderer
 
     private void RecordNeuralAuditPose(IPoseSource source)
     {
-        if (_neuralAuditPath == null || source != _brain || _brain.Source != _neuralSource ||
+        if (_neuralAuditPath == null || source != _motion || _brain.Source != _neuralSource ||
             _neuralAuditBlock == 0 || _neuralAuditPoseTick == _neuralAuditTick) return;
         _neuralAuditPoseTick = _neuralAuditTick;
         PoseFrame frame = _bodyPoseCommit.Frame;
@@ -508,22 +445,19 @@ public partial class Model3DRenderer
 
     private void SeedBrainPresentation()
     {
-        _brain.ResumeVisiblePose(Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw));
-        _bodyPoseCommit.Source = _brain;
-        _bodyPoseCommit.PresentingSeed = true;
+        _motion.SeedLocomotion(Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw));
     }
 
     private static float FixedFrameRemainder() =>
         Mathf.Clamp((float)(Time.timeAsDouble - Time.fixedTimeAsDouble), 0f, Time.fixedDeltaTime);
 
-    private void EndDesktopGrab()
+    private void EndDesktopGrab(bool completed = false, float offsetY = 0)
     {
         if (!_desktopGrab) return;
-        _desktopActions.EndGrab();
-        _desktopGrab = _desktopGrabFinished = _desktopGrabPresentedFinalFrame = _desktopGrabPoseReturned = false;
-        _brainActive = false;
+        _motion.EndGrab(completed, offsetY);
+        _m0GrabProbe = null;
         _smoothYaw = _modelRoot != null ? _modelRoot.transform.eulerAngles.y : _smoothYaw;
-        if (_v1ReviewHold) Debug.Log("[V1] desktop grab recovered");
+        if (completed && _v1ReviewHold) Debug.Log("[V1] desktop grab recovered");
     }
 
     private void FinishPresentedGrab(float pixelsPerMeter)
@@ -535,9 +469,16 @@ public partial class Model3DRenderer
             _pet.petX += Mathf.RoundToInt(offset * pixelsPerMeter);
             _pet.isDragging = false;
         }
-        _m0GrabProbe.Dispose();
-        _m0GrabProbe = null;
-        EndDesktopGrab();
+        if (_desktopGrab)
+        {
+            float height = (_m0GrabProbe.PresentedRootPose?.position.y ?? _modelRoot.transform.position.y) - isolatedWorldOrigin.y;
+            EndDesktopGrab(completed: true, offsetY: height);
+        }
+        else
+        {
+            _m0GrabProbe.Dispose();
+            _m0GrabProbe = null;
+        }
     }
 
 }

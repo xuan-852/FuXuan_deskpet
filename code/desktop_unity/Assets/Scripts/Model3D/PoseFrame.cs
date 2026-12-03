@@ -238,6 +238,18 @@ public sealed class PoseFrame
         RightFootContact = source.RightFootContact;
     }
 
+    internal void BlendLocalPoseFrom(PoseFrame source, float weight)
+    {
+        if (weight <= 0) return;
+        for (int i = 0; i < BoneCount; i++)
+        {
+            if (_bones[i] == null || source._bones[i] == null) continue;
+            _rotations[i] = Quaternion.Slerp(_rotations[i], source._rotations[i], weight);
+            _positions[i] = Vector3.Lerp(_positions[i], source._positions[i], weight);
+        }
+        HipsLocalPosition = Vector3.Lerp(HipsLocalPosition, source.HipsLocalPosition, weight);
+    }
+
     internal void Commit()
     {
         for (int i = 0; i < BoneCount; i++)

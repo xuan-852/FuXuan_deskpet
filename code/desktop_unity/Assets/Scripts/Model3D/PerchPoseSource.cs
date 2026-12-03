@@ -3,7 +3,7 @@ using UnityEngine;
 
 public enum PerchPhase { Inactive, Enter, Loop, Exit, Handoff }
 
-// Owns the body pose only. Desktop movement, interaction leases and secondary motion stay upstream.
+// Samples a resting posture for the motion executor.
 public sealed class PerchPoseSource : IPoseSource
 {
     private const float TransitionSeconds = 1f;
@@ -27,6 +27,7 @@ public sealed class PerchPoseSource : IPoseSource
     public PerchPhase Phase { get; private set; }
     public bool Active => Phase != PerchPhase.Inactive;
     public bool Seated => Active && Activity == CompanionActivity.PerchRest;
+    internal PoseFrame StandingPose => _standing;
     public float ResponseWeight => _replyWeight;
     public float Weight => Phase == PerchPhase.Enter ? Ease(_age) : Phase == PerchPhase.Loop ? 1 :
         Phase == PerchPhase.Exit ? _releaseWeight * (1 - Ease(_age)) : 0;
@@ -37,7 +38,7 @@ public sealed class PerchPoseSource : IPoseSource
 
     public bool Start(CompanionActivity activity)
     {
-        if (Active || (int)activity > (int)CompanionActivity.QuietWatch) return false;
+        if (Active || activity < CompanionActivity.PerchRest || activity > CompanionActivity.QuietWatch) return false;
         _standing.CaptureVisiblePose();
         _height = Mathf.Max(.7f, (Bone(_standing, HumanBodyBones.Head) - _root.position).y);
         _hipHeight = (Bone(_standing, HumanBodyBones.Hips) - _root.position).y;
@@ -71,7 +72,12 @@ public sealed class PerchPoseSource : IPoseSource
         _age = 0;
     }
 
-    public void Release() => Phase = PerchPhase.Inactive;
+    public void Release()
+    {
+        Phase = PerchPhase.Inactive;
+        _responding = false;
+        _replyWeight = 0;
+    }
 
     public void WriteStandingPose(PoseFrame frame) => frame.CopyFrom(_standing);
 

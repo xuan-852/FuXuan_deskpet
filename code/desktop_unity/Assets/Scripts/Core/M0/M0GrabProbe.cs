@@ -106,6 +106,13 @@ namespace FuXuanPet.Core.M0
 
         public M0GrabProbe(Transform root, Animator animator, Scenario scenario, double now, Action<string> log, Action<string> poseMeasurements = null, Vector3? mouseAnchor = null,
             float mouseHeightLimit = .55f, float mouseTiltLimit = 38f)
+            : this(root, animator, scenario, now, log, poseMeasurements, mouseAnchor, mouseHeightLimit, mouseTiltLimit, null)
+        {
+        }
+
+        public M0GrabProbe(Transform root, Animator animator, Scenario scenario, double now, Action<string> log,
+            Action<string> poseMeasurements, Vector3? mouseAnchor, float mouseHeightLimit, float mouseTiltLimit,
+            PoseFrame standingReference)
         {
             _root = root;
             _origin = root.position;
@@ -131,21 +138,25 @@ namespace FuXuanPet.Core.M0
             _rightArmRest = _rightArm != null ? _rightArm.localRotation : Quaternion.identity;
             Transform leftFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
             Transform rightFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
-            float ankleHeight = Mathf.Min(leftFoot.position.y, rightFoot.position.y) - _origin.y;
+            Pose leftFootPose = RigPose(leftFoot, HumanBodyBones.LeftFoot, standingReference);
+            Pose rightFootPose = RigPose(rightFoot, HumanBodyBones.RightFoot, standingReference);
+            float ankleHeight = Mathf.Min(leftFootPose.position.y, rightFootPose.position.y) - _origin.y;
             _standingAnkleHeight = ankleHeight;
             float floor = ankleHeight - 0.045f;
             BoxCollider ground = NewObject("floor").AddComponent<BoxCollider>();
             ground.size = new Vector3(10f, 0.5f, 10f);
             ground.center = new Vector3(0f, floor - 0.25f, 0f);
 
-            _torso = MakeSegment(CanonicalBone.Hips, hips, chest.position - hips.position, 35f, 0.115f);
+            Pose hipPose = RigPose(hips, HumanBodyBones.Hips, standingReference);
+            Pose chestPose = RigPose(chest, HumanBodyBones.Chest, standingReference);
+            _torso = MakeSegment(CanonicalBone.Hips, hips, hipPose, chestPose.position - hipPose.position, 35f, 0.115f);
             _torso.Body.maxAngularVelocity = 4f;
-            _leftThigh = MakeLeg(animator, CanonicalBone.UpperLegLeft, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, 5f, 0.06f, _torso);
-            _rightThigh = MakeLeg(animator, CanonicalBone.UpperLegRight, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, 5f, 0.06f, _torso);
-            _leftShin = MakeLeg(animator, CanonicalBone.LowerLegLeft, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, 3f, 0.045f, _leftThigh);
-            _rightShin = MakeLeg(animator, CanonicalBone.LowerLegRight, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, 3f, 0.045f, _rightThigh);
-            _leftFoot = MakeFoot(leftFoot, CanonicalBone.FootLeft, _leftShin, ground, ankleHeight);
-            _rightFoot = MakeFoot(rightFoot, CanonicalBone.FootRight, _rightShin, ground, ankleHeight);
+            _leftThigh = MakeLeg(animator, CanonicalBone.UpperLegLeft, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, 5f, 0.06f, _torso, standingReference);
+            _rightThigh = MakeLeg(animator, CanonicalBone.UpperLegRight, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, 5f, 0.06f, _torso, standingReference);
+            _leftShin = MakeLeg(animator, CanonicalBone.LowerLegLeft, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, 3f, 0.045f, _leftThigh, standingReference);
+            _rightShin = MakeLeg(animator, CanonicalBone.LowerLegRight, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, 3f, 0.045f, _rightThigh, standingReference);
+            _leftFoot = MakeFoot(leftFoot, leftFootPose, CanonicalBone.FootLeft, _leftShin, ground, ankleHeight);
+            _rightFoot = MakeFoot(rightFoot, rightFootPose, CanonicalBone.FootRight, _rightShin, ground, ankleHeight);
             _legs = new[] { _leftThigh, _rightThigh, _leftShin, _rightShin, _leftFoot, _rightFoot };
             _segments = new[] { _torso, _leftThigh, _rightThigh, _leftShin, _rightShin, _leftFoot, _rightFoot };
             for (int i = 0; i < _segments.Length; i++)
@@ -757,19 +768,27 @@ namespace FuXuanPet.Core.M0
                 SceneManager.UnloadSceneAsync(_scene);
         }
 
+        private static Pose RigPose(Transform bone, HumanBodyBones key, PoseFrame reference)
+        {
+            if (reference == null) return new Pose(bone.position, bone.rotation);
+            Matrix4x4 world = reference.WorldMatrix(key);
+            return new Pose(world.GetColumn(3), world.rotation);
+        }
+
         private Segment MakeLeg(Animator animator, CanonicalBone bone, HumanBodyBones start,
-            HumanBodyBones end, float mass, float radius, Segment parent)
+            HumanBodyBones end, float mass, float radius, Segment parent, PoseFrame reference)
         {
             Transform transform = animator.GetBoneTransform(start);
-            Segment segment = MakeSegment(bone, transform, animator.GetBoneTransform(end).position - transform.position,
-                mass, radius);
+            Pose from = RigPose(transform, start, reference);
+            Vector3 to = RigPose(animator.GetBoneTransform(end), end, reference).position;
+            Segment segment = MakeSegment(bone, transform, from, to - from.position, mass, radius);
             Join(segment, parent);
             return segment;
         }
 
-        private Segment MakeSegment(CanonicalBone bone, Transform transform, Vector3 span, float mass, float radius)
+        private Segment MakeSegment(CanonicalBone bone, Transform transform, Pose rigPose, Vector3 span, float mass, float radius)
         {
-            Segment segment = NewSegment(bone, transform, mass);
+            Segment segment = NewSegment(bone, transform, rigPose, mass);
             var capsule = segment.Body.gameObject.AddComponent<CapsuleCollider>();
             capsule.radius = radius;
             capsule.height = Mathf.Max(2f * radius, span.magnitude + radius);
@@ -781,9 +800,9 @@ namespace FuXuanPet.Core.M0
             return segment;
         }
 
-        private Segment MakeFoot(Transform transform, CanonicalBone bone, Segment parent, Collider ground, float ankleHeight)
+        private Segment MakeFoot(Transform transform, Pose rigPose, CanonicalBone bone, Segment parent, Collider ground, float ankleHeight)
         {
-            Segment foot = NewSegment(bone, transform, 1.5f);
+            Segment foot = NewSegment(bone, transform, rigPose, 1.5f);
             Vector3 position = foot.Body.position;
             position.y = ankleHeight;
             foot.Body.position = position;
@@ -797,10 +816,10 @@ namespace FuXuanPet.Core.M0
             return foot;
         }
 
-        private Segment NewSegment(CanonicalBone bone, Transform transform, float mass)
+        private Segment NewSegment(CanonicalBone bone, Transform transform, Pose rigPose, float mass)
         {
             GameObject go = NewObject(bone.ToString());
-            go.transform.position = transform.position - _origin;
+            go.transform.position = rigPose.position - _origin;
             Rigidbody body = go.AddComponent<Rigidbody>();
             body.mass = mass;
             body.drag = 0.25f;
@@ -809,7 +828,7 @@ namespace FuXuanPet.Core.M0
             body.maxAngularVelocity = 10f;
             body.solverIterations = 12;
             body.solverVelocityIterations = 6;
-            return new Segment(bone, transform, body);
+            return new Segment(bone, transform, body, rigPose.rotation);
         }
 
         private static void Join(Segment child, Segment parent)
@@ -853,14 +872,14 @@ namespace FuXuanPet.Core.M0
                     Quaternion.Slerp(Previous.rotation, Latest.rotation, alpha));
             }
 
-            public Segment(CanonicalBone bone, Transform boneTransform, Rigidbody body)
+            public Segment(CanonicalBone bone, Transform boneTransform, Rigidbody body, Quaternion rigRotation)
             {
                 Bone = bone;
                 BoneTransform = boneTransform;
                 Body = body;
                 InitialPosition = body.position;
                 InitialRotation = body.rotation;
-                RigRotation = boneTransform.rotation;
+                RigRotation = rigRotation;
                 Previous = Latest = new Pose(body.position, body.rotation);
             }
         }

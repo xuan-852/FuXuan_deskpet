@@ -109,21 +109,25 @@ namespace FuXuanPet.Core.M4
 
         public void BindFrame(PoseFrame frame) => _boundFrame = frame;
 
-        public void ResumeVisiblePose(float facing)
+        public void ResumeVisiblePose(float facing) => ResumeVisiblePose(facing, 0);
+
+        public void ResumeVisiblePose(float facing, byte footContact)
         {
             if (_boundFrame != null)
             {
                 _boundFrame.CaptureVisiblePose();
-                SeedVisiblePose(_boundFrame, facing);
+                SeedVisiblePose(_boundFrame, facing, footContact);
                 return;
             }
             var pose = Source.Current;
-            pose.FootContact = 0;
+            pose.FootContact = footContact;
             Source.Seed(pose, facing);
             foreach (var foot in _support) foot.Reset();
         }
 
-        public void SeedVisiblePose(PoseFrame frame, float facing)
+        public void SeedVisiblePose(PoseFrame frame, float facing) => SeedVisiblePose(frame, facing, 0);
+
+        public void SeedVisiblePose(PoseFrame frame, float facing, byte footContact)
         {
             if (Source == null || frame == null) return;
             ActionChunk seed = Source.Current;
@@ -131,7 +135,7 @@ namespace FuXuanPet.Core.M4
             seed.Hips = frame.HipsLocalPosition;
             seed.Translation = Vector3.zero;
             seed.Yaw = facing;
-            seed.FootContact = 0;
+            seed.FootContact = footContact;
             Source.Seed(seed, facing);
             foreach (var foot in _support) foot.Reset();
         }

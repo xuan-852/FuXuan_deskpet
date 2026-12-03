@@ -70,7 +70,7 @@ public partial class Model3DRenderer
         _screenChanges?.Revoke();
         _screenSpaceVersion++;
         _screenAttention?.Cancel(Time.realtimeSinceStartupAsDouble, "screen region authorization revoked");
-        _lookAtController?.SetScreenObservation(null, true);
+        _motion?.SetGaze(null, true);
     }
 
     internal bool TryScreenRecall(string source)
@@ -84,7 +84,7 @@ public partial class Model3DRenderer
         _desktopPerception?.RequestAssistant();
         if (_brain != null) _pet.StartGroundTask(DesktopPet.GroundTask.StopTime);
         RequestStageReturn();
-        _lookAtController.SetScreenObservation(Vector2.zero, true);
+        _motion?.SetGaze(Vector2.zero, true);
         return true;
     }
 
@@ -119,7 +119,7 @@ public partial class Model3DRenderer
                 float interest = offset.magnitude + (_screenInput.ForegroundChanged ? .1f : 0f);
                 if (_screenAttention.Offer(hit, point, Mathf.Clamp01(interest), now,
                     _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, yaw,
-                    ambient, upperBodyOnly: PerchOwnsPose && _perch.Seated))
+                    ambient, upperBodyOnly: _motion?.SeatSupport == true))
                 {
                     _stageObservationX = hit.Pixel.x;
                     _ambientObserving = ambient;
@@ -131,14 +131,14 @@ public partial class Model3DRenderer
 
         if (!ScreenOwnsPose || !available)
         {
-            if (owned) _lookAtController.SetScreenObservation(null, true);
+            if (owned) _motion?.SetGaze(null, true);
             if (_screenFeet != null && _screenFeet.enabled) _screenFeet.enabled = false;
             return ordinaryYaw;
         }
 
         if (!_screenAttention.Target.HasValue)
         {
-            _lookAtController.SetScreenObservation(Vector2.zero, true);
+            _motion?.SetGaze(Vector2.zero, true);
             return 0f;
         }
 
@@ -150,7 +150,7 @@ public partial class Model3DRenderer
         float remainingYaw = Mathf.DeltaAngle(yaw, worldYaw);
         float pitch = -Mathf.Atan2(toward.y, horizontal.magnitude) * Mathf.Rad2Deg;
         var gaze = new Vector2(Mathf.Clamp(-remainingYaw / 28f, -1f, 1f), Mathf.Clamp(pitch / 29f, -1f, 1f));
-        _lookAtController.SetScreenObservation(ClampBoundaryGaze(gaze), _screenAttention.Mode != ObservationMode.Glance);
+        _motion?.SetGaze(ClampBoundaryGaze(gaze), _screenAttention.Mode != ObservationMode.Glance);
         if (!_screenAttention.PinsFeet || now - _screenAttention.ObservationStartedAt < screenPerceptionProfile.turnDelaySeconds)
             return 0f;
 

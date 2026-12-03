@@ -48,9 +48,10 @@
   - 4 个正交内驱力：`Absorption`（自处专注）、`Curiosity`（外界好奇，窥视后立即衰减）、`SocialDrive`（社交亲近欲，交互后归零）、`RestDrive`（栖息倾向，随站立时长与昼夜起伏）；`PetMemory` 作为低频偏置输入。
   - 5 个持续微活动（单次 2–10 分钟）：`PerchRest`（坐栏小憩）、`SoloDivine`（独处推演）、`QuietWatch`（托腮陪看）、`Relocate`（有目标移动）、`EngageUser`（高优回应）。
   - 当前活动享有 `+0.25` 承诺惯性加分与最小时长锁定；遵循 **90 / 9 / 1 表达漏斗**（90% 仅表现为神态/微动作），高密度操作期静默，全局主动开口硬冷却 `15–25 min`。
-- **混合动作管线（依托 `BodyPoseCommit` + `IPoseSource`）**：
-  - 神经 `IPoseSource`（`ActionChunkBridge` + `NeuralActionChunkSource` / `MotionMatchingProvider`）专职起步、行走、变向与急停；
-  - 精修栖息 `IPoseSource`（`PerchPoseSource`）采用 `Enter (0.8–1.2s) → Loop + Additive → Exit (0.8–1.2s)` 三段式，首批 3 套母态：① 任务栏坐姿摆腿、② 站立独处推演、③ 托腮侧望陪看；起身末帧 `SeedVisiblePose` 回神经模型；坐姿被 `F8` 呼叫优先上半身 `Level A` 回眸不强制起身。
+- **统一动作执行（依托 `MotionCerebellum` + `BodyPoseCommit`）**：
+  - 上层 Utility、用户呼唤与注意力提供活动、移动或注视目标。`MotionCerebellum` 在身体运行期间持有同一个 `IPoseSource` 入口，负责混合、让位和接续。帧末由 `BodyPoseCommit` 应用附加层并提交骨骼。
+  - 小脑内部由 `ActionChunkBridge` 使用现有 `NeuralActionChunkSource` / `MotionMatchingProvider` 执行步态。`PerchPoseSource` 继续提供坐栏摆腿、独处推演、托腮陪看三套 `Enter → Loop + Additive → Exit` 姿态，执行层允许眼头响应叠加于正在进入的座姿。
+  - 抓取时 M0 物理约束接管。执行层保留被抓前的可见姿态进行过渡，站姿参考只用于初始化物理代理，松手后使用最后提交的落地帧与实际左右脚接触交回步态。后续模型可以替换内部姿态来源，沿用统一动作入口和交接规则。
 - **两阶段舞台**：
   - Phase 1：严格以任务栏 / 屏幕底边为唯一栖息舞台；
   - Phase 2：安全软件窗顶栖息（仅前台非最大化窗、`DWMWA` 真实顶边、避让左 `260px` 标签区与右 `180px` 按钮区、`SetWinEventHook` 联动 M0 下落 + M1 落地缓冲、鼠标靠近让位）。

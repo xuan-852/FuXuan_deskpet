@@ -166,9 +166,6 @@ public class MotionMatchingProviderTests
             ?? Resources.Load<GameObject>(Model3DRenderer.OfficialPrefabResourceName);
         Assert.That(prefab, Is.Not.Null);
         var model = Object.Instantiate(prefab);
-        var host = new GameObject("handoff test");
-        host.SetActive(false);
-        var renderer = host.AddComponent<Model3DRenderer>();
         var animator = model.GetComponentInChildren<Animator>(true);
         var commit = model.AddComponent<BodyPoseCommit>();
         commit.Initialize(animator);
@@ -229,12 +226,10 @@ public class MotionMatchingProviderTests
             Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
             Pose visibleHips = new Pose(hips.localPosition, hips.localRotation);
             float visibleYaw = model.transform.eulerAngles.y;
-            typeof(Model3DRenderer).GetField("_bodyPoseCommit", fields).SetValue(renderer, commit);
-            typeof(Model3DRenderer).GetField("_brain", fields).SetValue(renderer, bridge);
-            typeof(Model3DRenderer).GetField("_frontFacingYaw", fields).SetValue(renderer, 0f);
-            typeof(Model3DRenderer).GetField("_smoothYaw", fields).SetValue(renderer, visibleYaw);
-            typeof(Model3DRenderer).GetMethod("SeedBrainPresentation", fields).Invoke(renderer, null);
+            using var executor = new MotionCerebellum(commit, bridge, bridge, Vector3.forward, 0f);
+            Assert.That(executor.BeginLocomotionStep(default, visibleYaw), Is.False);
             commit.CommitPreparedFrame();
+            Assert.That(commit.Source, Is.SameAs(executor));
             Assert.That(Quaternion.Angle(visibleHips.rotation, hips.localRotation), Is.LessThan(.01f));
             Assert.That(Vector3.Distance(visibleHips.position, hips.localPosition), Is.LessThan(.0001f));
             Assert.That(Mathf.Abs(Mathf.DeltaAngle(visibleYaw, provider.Facing)), Is.LessThan(.01f));
@@ -245,7 +240,6 @@ public class MotionMatchingProviderTests
             Object.DestroyImmediate(sample);
             motion.Dispose();
             ((IDisposable)grab).Dispose();
-            Object.DestroyImmediate(host);
             Object.DestroyImmediate(model);
         }
         yield return new UnityEngine.TestTools.ExitPlayMode();

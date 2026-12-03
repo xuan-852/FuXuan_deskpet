@@ -371,6 +371,12 @@ Set-Content "$env:TEMP\fuxuan_smoke_test\inbox.txt" '@@sim:drag:offset:120,20,12
 - `FocusRoiAuthorization` 的一次性许可绑定当前前台窗口。`Ctrl+Alt+F10`、关闭余光、前台切换、显示变化或隐私熔断会丢弃在途结果，Windows 工作进程用匿名管道接收内存图像。WinRT 识别结果以最多 300 个字符的本地摘录进入 `WorldStateSnapshot.focusRoiSummary`，20 秒后过期，整个快照仍受 500 UTF-8 字节上限限制。识别依赖当前用户已安装的 Windows OCR 语言。参见 [Microsoft WinRT OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine?view=winrt-26100)。
 - 最终 EditMode 共 523 项，519 通过、0 失败、4 跳过。五个新增 OCR 用例覆盖单次许可、在途撤销、切窗、隐私与快照字节预算。Windows 的识别和取消路径用合成 BGRA 图验证，角色录像取自隔离 Player 的模型渲染目标。
 
+### 3D 动作小脑统一执行（2026-12-03）
+
+- `MotionCerebellum` 是 3D 主入口持续绑定到 `BodyPoseCommit` 的动作源。自治层提交栖息目标，舞台提交移动意图，注意力提交眼头目标。现有神经步态、栖息采样、落地动画和抓取物理由执行层按当前约束调度，诊断片段走独立注入入口。
+- 坐下中途被呼唤时，座姿继续进入，上身接入回应。抓取从实际可见姿态过渡到 M0 的持握姿态，站姿参考通过 `PoseFrame` 读给物理代理。落地收稳后，步态种子取最后提交的可见姿态及真实双脚接触，接着处理下一条移动意图。
+- 独立 Windows Player 在启用现有 ONNX 的情况下复测 `@@sim:perch:PerchRest → recall → lift → stand → walk:right`，包括进入坐姿时的呼唤、抓取、释放、双脚支撑与后续走停。EditMode 共 526 项，522 通过、0 失败、4 跳过。
+
 ### M2.2 无声气泡对话
 
 - 观察期间用 `Ctrl+Alt+F8` 或点击符玄触发本地预设回应。逐字输出中的再次呼唤替换当前台词，同一用户控制代次内的台词可用 `dialogueTurn` 区分。抓取或取消结束当前台词并淡出气泡、口型和表情。
