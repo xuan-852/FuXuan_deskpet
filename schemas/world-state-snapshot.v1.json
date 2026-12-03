@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WorldStateSnapshot v1",
+  "description": "One replaceable local snapshot. Maximum encoded size is 500 UTF-8 bytes. Tuples use physical pixels and top-left Unity stage pixels as annotated. Never includes image content.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "timestampUtc", "privacyProtected"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "timestampUtc": { "type": "string", "format": "date-time" },
+    "privacyProtected": { "type": "boolean" },
+    "apertureMode": { "enum": ["Companion", "Curious", "Assistant"] },
+    "foregroundApp": {
+      "type": ["array", "null"],
+      "description": "[process, title, category]. The title may be shortened to enforce the wire budget.",
+      "minItems": 3, "maxItems": 3,
+      "prefixItems": [{ "type": "string", "maxLength": 32 }, { "type": "string", "maxLength": 96 }, { "type": "string" }]
+    },
+    "visibleWindows": {
+      "type": "array", "maxItems": 5,
+      "items": {
+        "type": "array", "minItems": 2, "maxItems": 2,
+        "description": "[physicalRect, stageRect], front to back. Off-monitor windows retain signed stage coordinates.",
+        "prefixItems": [{ "$ref": "#/$defs/rect" }, { "$ref": "#/$defs/rect" }]
+      }
+    },
+    "taskbarRect": { "anyOf": [{ "$ref": "#/$defs/rect" }, { "type": "null" }] },
+    "inputRhythm": {
+      "type": "array", "minItems": 7, "maxItems": 7,
+      "description": "[physicalX, physicalY, dwellMs, mouseRate, inferredKeyboardRate, clipboardSequenceChanged, inFlow].",
+      "prefixItems": [
+        { "type": "integer" }, { "type": "integer" }, { "type": "integer", "minimum": 0 },
+        { "type": "integer", "minimum": 0 }, { "type": "integer", "minimum": 0 }, { "type": "boolean" }, { "type": "boolean" }
+      ]
+    },
+    "radarHotspots": {
+      "type": "array", "maxItems": 3,
+      "items": {
+        "type": "array", "minItems": 4, "maxItems": 4,
+        "description": "[transitionId, physicalRect, changedAreaFraction, transition].",
+        "prefixItems": [
+          { "type": "integer", "minimum": 1 }, { "$ref": "#/$defs/rect" },
+          { "type": "number", "minimum": 0, "maximum": 1 }, { "enum": ["Appeared", "Habituated"] }
+        ]
+      }
+    },
+    "focusRoiSummary": { "type": "null" }
+  },
+  "if": { "properties": { "privacyProtected": { "const": true } } },
+  "then": { "maxProperties": 3 },
+  "else": { "required": ["apertureMode", "foregroundApp", "visibleWindows", "taskbarRect", "inputRhythm", "radarHotspots", "focusRoiSummary"] },
+  "$defs": {
+    "rect": {
+      "description": "[left, top, rightExclusive, bottomExclusive].",
+      "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "integer" }
+    }
+  }
+}

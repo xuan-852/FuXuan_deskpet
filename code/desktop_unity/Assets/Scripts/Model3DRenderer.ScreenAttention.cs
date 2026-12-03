@@ -34,10 +34,12 @@ public partial class Model3DRenderer
             _screenAttention = new ScreenAttention(screenPerceptionProfile, WriteScreenTrace);
         }
 
-        _screenInput.PollShortcuts(AuthorizeScreenRegion, RevokeScreenRegion, () => TryScreenRecall("local shortcut"));
+        _screenInput.PollShortcuts(AuthorizeScreenRegion, RevokeScreenRegion, () => TryScreenRecall("local shortcut"),
+            ToggleAmbientPerception, RevokeAmbientPerception);
+        PollDesktopPerception();
         double now = Time.realtimeSinceStartupAsDouble;
-        _screenInput.PollActivity(now, screenPerceptionProfile);
         if (!ScreenRegionAuthorized) return;
+        _screenInput.PollActivity(now, screenPerceptionProfile);
         if (_authorizedDisplaySize != WindowsScreenInput.Size)
         {
             RevokeScreenRegion();
@@ -79,6 +81,7 @@ public partial class Model3DRenderer
         bool returningFromEdge = _stageSide != StageSide.Inside;
         bool dialogueStarted = BeginDialogueRecall(now, source, preempted, returningFromEdge);
         if (!preempted && !dialogueStarted && !returningFromEdge) return false;
+        _desktopPerception?.RequestAssistant();
         if (_brain != null) _pet.StartGroundTask(DesktopPet.GroundTask.StopTime);
         RequestStageReturn();
         _lookAtController.SetScreenObservation(Vector2.zero, true);
@@ -98,9 +101,11 @@ public partial class Model3DRenderer
         _screenAttention.Tick(now, dt, _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg,
             yaw, available);
 
+        bool canObserve = available && !ScreenOwnsPose && !owned && !DialogueOwnsAttention;
         if (owned || ScreenOwnsPose || DialogueOwnsAttention) _screenChanges.TryConsume(now, out _);
-        if (available && !ScreenOwnsPose && !owned && !DialogueOwnsAttention && _screenInput.MouseQuiet &&
-            _screenChanges.TryConsume(now, out ScreenHotspot hit))
+        ScreenHotspot hit;
+        bool ambient = TryConsumeAmbientHotspot(canObserve, now, out hit);
+        if (ambient || (canObserve && _screenInput.MouseQuiet && _screenChanges.TryConsume(now, out hit)))
         {
             Transform head = _animator != null && _animator.isHuman ? _animator.GetBoneTransform(HumanBodyBones.Head) : null;
             if (head != null)
@@ -113,8 +118,11 @@ public partial class Model3DRenderer
                     _screenSpaceVersion);
                 float interest = offset.magnitude + (_screenInput.ForegroundChanged ? .1f : 0f);
                 if (_screenAttention.Offer(hit, point, Mathf.Clamp01(interest), now,
-                    _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, yaw))
+                    _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, yaw, ambient))
+                {
                     _stageObservationX = hit.Pixel.x;
+                    _ambientObserving = ambient;
+                }
             }
         }
 

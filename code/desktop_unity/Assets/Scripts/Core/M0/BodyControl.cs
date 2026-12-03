@@ -4,6 +4,8 @@ using UnityEngine;
 namespace FuXuanPet.Core.M0
 {
     public enum ControlAuthority { Autonomous, UserGrab, UserDirectCall, Recovering }
+    // Wire priorities for the future cross-process epoch. Local BodyControl authority stays independent.
+    public enum ControlPriority { P0Safety = 0, P1User = 1, P2Approval = 2, P3TaskReport = 3, P4Autonomy = 4 }
     public enum ObservationMode { Glance, TurnHead, TurnBody, Walk }
     public enum BodyCommandResult { Accepted, StaleEpoch, Expired, StaleStage, OutOfOrder, WrongAuthority }
 

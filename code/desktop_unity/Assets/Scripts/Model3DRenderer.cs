@@ -320,6 +320,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             _nativeOverlay?.ClearDesktopClip();
 #endif
             RevokeScreenRegion();
+            StopDesktopPerception();
         }
         if (!active)
             StopAction(immediate: true);
@@ -935,6 +936,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     {
         HideDialogue();
         RevokeScreenRegion();
+        StopDesktopPerception();
         FinishM12Locomotion();
         FinishM1LandingProbe();
         EndDesktopTravel();

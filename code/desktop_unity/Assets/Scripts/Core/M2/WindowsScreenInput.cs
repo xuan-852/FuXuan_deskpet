@@ -6,7 +6,7 @@ namespace FuXuanPet.Core.M2
 {
     internal sealed class WindowsScreenInput
     {
-        private bool _selectDown, _revokeDown, _callDown;
+        private bool _selectDown, _revokeDown, _callDown, _ambientDown;
         private Vector2Int? _corner;
         private double _nextPoll, _lastMotion;
         private Vector2Int _cursor;
@@ -41,16 +41,18 @@ namespace FuXuanPet.Core.M2
             MouseQuiet = _cursorKnown && now - _lastMotion >= profile.mouseQuietSeconds;
         }
 
-        public void PollShortcuts(Action<RectInt> authorize, Action revoke, Action call)
+        public void PollShortcuts(Action<RectInt> authorize, Action revoke, Action call, Action toggleAmbient, Action revokeAmbient)
         {
             if (!IsWindows) return;
             bool modifiers = Down(0x11) && Down(0x12);
             bool select = modifiers && Down(0x78); // F9
             bool cancel = modifiers && Down(0x79); // F10
             bool recall = modifiers && Down(0x77); // F8
+            bool ambient = modifiers && Down(0x76); // F7
             if (cancel && !_revokeDown)
             {
                 _corner = null;
+                revokeAmbient();
                 revoke();
             }
             else if (select && !_selectDown && GetCursorPos(out var point))
@@ -70,6 +72,8 @@ namespace FuXuanPet.Core.M2
                 }
             }
             if (recall && !_callDown) call();
+            if (ambient && !_ambientDown && !cancel) toggleAmbient();
+            _ambientDown = ambient;
             _selectDown = select;
             _revokeDown = cancel;
             _callDown = recall;

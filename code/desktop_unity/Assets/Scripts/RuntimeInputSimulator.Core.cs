@@ -139,6 +139,14 @@ public static partial class RuntimeInputSimulator
             return true;
         }
 
+        if (body.StartsWith("phase1a:", StringComparison.OrdinalIgnoreCase))
+        {
+            var model = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            bool accepted = model != null && model.RunPhase1APerceptionProbe(body.Substring("phase1a:".Length));
+            Debug.Log($"[TestInbox] {body} accepted={accepted}");
+            return true;
+        }
+
         if (TryHandle3DControls(body) || TryHandleBurst(body) || TryHandle3DSpeechAndV1Review(body) ||
             TryHandleM3(body) || TryHandleM2(body) || TryHandleM1(body) || TryHandleM0(body) ||
             TryHandleGaze(body) || TryHandleWalk(body) || TryHandlePanelScreenshot(body))

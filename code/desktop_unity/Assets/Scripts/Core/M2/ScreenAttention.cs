@@ -38,11 +38,11 @@ namespace FuXuanPet.Core.M2
             _random = new Random(randomSeed ?? Guid.NewGuid().GetHashCode());
         }
 
-        public ObservationMode SelectMode(float strength, float offAxis)
+        public ObservationMode SelectMode(float strength, float offAxis, ObservationMode maximum = ObservationMode.TurnBody)
         {
             float best = float.NegativeInfinity;
             int chosen = 0;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i <= Mathf.Min((int)maximum, _fatigue.Length - 1); i++)
             {
                 float suitability = i == 0 ? 1f - 0.42f * offAxis : i == 1 ? 0.61f + 0.35f * offAxis : 0.16f + 0.84f * offAxis;
                 float sample = (float)Math.Max(1e-8, _random.NextDouble());
@@ -57,13 +57,14 @@ namespace FuXuanPet.Core.M2
             return (ObservationMode)chosen;
         }
 
-        public bool Offer(ScreenHotspot hit, StagePoint target, float offAxis, double now, Vector2 eyes, Vector2 head, float yaw)
+        public bool Offer(ScreenHotspot hit, StagePoint target, float offAxis, double now, Vector2 eyes, Vector2 head, float yaw,
+            bool ambient = false)
         {
             if (Busy || now >= hit.ExpiresAt || _control.Current.Authority != ControlAuthority.Autonomous) return false;
             string captured = _trace.Record("ScreenPerception", "T0_hotspot", hit.CapturedAt, _control.Current.Epoch,
-                _version, "authorized local pixel blocks changed", Array.Empty<string>(),
+                _version, ambient ? "local radar region changed" : "authorized local pixel blocks changed", Array.Empty<string>(),
                 sample: new JObject { ["x"] = hit.Pixel.x, ["y"] = hit.Pixel.y, ["strength"] = hit.Strength });
-            ObservationMode mode = SelectMode(hit.Strength, offAxis);
+            ObservationMode mode = SelectMode(hit.Strength, offAxis, ambient ? ObservationMode.TurnHead : ObservationMode.TurnBody);
             string selected = Log("Attention", "T1_target_selected", now, mode.ToString(), captured, _lastCommit);
             var proposal = new ObservationProposal(target, mode, hit.ExpiresAt, _control.Current.Epoch, _version);
             BodyCommand command = _control.Issue(proposal);

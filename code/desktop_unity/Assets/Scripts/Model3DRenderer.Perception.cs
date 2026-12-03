@@ -1,0 +1,126 @@
+﻿using System;
+using FuXuanPet.Core.M2;
+using FuXuanPet.Core.Perception;
+using UnityEngine;
+
+public partial class Model3DRenderer
+{
+    private DesktopPerceptionService _desktopPerception;
+    private bool _ambientOptIn, _ambientObserving;
+    private long _lastAmbientHotspot;
+    private ScreenHotspot? _phase1aSynthetic;
+    private double _phase1aSyntheticUntil;
+
+    private void PollDesktopPerception()
+    {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        bool allowRadar = _ambientOptIn && !ScreenRegionAuthorized && !SelectingScreenRegion && !ChatManager.IsTestMode;
+        if (_desktopPerception == null)
+            _desktopPerception = new DesktopPerceptionService(Screen.width, Screen.height, allowRadar);
+        else
+            _desktopPerception.SetViewport(Screen.width, Screen.height, allowRadar);
+
+        if (!_ambientObserving) return;
+        if (!_screenAttention.Observing) { _ambientObserving = false; return; }
+        if (ChatManager.IsTestMode && Time.realtimeSinceStartupAsDouble < _phase1aSyntheticUntil) return;
+        if (!allowRadar || !CanObserveAmbient(_desktopPerception.Latest))
+            CancelAmbientObservation("local radar opportunity closed");
+#endif
+    }
+
+    private static bool CanObserveAmbient(WorldStateSnapshot state) => state != null && !state.PrivacyProtected &&
+        !state.RadarPaused && !state.InputRhythm.InFlow && (DateTime.UtcNow - state.TimestampUtc).TotalSeconds <= 1;
+
+    private bool TryConsumeAmbientHotspot(bool canObserve, double now, out ScreenHotspot hit)
+    {
+        hit = default;
+        if (_phase1aSynthetic.HasValue)
+        {
+            ScreenHotspot synthetic = _phase1aSynthetic.Value;
+            _phase1aSynthetic = null;
+            if (canObserve && now < synthetic.ExpiresAt) { hit = synthetic; return true; }
+        }
+        WorldStateSnapshot state = _desktopPerception?.Latest;
+        if (!_ambientOptIn || state == null) return false;
+        long newest = _lastAmbientHotspot;
+        double greatestArea = 0;
+        foreach (var hotspot in state.RadarHotspots)
+        {
+            newest = Math.Max(newest, hotspot.Id);
+            if (!canObserve || !CanObserveAmbient(state) || state.InputRhythm.DwellMs < 550 ||
+                hotspot.Id <= _lastAmbientHotspot || hotspot.Transition != RadarTransition.Appeared ||
+                !_desktopPerception.IsRecent(hotspot) || hotspot.AreaRatio <= greatestArea ||
+                !state.Geometry.TryStageCenter(hotspot.Region, out int x, out int y)) continue;
+            greatestArea = hotspot.AreaRatio;
+            hit = MakeAmbientHotspot(x, y, hotspot.AreaRatio, now);
+        }
+        _lastAmbientHotspot = newest;
+        return greatestArea > 0;
+    }
+
+    private static ScreenHotspot MakeAmbientHotspot(int x, int y, double area, double now) =>
+        new ScreenHotspot(new Vector2(x, y), Mathf.Clamp((float)(area * 8), .25f, .8f), now, now + 1.65);
+
+    private void ToggleAmbientPerception()
+    {
+        if (ChatManager.IsTestMode) return;
+        if (_ambientOptIn) { RevokeAmbientPerception(); return; }
+        _ambientOptIn = true;
+        Debug.Log("[DesktopPerception] Ambient radar authorized for this session");
+    }
+
+    private void RevokeAmbientPerception()
+    {
+        if (!_ambientOptIn) return;
+        _ambientOptIn = false;
+        _desktopPerception?.SetViewport(Screen.width, Screen.height, false);
+        CancelAmbientObservation("local radar authorization revoked");
+        Debug.Log("[DesktopPerception] Ambient radar revoked");
+    }
+
+    private void CancelAmbientObservation(string reason)
+    {
+        if (!_ambientObserving) return;
+        _ambientObserving = false;
+        _screenAttention.Cancel(Time.realtimeSinceStartupAsDouble, reason);
+        _lookAtController?.SetScreenObservation(null, true);
+    }
+
+    private void StopDesktopPerception()
+    {
+        RevokeAmbientPerception();
+        _desktopPerception?.Dispose();
+        _desktopPerception = null;
+        _lastAmbientHotspot = 0;
+        _phase1aSynthetic = null;
+        _phase1aSyntheticUntil = 0;
+    }
+
+    internal bool RunPhase1APerceptionProbe(string command)
+    {
+        if (!ChatManager.IsTestMode || !IsReady || _screenAttention == null) return false;
+        if (command == "status")
+        {
+            var state = _desktopPerception?.Latest;
+            Debug.Log($"[Phase1A] snapshot={state != null} protected={state?.PrivacyProtected} authorized={_ambientOptIn} " +
+                      $"observing={_ambientObserving && _screenAttention.Observing} mode={_screenAttention.Mode}");
+            return true;
+        }
+        if (command != "synthetic" || _screenAttention.Busy || !_pet.onGround || _pet.isDragging) return false;
+
+        var radar = new ChangeRadar();
+        var pixels = new byte[ChangeRadar.PixelCount];
+        var bounds = new DesktopRect(0, 0, Screen.width, Screen.height);
+        double now = Time.realtimeSinceStartupAsDouble;
+        radar.Compare(pixels, bounds, Array.Empty<DesktopRect>(), now);
+        for (int y = 38; y < 56; y++)
+        for (int x = 94; x < 120; x++) pixels[y * ChangeRadar.Width + x] = 160;
+        var changes = radar.Compare(pixels, bounds, Array.Empty<DesktopRect>(), now);
+        radar.Reset();
+        if (changes.Length != 1 || !new DesktopGeometry(bounds, Screen.width, Screen.height)
+                .TryStageCenter(changes[0].Region, out int stageX, out int stageY)) return false;
+        _phase1aSynthetic = MakeAmbientHotspot(stageX, stageY, changes[0].AreaRatio, now);
+        _phase1aSyntheticUntil = now + 2;
+        return true;
+    }
+}
