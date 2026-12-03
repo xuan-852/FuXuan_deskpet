@@ -41,13 +41,15 @@ namespace FuXuanPet.Core.Perception
         public DesktopRect TaskbarRect { get; }
         public InputRhythm InputRhythm { get; }
         public IReadOnlyList<RadarHotspot> RadarHotspots { get; }
-        public string FocusRoiSummary => null;
+        public string FocusRoiSummary { get; }
         internal DesktopGeometry Geometry { get; }
         internal bool RadarPaused { get; }
+        internal IntPtr ForegroundWindow { get; }
 
         public WorldStateSnapshot(DateTime timestampUtc, bool privacyProtected, ApertureMode mode,
             ForegroundApp? foregroundApp, VisibleDesktopWindow[] windows, DesktopRect taskbar, InputRhythm input,
-            RadarHotspot[] hotspots, DesktopGeometry geometry, bool radarPaused)
+            RadarHotspot[] hotspots, DesktopGeometry geometry, bool radarPaused, string focusRoiSummary = null,
+            IntPtr foregroundWindow = default)
         {
             TimestampUtc = timestampUtc;
             PrivacyProtected = privacyProtected;
@@ -59,7 +61,20 @@ namespace FuXuanPet.Core.Perception
             RadarHotspots = CopyLimit(privacyProtected || radarPaused ? null : hotspots, 3);
             Geometry = privacyProtected ? default : geometry;
             RadarPaused = radarPaused || privacyProtected;
+            FocusRoiSummary = privacyProtected || string.IsNullOrEmpty(focusRoiSummary) ? null :
+                Bound(focusRoiSummary, FocusRoiAuthorization.MaxSummaryLength);
+            ForegroundWindow = privacyProtected ? IntPtr.Zero : foregroundWindow;
         }
+
+        private WorldStateSnapshot(WorldStateSnapshot other)
+        {
+            TimestampUtc = other.TimestampUtc; PrivacyProtected = other.PrivacyProtected; ApertureMode = other.ApertureMode;
+            ForegroundApp = other.ForegroundApp; VisibleWindows = other.VisibleWindows; TaskbarRect = other.TaskbarRect;
+            InputRhythm = other.InputRhythm; RadarHotspots = other.RadarHotspots; Geometry = other.Geometry;
+            RadarPaused = other.RadarPaused; ForegroundWindow = other.ForegroundWindow;
+        }
+
+        public WorldStateSnapshot WithoutFocusSummary() => FocusRoiSummary == null ? this : new WorldStateSnapshot(this);
 
         public string Serialize()
         {
@@ -84,7 +99,7 @@ namespace FuXuanPet.Core.Perception
             foreach (var hotspot in RadarHotspots)
                 hotspots.Add(new JArray(hotspot.Id, Rect(hotspot.Region), Math.Round(hotspot.AreaRatio, 3), hotspot.Transition.ToString()));
             json["radarHotspots"] = hotspots;
-            json["focusRoiSummary"] = JValue.CreateNull();
+            json["focusRoiSummary"] = FocusRoiSummary;
 
             while (true)
             {
@@ -95,6 +110,8 @@ namespace FuXuanPet.Core.Perception
                 else if (hotspots.Count > 1) hotspots.RemoveAt(hotspots.Count - 1);
                 else if (windows.Count > 0) windows.RemoveAt(windows.Count - 1);
                 else if (hotspots.Count > 0) hotspots.RemoveAt(0);
+                else if (json.Value<string>("focusRoiSummary") is string summary)
+                    json["focusRoiSummary"] = summary.Length > 1 ? Bound(summary, summary.Length / 2) : null;
                 else json["foregroundApp"] = null;
             }
         }

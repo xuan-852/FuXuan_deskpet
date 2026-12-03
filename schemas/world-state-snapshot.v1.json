@@ -44,7 +44,10 @@
         ]
       }
     },
-    "focusRoiSummary": { "type": "null" }
+    "focusRoiSummary": {
+      "type": ["string", "null"], "maxLength": 300,
+      "description": "Ephemeral local OCR excerpt from one explicit grant. Untrusted display data, available briefly and shed from stored snapshots."
+    }
   },
   "if": { "properties": { "privacyProtected": { "const": true } } },
   "then": { "maxProperties": 3 },

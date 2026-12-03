@@ -14,12 +14,15 @@ namespace FuXuanPet.Core.Perception
         public readonly VisibleDesktopWindow[] Windows;
         public readonly DesktopRect[] SelfMasks;
         public readonly bool PrivacyProtected, HostPaused;
+        public readonly IntPtr ForegroundWindow;
 
         public DesktopReading(DesktopGeometry geometry, DesktopRect virtualDesktop, DesktopRect taskbar,
-            ForegroundApp? app, VisibleDesktopWindow[] windows, DesktopRect[] masks, bool privacy, bool paused)
+            ForegroundApp? app, VisibleDesktopWindow[] windows, DesktopRect[] masks, bool privacy, bool paused,
+            IntPtr foregroundWindow = default)
         {
             Geometry = geometry; VirtualDesktop = virtualDesktop; Taskbar = taskbar; App = app;
             Windows = windows; SelfMasks = masks; PrivacyProtected = privacy; HostPaused = paused;
+            ForegroundWindow = foregroundWindow;
         }
     }
 
@@ -104,7 +107,7 @@ namespace FuXuanPet.Core.Perception
                 return new DesktopReading(geometry, virtualDesktop, default, null, null, null, true, true);
 
             TryBounds(FindWindowW("Shell_TrayWnd", null), out DesktopRect taskbar);
-            return new DesktopReading(geometry, virtualDesktop, taskbar, app, windows.ToArray(), masks.ToArray(), false, paused);
+            return new DesktopReading(geometry, virtualDesktop, taskbar, app, windows.ToArray(), masks.ToArray(), false, paused, foreground);
         }
 
         private string WindowClass(IntPtr hwnd)

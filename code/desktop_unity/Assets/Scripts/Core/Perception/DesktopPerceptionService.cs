@@ -5,7 +5,7 @@ using System.Threading;
 namespace FuXuanPet.Core.Perception
 {
     // This worker never references Unity objects. The latest publication is replaced, not queued.
-    internal sealed class DesktopPerceptionService : IDisposable
+    internal sealed partial class DesktopPerceptionService : IDisposable
     {
         private sealed class Request
         {
@@ -38,7 +38,11 @@ namespace FuXuanPet.Core.Perception
             get
             {
                 Publication ready = Volatile.Read(ref _latest);
-                return ready != null && ReferenceEquals(ready.Request, Volatile.Read(ref _request)) ? ready.Snapshot : null;
+                if (ready == null || !ReferenceEquals(ready.Request, Volatile.Read(ref _request))) return null;
+                var snapshot = ready.Snapshot;
+                if (snapshot.FocusRoiSummary == null) return snapshot;
+                return snapshot.FocusRoiSummary == _focusRoi.ReadSummary(snapshot.ForegroundWindow, _clock.Elapsed.TotalSeconds,
+                    snapshot.PrivacyProtected || snapshot.RadarPaused) ? snapshot : snapshot.WithoutFocusSummary();
             }
         }
 
@@ -46,13 +50,22 @@ namespace FuXuanPet.Core.Perception
         {
             Request current = Volatile.Read(ref _request);
             if (current == null || (width == current.Width && height == current.Height && consent == current.Consent)) return;
+            RevokeFocusRoi();
             Volatile.Write(ref _request, new Request(width, height, consent));
         }
 
-        public void RequestAssistant() => Volatile.Write(ref _assistantUntil, _clock.Elapsed.TotalSeconds + 2.0);
+        public void RequestAssistant()
+        {
+            RevokeFocusRoi();
+            Volatile.Write(ref _assistantUntil, _clock.Elapsed.TotalSeconds + 2.0);
+        }
         public bool IsRecent(RadarHotspot hotspot) => _clock.Elapsed.TotalSeconds - hotspot.At <= 1.2;
 
-        public void Dispose() => Interlocked.Exchange(ref _request, null);
+        public void Dispose()
+        {
+            Interlocked.Exchange(ref _request, null);
+            RevokeFocusRoi();
+        }
 
         private void Run()
         {
@@ -109,6 +122,8 @@ namespace FuXuanPet.Core.Perception
                     }
 
                     bool privacy = state.PrivacyProtected || now < protectedUntil;
+                    if (request.Consent && !privacy && !state.HostPaused && _focusRoi.IsPending(now))
+                        aperture.RequestCuriosity(now, .3);
                     InputRhythm input = privacy ? default : desktop.ReadInput(now);
                     bool radarAllowed = aperture.AllowsRadar(request.Consent, privacy, state.HostPaused);
                     if (!radarAllowed)
@@ -226,8 +241,9 @@ namespace FuXuanPet.Core.Perception
             RadarHotspot[] hotspots, bool privacy, bool radarPaused)
         {
             if (!ReferenceEquals(request, Volatile.Read(ref _request))) return;
+            string summary = _focusRoi.ReadSummary(state.ForegroundWindow, _clock.Elapsed.TotalSeconds, privacy || radarPaused);
             var snapshot = new WorldStateSnapshot(DateTime.UtcNow, privacy, mode, state.App, state.Windows,
-                state.Taskbar, input, hotspots, state.Geometry, radarPaused);
+                state.Taskbar, input, hotspots, state.Geometry, radarPaused, summary, state.ForegroundWindow);
             Volatile.Write(ref _latest, new Publication(request, snapshot));
         }
     }

@@ -35,7 +35,7 @@ public partial class Model3DRenderer
         }
 
         _screenInput.PollShortcuts(AuthorizeScreenRegion, RevokeScreenRegion, () => TryScreenRecall("local shortcut"),
-            ToggleAmbientPerception, RevokeAmbientPerception);
+            ToggleAmbientPerception, RevokeAmbientPerception, RequestFocusRoi);
         PollDesktopPerception();
         double now = Time.realtimeSinceStartupAsDouble;
         if (!ScreenRegionAuthorized) return;
@@ -124,6 +124,7 @@ public partial class Model3DRenderer
                     _stageObservationX = hit.Pixel.x;
                     _ambientObserving = ambient;
                     _perchNovelty = ambient;
+                    _focusStagePoint = hit.Pixel;
                 }
             }
         }

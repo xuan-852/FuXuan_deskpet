@@ -8,6 +8,7 @@ public partial class Model3DRenderer
     private DesktopPerceptionService _desktopPerception;
     private bool _ambientOptIn, _ambientObserving;
     private long _lastAmbientHotspot;
+    private Vector2 _focusStagePoint;
     private ScreenHotspot? _phase1aSynthetic;
     private double _phase1aSyntheticUntil;
 
@@ -71,11 +72,30 @@ public partial class Model3DRenderer
 
     private void RevokeAmbientPerception()
     {
+        _desktopPerception?.RevokeFocusRoi();
         if (!_ambientOptIn) return;
         _ambientOptIn = false;
         _desktopPerception?.SetViewport(Screen.width, Screen.height, false);
         CancelAmbientObservation("local radar authorization revoked");
         Debug.Log("[DesktopPerception] Ambient radar revoked");
+    }
+
+    private void RequestFocusRoi()
+    {
+        if (!_ambientOptIn || ChatManager.IsTestMode || SelectingScreenRegion || ScreenRegionAuthorized ||
+            _pet.isDragging || DialogueOwnsAttention) return;
+        WorldStateSnapshot state = _desktopPerception?.Latest;
+        if (state == null || state.PrivacyProtected || !state.Geometry.Valid) return;
+        int x = state.InputRhythm.CursorX, y = state.InputRhythm.CursorY;
+        if (_screenAttention.Observing)
+        {
+            int stageX = Mathf.RoundToInt(_focusStagePoint.x), stageY = Mathf.RoundToInt(_focusStagePoint.y);
+            var physical = state.Geometry.ToPhysical(new DesktopRect(stageX, stageY, stageX + 1, stageY + 1));
+            x = physical.Left;
+            y = physical.Top;
+        }
+        if (_desktopPerception.RequestFocusRoi(FocusRoiAuthorization.Around(x, y, state.Geometry.PhysicalStage)))
+            Debug.Log("[DesktopPerception] One local focus read authorized");
     }
 
     private void CancelAmbientObservation(string reason)
