@@ -7,11 +7,24 @@ import json
 from pathlib import Path
 
 
+SEMANTIC_CLUSTERS = {
+    "graceful_idle": "calm_poise",
+    "gentle_sway": "calm_poise",
+    "pondering": "calm_poise",
+    "seated_relax": "seated",
+    "expressive_gesture": "expressive",
+    "curious_turn": "expressive",
+    "locomotion_clean": "locomotion",
+    "reject": "reject",
+}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("batch_dir", type=Path)
-    parser.add_argument("--min-naturalness", type=float, default=4.0)
-    parser.add_argument("--min-fit", type=float, default=3.5)
+    parser.add_argument("--min-naturalness", type=float, default=3.2)
+    parser.add_argument("--min-fit", type=float, default=3.4)
+    parser.add_argument("--strict-exact", action="store_true", help="Require exact tag match instead of semantic cluster consensus")
     args = parser.parse_args()
 
     batch_dir: Path = args.batch_dir
@@ -43,14 +56,18 @@ def main() -> None:
         if not votes:
             continue
         tags = Counter(v["action_tag"] for v in votes)
+        clusters = Counter(SEMANTIC_CLUSTERS.get(v["action_tag"], v["action_tag"]) for v in votes)
         top_tag, top_count = tags.most_common(1)[0]
+        top_cluster, cluster_count = clusters.most_common(1)[0]
         mean_nat = round(sum(float(v["naturalness"]) for v in votes) / len(votes), 2)
         mean_fit = round(sum(float(v["fuxuan_fit"]) for v in votes) / len(votes), 2)
         reject_count = tags.get("reject", 0)
 
+        agree_count = top_count if args.strict_exact else cluster_count
         passed = (
             top_tag != "reject"
-            and top_count >= min_agree
+            and top_cluster != "reject"
+            and agree_count >= min_agree
             and reject_count == 0
             and mean_nat >= args.min_naturalness
             and mean_fit >= args.min_fit
@@ -59,7 +76,8 @@ def main() -> None:
         record = {
             "clip_id": cid,
             "action_tag": top_tag,
-            "agreement": f"{top_count}/{len(votes)}",
+            "semantic_cluster": top_cluster,
+            "agreement": f"{agree_count}/{len(votes)}",
             "mean_naturalness": mean_nat,
             "mean_fuxuan_fit": mean_fit,
             "passed": passed,

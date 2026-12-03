@@ -94,12 +94,18 @@ def render_bvh_contact_sheet(
         poses.append(fp.positions)
     all_pts = np.stack(poses, axis=0)  # (6, J, 3)
 
-    # Center horizontally on mean root position, keep floor at min Y of real body joints (skip dummy Reference/Root at origin)
-    body_indices = [
-        j.index for j in bvh.joints
-        if not (j.parent is None and j.name.lower() in ("reference", "root", "world"))
-    ] or list(range(bvh.joint_count))
-    root_xz = np.mean(all_pts[:, bvh.root_index, [0, 2]], axis=0)
+    # Center horizontally on mean hips/body position, keep floor at min Y of real body joints (skip dummy root/reference at origin)
+    def _is_dummy_root(j) -> bool:
+        low = j.name.lower()
+        return j.parent is None and ("root" in low or "reference" in low or "world" in low) and any(
+            bvh.joints[c].name.lower() in ("hips", "pelvis") for c in j.children
+        )
+
+    dummy_roots = {j.index for j in bvh.joints if _is_dummy_root(j)}
+    body_indices = [j.index for j in bvh.joints if j.index not in dummy_roots] or list(range(bvh.joint_count))
+    hips_idx = _find_joint_idx(bvh, ("hips", "pelvis"))
+    center_idx = hips_idx if hips_idx is not None else bvh.root_index
+    root_xz = np.mean(all_pts[:, center_idx, [0, 2]], axis=0)
     min_y = float(np.min(all_pts[:, body_indices, 1]))
     centered = all_pts.copy()
     centered[:, :, 0] -= root_xz[0]
@@ -109,13 +115,14 @@ def render_bvh_contact_sheet(
     # Apply camera 3/4 rotation
     cam_pts = np.einsum("ij,tkj->tki", view_rot, centered)
 
-    # Normalize scale to fit cell cleanly
-    span_x = float(np.max(cam_pts[:, :, 0]) - np.min(cam_pts[:, :, 0]))
-    span_y = float(np.max(cam_pts[:, :, 1]) - np.min(cam_pts[:, :, 1]))
+    # Normalize scale to fit cell cleanly (using only real body joints)
+    body_cam = cam_pts[:, body_indices, :]
+    span_x = float(np.max(body_cam[:, :, 0]) - np.min(body_cam[:, :, 0]))
+    span_y = float(np.max(body_cam[:, :, 1]) - np.min(body_cam[:, :, 1]))
     extent = max(span_x, span_y, 1.2)
     px_per_m = (min(cell_w, cell_h) * 0.74) / extent
-    mid_x = 0.5 * (float(np.max(cam_pts[:, :, 0])) + float(np.min(cam_pts[:, :, 0])))
-    mid_y = 0.5 * (float(np.max(cam_pts[:, :, 1])) + float(np.min(cam_pts[:, :, 1])))
+    mid_x = 0.5 * (float(np.max(body_cam[:, :, 0])) + float(np.min(body_cam[:, :, 0])))
+    mid_y = 0.5 * (float(np.max(body_cam[:, :, 1])) + float(np.min(body_cam[:, :, 1])))
 
     # Identify head joint for circle marker
     head_idx = _find_joint_idx(bvh, ("head",))
@@ -152,10 +159,7 @@ def render_bvh_contact_sheet(
         # Sort segments back-to-front by average Z depth for clean occlusion
         segments = []
         for j in bvh.joints:
-            if j.parent is None:
-                continue
-            parent_name = bvh.joints[j.parent].name.lower()
-            if parent_name in ("reference", "root", "world") and j.name.lower() in ("hips", "pelvis"):
+            if j.parent is None or j.parent in dummy_roots:
                 continue
             p0 = pts[j.parent]
             p1 = pts[j.index]
@@ -172,7 +176,7 @@ def render_bvh_contact_sheet(
 
         # Draw joint dots
         for j in bvh.joints:
-            if j.is_end_site:
+            if j.is_end_site or j.index in dummy_roots:
                 continue
             x, y = to_px(pts[j.index])
             r = 3
