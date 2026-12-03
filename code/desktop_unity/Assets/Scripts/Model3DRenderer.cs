@@ -54,6 +54,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     private FuXuanExpressionController _expressionController;
     private FuXuanProceduralMotion _proceduralMotion;
     private BodyPoseCommit _bodyPoseCommit;
+    private MotionSynergyLayer _motionSynergy;
     private FuXuanLookAtController _lookAtController;
     private FuXuanMotionDirector _motionDirector;
     private bool _ownsImportedMovementLock;
@@ -261,6 +262,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             _motion = new MotionCerebellum(_bodyPoseCommit, _proceduralMotion, _brain,
                 _proceduralMotion.LocalCharacterForward, _frontFacingYaw, _lookAtController);
             _motion.BindDesktopChunks(_desktopActions);
+            _motionSynergy = _modelRoot.AddComponent<MotionSynergyLayer>();
+            _motionSynergy.Initialize(_modelRoot.transform, _proceduralMotion.LocalCharacterForward, _motion, _lookBackBenchmark);
+            _bodyPoseCommit.RegisterLayer(_motionSynergy);
         }
         _loaded = true;
         ApplyVisualProfile(FuXuanVisualProfile.LoadOrDefault(out bool loadedProfile, out _), rebuildRt: false);

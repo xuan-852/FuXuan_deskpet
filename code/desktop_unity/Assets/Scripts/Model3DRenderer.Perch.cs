@@ -30,6 +30,15 @@ public partial class Model3DRenderer
                 _motion.SetPostureGoal(null, responding: false, canEnter: false, accent: false, Time.deltaTime);
             }
             else _motion?.ClearPosture();
+            if (_motionSynergy != null && _motion != null)
+            {
+                _motionSynergy.UpdateAutonomousState(
+                    CompanionActivity.EngageUser, _companionUtility.CurrentEffort,
+                    LabanEffort.SelectFingerSynergy(CompanionActivity.EngageUser, _motion.HasPhysicalControl, DialogueOwnsAttention),
+                    _motion.HasPhysicalControl, _motion.UsesLocomotion, _motion.SeatSupport,
+                    _motion.MaintainsPosture, _motion.ResponseWeight, Mathf.Min(.1f, Time.deltaTime));
+                _motionSynergy.StepExpression(_expressionController, DialogueOwnsAttention || DialogueActive);
+            }
             return;
         }
 
@@ -65,6 +74,17 @@ public partial class Model3DRenderer
         CompanionActivity? postureGoal = wanted == CompanionActivity.Relocate || wanted == CompanionActivity.EngageUser ||
             _pet.petVx != 0 ? null : wanted;
         _motion.SetPostureGoal(postureGoal, user, canEnter: !ScreenOwnsPose, accent, dt);
+        if (_motionSynergy != null)
+        {
+            LabanEffort effort = _companionUtility.CurrentEffort;
+            FingerSynergyId fingerId = LabanEffort.SelectFingerSynergy(
+                wanted, _motion.HasPhysicalControl, user || _motion.ResponseWeight > 0.25f);
+            _motionSynergy.UpdateAutonomousState(
+                wanted, effort, fingerId,
+                _motion.HasPhysicalControl, _motion.UsesLocomotion,
+                _motion.SeatSupport, _motion.MaintainsPosture, _motion.ResponseWeight, dt);
+            _motionSynergy.StepExpression(_expressionController, user || DialogueActive);
+        }
         if (_motion.MaintainsPosture) return;
         if (relocate && _perchDestination.HasValue && !_perchTravelling)
         {

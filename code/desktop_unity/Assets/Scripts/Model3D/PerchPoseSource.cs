@@ -92,71 +92,90 @@ public sealed class PerchPoseSource : IPoseSource
         Vector3 forward = Vector3.ProjectOnPlane(_root.TransformDirection(_localForward), Vector3.up).normalized;
         Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
         Vector3 anatomicalLeft = (Bone(frame, HumanBodyBones.LeftUpperArm) - Bone(frame, HumanBodyBones.RightUpperArm)).normalized;
-        float breath = Mathf.Sin(_loopClock * 1.7f);
-        float quiet = w * (1 - _replyWeight);
+        // Non-periodic living rhythm: combines slow breathing with natural pause modulation (not a mechanical sine metronome).
+        float breath = Mathf.Sin(_loopClock * 1.45f) * 0.68f + Mathf.Sin(_loopClock * 0.53f + 0.9f) * 0.32f;
+        float pauseEnvelope = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(0.55f + 0.65f * Mathf.Sin(_loopClock * 0.42f)));
+        float headW = StaggerWeight(0.00f, 0.55f);
+        float torsoW = StaggerWeight(0.10f, 0.72f);
+        float armW = StaggerWeight(0.20f, 0.85f);
+        float wristW = StaggerWeight(0.32f, 1.00f);
+        float quietHead = headW * (1 - _replyWeight);
+        float quietTorso = torsoW * (1 - _replyWeight);
+        float quietArm = armW * (1 - _replyWeight);
         if (Seated)
         {
             Vector3 localDown = _hips != null ? _hips.parent.InverseTransformVector(Vector3.down) : Vector3.down;
-            frame.HipsLocalPosition += localDown * (SeatDrop * w);
-            Quaternion turn = Quaternion.AngleAxis(24f * w, Vector3.up);
-            frame.AddWorldRotation(HumanBodyBones.Hips, Vector3.up, 24f * w);
+            frame.HipsLocalPosition += localDown * (SeatDrop * torsoW);
+            Quaternion turn = Quaternion.AngleAxis(24f * torsoW, Vector3.up);
+            frame.AddWorldRotation(HumanBodyBones.Hips, Vector3.up, 24f * torsoW);
             right = turn * right;
             forward = turn * forward;
-            Leg(frame, right, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, 1, w);
-            Leg(frame, right, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, -1, w);
-            frame.AddWorldRotation(HumanBodyBones.Spine, right, (4 + breath) * w);
-            frame.AddWorldRotation(HumanBodyBones.Head, Vector3.up, (-8 + 2 * breath) * w - 16 * _replyWeight * w);
-            frame.AddWorldRotation(HumanBodyBones.Head, forward, (.7f * breath + 2.2f * _accent) * w);
-            SeatHand(frame, true, anatomicalLeft, forward, w);
-            SeatHand(frame, false, -anatomicalLeft, forward, w);
+            Leg(frame, right, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, 1, torsoW, pauseEnvelope);
+            Leg(frame, right, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, -1, torsoW, pauseEnvelope);
+            frame.AddWorldRotation(HumanBodyBones.Spine, right, (4 + breath) * torsoW);
+            frame.AddWorldRotation(HumanBodyBones.Head, Vector3.up, (-8 + 2 * breath) * headW - 16 * _replyWeight * w);
+            frame.AddWorldRotation(HumanBodyBones.Head, forward, (.7f * breath + 2.2f * _accent) * headW);
+            SeatHand(frame, true, anatomicalLeft, forward, armW, wristW);
+            SeatHand(frame, false, -anatomicalLeft, forward, armW, wristW);
             return;
         }
 
         Vector3 chest = Bone(frame, HumanBodyBones.Chest);
         if (Activity == CompanionActivity.QuietWatch)
         {
-            frame.AddWorldRotation(HumanBodyBones.Chest, forward, -5f * quiet);
-            frame.AddWorldRotation(HumanBodyBones.Neck, Vector3.up, -9f * quiet);
-            frame.AddWorldRotation(HumanBodyBones.Head, forward, (-9f + breath) * quiet);
+            frame.AddWorldRotation(HumanBodyBones.Chest, forward, -5f * quietTorso);
+            frame.AddWorldRotation(HumanBodyBones.Neck, Vector3.up, -9f * quietHead);
+            frame.AddWorldRotation(HumanBodyBones.Head, forward, (-9f + breath) * quietHead);
             Vector3 chin = Bone(frame, HumanBodyBones.Head) + _height *
                 (Vector3.down * .049f - anatomicalLeft * .054f + forward * .046f);
-            Arm(frame, false, chin, -anatomicalLeft, forward, Vector3.up + anatomicalLeft * .2f, quiet);
+            Arm(frame, false, chin, -anatomicalLeft, forward, Vector3.up + anatomicalLeft * .2f, quietArm, wristW * (1 - _replyWeight));
             Vector3 belowElbow = Bone(frame, HumanBodyBones.RightLowerArm) + _height *
                 (anatomicalLeft * .024f + Vector3.down * .035f + forward * .023f);
-            Arm(frame, true, belowElbow, anatomicalLeft, forward, -anatomicalLeft + forward * .2f, quiet * .88f);
+            Arm(frame, true, belowElbow, anatomicalLeft, forward, -anatomicalLeft + forward * .2f, quietArm * .88f, wristW * (1 - _replyWeight) * .88f);
         }
         else
         {
-            frame.AddWorldRotation(HumanBodyBones.Chest, right, (2f + breath) * quiet);
-            frame.AddWorldRotation(HumanBodyBones.Head, right, (7f + breath * 2 + _accent * 2) * quiet);
+            frame.AddWorldRotation(HumanBodyBones.Chest, right, (2f + breath) * quietTorso);
+            frame.AddWorldRotation(HumanBodyBones.Head, right, (7f + breath * 2 + _accent * 2) * quietHead);
             Vector3 hands = chest + _height * (Vector3.down * .105f + forward * .151f);
             Arm(frame, true, hands + _height * (anatomicalLeft * .054f + Vector3.down * .012f), anatomicalLeft,
-                forward, -anatomicalLeft + forward * .45f, quiet);
+                forward, -anatomicalLeft + forward * .45f, quietArm, wristW * (1 - _replyWeight));
             Arm(frame, false, hands - _height * anatomicalLeft * (.045f + .012f * breath), -anatomicalLeft,
-                forward, anatomicalLeft + forward * .4f, quiet);
+                forward, anatomicalLeft + forward * .4f, quietArm, wristW * (1 - _replyWeight));
         }
     }
 
-    private void Leg(PoseFrame frame, Vector3 axis, HumanBodyBones thigh, HumanBodyBones shin, HumanBodyBones foot,
-        int side, float w)
+    private float StaggerWeight(float startNorm, float endNorm)
     {
-        float swing = Mathf.Sin(_loopClock * 2.45f + side * 1.2f);
+        if (Phase == PerchPhase.Loop) return 1f;
+        if (Phase == PerchPhase.Exit) return _releaseWeight * (1f - Ease(_age));
+        if (Phase != PerchPhase.Enter) return 0f;
+        float u = Mathf.Clamp01((_age / TransitionSeconds - startNorm) / Mathf.Max(0.05f, endNorm - startNorm));
+        // Gentle 4% overshoot settle on distal segments for organic lead-follow feel
+        float s = Mathf.SmoothStep(0f, 1f, u);
+        return s + 0.04f * Mathf.Sin(u * Mathf.PI) * (1f - u);
+    }
+
+    private void Leg(PoseFrame frame, Vector3 axis, HumanBodyBones thigh, HumanBodyBones shin, HumanBodyBones foot,
+        int side, float w, float pauseEnvelope)
+    {
+        float swing = Mathf.Sin(_loopClock * 2.15f + side * 1.2f) * (0.25f + 0.75f * pauseEnvelope);
         frame.AddWorldRotation(thigh, axis, (-83f + swing * 2.5f) * w);
         frame.AddWorldRotation(shin, axis, (89f + swing * 8f) * w);
         frame.AddWorldRotation(foot, axis, (10f - swing * 3f) * w);
     }
 
-    private void SeatHand(PoseFrame frame, bool left, Vector3 side, Vector3 forward, float weight)
+    private void SeatHand(PoseFrame frame, bool left, Vector3 side, Vector3 forward, float armWeight, float wristWeight)
     {
         HumanBodyBones thigh = left ? HumanBodyBones.LeftUpperLeg : HumanBodyBones.RightUpperLeg;
         HumanBodyBones knee = left ? HumanBodyBones.LeftLowerLeg : HumanBodyBones.RightLowerLeg;
         Vector3 target = Vector3.Lerp(Bone(frame, thigh), Bone(frame, knee), .44f) + _height *
             (Vector3.up * .054f + side * .067f);
-        Arm(frame, left, target, side, forward, forward + Vector3.down * .12f, weight * .8f);
+        Arm(frame, left, target, side, forward, forward + Vector3.down * .12f, armWeight * .8f, wristWeight * .8f);
     }
 
     private static void Arm(PoseFrame frame, bool left, Vector3 target, Vector3 side, Vector3 forward,
-        Vector3 fingersToward, float weight)
+        Vector3 fingersToward, float weight, float wristWeight)
     {
         var upper = left ? HumanBodyBones.LeftUpperArm : HumanBodyBones.RightUpperArm;
         var lower = left ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm;
@@ -169,7 +188,7 @@ public sealed class PerchPoseSource : IPoseSource
         if (alongHand.sqrMagnitude < 1e-8f) return;
         Quaternion align = Quaternion.FromToRotation(alongHand, fingersToward);
         align.ToAngleAxis(out float turn, out Vector3 axis);
-        frame.AddWorldRotation(hand, axis, Mathf.Min(turn, 80f) * weight);
+        frame.AddWorldRotation(hand, axis, Mathf.Min(turn, 80f) * wristWeight);
     }
 
     private static Vector3 Bone(PoseFrame frame, HumanBodyBones joint) => frame.WorldMatrix(joint).GetColumn(3);

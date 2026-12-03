@@ -282,6 +282,7 @@ public partial class Model3DRenderer
                                  ?? _modelRoot.AddComponent<LookBackBenchmarkLayer>();
             _lookBackBenchmark.Bind(_lookAtController);
             _bodyPoseCommit.RegisterLayer(_lookBackBenchmark);
+            _motionSynergy?.SetBenchmarkLayer(_lookBackBenchmark);
         }
         bool started = _lookBackBenchmark.StartReference(_dialogueTurn, _lookBackSpec);
         Debug.Log($"[A1LookBack] ref_started={started} scale_mode={_lookBackScaleMode} turn={_dialogueTurn}");

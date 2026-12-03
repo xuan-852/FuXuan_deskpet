@@ -48,6 +48,8 @@ namespace FuXuanPet.Core.Autonomy
         public CompanionActivity BaseActivity => _base;
         public CompanionActivity Activity { get; private set; } = CompanionActivity.SoloDivine;
         public CompanionDrives Drives => new CompanionDrives(_absorption, _curiosity, _social, _rest);
+        public LabanEffort CurrentEffort { get; private set; } = LabanEffort.FuXuanBaseline;
+        public FingerSynergyId SuggestedFingerSynergy => LabanEffort.SelectFingerSynergy(Activity, false, Activity == CompanionActivity.EngageUser);
         public double RelocationShare => _perchTime + _travelTime == 0 ? 0 : _travelTime / (_perchTime + _travelTime);
 
         // Fixed-sized or frame-sized increments are supported. The caller does not advance this clock
@@ -66,6 +68,7 @@ namespace FuXuanPet.Core.Autonomy
             if (context.UserEngaged)
             {
                 Activity = CompanionActivity.EngageUser;
+                CurrentEffort = LabanEffort.Evaluate(Activity, Drives, context.InFlow);
                 return Activity;
             }
 
@@ -78,6 +81,7 @@ namespace FuXuanPet.Core.Autonomy
                 if (context.DestinationReached || context.InFlow || _relocationAge >= MaximumTravel || travelled >= remainingBudget)
                     SelectPerch(allowCurrent: true, context);
                 Activity = _base;
+                CurrentEffort = LabanEffort.Evaluate(Activity, Drives, context.InFlow);
                 return Activity;
             }
 
@@ -97,6 +101,7 @@ namespace FuXuanPet.Core.Autonomy
                 else SelectPerch(!dueForChange, context);
             }
             Activity = _base;
+            CurrentEffort = LabanEffort.Evaluate(Activity, Drives, context.InFlow);
             return Activity;
         }
 

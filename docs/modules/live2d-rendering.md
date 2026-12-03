@@ -530,3 +530,11 @@ Windows D3D11 Player 的 Unity 主窗口不再承担 Live2D 像素合成：DWM �
 - 日常边缘任务和定时走位以角色中心为基准，在视觉裁切线内预留半个交互窗口宽度。意外落在安全区外时，沿现有走位管线返回，根位移逐步推进。M3 探针显式设置 `HasPeekIntent` 后可行至配置的越界深度。
 - 桌面走位由 M4 同步提供根位移、朝向、骨盆、腿部和支撑标签，移动期间的摆臂也沿用同一动作相位。神经层继续提供脊柱、颈部、头部及稳定待机的肩臂表现，预测块耗尽时平滑退出。脚底锁定以实际施加到桌面的横向位移更新。
 - 验证包含左右边缘停步、越界返回、显式 M3 越界和左右神经走停。EditMode 共 489 项，485 通过、0 失败、4 跳过，Windows Player 完整构建通过。
+
+### 3D 生理学运动协同与 Laban Effort 表现层（2026-12-03）
+
+- **皮层 Effort 与基底核门控**（`MotionEffortProfile.cs` / `CompanionUtility.cs`）：基于 `CompanionDrives` 与活动态实时评估 4 维 `LabanEffort`（Weight / Sustain / Directness / Boundness）与 `BasalGangliaGate`（动态释放或收束 Contrapposto 重心偏移、上肢协同、手指协同与抓取护身门控）。
+- **协同层与 5 组手指生理协同基**（`MotionSynergyLayer.cs`，`Order=10`）：在静立/推演/陪看态叠加 Contrapposto S 曲线、非周期呼吸节律、肩腕余势与 20+ 指骨生理协同基（`RelaxedCurl` / `SleeveGather` / `DivinerPoint` / `ChinPoise` / `GuardedFold`）；鼠标抓取态激活 `GuardedFold` 抑制 T-Pose；自主态通过 `ExpressionController` 驱动微表情并在对话或 `LookBackBenchmark` 激活时自动让位。
+- **错峰起承与非周期节律**（`PerchPoseSource.cs`）：改用头→躯干→臂→腕分部位错峰（`StaggerWeight` + 4% 远端微过冲）与非周期停顿呼吸包络。
+- **V3 课程清单管线**（`motion_gen/curation/build_v3_synergy_manifest.py`）：按 `Freezing -> Releasing` 课程阶段导出含 `LabanEffort` 与 V2 重叠标记的 `v3-synergy-curriculum-v1` 清单（`research=18`, `publishable=4`）。
+- **验证**：EditMode 全量 `535 total / 531 passed / 0 failed / 4 skipped`（含 `MotionSynergyTests` 4/4），Windows Player 增量构建 `Succeeded`（`Assembly-CSharp.dll` 已更新）。

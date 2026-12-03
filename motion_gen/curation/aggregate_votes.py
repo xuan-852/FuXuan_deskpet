@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 
@@ -36,11 +37,14 @@ def main() -> None:
         raise SystemExit(f"No votes_*.json files found in {batch_dir}")
 
     judges: list[str] = []
+    vote_hashes: dict[str, str] = {}
     per_clip: dict[str, list[dict]] = {cid: [] for cid in prov_by_id}
     for vf in vote_files:
-        obj = json.loads(vf.read_text(encoding="utf-8"))
+        raw_bytes = vf.read_bytes()
+        obj = json.loads(raw_bytes.decode("utf-8"))
         jname = obj.get("judge", vf.stem)
         judges.append(jname)
+        vote_hashes[jname] = hashlib.sha256(raw_bytes).hexdigest()[:16]
         for v in obj.get("votes", []):
             cid = v.get("clip_id")
             if cid in per_clip:
@@ -57,13 +61,18 @@ def main() -> None:
             continue
         tags = Counter(v["action_tag"] for v in votes)
         clusters = Counter(SEMANTIC_CLUSTERS.get(v["action_tag"], v["action_tag"]) for v in votes)
-        top_tag, top_count = tags.most_common(1)[0]
         top_cluster, cluster_count = clusters.most_common(1)[0]
+        # Pick the winning fine tag strictly from votes belonging to the winning cluster.
+        cluster_tags = Counter(
+            v["action_tag"] for v in votes
+            if SEMANTIC_CLUSTERS.get(v["action_tag"], v["action_tag"]) == top_cluster
+        )
+        top_tag, fine_count = cluster_tags.most_common(1)[0]
         mean_nat = round(sum(float(v["naturalness"]) for v in votes) / len(votes), 2)
         mean_fit = round(sum(float(v["fuxuan_fit"]) for v in votes) / len(votes), 2)
         reject_count = tags.get("reject", 0)
 
-        agree_count = top_count if args.strict_exact else cluster_count
+        agree_count = fine_count if args.strict_exact else cluster_count
         passed = (
             top_tag != "reject"
             and top_cluster != "reject"
@@ -78,6 +87,8 @@ def main() -> None:
             "action_tag": top_tag,
             "semantic_cluster": top_cluster,
             "agreement": f"{agree_count}/{len(votes)}",
+            "fine_agreement": f"{fine_count}/{len(votes)}",
+            "fine_consensus": fine_count >= min_agree,
             "mean_naturalness": mean_nat,
             "mean_fuxuan_fit": mean_fit,
             "passed": passed,
@@ -96,11 +107,11 @@ def main() -> None:
                 curated_publishable.append(record)
 
     (batch_dir / "v3_curated_publishable.json").write_text(
-        json.dumps({"batch_id": provenance["batch_id"], "judges": judges, "clips": curated_publishable}, ensure_ascii=False, indent=2),
+        json.dumps({"batch_id": provenance["batch_id"], "judges": judges, "vote_hashes": vote_hashes, "clips": curated_publishable}, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
     (batch_dir / "v3_curated_research.json").write_text(
-        json.dumps({"batch_id": provenance["batch_id"], "judges": judges, "clips": curated_research}, ensure_ascii=False, indent=2),
+        json.dumps({"batch_id": provenance["batch_id"], "judges": judges, "vote_hashes": vote_hashes, "clips": curated_research}, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
 
