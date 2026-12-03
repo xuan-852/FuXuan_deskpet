@@ -359,6 +359,12 @@ Set-Content "$env:TEMP\fuxuan_smoke_test\inbox.txt" '@@sim:drag:offset:120,20,12
 - 已知私密进程、可见窗标题或系统安全桌面命中时，`WorldStateSnapshot` 只保留版本、时间与 `privacyProtected` 标记，屏幕像素只保存在处理缓冲中。标题匹配无法识别未在窗口标题或进程名中暴露的私密网页。快照在进程内覆写，可序列化为至多 500 个 UTF-8 字节的 [v1 契约](../../schemas/world-state-snapshot.v1.json)。本阶段无跨进程同步、日志积累或模型输入，P0–P4 仅预留统一优先级。
 - 验证覆盖 21 个新增用例，EditMode 共 510 项，506 通过、0 失败、4 跳过。独立 Windows Player 用 `@@sim:phase1a:status` 与 `@@sim:phase1a:synthetic` 核对后台快照、合成热区观察和回待机。D3D11 合成纹理验证了 mip 下采样与负坐标拼接，实机 DXGI 成功打开输出，无真实像素写入验收产物。
 
+### Phase 1B 自主栖息（2026-12-03）
+
+- `CompanionUtility` 根据专注、好奇、社交、休息四维选择任务栏活动，当前活动有 `+0.25` 惯性与两分钟最短锁定。用户呼唤暂时接管并保留原活动，观察消耗好奇，显式互动清零社交，夜间与长时间站立提高休息权重。换位只有目标和预算同时存在时才触发，累计换位时间不超过自主栖息与移动时间的 20%。`MemoryBias` 预留低频输入。
+- `PerchPoseSource` 通过 `BodyPoseCommit` 提交坐栏小憩、独处推演和托腮陪看。三套姿态都经过一秒进入、循环和一秒退出，最后一帧交给 `ActionChunkBridge.SeedVisiblePose`。坐姿呼唤保留支撑腿姿态，眼头回到用户。抓取优先恢复既有物理站姿种子并交给 M0。动作表演机会按 90/9/1 分级，心流期关闭主动强调，语句许可预留 15–25 分钟冷却且目前没有自主文本内容接入。
+- `.test_mode` 下通过 `@@sim:perch:PerchRest|SoloDivine|QuietWatch|recall|stand|lift|status` 复测。隔离 Player 验证三套姿态、起身回交、坐姿呼唤和抓取恢复。EditMode 518 项中 514 通过、0 失败、4 跳过。
+
 ### M2.2 无声气泡对话
 
 - 观察期间用 `Ctrl+Alt+F8` 或点击符玄触发本地预设回应。逐字输出中的再次呼唤替换当前台词，同一用户控制代次内的台词可用 `dialogueTurn` 区分。抓取或取消结束当前台词并淡出气泡、口型和表情。

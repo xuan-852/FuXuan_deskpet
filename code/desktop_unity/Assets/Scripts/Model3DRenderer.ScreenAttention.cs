@@ -118,10 +118,12 @@ public partial class Model3DRenderer
                     _screenSpaceVersion);
                 float interest = offset.magnitude + (_screenInput.ForegroundChanged ? .1f : 0f);
                 if (_screenAttention.Offer(hit, point, Mathf.Clamp01(interest), now,
-                    _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, yaw, ambient))
+                    _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, yaw,
+                    ambient, upperBodyOnly: PerchOwnsPose && _perch.Seated))
                 {
                     _stageObservationX = hit.Pixel.x;
                     _ambientObserving = ambient;
+                    _perchNovelty = ambient;
                 }
             }
         }

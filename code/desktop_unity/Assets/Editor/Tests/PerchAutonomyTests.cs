@@ -1,0 +1,154 @@
+﻿using System;
+using FuXuanPet.Core.Autonomy;
+using FuXuanPet.Core.M1;
+using FuXuanPet.Core.M4;
+using NUnit.Framework;
+using UnityEngine;
+
+public sealed class PerchAutonomyTests
+{
+    [Test]
+    public void UserOverridesLockWithoutDiscardingRestingActivity()
+    {
+        var utility = new CompanionUtility(17);
+        var initial = utility.BaseActivity;
+        var bias = new CompanionDrives(-.15f, .15f, .15f, .15f);
+        Assert.That(utility.Tick(70, new CompanionContext(false, false, true, true, false, 1, bias)), Is.EqualTo(initial));
+        Assert.That(utility.Tick(1, new CompanionContext(false, true, false, true, false, 1)), Is.EqualTo(CompanionActivity.EngageUser));
+        Assert.That(utility.Drives.SocialDrive, Is.Zero);
+        Assert.That(utility.Tick(1, new CompanionContext(false, false, false, true, false, 1)), Is.EqualTo(initial));
+    }
+
+    [Test]
+    public void AffordancesAndTimeBudgetKeepMovementUnderTwentyPercent()
+    {
+        var utility = new CompanionUtility(7);
+        int movement = 0;
+        var occurred = new System.Collections.Generic.HashSet<CompanionActivity>();
+        for (int sec = 0; sec < 20_000; sec++)
+        {
+            bool flow = sec % 300 < 90;
+            var context = new CompanionContext(flow, false, sec % 200 == 80, true, false, sec % 3600 / 3600f);
+            var activity = utility.Tick(1, context);
+            occurred.Add(activity);
+            if (activity != CompanionActivity.Relocate) continue;
+            Assert.That(flow, Is.False);
+            movement++;
+        }
+        Assert.That(movement, Is.GreaterThan(0));
+        Assert.That(occurred, Does.Contain(CompanionActivity.PerchRest));
+        Assert.That(occurred, Does.Contain(CompanionActivity.QuietWatch));
+        Assert.That(utility.RelocationShare, Is.LessThanOrEqualTo(.20));
+    }
+
+    [Test]
+    public void NoveltyAndNightAffectDifferentDrives()
+    {
+        var night = new CompanionUtility(6);
+        var day = new CompanionUtility(6);
+        float originalCuriosity = night.Drives.Curiosity;
+        night.Tick(.1, new CompanionContext(false, false, true, false, false, 1));
+        Assert.That(night.Drives.Curiosity, Is.LessThan(originalCuriosity * .3f));
+        night.Tick(100, new CompanionContext(false, false, false, false, false, 1));
+        day.Tick(100, new CompanionContext(false, false, false, false, false, 0));
+        Assert.That(night.Drives.RestDrive, Is.GreaterThan(day.Drives.RestDrive));
+        Assert.That(night.Drives.Absorption, Is.EqualTo(day.Drives.Absorption).Within(.001));
+    }
+
+    [Test]
+    public void ExpressionFunnelSilencesFlowAndEnforcesSpeechCooldown()
+    {
+        var utility = new CompanionUtility(4);
+        Assert.That(utility.Expression(0, true, true, .999), Is.EqualTo(CompanionExpression.Presence));
+        Assert.That(utility.Expression(0, false, true, .89), Is.EqualTo(CompanionExpression.Presence));
+        Assert.That(utility.Expression(0, false, true, .98), Is.EqualTo(CompanionExpression.Accent));
+        Assert.That(utility.Expression(0, false, true, .999), Is.EqualTo(CompanionExpression.Speech));
+        Assert.That(utility.Expression(899, false, true, .999), Is.EqualTo(CompanionExpression.Accent));
+        Assert.That(utility.Expression(1501, false, true, .999), Is.EqualTo(CompanionExpression.Speech));
+    }
+
+    [TestCase(CompanionActivity.PerchRest)]
+    [TestCase(CompanionActivity.SoloDivine)]
+    [TestCase(CompanionActivity.QuietWatch)]
+    public void PerchSamplesEnterLoopExitAndSeedsVisibleStandingPose(CompanionActivity activity)
+    {
+        WithRig((commit, brain) =>
+        {
+            var pose = new PerchPoseSource(commit.transform, commit.Rig, Vector3.forward);
+            commit.CommitPreparedFrame(brain);
+            Quaternion thigh = commit.Frame.GetRotation(HumanBodyBones.LeftUpperLeg);
+            Quaternion forearm = commit.Frame.GetRotation(HumanBodyBones.RightLowerArm);
+            Assert.That(pose.Start(activity), Is.True);
+            Assert.That(pose.Phase, Is.EqualTo(PerchPhase.Enter));
+            pose.Advance(.45f);
+            commit.CommitPreparedFrame(pose);
+            Assert.That(pose.Weight, Is.InRange(.3f, .55f));
+            pose.Advance(.6f);
+            commit.CommitPreparedFrame(pose);
+            Assert.That(pose.Phase, Is.EqualTo(PerchPhase.Loop));
+            Assert.That(pose.Seated, Is.EqualTo(activity == CompanionActivity.PerchRest));
+            if (pose.Seated)
+            {
+                Assert.That(commit.Frame.LeftFootContact, Is.Zero);
+                Assert.That(Quaternion.Angle(commit.Frame.GetRotation(HumanBodyBones.LeftUpperLeg), thigh), Is.GreaterThan(45f));
+            }
+            else
+            {
+                Assert.That(commit.Frame.LeftFootContact, Is.EqualTo(1));
+                Assert.That(Quaternion.Angle(commit.Frame.GetRotation(HumanBodyBones.RightLowerArm), forearm), Is.GreaterThan(15f));
+            }
+            pose.Respond(true);
+            pose.Advance(.3f);
+            Assert.That(pose.Seated, Is.EqualTo(activity == CompanionActivity.PerchRest));
+            Assert.That(pose.ResponseWeight, Is.EqualTo(1));
+            pose.Exit();
+            pose.Advance(.5f);
+            Assert.That(pose.Phase, Is.EqualTo(PerchPhase.Exit));
+            Assert.That(pose.Weight, Is.EqualTo(.5f).Within(.001f));
+            pose.Advance(.5f);
+            commit.CommitPreparedFrame(pose);
+            Assert.That(pose.Phase, Is.EqualTo(PerchPhase.Handoff));
+            brain.SeedVisiblePose(commit.Frame, 0);
+            pose.Release();
+            commit.CommitPreparedFrame(brain);
+            Assert.That(pose.Active, Is.False);
+            Assert.That(Quaternion.Angle(commit.Frame.GetRotation(HumanBodyBones.LeftUpperLeg), thigh), Is.LessThan(.5f));
+        });
+    }
+
+    [Test]
+    public void GrabCanReclaimStandingPhysicsSeedWithoutWaitingForExit()
+    {
+        WithRig((commit, brain) =>
+        {
+            commit.CommitPreparedFrame(brain);
+            Vector3 hips = commit.Frame.HipsLocalPosition;
+            var pose = new PerchPoseSource(commit.transform, commit.Rig, Vector3.forward);
+            pose.Start(CompanionActivity.PerchRest);
+            pose.Advance(2);
+            commit.CommitPreparedFrame(pose);
+            Assert.That(Vector3.Distance(hips, commit.Frame.HipsLocalPosition), Is.GreaterThan(.1f));
+            pose.Release();
+            pose.WriteStandingPose(commit.Frame);
+            Assert.That(pose.Phase, Is.EqualTo(PerchPhase.Inactive));
+            Assert.That(Vector3.Distance(hips, commit.Frame.HipsLocalPosition), Is.LessThan(.001f));
+        });
+    }
+
+    private static void WithRig(Action<BodyPoseCommit, ActionChunkBridge> check)
+    {
+        var model = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("FuXuan_Official"));
+        try
+        {
+            var animator = model.GetComponentInChildren<Animator>(true);
+            var commit = model.AddComponent<BodyPoseCommit>();
+            commit.Initialize(animator);
+            var brain = new ActionChunkBridge(animator, Resources.Load<CharacterRigProfile>("M1/CharacterRigProfile"),
+                Resources.Load<MotionBrainProfile>("M4/MotionBrainProfile"));
+            Assert.That(brain.TryEnableConfigured(0), Is.True);
+            brain.BindFrame(commit.Frame);
+            check(commit, brain);
+        }
+        finally { UnityEngine.Object.DestroyImmediate(model); }
+    }
+}

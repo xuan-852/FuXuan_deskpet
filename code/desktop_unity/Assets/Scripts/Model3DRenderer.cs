@@ -321,6 +321,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 #endif
             RevokeScreenRegion();
             StopDesktopPerception();
+            StopCompanionAutonomy();
         }
         if (!active)
             StopAction(immediate: true);
@@ -417,6 +418,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     {
         PollScreenPerception();
         AdvanceDialogue();
+        UpdateCompanionAutonomy();
         PrepareMicroLifeFrame();
         _m1LandingBridge?.UpdatePose(Time.deltaTime);
         PresentDesktopActions();
@@ -561,7 +563,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             calfSinkPx = 0f;
             visibleBodyHeightPx = targetHeightPx * 1.28f;
         }
-        float widthFactor = (m12Active || _microLifeInspection) ? 2.55f : (grabProbeActive || m1LandingActive || _m0GazeTurn != null ? 1.6f :
+        float widthFactor = (m12Active || _microLifeInspection) ? 2.55f : (grabProbeActive || m1LandingActive || _m0GazeTurn != null || _perchProbeFraming ? 1.6f :
             ((_motionDirector != null && _motionDirector.IsPlayingAction) ? 1.48f : 0.96f));
         float cropWidthPx = Mathf.Max(OverlayMinWidthPx, targetHeightPx * widthFactor + OverlayPaddingPx * 2f);
         float cropHeightBasis = (m12Active || _microLifeInspection) ? visibleBodyHeightPx : targetHeightPx;
@@ -617,6 +619,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         float drawX = Mathf.Clamp(footScreenX - actualCropW * 0.5f, 0f, Mathf.Max(0f, Screen.width - actualCropW));
         float footBottomMargin = fullBodyInspection ? targetHeightPx * 0.15f : FootBottomMarginPx;
         float desiredFootY = footScreenY;
+        if (PerchOwnsPose && !_perchProbeFraming)
+            desiredFootY += _perch.SeatProjectionMeters * pixelsPerMeter;
         if (m12Active || _microLifeInspection)
             desiredFootY += Mathf.Max(0f, Screen.height - _pet.GetGroundFloor()) + calfSinkPx;
         float idealDrawY = desiredFootY - actualCropH + footBottomMargin;
@@ -624,7 +628,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _overlayDrawRect = new Rect(drawX, drawY, actualCropW, actualCropH);
 
         float projectedFootY = drawY + actualCropH - footBottomMargin;
-        if (m12Active && idealDrawY >= 0f && desiredFootY >= Screen.height)
+        if ((m12Active || (PerchOwnsPose && _perch.Seated)) && idealDrawY >= 0f && desiredFootY >= Screen.height)
             projectedFootY = desiredFootY;
         float inputTop = Mathf.Max(0f, projectedFootY - targetHeightPx);
         float inputBottom = Mathf.Min(projectedFootY, Screen.height);
@@ -937,6 +941,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         HideDialogue();
         RevokeScreenRegion();
         StopDesktopPerception();
+        StopCompanionAutonomy();
         FinishM12Locomotion();
         FinishM1LandingProbe();
         EndDesktopTravel();
@@ -1072,6 +1077,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             return false;
 
         if (!_pet.onGround && !LegacyMouseProbe) return false;
+        YieldPerchToGrab(ref localAnchor);
         EndDesktopTravel();
         _desktopGrab = _desktopActions != null && !LegacyMouseProbe;
         if (_desktopGrab) _desktopActions.BeginGrab();

@@ -58,13 +58,13 @@ namespace FuXuanPet.Core.M2
         }
 
         public bool Offer(ScreenHotspot hit, StagePoint target, float offAxis, double now, Vector2 eyes, Vector2 head, float yaw,
-            bool ambient = false)
+            bool ambient = false, bool upperBodyOnly = false)
         {
             if (Busy || now >= hit.ExpiresAt || _control.Current.Authority != ControlAuthority.Autonomous) return false;
             string captured = _trace.Record("ScreenPerception", "T0_hotspot", hit.CapturedAt, _control.Current.Epoch,
                 _version, ambient ? "local radar region changed" : "authorized local pixel blocks changed", Array.Empty<string>(),
                 sample: new JObject { ["x"] = hit.Pixel.x, ["y"] = hit.Pixel.y, ["strength"] = hit.Strength });
-            ObservationMode mode = SelectMode(hit.Strength, offAxis, ambient ? ObservationMode.TurnHead : ObservationMode.TurnBody);
+            ObservationMode mode = SelectMode(hit.Strength, offAxis, ambient || upperBodyOnly ? ObservationMode.TurnHead : ObservationMode.TurnBody);
             string selected = Log("Attention", "T1_target_selected", now, mode.ToString(), captured, _lastCommit);
             var proposal = new ObservationProposal(target, mode, hit.ExpiresAt, _control.Current.Epoch, _version);
             BodyCommand command = _control.Issue(proposal);

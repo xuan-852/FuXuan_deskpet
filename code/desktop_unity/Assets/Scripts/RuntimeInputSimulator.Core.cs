@@ -139,6 +139,14 @@ public static partial class RuntimeInputSimulator
             return true;
         }
 
+        if (body.StartsWith("perch:", StringComparison.OrdinalIgnoreCase))
+        {
+            var model = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            bool accepted = model != null && model.RunPerchProbe(body.Substring("perch:".Length));
+            Debug.Log($"[TestInbox] {body} accepted={accepted}");
+            return true;
+        }
+
         if (body.StartsWith("phase1a:", StringComparison.OrdinalIgnoreCase))
         {
             var model = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();

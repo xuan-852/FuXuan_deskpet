@@ -36,8 +36,8 @@ public partial class Model3DRenderer
     private float _brainPixelRemainder, _brainObservationYaw;
     private int _brainDirection, _brainGoal;
     private bool RuleTravel => _desktopActions?.Travel != null;
-    internal bool OwnsDesktopTravel => RuleTravel || _brainActive;
-    internal bool HoldsDesktopGroundIntent => RuleTravel || _brainDirection != 0 || _v1ReviewHold;
+    internal bool OwnsDesktopTravel => RuleTravel || _brainActive || PerchOwnsPose;
+    internal bool HoldsDesktopGroundIntent => RuleTravel || _brainDirection != 0 || _v1ReviewHold || _perchOwnsAutonomy || PerchOwnsPose;
     private static bool LegacyMouseProbe => ChatManager.IsTestMode &&
         System.Environment.GetEnvironmentVariable("FU_XUAN_M0_MOUSE") == "1";
 
@@ -105,6 +105,7 @@ public partial class Model3DRenderer
             return;
         }
 
+        if (PerchOwnsPose) return;
         if (_brain != null && !_stageReview)
         {
             StepBrain();
@@ -220,6 +221,8 @@ public partial class Model3DRenderer
             source = _m1LandingBridge;
         else if (_m12Locomotion != null)
             source = _m12Locomotion;
+        else if (PerchOwnsPose)
+            source = _perch;
         else if (_desktopActions != null && _desktopActions.HasPose)
             source = _desktopActions;
         else if (_brainActive && _brain != null)
