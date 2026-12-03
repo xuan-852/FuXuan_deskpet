@@ -132,6 +132,7 @@ public class FuXuanSpringBone : MonoBehaviour
     private Vector3 _externalScreenImpulse;
     private float _windClock;
     private float _walkWeight;
+    private float _seatTransferWeight;
     private Transform _modelRoot;
     private Transform _chestGuardBone;
     private Vector3 _chestLocalBack;
@@ -145,6 +146,7 @@ public class FuXuanSpringBone : MonoBehaviour
 
     public float ImportedMotionWeight { get; set; }
     public bool IsWalking { private get; set; }
+    internal bool TransfersSeatSupport { get; set; }
     internal bool M0SkirtGuard { get; set; }
     internal System.Action<string> M0ClothMeasurement { get; set; }
     public bool IsGrounded { get; set; } = true;
@@ -551,6 +553,8 @@ public class FuXuanSpringBone : MonoBehaviour
 
         float dt = Mathf.Min(rawDt, 0.05f);
         _walkWeight = Mathf.MoveTowards(_walkWeight, IsWalking ? 1f : 0f, dt * (IsWalking ? 5f : 2.7f));
+        _seatTransferWeight = Mathf.MoveTowards(_seatTransferWeight, TransfersSeatSupport ? 1f : 0f,
+            dt * (TransfersSeatSupport ? 7.5f : 2f));
         float yaw = _modelRoot.eulerAngles.y;
         _turnWeight = TurnTuning == null ? 0 : Mathf.InverseLerp(TurnTuning.fastTurnStart, TurnTuning.fastTurnFull,
             Mathf.Abs(Mathf.DeltaAngle(_previousTurnYaw, yaw)) / rawDt);
@@ -590,7 +594,7 @@ public class FuXuanSpringBone : MonoBehaviour
                                    || node.Category == "sleeve" || node.Category == "outer_sleeve";
                 Vector3 rawRestDirection = bone.parent.rotation * node.RestLocalRot * node.LocalAimAxis;
                 Vector3 restDirection = useRichAnimePhysics
-                    ? ComputeGravityDrapedDirection(node.Category, rawRestDirection, imported, _walkWeight, node.ChainDepth)
+                    ? ComputeGravityDrapedDirection(node.Category, rawRestDirection, imported, _walkWeight, node.ChainDepth, _seatTransferWeight)
                     : rawRestDirection;
                 Vector3 restTip = anchor + restDirection * node.SegmentLength;
                 Vector3 anchorDelta = anchor - node.AnchorWorld;
@@ -614,6 +618,7 @@ public class FuXuanSpringBone : MonoBehaviour
                     {
                         lagRatio = node.Category == "ribbon" ? 0.28f : (node.Category == "skirt" ? 0.28f : 0.23f);
                         inertiaWeight = Mathf.Lerp(0.66f, 0.75f, imported);
+                        inertiaWeight *= Mathf.Lerp(1f, .56f, _seatTransferWeight * (1f - imported));
                     }
                     else if (node.Category == "ornament")
                     {
@@ -711,7 +716,7 @@ public class FuXuanSpringBone : MonoBehaviour
                     Quaternion restRotation = bone.parent.rotation * node.RestLocalRot;
                     Vector3 rawRestDirection = restRotation * node.LocalAimAxis;
                     Vector3 coneCenter = useRichAnimePhysics
-                        ? ComputeGravityDrapedDirection(node.Category, rawRestDirection, imported, _walkWeight, node.ChainDepth)
+                        ? ComputeGravityDrapedDirection(node.Category, rawRestDirection, imported, _walkWeight, node.ChainDepth, _seatTransferWeight)
                         : rawRestDirection;
                     Vector3 direction = tip - anchor;
                     direction = direction.sqrMagnitude > 1e-9f ? direction.normalized : coneCenter;
@@ -795,7 +800,8 @@ public class FuXuanSpringBone : MonoBehaviour
             .ToString(Newtonsoft.Json.Formatting.None));
     }
 
-    private static Vector3 ComputeGravityDrapedDirection(string category, Vector3 rawRestDir, float imported, float walkWeight, int depth)
+    private static Vector3 ComputeGravityDrapedDirection(string category, Vector3 rawRestDir, float imported, float walkWeight,
+        int depth, float seatTransfer)
     {
         float depthFactor = Mathf.Clamp01(depth / 4.5f);
         float drape;
@@ -828,6 +834,8 @@ public class FuXuanSpringBone : MonoBehaviour
         float walkDrape = category == "ribbon" || category == "outer_sleeve" || category == "sleeve"
             ? 0.11f : (category == "twintail" || category == "hair" ? 0.07f : 0f);
         drape += walkDrape * walkWeight * (1f - imported) * depthFactor;
+        if (category == "ribbon" || category == "outer_sleeve" || category == "sleeve")
+            drape += .24f * seatTransfer * (1f - imported) * depthFactor;
         return Vector3.Slerp(rawRestDir, Vector3.down, drape).normalized;
     }
 

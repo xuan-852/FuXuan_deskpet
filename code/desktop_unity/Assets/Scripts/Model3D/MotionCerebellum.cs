@@ -45,6 +45,7 @@ public sealed class MotionCerebellum : IPoseSource, IDisposable
     public PerchPhase PosturePhase => _posture?.Phase ?? PerchPhase.Inactive;
     public CompanionActivity? Posture => MaintainsPosture ? _posture.Activity : (CompanionActivity?)null;
     public float ResponseWeight => _posture?.ResponseWeight ?? 0;
+    internal Vector2 IdleEyeOffset => HasPhysicalControl ? Vector2.zero : _posture?.IdleEyeOffset ?? Vector2.zero;
     public float PostureWeight => _posture?.Weight ?? 0;
     public bool HasPhysicalControl => _grab != null;
     public int HandoffCount { get; private set; }
@@ -75,8 +76,8 @@ public sealed class MotionCerebellum : IPoseSource, IDisposable
             _posture.Start(goal.Value);
     }
 
-    public void SetPostureLiveBias(float energy, float curiosity, float stimulusPulse) =>
-        _posture?.SetLiveBias(energy, curiosity, stimulusPulse);
+    public void SetPostureLiveBias(float energy, float curiosity, float stimulusPulse, bool activityOwnsAttention) =>
+        _posture?.SetLiveBias(energy, curiosity, stimulusPulse, activityOwnsAttention);
 
     public void ClearPosture() => _posture?.Release();
 
@@ -109,7 +110,7 @@ public sealed class MotionCerebellum : IPoseSource, IDisposable
     {
         if (!UsesLocomotion) return;
         UsesLocomotion = false;
-        if (_fallback is Behaviour behaviour) behaviour.enabled = _restoreFallback;
+        if (_fallback is Behaviour behaviour && behaviour != null) behaviour.enabled = _restoreFallback;
     }
 
     internal void SeedLocomotion(float facing, byte contacts = 0, bool presentSeed = true)

@@ -686,7 +686,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
         _springBone.ImportedMotionWeight = _motionDirector != null ? _motionDirector.ExternalMotionWeight : 0f;
         _springBone.IsGrounded = _pet.onGround && !_pet.isDragging;
-        _springBone.GroundHeight = isolatedWorldOrigin.y;
+        _springBone.TransfersSeatSupport = _motion?.SeatSupport == true && _motion.PosturePhase != PerchPhase.Loop;
+        // The seated character hangs past the rail. Projected fabric can drape below its standing ground plane.
+        _springBone.GroundHeight = isolatedWorldOrigin.y - (_motion?.SeatProjection ?? 0f);
         Vector2 delta = (anchor - _previousScreenAnchor) / pixelsPerMeter;
         _previousScreenAnchor = anchor;
         if (!_hasScreenAnchor || delta.sqrMagnitude > 0.36f)

@@ -10,7 +10,7 @@ public partial class Model3DRenderer
     private readonly System.Random _perchExpressionRandom = new System.Random();
     private CompanionActivity? _perchReview;
     private int? _perchDestination;
-    private bool _perchTravelling, _perchOwnsAutonomy, _perchNovelty, _priorDirectorAutonomy, _perchProbeFraming, _perchWarmedUp;
+    private bool _perchTravelling, _perchOwnsAutonomy, _perchNovelty, _priorDirectorAutonomy, _perchProbeFraming;
 
     private void UpdateCompanionAutonomy()
     {
@@ -23,6 +23,7 @@ public partial class Model3DRenderer
             BoundaryProfile != null && _stageSide == StageSide.Inside && !StageReturnInProgress && _neuralAuditPath == null;
         if (!supported)
         {
+            _lookAtController?.SetIdleEyeOffset(Vector2.zero);
             RestoreDirectorAutonomy();
             if (_motion?.MaintainsPosture == true && _pet.onGround && !_pet.isDragging && _m0GrabProbe == null &&
                 !_pet.IsActionMovementLocked && !(_motionDirector?.IsPlayingAction ?? false))
@@ -42,6 +43,15 @@ public partial class Model3DRenderer
             return;
         }
 
+        WorldStateSnapshot world = _desktopPerception?.Latest;
+        bool flow = world?.InputRhythm.InFlow ?? false;
+        bool user = DialogueOwnsAttention;
+        float dt = Mathf.Min(.1f, Time.deltaTime);
+        int destination = SuggestedPerchDestination(world);
+        CompanionDrives memoryBias = BuildRtosDriveBias();
+        var context = new CompanionContext(flow, user, _perchNovelty, Mathf.Abs(destination - StageCenter) >= StageSafeClearance,
+            !_perchDestination.HasValue || (_perchTravelling && !_stageGoalX.HasValue), NightWeight(DateTime.Now.Hour), memoryBias);
+
         if (autonomous && !_perchOwnsAutonomy)
         {
             _perchOwnsAutonomy = true;
@@ -50,23 +60,10 @@ public partial class Model3DRenderer
                 _priorDirectorAutonomy = _motionDirector.enableAutonomousIdle;
                 _motionDirector.enableAutonomousIdle = false;
             }
-            if (!_perchWarmedUp)
-            {
-                _perchWarmedUp = true;
-                // Warm up 72s (MinimumStay = 80s) so desktop launch transitions into sitting / quiet-watch / walk within ~8s.
-                _companionUtility.Tick(72.0, new CompanionContext(false, false, false, true, false, NightWeight(DateTime.Now.Hour)));
-            }
+            _companionUtility.BeginPresence(context);
         }
 
-        WorldStateSnapshot world = _desktopPerception?.Latest;
-        bool flow = world?.InputRhythm.InFlow ?? false;
-        bool user = DialogueOwnsAttention;
-        float dt = Mathf.Min(.1f, Time.deltaTime);
-        int destination = SuggestedPerchDestination(world);
-        CompanionDrives memoryBias = BuildRtosDriveBias();
-        CompanionActivity wanted = _perchReview ?? _companionUtility.Tick(dt, new CompanionContext(flow, user,
-            _perchNovelty, Mathf.Abs(destination - StageCenter) >= StageSafeClearance,
-            !_perchDestination.HasValue || (_perchTravelling && !_stageGoalX.HasValue), NightWeight(DateTime.Now.Hour), memoryBias));
+        CompanionActivity wanted = _perchReview ?? _companionUtility.Tick(dt, context);
         bool accent = (_perchNovelty || _perceptionStimulusPulse > 0.65f) && _motion.MaintainsPosture && !user &&
             _companionUtility.Expression(Time.realtimeSinceStartupAsDouble, flow, maySpeak: false,
                 _perchExpressionRandom.NextDouble()) == CompanionExpression.Accent;
@@ -83,11 +80,12 @@ public partial class Model3DRenderer
         float postureDt = dt;
         if (_motion.SeatSupport && _motion.PosturePhase == PerchPhase.Enter) postureDt = dt * 0.58f;
         else if (_motion.SeatSupport && _motion.PosturePhase == PerchPhase.Exit) postureDt = dt * 0.66f;
-        _motion.SetPostureGoal(postureGoal, user, canEnter: !ScreenOwnsPose, accent, postureDt);
         _motion.SetPostureLiveBias(
             MotionAgent.Instance != null ? MotionAgent.Instance.emotion.energy : 0.5f,
             PersonalityManager.Instance != null ? PersonalityManager.Instance.Traits.curiosity : 0.5f,
-            _perceptionStimulusPulse);
+            _perceptionStimulusPulse, flow || ScreenOwnsPose);
+        _motion.SetPostureGoal(postureGoal, user, canEnter: !ScreenOwnsPose, accent, postureDt);
+        _lookAtController?.SetIdleEyeOffset(_motion.IdleEyeOffset);
         if (_motionSynergy != null)
         {
             LabanEffort effort = _companionUtility.CurrentEffort;

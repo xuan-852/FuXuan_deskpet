@@ -123,6 +123,9 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
 
     private bool _screenObservation;
     private bool _screenHeadTracks;
+    private Vector2 _idleEyeOffset, _idleEyeCurrent;
+
+    internal void SetIdleEyeOffset(Vector2 degrees) => _idleEyeOffset = degrees;
 
     internal void SetScreenObservation(Vector2? target, bool headTracks)
     {
@@ -180,6 +183,8 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
         // Stage 1: 眼球最先到位（时间常数 ~0.055s）
         float eyeAlpha = 1f - Mathf.Exp(-18.5f * dt);
         _eyeCurrent = Vector2.Lerp(_eyeCurrent, desired + legacySaccade * _dampingWeight, eyeAlpha);
+        Vector2 idleEyeTarget = _hasExternalTarget || _screenObservation ? Vector2.zero : _idleEyeOffset;
+        _idleEyeCurrent = Vector2.Lerp(_idleEyeCurrent, idleEyeTarget, eyeAlpha);
 
         // Stage 2: 头部二阶延迟跟随（滞后 ~0.14s）
         float headLagAlpha = 1f - Mathf.Exp(-9.5f * dt);
@@ -195,8 +200,8 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
         _chestCurrent = Vector2.Lerp(_chestCurrent, _chestDelayedInput, chestFollowAlpha);
 
         // 屏幕坐标约定：targetX > 0 表示目标在角色右侧（屏幕右），targetY > 0 表示目标偏下
-        float eyeYaw = _eyeCurrent.x * 11.0f;
-        float eyePitch = _eyeCurrent.y * 7.5f;
+        float eyeYaw = _eyeCurrent.x * 11.0f + _idleEyeCurrent.x * _dampingWeight;
+        float eyePitch = _eyeCurrent.y * 7.5f + _idleEyeCurrent.y * _dampingWeight;
         float headYaw = _headCurrent.x * 13.5f;
         float headPitch = _headCurrent.y * 8.5f;
         float headRoll = -_headCurrent.x * 3.4f; // 看向侧边时自然微歪头

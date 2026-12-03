@@ -35,6 +35,8 @@ namespace FuXuanPet.Core.Autonomy
         private readonly Random _random;
         private readonly float[] _preferences = new float[3];
         private double _activityAge, _perchTime, _travelTime, _nextSpeech;
+        private double _minimumStay = MinimumStay, _maximumStay = MaximumStay;
+        private bool _presenceStarted;
         private float _absorption = .48f, _curiosity = .27f, _social = .27f, _rest = .38f;
         private double _relocationAge;
         private CompanionActivity _base = CompanionActivity.SoloDivine;
@@ -51,6 +53,23 @@ namespace FuXuanPet.Core.Autonomy
         public LabanEffort CurrentEffort { get; private set; } = LabanEffort.FuXuanBaseline;
         public FingerSynergyId SuggestedFingerSynergy => LabanEffort.SelectFingerSynergy(Activity, false, Activity == CompanionActivity.EngageUser);
         public double RelocationShare => _perchTime + _travelTime == 0 ? 0 : _travelTime / (_perchTime + _travelTime);
+
+        public void BeginPresence(CompanionContext context)
+        {
+            if (_presenceStarted) return;
+            _presenceStarted = true;
+
+            float sit = Score(CompanionActivity.PerchRest, context);
+            float think = Score(CompanionActivity.SoloDivine, context);
+            float watch = Score(CompanionActivity.QuietWatch, context);
+            double preference = _random.NextDouble() * (sit + think + watch);
+            _base = preference < sit ? CompanionActivity.PerchRest : preference < sit + think
+                ? CompanionActivity.SoloDivine : CompanionActivity.QuietWatch;
+            Activity = _base;
+            CurrentEffort = LabanEffort.Evaluate(Activity, Drives, context.InFlow);
+            _minimumStay = 15 + _random.NextDouble() * 20;
+            _maximumStay = _minimumStay + 18 + _random.NextDouble() * 26;
+        }
 
         // Fixed-sized or frame-sized increments are supported. The caller does not advance this clock
         // when the avatar is paused, airborne or owned by an explicit performance.
@@ -87,10 +106,10 @@ namespace FuXuanPet.Core.Autonomy
 
             _perchTime += seconds;
             _activityAge += seconds;
-            if (_activityAge >= MinimumStay)
+            if (_activityAge >= _minimumStay)
             {
                 bool hasBudget = _perchTime * .25 - _travelTime >= MaximumTravel;
-                bool dueForChange = _activityAge >= MaximumStay;
+                bool dueForChange = _activityAge >= _maximumStay;
                 float relocationScore = .42f + _curiosity * .60f - _rest * .12f;
                 if (!context.InFlow && context.DestinationAvailable && hasBudget &&
                     (dueForChange || relocationScore > Score(_base, context) + Commitment))
@@ -130,6 +149,11 @@ namespace FuXuanPet.Core.Autonomy
             _base = selected;
             _activityAge = 0;
             ChoosePreferences();
+            if (_presenceStarted)
+            {
+                _minimumStay = 36 + _random.NextDouble() * 32;
+                _maximumStay = _minimumStay + 24 + _random.NextDouble() * 38;
+            }
         }
 
         private float Score(CompanionActivity activity, CompanionContext context)

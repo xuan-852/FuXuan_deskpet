@@ -67,6 +67,25 @@ public sealed class PerchAutonomyTests
         Assert.That(utility.Expression(1501, false, true, .999), Is.EqualTo(CompanionExpression.Speech));
     }
 
+    [Test]
+    public void EquivalentQuietLaunchesCanBeginAtDifferentPostures()
+    {
+        var context = new CompanionContext(false, false, false, true, true, .5f);
+        var choices = new System.Collections.Generic.HashSet<CompanionActivity>();
+        for (int seed = 0; seed < 32; seed++)
+        {
+            var a = new CompanionUtility(seed);
+            var b = new CompanionUtility(seed);
+            a.BeginPresence(context);
+            b.BeginPresence(context);
+            Assert.That(a.Activity, Is.EqualTo(b.Activity));
+            Assert.That(a.Activity, Is.Not.EqualTo(CompanionActivity.Relocate));
+            choices.Add(a.Activity);
+            Assert.That(a.Tick(10, context), Is.EqualTo(b.Tick(10, context)));
+        }
+        Assert.That(choices.Count, Is.EqualTo(3));
+    }
+
     [TestCase(CompanionActivity.PerchRest)]
     [TestCase(CompanionActivity.SoloDivine)]
     [TestCase(CompanionActivity.QuietWatch)]
@@ -132,6 +151,51 @@ public sealed class PerchAutonomyTests
             pose.WriteStandingPose(commit.Frame);
             Assert.That(pose.Phase, Is.EqualTo(PerchPhase.Inactive));
             Assert.That(Vector3.Distance(hips, commit.Frame.HipsLocalPosition), Is.LessThan(.001f));
+        });
+    }
+
+    [Test]
+    public void SeatedIdleVariesAfterQuietTimeAndYieldsToAttention()
+    {
+        WithRig((commit, brain) =>
+        {
+            commit.CommitPreparedFrame(brain);
+            var pose = new PerchPoseSource(commit.transform, commit.Rig, Vector3.forward, variationSeed: 17);
+            pose.Start(CompanionActivity.PerchRest);
+            pose.Advance(1.1f);
+            commit.CommitPreparedFrame(pose);
+            Quaternion rest = commit.Frame.GetRotation(HumanBodyBones.LeftLowerLeg);
+            Vector3 originalHips = commit.Frame.HipsLocalPosition;
+
+            pose.SetLiveBias(.75f, .5f, 0f, activityOwnsAttention: true);
+            for (int step = 0; step < 36; step++) pose.Advance(.25f);
+            commit.CommitPreparedFrame(pose);
+            Assert.That(Quaternion.Angle(rest, commit.Frame.GetRotation(HumanBodyBones.LeftLowerLeg)), Is.LessThan(.1f));
+
+            pose.SetLiveBias(.75f, .5f, 0f, activityOwnsAttention: false);
+            float largestKneeChange = 0f;
+            bool hasQuietInterval = false;
+            Vector3 priorHips = originalHips;
+            int settledFrames = 0;
+            bool heldAnotherSeat = false;
+            for (int step = 0; step < 500; step++)
+            {
+                pose.Advance(.20f);
+                commit.CommitPreparedFrame(pose);
+                float difference = Quaternion.Angle(rest, commit.Frame.GetRotation(HumanBodyBones.LeftLowerLeg));
+                largestKneeChange = Mathf.Max(largestKneeChange, difference);
+                hasQuietInterval |= difference < .1f;
+                Vector3 hips = commit.Frame.HipsLocalPosition;
+                bool steadyOnNewSide = Vector3.Distance(hips, originalHips) > .012f &&
+                    Vector3.Distance(hips, priorHips) < .001f;
+                settledFrames = steadyOnNewSide ? settledFrames + 1 : 0;
+                heldAnotherSeat |= settledFrames >= 20;
+                priorHips = hips;
+                Assert.That(commit.Frame.LeftFootContact, Is.Zero);
+            }
+            Assert.That(hasQuietInterval, Is.True);
+            Assert.That(largestKneeChange, Is.GreaterThan(5f));
+            Assert.That(heldAnotherSeat, Is.True);
         });
     }
 

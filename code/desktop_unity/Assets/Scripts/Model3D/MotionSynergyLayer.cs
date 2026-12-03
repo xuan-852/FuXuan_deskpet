@@ -119,10 +119,10 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
         switch (_activity)
         {
             case CompanionActivity.SoloDivine:
-                float thinkWave = 0.5f + 0.5f * Mathf.Sin(_clock * 0.38f);
+                float concentrating = Mathf.Clamp01((_cerebellum?.IdleEyeOffset.y ?? 0f) / 6f);
                 expression.SetExternalMorphFrame(
-                    new[] { "まばたき", "なごみ", "ｷﾘｯ1" },
-                    new[] { 18f + 16f * thinkWave, 14f, 16f },
+                    new[] { "なごみ", "ｷﾘｯ1" },
+                    new[] { 14f, Mathf.Lerp(12f, 23f, concentrating) },
                     0.75f);
                 _hasOwnedExternalMorph = true;
                 break;
