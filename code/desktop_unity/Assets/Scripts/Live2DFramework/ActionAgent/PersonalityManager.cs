@@ -171,6 +171,18 @@ public class PersonalityManager : MonoBehaviour
         emotion.baseEnergy = 0.3f + _data.traits.diligence * 0.4f;
     }
 
+    /// <summary>
+    /// 超大环（多天尺度）：将人格/关系波动转为自主行为驱动偏置 [-0.15, 0.15]。
+    /// </summary>
+    public (float absorption, float curiosity, float social, float rest) GetMotionDriveBias()
+    {
+        float absorption = Mathf.Clamp((_data.traits.diligence - 0.5f) * 0.24f, -0.15f, 0.15f);
+        float curiosity = Mathf.Clamp((_data.traits.curiosity - 0.5f) * 0.24f, -0.15f, 0.15f);
+        float social = Mathf.Clamp((_data.traits.warmth + _data.relationship.intimacy - 1.0f) * 0.15f, -0.15f, 0.15f);
+        float rest = Mathf.Clamp((0.5f - _data.traits.playfulness) * 0.20f, -0.15f, 0.15f);
+        return (absorption, curiosity, social, rest);
+    }
+
     // ==================================================================
     //  为 SystemPrompt 构建人格描述
     // ==================================================================
@@ -418,6 +430,7 @@ public class PersonalityManager : MonoBehaviour
             if (loaded != null)
             {
                 _data = loaded;
+                ApplyMultiDayBaselineDecay();
                 Debug.Log($"[PersonalityManager] ✅ 人格已载入，交互{_data.totalInteractions}次，里程碑{_data.milestones.Count}个");
             }
         }
@@ -425,5 +438,24 @@ public class PersonalityManager : MonoBehaviour
         {
             Debug.LogError($"[PersonalityManager] ❌ 载入失败: {e.Message}");
         }
+    }
+
+    /// <summary>
+    /// 超大环（多天尺度）：若距离上次交互已过数天，特质向均衡基线缓慢回落（半衰期 5 天）。
+    /// </summary>
+    private void ApplyMultiDayBaselineDecay()
+    {
+        if (string.IsNullOrEmpty(_data.lastInteractionDate)) return;
+        if (!DateTime.TryParse(_data.lastInteractionDate, out DateTime last)) return;
+        double elapsedDays = (DateTime.Now - last).TotalDays;
+        if (elapsedDays <= 0.05) return;
+        const float halfLifeDays = 5f;
+        float factor = Mathf.Pow(0.5f, (float)elapsedDays / halfLifeDays);
+        var baseline = new PersonalityTraits();
+        _data.traits.diligence = baseline.diligence + (_data.traits.diligence - baseline.diligence) * factor;
+        _data.traits.warmth = baseline.warmth + (_data.traits.warmth - baseline.warmth) * factor;
+        _data.traits.playfulness = baseline.playfulness + (_data.traits.playfulness - baseline.playfulness) * factor;
+        _data.traits.confidence = baseline.confidence + (_data.traits.confidence - baseline.confidence) * factor;
+        _data.traits.curiosity = baseline.curiosity + (_data.traits.curiosity - baseline.curiosity) * factor;
     }
 }

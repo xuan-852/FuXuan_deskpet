@@ -75,6 +75,9 @@ public sealed class MotionCerebellum : IPoseSource, IDisposable
             _posture.Start(goal.Value);
     }
 
+    public void SetPostureLiveBias(float energy, float curiosity, float stimulusPulse) =>
+        _posture?.SetLiveBias(energy, curiosity, stimulusPulse);
+
     public void ClearPosture() => _posture?.Release();
 
     internal void SetGaze(Vector2? target, bool moveHead) => _lookAt?.SetScreenObservation(target, moveHead);

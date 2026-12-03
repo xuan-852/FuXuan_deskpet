@@ -10,9 +10,14 @@ public partial class Model3DRenderer
     private long _lastAmbientHotspot;
     private string _lastForegroundSignature;
     private double _nextWindowNoticeAt;
+    private double _mediumLoopNextTick;
+    private float _perceptionStimulusPulse;
+    private int _lastStimulusCursorX, _lastStimulusCursorY;
     private Vector2 _focusStagePoint;
     private ScreenHotspot? _phase1aSynthetic;
     private double _phase1aSyntheticUntil;
+
+    internal float PerceptionStimulusPulse => _perceptionStimulusPulse;
 
     private void PollDesktopPerception()
     {
@@ -23,17 +28,45 @@ public partial class Model3DRenderer
         else
             _desktopPerception.SetViewport(Screen.width, Screen.height, allowRadar);
 
+        _perceptionStimulusPulse = Mathf.MoveTowards(_perceptionStimulusPulse, 0f, Mathf.Min(0.1f, Time.deltaTime) * 0.35f);
+        double now = Time.realtimeSinceStartupAsDouble;
         WorldStateSnapshot world = _desktopPerception.Latest;
         var bridge = BridgeRuntime.Instance;
         bridge?.ObserveGrab(_pet.isDragging);
-        bridge?.Offer(world, _ambientOptIn);
 
-        if (world != null && !ChatManager.IsTestMode)
-            UpdateAmbientPointerGaze(world);
+        // RTOS Task 2 (Medium Loop, 4 Hz): sample desktop snapshot, filter user busy/flow, and emit stimulus pulse.
+        if (now >= _mediumLoopNextTick)
+        {
+            _mediumLoopNextTick = now + 0.25;
+            bridge?.Offer(world, _ambientOptIn);
+
+            if (world != null && !ChatManager.IsTestMode)
+            {
+                UpdateAmbientPointerGaze(world);
+                bool userBusy = world.PrivacyProtected || world.InputRhythm.InFlow || world.InputRhythm.KeyboardPerSecond >= 2;
+                if (!userBusy)
+                {
+                    int dx = world.InputRhythm.CursorX - _lastStimulusCursorX;
+                    int dy = world.InputRhythm.CursorY - _lastStimulusCursorY;
+                    if (dx * dx + dy * dy > 1600)
+                    {
+                        _lastStimulusCursorX = world.InputRhythm.CursorX;
+                        _lastStimulusCursorY = world.InputRhythm.CursorY;
+                        _perceptionStimulusPulse = Mathf.Max(_perceptionStimulusPulse, 0.55f);
+                    }
+                    if (world.ForegroundApp.HasValue)
+                    {
+                        string sig = $"{world.ForegroundApp.Value.Process}|{world.ForegroundApp.Value.Title}";
+                        if (_lastForegroundSignature != null && sig != _lastForegroundSignature)
+                            _perceptionStimulusPulse = Mathf.Max(_perceptionStimulusPulse, 0.85f);
+                    }
+                }
+            }
+        }
 
         if (!_ambientObserving) return;
         if (!_screenAttention.Observing) { _ambientObserving = false; return; }
-        if (ChatManager.IsTestMode && Time.realtimeSinceStartupAsDouble < _phase1aSyntheticUntil) return;
+        if (ChatManager.IsTestMode && now < _phase1aSyntheticUntil) return;
         if ((!allowRadar && _lastForegroundSignature == null) || !CanObserveNonRadar(world))
             CancelAmbientObservation("local perception opportunity closed");
 #endif

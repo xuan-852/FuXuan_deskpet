@@ -109,6 +109,19 @@ public partial class Model3DRenderer
             TraceDialogue("dialogue_completed", "bubble and expression finished fading");
     }
 
+    internal bool TryGetHeadBubbleAnchor(out Vector2 anchor)
+    {
+        anchor = default;
+        if (!IsReady || !_overlayOwnerActive || _dialogueHead == null || _overlayCamera == null || _overlayDrawRect.width <= 1f)
+            return false;
+        Vector3 crown = _overlayCamera.WorldToViewportPoint(_dialogueHead.position + Vector3.up * .135f);
+        if (crown.z <= 0f) return false;
+        anchor = new Vector2(
+            _overlayDrawRect.x + crown.x * _overlayDrawRect.width,
+            _overlayDrawRect.y + (1f - crown.y) * _overlayDrawRect.height);
+        return true;
+    }
+
     private void RenderDialogueBubble()
     {
         if (!DialogueActive || _dialogue.Opacity <= 0f || _dialogueHead == null)
@@ -117,12 +130,7 @@ public partial class Model3DRenderer
             return;
         }
 
-        Vector3 view = _overlayCamera.WorldToViewportPoint(_dialogueHead.position);
-        Vector2 anchor = new Vector2(_overlayDrawRect.x + view.x * _overlayDrawRect.width,
-            _overlayDrawRect.y + (1f - view.y) * _overlayDrawRect.height);
-        // Head is the skull pivot, so project its crown in the same render camera.
-        Vector3 crown = _overlayCamera.WorldToViewportPoint(_dialogueHead.position + Vector3.up * .135f);
-        anchor.y = _overlayDrawRect.y + (1f - crown.y) * _overlayDrawRect.height;
+        if (!TryGetHeadBubbleAnchor(out Vector2 anchor)) return;
         _dialogueBubble?.PresentDialogue(_dialogue, expressionProfile, anchor);
     }
 

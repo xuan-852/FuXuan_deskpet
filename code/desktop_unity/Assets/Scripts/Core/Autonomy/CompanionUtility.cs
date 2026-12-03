@@ -30,8 +30,8 @@ namespace FuXuanPet.Core.Autonomy
 
     public sealed class CompanionUtility
     {
-        public const double MinimumStay = 120, MaximumStay = 220, MaximumTravel = 12;
-        private const float Commitment = .16f;
+        public const double MinimumStay = 80, MaximumStay = 135, MaximumTravel = 9;
+        private const float Commitment = .12f;
         private readonly Random _random;
         private readonly float[] _preferences = new float[3];
         private double _activityAge, _perchTime, _travelTime, _nextSpeech;

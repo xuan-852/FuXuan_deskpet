@@ -30,22 +30,23 @@ public class EmotionState
     [Range(-1f, 1f)] public float baseWarmth = 0.3f;
     [Range(0f, 1f)]  public float baseEnergy = 0.5f;
 
-    [Header("衰减速度（越小衰减越慢）")]
-    public float decayHalfLife = 120f; // 半衰期（秒），默认2分钟回归一半
+    [Header("衰减速度（半衰期秒，默认2小时，几小时尺度平滑回落）")]
+    public float decayHalfLife = 7200f;
 
     /// <summary>上次情绪更新时间</summary>
-    private float _lastUpdateTime = 0f;
+    private float _lastUpdateTime = -1f;
 
     /// <summary>设置更新计时</summary>
     public void Init() { _lastUpdateTime = Time.time; }
 
     /// <summary>
-    /// 每帧自动衰减
+    /// 每帧自动衰减（大环：几小时尺度收敛回人格基线）
     /// </summary>
     public void TickDecay()
     {
         if (decayHalfLife <= 0f) return;
         float now = Time.time;
+        if (_lastUpdateTime < 0f) { _lastUpdateTime = now; return; }
         float dt = now - _lastUpdateTime;
         if (dt <= 0f) return;
         _lastUpdateTime = now;

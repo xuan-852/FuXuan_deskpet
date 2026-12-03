@@ -53,8 +53,8 @@ public partial class Model3DRenderer
             if (!_perchWarmedUp)
             {
                 _perchWarmedUp = true;
-                // Warm up 95s so desktop launch transitions into sitting / quiet-watch / purposeful walk within ~25s.
-                _companionUtility.Tick(95.0, new CompanionContext(false, false, false, true, false, NightWeight(DateTime.Now.Hour)));
+                // Warm up 72s (MinimumStay = 80s) so desktop launch transitions into sitting / quiet-watch / walk within ~8s.
+                _companionUtility.Tick(72.0, new CompanionContext(false, false, false, true, false, NightWeight(DateTime.Now.Hour)));
             }
         }
 
@@ -63,10 +63,11 @@ public partial class Model3DRenderer
         bool user = DialogueOwnsAttention;
         float dt = Mathf.Min(.1f, Time.deltaTime);
         int destination = SuggestedPerchDestination(world);
+        CompanionDrives memoryBias = BuildRtosDriveBias();
         CompanionActivity wanted = _perchReview ?? _companionUtility.Tick(dt, new CompanionContext(flow, user,
             _perchNovelty, Mathf.Abs(destination - StageCenter) >= StageSafeClearance,
-            !_perchDestination.HasValue || (_perchTravelling && !_stageGoalX.HasValue), NightWeight(DateTime.Now.Hour)));
-        bool accent = _perchNovelty && _motion.MaintainsPosture && !user &&
+            !_perchDestination.HasValue || (_perchTravelling && !_stageGoalX.HasValue), NightWeight(DateTime.Now.Hour), memoryBias));
+        bool accent = (_perchNovelty || _perceptionStimulusPulse > 0.65f) && _motion.MaintainsPosture && !user &&
             _companionUtility.Expression(Time.realtimeSinceStartupAsDouble, flow, maySpeak: false,
                 _perchExpressionRandom.NextDouble()) == CompanionExpression.Accent;
         _perchNovelty = false;
@@ -79,7 +80,14 @@ public partial class Model3DRenderer
 
         CompanionActivity? postureGoal = wanted == CompanionActivity.Relocate || wanted == CompanionActivity.EngageUser ||
             _pet.petVx != 0 ? null : wanted;
-        _motion.SetPostureGoal(postureGoal, user, canEnter: !ScreenOwnsPose, accent, dt);
+        float postureDt = dt;
+        if (_motion.SeatSupport && _motion.PosturePhase == PerchPhase.Enter) postureDt = dt * 0.58f;
+        else if (_motion.SeatSupport && _motion.PosturePhase == PerchPhase.Exit) postureDt = dt * 0.66f;
+        _motion.SetPostureGoal(postureGoal, user, canEnter: !ScreenOwnsPose, accent, postureDt);
+        _motion.SetPostureLiveBias(
+            MotionAgent.Instance != null ? MotionAgent.Instance.emotion.energy : 0.5f,
+            PersonalityManager.Instance != null ? PersonalityManager.Instance.Traits.curiosity : 0.5f,
+            _perceptionStimulusPulse);
         if (_motionSynergy != null)
         {
             LabanEffort effort = _companionUtility.CurrentEffort;
@@ -123,6 +131,27 @@ public partial class Model3DRenderer
     }
 
     private static float NightWeight(int hour) => Mathf.Clamp01((Mathf.Abs(hour - 13) - 6) / 6f);
+
+    private static CompanionDrives BuildRtosDriveBias()
+    {
+        float abs = 0f, cur = 0f, soc = 0f, rest = 0f;
+        if (PersonalityManager.Instance != null)
+        {
+            var p = PersonalityManager.Instance.GetMotionDriveBias();
+            abs += p.absorption;
+            cur += p.curiosity;
+            soc += p.social;
+            rest += p.rest;
+        }
+        if (MotionAgent.Instance != null)
+        {
+            EmotionState emo = MotionAgent.Instance.emotion;
+            cur += (emo.arousal - emo.baseArousal) * 0.25f;
+            soc += (emo.warmth - emo.baseWarmth) * 0.20f;
+            rest += (emo.baseEnergy - emo.energy) * 0.25f;
+        }
+        return new CompanionDrives(abs, cur, soc, rest);
+    }
 
     private void RestoreDirectorAutonomy()
     {

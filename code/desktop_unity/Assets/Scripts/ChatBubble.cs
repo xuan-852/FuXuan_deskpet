@@ -362,9 +362,19 @@ public class ChatBubble : MonoBehaviour
         }
         if (_bgTex == null) return;
 
-        float centerX = driven ? _dialogueAnchor.x : _pet.petX + _pet.petWidth / 2f;
+        float centerX = _pet.petX + _pet.petWidth / 2f;
         float visualOffset = (_renderer != null) ? _renderer.verticalOffset : 0f;
-        float bubbleBottom = driven ? _dialogueAnchor.y : Mathf.Max(_pet.petY + visualOffset - topOffset, 10f);
+        float bubbleBottom = Mathf.Max(_pet.petY + visualOffset - topOffset, 10f);
+        if (driven)
+        {
+            centerX = _dialogueAnchor.x;
+            bubbleBottom = _dialogueAnchor.y;
+        }
+        else if (_model3DRenderer != null && _model3DRenderer.TryGetHeadBubbleAnchor(out Vector2 headAnchor))
+        {
+            centerX = headAnchor.x;
+            bubbleBottom = Mathf.Max(headAnchor.y - Mathf.Max(4f, topOffset * 0.25f), 10f);
+        }
         float margin = driven ? _dialogueStyle.screenMargin : 8f;
         float xMargin = Mathf.Min(margin, Mathf.Max(0f, (Screen.width - _bubbleWidth) * 0.5f));
         float yMargin = Mathf.Min(margin, Mathf.Max(0f, (Screen.height - _bubbleHeight - _resolvedTailHeight) * 0.5f));
