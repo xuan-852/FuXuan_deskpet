@@ -6,7 +6,7 @@ using UnityEngine;
 public partial class Model3DRenderer
 {
     private DesktopPerceptionService _desktopPerception;
-    private bool _ambientOptIn, _ambientObserving;
+    private bool _ambientOptIn, _ambientObserving, _pointerGazeActive;
     private long _lastAmbientHotspot;
     private string _lastForegroundSignature;
     private double _nextWindowNoticeAt;
@@ -42,14 +42,21 @@ public partial class Model3DRenderer
     private void UpdateAmbientPointerGaze(WorldStateSnapshot world)
     {
         if (_lookAtController == null || _screenAttention == null) return;
-        if (world.PrivacyProtected || world.InputRhythm.KeyboardPerSecond >= 3 || _screenAttention.Busy ||
-            DialogueOwnsAttention || (_motion != null && _motion.HasPhysicalControl))
+        bool busyOrPrivate = world.PrivacyProtected || world.InputRhythm.InFlow ||
+            world.InputRhythm.KeyboardPerSecond >= 2 || world.InputRhythm.DwellMs >= 2600;
+        bool bodyOwned = _screenAttention.Busy || DialogueOwnsAttention || (_motion != null && _motion.HasPhysicalControl);
+        if (busyOrPrivate || bodyOwned)
         {
+            if (_pointerGazeActive && !bodyOwned)
+            {
+                _lookAtController.SetGazeTarget(null, null);
+                _pointerGazeActive = false;
+            }
             return;
         }
         if (!world.Geometry.Valid) return;
 
-        // 3号鼠标节律（零像素元数据）：以符玄当前头部屏幕位置为原点，视线自然跟随鼠标
+        // 3号鼠标节律（零像素元数据）：仅在用户非打字/非心流且鼠标近期有活动时轻柔跟随，超时自动释放回自然待机
         var cursorCell = new DesktopRect(
             world.InputRhythm.CursorX, world.InputRhythm.CursorY,
             world.InputRhythm.CursorX + 1, world.InputRhythm.CursorY + 1);
@@ -63,11 +70,13 @@ public partial class Model3DRenderer
             // FuXuanLookAtController convention: targetY > 0 looks down.
             float ny = Mathf.Clamp((sy - headY) / spanY, -1f, 1f);
             _lookAtController.SetGazeTarget(nx, ny);
+            _pointerGazeActive = true;
         }
     }
 
     private static bool CanObserveNonRadar(WorldStateSnapshot state) => state != null && !state.PrivacyProtected &&
-        !state.InputRhythm.InFlow && (DateTime.UtcNow - state.TimestampUtc).TotalSeconds <= 1.5;
+        !state.InputRhythm.InFlow && state.InputRhythm.KeyboardPerSecond == 0 && state.InputRhythm.MousePerSecond <= 2 &&
+        (DateTime.UtcNow - state.TimestampUtc).TotalSeconds <= 1.5;
 
     private static bool CanObserveAmbient(WorldStateSnapshot state) => state != null && !state.PrivacyProtected &&
         !state.RadarPaused && !state.InputRhythm.InFlow && (DateTime.UtcNow - state.TimestampUtc).TotalSeconds <= 1;
