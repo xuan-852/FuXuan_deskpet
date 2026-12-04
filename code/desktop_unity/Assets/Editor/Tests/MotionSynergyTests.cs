@@ -149,6 +149,57 @@ public class MotionSynergyTests
         }
     }
 
+    [TestCase(0f)]
+    [TestCase(32f)]
+    public void QuietStandingHandsHangAtTheSidesWithAlignedWristsAndLooselyCurledFingers(float yaw)
+    {
+        var go = Object.Instantiate(Resources.Load<GameObject>("FuXuan_Official"));
+        try
+        {
+            go.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            var rig = go.GetComponentInChildren<Animator>();
+            rig.enabled = false;
+            var body = go.AddComponent<BodyPoseCommit>();
+            body.Initialize(rig);
+            var layer = go.AddComponent<MotionSynergyLayer>();
+            Vector3 localForward = Vector3.forward;
+            layer.Initialize(go.transform, localForward);
+            body.RegisterLayer(layer);
+            var posture = new PerchPoseSource(go.transform, rig, localForward, variationSeed: 17);
+            posture.SetLiveBias(.5f, .5f, 0f, activityOwnsAttention: true);
+            Assert.That(posture.Start(CompanionActivity.SoloDivine), Is.True);
+            var restRingLeft = rig.GetBoneTransform(HumanBodyBones.LeftRingIntermediate).localRotation;
+            var restRingRight = rig.GetBoneTransform(HumanBodyBones.RightRingIntermediate).localRotation;
+            for (int i = 0; i < 105; i++)
+            {
+                posture.Advance(1f / 60f);
+                layer.UpdateAutonomousState(CompanionActivity.SoloDivine, LabanEffort.FuXuanBaseline,
+                    FingerSynergyId.DivinerPoint, false, false, false, true, 0f, 1f / 60f);
+                body.CommitPreparedFrame(posture);
+            }
+            Vector3 Position(HumanBodyBones bone) => body.Frame.WorldMatrix(bone).GetColumn(3);
+            Vector3 hips = Position(HumanBodyBones.Hips);
+            Vector3 facing = go.transform.forward;
+            foreach (bool left in new[] { true, false })
+            {
+                var wristBone = left ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand;
+                var elbow = left ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm;
+                var middle = left ? HumanBodyBones.LeftMiddleProximal : HumanBodyBones.RightMiddleProximal;
+                var ring = left ? HumanBodyBones.LeftRingIntermediate : HumanBodyBones.RightRingIntermediate;
+                Vector3 wrist = Position(wristBone);
+                Assert.That(wrist.y - hips.y, Is.LessThan(.06f), $"{wristBone} should hang near the hip.");
+                Assert.That(Vector3.Dot(wrist - hips, facing), Is.LessThan(.14f));
+                Assert.That(Vector3.Angle(wrist - Position(elbow), Position(middle) - wrist), Is.LessThan(30f));
+                Assert.That(Quaternion.Angle(left ? restRingLeft : restRingRight, body.Frame.GetRotation(ring)),
+                    Is.LessThan(18f), "An unsupported hand should not curl into a grip.");
+            }
+        }
+        finally
+        {
+            Object.DestroyImmediate(go);
+        }
+    }
+
     private sealed class LeftSupportSource : IPoseSource
     {
         public float Roll;

@@ -69,7 +69,7 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
     private readonly float[] _leftCurl = new float[4];
     private readonly float[] _rightCurl = new float[4];
     private HandAdjustment _leftHand, _rightHand;
-    private float _handBlend;
+    private float _handBlend, _divinerGate;
     private bool _hasOwnedExternalMorph;
 
     public LabanEffort CurrentEffort => _effort;
@@ -108,6 +108,7 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
         EvaluateFingerTargets(synergy, effort, out float[] lTarget, out float[] rTarget);
         float fingerBlend = 1f - Mathf.Exp(-Mathf.Max(0.001f, dt) * 6.5f);
         _handBlend = 1f - Mathf.Exp(-Mathf.Max(0f, dt) * 12f);
+        _divinerGate = Mathf.Lerp(_divinerGate, synergy == FingerSynergyId.DivinerPoint ? 1f : 0f, _handBlend);
         for (int i = 0; i < 4; i++)
         {
             _leftCurl[i] = Mathf.Lerp(_leftCurl[i], lTarget[i], fingerBlend);
@@ -248,6 +249,21 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
         float contact = SupportInfluence(surface, origin, palm.magnitude) * (1f - _grabGuardGate);
 
         float roll = SurfaceRoll(direction, inward, surface.SurfaceNormal) * contact;
+        float lift = 0f;
+        if (_divinerGate > .01f && frame.HasBone(HumanBodyBones.Hips) && frame.HasBone(HumanBodyBones.Chest))
+        {
+            Vector3 hips = Position(frame, HumanBodyBones.Hips);
+            float torso = Mathf.Max(.1f, Position(frame, HumanBodyBones.Chest).y - hips.y);
+            lift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.30f, .9f, (origin.y - hips.y) / torso));
+            Vector3 outside = Vector3.ProjectOnPlane(origin - hips, Vector3.up).normalized;
+            float freeRoll = SurfaceRoll(direction, inward, outside) * (1f - lift);
+            if (lift > .01f && frame.HasBone(HumanBodyBones.Head))
+            {
+                Vector3 awayFromFace = (origin - Position(frame, HumanBodyBones.Head)).normalized;
+                freeRoll += SurfaceRoll(direction, inward, awayFromFace) * lift;
+            }
+            roll += freeRoll * _divinerGate * (1f - contact) * .86f;
+        }
         if (_grabGuardGate > .01f && frame.HasBone(HumanBodyBones.Chest))
         {
             Vector3 fromChest = origin - Position(frame, HumanBodyBones.Chest);
@@ -260,6 +276,7 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
         inward = Quaternion.AngleAxis(adjustment.Roll, direction) * inward;
 
         float facing = Mathf.Clamp01(Vector3.Dot(inward, -surface.SurfaceNormal));
+        float shapeLimit = _divinerGate * (1f - .22f * lift);
         for (int i = 0; i < proximal.Length; i++)
         {
             if (!frame.HasBone(proximal[i]) || !frame.HasBone(intermediate[i])) continue;
@@ -269,7 +286,8 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
             Vector3 last = hasDistal ? Position(frame, distal[i]) : middle;
             Vector3 tip = last + (last - (hasDistal ? middle : start)) * .65f;
             Vector3 hinge = Vector3.Cross(middle - start, inward).normalized;
-            float curl = baseCurl[i] * _fingerGate;
+            float openCurl = RelaxedFingerCurl(i, _effort) * (1f - .30f * lift);
+            float curl = Mathf.Lerp(baseCurl[i], openCurl, shapeLimit) * _fingerGate;
             float clearance = Vector3.Dot(tip - surface.SurfacePoint, surface.SurfaceNormal);
             float safeCurl = ConformCurl(curl, clearance, Vector3.Distance(tip, start), contact * facing);
             adjustment.Curl[i] = Mathf.Lerp(adjustment.Curl[i], safeCurl - curl, _handBlend);
@@ -284,10 +302,14 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
         if (!frame.HasBone(thumb) || !frame.HasBone(thumbMiddle)) return;
         Vector3 thumbAxis = Vector3.Cross(Position(frame, thumbMiddle) - Position(frame, thumb), inward).normalized;
         float thumbCurl = Mathf.Lerp(10f + 8f * _grabGuardGate, 4f, adjustment.Support);
+        thumbCurl = Mathf.Lerp(thumbCurl, 2f + 2f * lift, _divinerGate);
         frame.AddWorldRotation(thumb, thumbAxis, thumbCurl * _fingerGate);
     }
 
     private static Vector3 Position(PoseFrame frame, HumanBodyBones bone) => frame.WorldMatrix(bone).GetColumn(3);
+
+    private static float RelaxedFingerCurl(int finger, LabanEffort effort) =>
+        (7f + 2.5f * finger) * (.85f + .30f * effort.Boundness);
 
     internal static float SupportInfluence(PoseFrame.HandSupport surface, Vector3 wrist, float palmLength)
     {
@@ -331,8 +353,9 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
                 rightDeg = new[] { 34f, 40f, 44f, 48f };
                 break;
             default: // RelaxedCurl
-                leftDeg = new[] { 12f * tension, 16f * tension, 22f * tension, 28f * tension };
-                rightDeg = new[] { 12f * tension, 16f * tension, 22f * tension, 28f * tension };
+                leftDeg = new[] { RelaxedFingerCurl(0, effort), RelaxedFingerCurl(1, effort),
+                    RelaxedFingerCurl(2, effort), RelaxedFingerCurl(3, effort) };
+                rightDeg = (float[])leftDeg.Clone();
                 break;
         }
     }
