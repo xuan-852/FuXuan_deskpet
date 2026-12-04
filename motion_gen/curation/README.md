@@ -42,6 +42,20 @@ python -B motion_gen/curation/build_v3_admission.py logs/motion_curation/expansi
 
 没有实模复筛时输出明确标记为 `provisional`。`--character-review` 接收独立复筛 JSON，格式为 `{"clips":[{"clip_id":"...","passed":true,"source_sha256":"...","normalized_npz_sha256":"..."}]}`。证据必须绑定原始切片与规范 NPZ；`__mirror` 需要自己的实模证据，不能继承原动作的视觉结论。`admission.json` 分开报告骨架初筛、镜像样本、可发布独立片段和实模通过数量；只有可发布独立动作不少于 40、实模通过表达增强样本不少于 160，且 train/validation/test 都存在时，`ready_for_v3_training` 才为 true。
 
+### 站姿与表达动作的实模复筛
+
+```powershell
+python -B motion_gen/curation/prepare_character_review.py logs/motion_curation/staystill_batch_04/provenance.json --clip b04_072 --clip b04_019 --out logs/motion_curation/character_review --stride 2
+$env:FU_XUAN_MESH_REVIEW = (Resolve-Path 'logs/motion_curation/character_review').Path
+$env:FU_XUAN_CHECK_SLEEVES = '0'
+# 使用本机团结 Editor，以两个逻辑核运行以下参数。
+# -batchmode -quit -projectPath code/desktop_unity -executeMethod StayStillMeshReview.Render
+```
+
+准备脚本核对原文件和切片区间，将源文件、规范 NPZ 和渲染输入的 SHA-256 写入 `review-inputs.json`。编辑器独立实例化官方模型，按 30Hz 提交人体姿态，经现有袖根补偿后推进衣发二级物理。输出固定正面与左右斜侧图。上例每两帧导出一张，播放时按 15fps；衣发仍以 30Hz 连续推进。该入口用于站姿和表达动作证据，完整桌宠走位、渲染和动态交互需在 Player 复核。
+
+将 `FU_XUAN_CHECK_SLEEVES` 设为 `1` 并以 `-nographics` 重跑相同输入，可导出采样帧的 `sleeve-crossings.csv` 与 `sleeve-contact-points.csv`。后者记录每个材质内部去重后，每条袖片边与衣身的首个交点、材质对及模型局部坐标。肩口搭接、袖片与下裙交叉需要对照各自位置和连续画面判读。工具只产出证据，复筛裁决仍由独立评审填写。
+
 相关验证：
 
 ```powershell
