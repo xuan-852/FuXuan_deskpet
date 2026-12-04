@@ -52,6 +52,8 @@ python tools/motion_pipeline/scripts/validate.py
 
 只验证离线数据时，可以直接给 `scripts/build_motion_database.py` 传入单独的 `--out` 和 `--runtime`，把清洗结果与数据库写入测试目录。正式 N1 数据从 [N1 数据准备入口](../../motion_gen/README.md) 构建。
 
+改过重定向或重建桌宠前，可以用 `python tools/motion_pipeline/scripts/build_motion_database.py --check-runtime` 核对当前资源。该命令从已校验的本地 BVH 重算数据库，对比 `MotionMatching.bytes` 的 SHA-256，旧库或缺失资源会返回非零退出码。去掉 `--check-runtime` 可同步更新运行时资源和本地特征清单，清单中的 `runtimeSha256` 可用于核对打包使用的动作库。
+
 - `MotionMatchingProvider` 依据目标速度、未来朝向、双脚姿态与速度、骨盆及接触特征检索。检索间隔、权重、节点预算、切换冷却、惯性半衰期和支撑校正均从 Profile 读取。速度变化通过旋转与位移的衰减偏差传入连续姿态。
 - `ActionChunkBridge` 经 `IActionChunkSource` 换入动作源，并沿用上一帧姿态。宿主先应用 `ActionChunk` 的世界平面位移与偏航，再提交 Humanoid 身体和手指。腿部支撑使用有限的水平校正，头发和衣物由原有二级物理接管。
 - 独立的 `Build/M42MotionReview/M42MotionReview.exe` 显式启用该 Profile。脚本序列经 M0 `BodyControl` 触发呼唤，Provider 消费最新 `ControlEpoch`，旧请求被拒绝，当前目标切换到减速和回正。姿态在 Update 输出，晚帧继续运行微生命、LookAt 和衣发物理。

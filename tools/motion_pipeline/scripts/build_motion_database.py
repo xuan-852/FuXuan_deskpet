@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import struct
@@ -167,6 +168,8 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=ROOT / "processed_npz/m42")
     parser.add_argument("--runtime", type=Path, default=ROOT.parents[1] /
                         "code/desktop_unity/Assets/Resources/M4/MotionMatching.bytes")
+    parser.add_argument("--check-runtime", action="store_true",
+                        help="Compare the installed runtime artifact with a fresh rebuild without writing files.")
     args = parser.parse_args()
     config = json.loads((ROOT / "config/m42_samples.json").read_text(encoding="utf-8"))
     rig = load_rig(args.rig)
@@ -226,6 +229,16 @@ def main() -> None:
     names = list(solver.human_index)
     binary = native_bytes(names, mean, inv, successors, kinds, contacts, normalized,
                           quats, hips, motion, nodes)
+    runtime_sha = hashlib.sha256(binary).hexdigest()
+    if args.check_runtime:
+        if not args.runtime.is_file():
+            parser.exit(1, f"Missing M4.2 runtime database: {args.runtime}\n")
+        installed_sha = hashlib.sha256(args.runtime.read_bytes()).hexdigest()
+        if installed_sha != runtime_sha:
+            parser.exit(1, f"Stale M4.2 runtime database: {args.runtime}\n"
+                        f"Installed SHA-256: {installed_sha}\nRebuilt SHA-256:   {runtime_sha}\n")
+        print(f"M4.2 runtime database matches the current rebuild: {runtime_sha}")
+        return
     args.runtime.parent.mkdir(parents=True, exist_ok=True)
     args.out.mkdir(parents=True, exist_ok=True)
     args.runtime.write_bytes(binary)
@@ -238,7 +251,8 @@ def main() -> None:
     manifest = dict(schema=1, fps=FPS, trajectorySeconds=[.2, .4, .6], dimensions=DIMENSIONS,
                     method="normalized weighted k-d tree", sourceRevision=config["revision"],
                     license=config["license"], repository=config["repository"], captured=len(config["clips"]),
-                    derived=len(entries) - len(config["clips"]), totalFrames=offset, bytes=len(binary), clips=entries)
+                    derived=len(entries) - len(config["clips"]), totalFrames=offset, bytes=len(binary),
+                    runtimeSha256=runtime_sha, clips=entries)
     (args.out / "database_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"M4.2: {len(clips)} clips, {offset} frames, {len(binary):,} bytes")
 
