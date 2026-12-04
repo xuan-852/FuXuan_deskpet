@@ -130,6 +130,24 @@ public class MotionMatchingProviderTests
         Assert.That(source.Settled, Is.True);
     }
 
+    [TestCase(4.4f)]
+    [TestCase(-4.4f)]
+    public void SmallFacingCorrectionFinishesWhileBothFeetRemainGrounded(float yaw)
+    {
+        var source = new MotionMatchingProvider(Fixture(), _profile);
+        source.Seed(null, yaw);
+        var control = new BodyControl();
+        Assert.That(control.TryTakeControl(ControlAuthority.UserDirectCall), Is.True);
+        source.ObserveControl(control.Current);
+        for (int i = 0; i < 27; i++)
+        {
+            source.Advance(Step);
+            Assert.That(source.Current.FootContact, Is.EqualTo(3));
+            Assert.That(source.Current.Translation.sqrMagnitude, Is.Zero);
+        }
+        Assert.That(Mathf.Abs(source.Facing), Is.LessThan(2f));
+    }
+
     [Test]
     public void AirborneSwingFootRejectsSideRollWhileKeepingToeLift()
     {

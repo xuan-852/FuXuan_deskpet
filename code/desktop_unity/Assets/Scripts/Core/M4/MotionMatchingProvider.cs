@@ -350,7 +350,17 @@ namespace FuXuanPet.Core.M4
                 targetYaw = Mathf.Lerp(targetYaw, Mathf.Clamp(nativeTurn, -_profile.turnSpeed, _profile.turnSpeed),
                     _profile.authoredYawWeight);
             if (_data.Contacts[_row] == 3)
-                targetYaw *= _profile.doubleSupportTurn;
+            {
+                float turnLimit = _profile.doubleSupportTurn;
+                if (speedSqBelow(requested, _profile.settledSpeed) && speedSqBelow(_actualVelocity, _profile.settledSpeed))
+                {
+                    // Once a stationary turn has entered its settled range, complete the small
+                    // alignment without dragging out the dual-support slowdown into the response.
+                    float turnSize = Mathf.InverseLerp(_profile.settledAngle, _profile.settledAngle * 2f, Mathf.Abs(facingError));
+                    turnLimit = Mathf.SmoothStep(1f, turnLimit, turnSize);
+                }
+                targetYaw *= turnLimit;
+            }
             _yawVelocity = Mathf.MoveTowards(_yawVelocity, targetYaw, _profile.turnAcceleration * Step);
             if (Mathf.Abs(facingError) < .55f && speedSqBelow(_actualVelocity, .04f))
                 targetYaw = facingError * 60f;

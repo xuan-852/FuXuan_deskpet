@@ -61,18 +61,21 @@ public sealed class MotionCerebellum : IPoseSource, IDisposable
     internal void SetDiagnosticPose(IPoseSource provider) => _diagnostic = provider;
 
     // A response occupies eyes/head and the posture's upper-body expression. Its support and enter phase stay active.
-    public void SetPostureGoal(CompanionActivity? goal, bool responding, bool canEnter, bool accent, float dt)
+    public void SetPostureGoal(CompanionActivity? goal, bool responding, bool canEnter, bool accent, float dt,
+        bool observationNeedsFeet = false)
     {
         if (_posture == null || HasPhysicalControl) return;
         if (_posture.Active)
         {
-            _posture.Respond(responding);
-            if (accent && !responding) _posture.Accent();
-            if (!responding && goal != _posture.Activity) _posture.Exit();
+            bool passToTurn = observationNeedsFeet && !_posture.Seated;
+            _posture.Respond(responding && !passToTurn);
+            if (accent && !responding && !passToTurn) _posture.Accent();
+            if (passToTurn || (!responding && goal != _posture.Activity)) _posture.Exit();
             _posture.Advance(dt);
             return;
         }
-        if (goal.HasValue && !responding && canEnter && !_body.PresentingSeed && _locomotion.Source.Settled)
+        if (goal.HasValue && !responding && canEnter && !observationNeedsFeet &&
+            !_body.PresentingSeed && _locomotion.Source.Settled)
             _posture.Start(goal.Value);
     }
 

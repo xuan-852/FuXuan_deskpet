@@ -157,6 +157,40 @@ public sealed class PerchAutonomyTests
         });
     }
 
+    [TestCase(CompanionActivity.QuietWatch, false)]
+    [TestCase(CompanionActivity.PerchRest, true)]
+    public void FullBodyObservationReleasesStandingSupportAndPreservesTheSeat(CompanionActivity activity, bool seated)
+    {
+        WithRig((commit, brain) =>
+        {
+            commit.CommitPreparedFrame(brain);
+            using var motion = new MotionCerebellum(commit, brain, brain, Vector3.forward, 0f);
+            motion.SetPostureGoal(activity, responding: false, canEnter: true, accent: false, dt: .10f);
+            motion.SetPostureGoal(activity, responding: false, canEnter: true, accent: false, dt: 1.10f);
+            commit.CommitPreparedFrame();
+            Assert.That(motion.PosturePhase, Is.EqualTo(PerchPhase.Loop));
+
+            motion.SetPostureGoal(activity, responding: false, canEnter: false, accent: false, dt: .40f,
+                observationNeedsFeet: false);
+            Assert.That(motion.PosturePhase, Is.EqualTo(PerchPhase.Loop));
+            motion.SetPostureGoal(activity, responding: false, canEnter: false, accent: false, dt: .40f,
+                observationNeedsFeet: true);
+            Assert.That(motion.PosturePhase, Is.EqualTo(seated ? PerchPhase.Loop : PerchPhase.Exit));
+            motion.SetPostureGoal(activity, responding: false, canEnter: false, accent: false, dt: .65f,
+                observationNeedsFeet: true);
+            commit.CommitPreparedFrame();
+            Assert.That(motion.MaintainsPosture, Is.EqualTo(seated));
+            Assert.That(motion.HandoffCount, Is.EqualTo(seated ? 0 : 1));
+            if (!seated)
+            {
+                Assert.That(motion.LastHandoffContacts, Is.EqualTo(3));
+                Assert.That(motion.BeginLocomotionStep(default, 0f), Is.False);
+                commit.CommitPreparedFrame();
+                Assert.That(motion.BeginLocomotionStep(default, 0f), Is.True);
+            }
+        });
+    }
+
     [Test]
     public void SeatedIdleVariesAfterQuietTimeAndYieldsToAttention()
     {

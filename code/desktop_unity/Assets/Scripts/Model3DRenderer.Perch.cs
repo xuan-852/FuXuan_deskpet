@@ -89,7 +89,9 @@ public partial class Model3DRenderer
             MotionAgent.Instance != null ? MotionAgent.Instance.emotion.energy : 0.5f,
             PersonalityManager.Instance != null ? PersonalityManager.Instance.Traits.curiosity : 0.5f,
             _perceptionStimulusPulse, flow || ScreenOwnsPose);
-        _motion.SetPostureGoal(postureGoal, user, canEnter: !ScreenOwnsPose, accent, postureDt);
+        bool observing = ScreenOwnsPose;
+        _motion.SetPostureGoal(postureGoal, user, canEnter: !observing, accent, postureDt,
+            observationNeedsFeet: observing && _screenAttention.PinsFeet);
         _lookAtController?.SetIdleEyeOffset(_motion.IdleEyeOffset);
         Vector2 travelLook = Vector2.zero;
         if (_perchDestination.HasValue && !ScreenOwnsPose)
@@ -186,10 +188,11 @@ public partial class Model3DRenderer
         {
             Debug.Log($"[Perch] phase={_motion.PosturePhase} pose={_motion.Posture} seated={_motion.SeatSupport} " +
                 $"reply={_motion.ResponseWeight:F2} grab={_desktopGrab} source={_bodyPoseCommit.Source?.GetType().Name} " +
-                $"handoffs={_motion.HandoffCount} contacts={_motion.LastHandoffContacts} weight={_motion.PostureWeight:F2}");
+                $"handoffs={_motion.HandoffCount} contacts={_motion.LastHandoffContacts} weight={_motion.PostureWeight:F2} " +
+                $"yaw={Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw):F2}");
             return true;
         }
-        if (command == "recall") return _motion.MaintainsPosture && TryScreenRecall("local shortcut");
+        if (command == "recall") return (_motion.MaintainsPosture || ScreenOwnsPose) && TryScreenRecall("local shortcut");
         if (command == "desktop-view" && _motion.MaintainsPosture)
         {
             _perchProbeFraming = false;
