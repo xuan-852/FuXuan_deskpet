@@ -93,10 +93,11 @@ public sealed class PerchAutonomyTests
     {
         WithRig((commit, brain) =>
         {
-            var pose = new PerchPoseSource(commit.transform, commit.Rig, Vector3.forward);
+            var pose = new PerchPoseSource(commit.transform, commit.Rig, Vector3.forward, variationSeed: 17);
             commit.CommitPreparedFrame(brain);
             Quaternion thigh = commit.Frame.GetRotation(HumanBodyBones.LeftUpperLeg);
-            Quaternion forearm = commit.Frame.GetRotation(HumanBodyBones.RightLowerArm);
+            Quaternion leftForearm = commit.Frame.GetRotation(HumanBodyBones.LeftLowerArm);
+            Quaternion rightForearm = commit.Frame.GetRotation(HumanBodyBones.RightLowerArm);
             Assert.That(pose.Start(activity), Is.True);
             Assert.That(pose.Phase, Is.EqualTo(PerchPhase.Enter));
             pose.Advance(.45f);
@@ -114,7 +115,9 @@ public sealed class PerchAutonomyTests
             else
             {
                 Assert.That(commit.Frame.LeftFootContact, Is.EqualTo(1));
-                Assert.That(Quaternion.Angle(commit.Frame.GetRotation(HumanBodyBones.RightLowerArm), forearm), Is.GreaterThan(15f));
+                float leftTurn = Quaternion.Angle(commit.Frame.GetRotation(HumanBodyBones.LeftLowerArm), leftForearm);
+                float rightTurn = Quaternion.Angle(commit.Frame.GetRotation(HumanBodyBones.RightLowerArm), rightForearm);
+                Assert.That(Mathf.Max(leftTurn, rightTurn), Is.GreaterThan(15f));
             }
             pose.Respond(true);
             pose.Advance(.3f);
@@ -196,6 +199,42 @@ public sealed class PerchAutonomyTests
             Assert.That(hasQuietInterval, Is.True);
             Assert.That(largestKneeChange, Is.GreaterThan(5f));
             Assert.That(heldAnotherSeat, Is.True);
+        });
+    }
+
+    [Test]
+    public void StandingWatchCanChangeAndHoldArmSupportWithoutMovingItsFeet()
+    {
+        WithRig((commit, brain) =>
+        {
+            commit.CommitPreparedFrame(brain);
+            var pose = new PerchPoseSource(commit.transform, commit.Rig, Vector3.forward, variationSeed: 17);
+            Assert.That(pose.Start(CompanionActivity.QuietWatch), Is.True);
+            pose.Advance(1.1f);
+            commit.CommitPreparedFrame(pose);
+            Vector3 leftFoot = commit.Frame.WorldMatrix(HumanBodyBones.LeftFoot).GetColumn(3);
+            Vector3 rightFoot = commit.Frame.WorldMatrix(HumanBodyBones.RightFoot).GetColumn(3);
+            Vector3 leftHand = commit.Frame.WorldMatrix(HumanBodyBones.LeftHand).GetColumn(3);
+            Vector3 rightHand = commit.Frame.WorldMatrix(HumanBodyBones.RightHand).GetColumn(3);
+            int heldFrames = 0;
+            bool tookAnotherRestingPose = false;
+            for (int step = 0; step < 450; step++)
+            {
+                pose.Advance(.20f);
+                commit.CommitPreparedFrame(pose);
+                Assert.That(Vector3.Distance(commit.Frame.WorldMatrix(HumanBodyBones.LeftFoot).GetColumn(3), leftFoot), Is.LessThan(.001f));
+                Assert.That(Vector3.Distance(commit.Frame.WorldMatrix(HumanBodyBones.RightFoot).GetColumn(3), rightFoot), Is.LessThan(.001f));
+                Assert.That(commit.Frame.LeftFootContact, Is.EqualTo(1));
+                Assert.That(commit.Frame.RightFootContact, Is.EqualTo(1));
+
+                Vector3 currentLeft = commit.Frame.WorldMatrix(HumanBodyBones.LeftHand).GetColumn(3);
+                Vector3 currentRight = commit.Frame.WorldMatrix(HumanBodyBones.RightHand).GetColumn(3);
+                float restHeightChange = Mathf.Max(Mathf.Abs(currentLeft.y - leftHand.y), Mathf.Abs(currentRight.y - rightHand.y));
+                heldFrames = restHeightChange > .050f ? heldFrames + 1 : 0;
+                tookAnotherRestingPose |= heldFrames >= 20;
+            }
+
+            Assert.That(tookAnotherRestingPose, Is.True);
         });
     }
 

@@ -10,6 +10,7 @@ namespace FuXuanPet.Core.Autonomy
         private IdleGesture _previous;
         private float _wait, _elapsed, _duration, _gate;
         private float _seatFrom, _seatTo;
+        private float _armsFrom, _armsTo;
         private bool _yielding;
 
         public IdlePostureVariation(int? seed) => _random = seed.HasValue ? new System.Random(seed.Value) : new System.Random();
@@ -17,6 +18,7 @@ namespace FuXuanPet.Core.Autonomy
         public IdleGesture Gesture { get; private set; }
         public float RestSide { get; private set; }
         public float SeatSupport { get; private set; }
+        public float ArmRestHeight { get; private set; }
         public float Side { get; private set; }
         public float Amount { get; private set; }
         private float Progress => Gesture == IdleGesture.None ? 0f : Mathf.Clamp01(_elapsed / _duration);
@@ -38,6 +40,7 @@ namespace FuXuanPet.Core.Autonomy
             _gate = 1f;
             _yielding = false;
             SeatSupport = 0f;
+            ArmRestHeight = Range(.38f, .82f);
         }
 
         public void Advance(float dt, CompanionActivity activity, bool available, float energy, float curiosity)
@@ -47,8 +50,12 @@ namespace FuXuanPet.Core.Autonomy
                 _yielding |= !available;
                 if (_yielding) _gate = Mathf.MoveTowards(_gate, 0f, dt * 3.5f);
                 _elapsed += dt;
-                if (!_yielding && activity == CompanionActivity.PerchRest && Gesture == IdleGesture.Settle)
-                    SeatSupport = Mathf.Lerp(_seatFrom, _seatTo, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.12f, .70f, Progress)));
+                if (!_yielding && Gesture == IdleGesture.Settle)
+                {
+                    float transfer = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.12f, .70f, Progress));
+                    if (activity == CompanionActivity.PerchRest) SeatSupport = Mathf.Lerp(_seatFrom, _seatTo, transfer);
+                    else ArmRestHeight = Mathf.Lerp(_armsFrom, _armsTo, transfer);
+                }
                 if (_elapsed < _duration && _gate > 0f) return;
                 _previous = Gesture;
                 Gesture = IdleGesture.None;
@@ -74,10 +81,18 @@ namespace FuXuanPet.Core.Autonomy
             if (seated && Mathf.Abs(SeatSupport) > .45f && (Gesture == IdleGesture.InspectHand || Gesture == IdleGesture.SwingFoot))
                 Side = -Mathf.Sign(SeatSupport);
             Amount = Range(.72f, 1f);
-            if (seated && Gesture == IdleGesture.Settle)
+            if (Gesture == IdleGesture.Settle)
             {
-                _seatFrom = SeatSupport;
-                _seatTo = Mathf.Abs(SeatSupport) > .45f ? 0f : Side * Amount;
+                if (seated)
+                {
+                    _seatFrom = SeatSupport;
+                    _seatTo = Mathf.Abs(SeatSupport) > .45f ? 0f : Side * Amount;
+                }
+                else
+                {
+                    _armsFrom = ArmRestHeight;
+                    _armsTo = ArmRestHeight > .55f ? Range(.22f, .42f) : Range(.78f, .97f);
+                }
             }
             _gate = 1f;
             _yielding = false;

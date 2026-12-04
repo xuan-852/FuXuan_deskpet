@@ -160,17 +160,14 @@ public sealed class PerchPoseSource : IPoseSource
         }
 
         Vector3 chest = Bone(frame, HumanBodyBones.Chest);
+        float armRestHeight = _variation.ArmRestHeight;
         if (Activity == CompanionActivity.QuietWatch)
         {
-            frame.AddWorldRotation(HumanBodyBones.Chest, forward, (-5f - 4f * shift) * quietTorso);
+            float watchSide = _variation.RestSide;
+            frame.AddWorldRotation(HumanBodyBones.Chest, forward, (-4f * watchSide * armRestHeight - 4f * shift) * quietTorso);
             frame.AddWorldRotation(HumanBodyBones.Neck, Vector3.up, (-9f + lookYaw) * quietHead);
-            frame.AddWorldRotation(HumanBodyBones.Head, forward, (-9f + breath) * quietHead);
-            Vector3 chin = Bone(frame, HumanBodyBones.Head) + _height *
-                (Vector3.down * .049f - anatomicalLeft * .054f + forward * .046f);
-            Arm(frame, false, chin, -anatomicalLeft, forward, Vector3.up + anatomicalLeft * .2f, quietArm, wristW * (1 - _replyWeight));
-            Vector3 belowElbow = Bone(frame, HumanBodyBones.RightLowerArm) + _height *
-                (anatomicalLeft * .024f + Vector3.down * .035f + forward * .023f);
-            Arm(frame, true, belowElbow, anatomicalLeft, forward, -anatomicalLeft + forward * .2f, quietArm * .88f, wristW * (1 - _replyWeight) * .88f);
+            frame.AddWorldRotation(HumanBodyBones.Head, forward, (-7f * watchSide * armRestHeight + breath) * quietHead);
+            WatchArms(frame, watchSide > 0f, anatomicalLeft * watchSide, forward, armRestHeight, quietArm, wristW * (1 - _replyWeight));
         }
         else
         {
@@ -180,9 +177,9 @@ public sealed class PerchPoseSource : IPoseSource
             frame.AddWorldRotation(HumanBodyBones.Head, Vector3.up, lookYaw * quietHead);
             Vector3 waist = chest + _height * (Vector3.down * .145f + forward * .105f);
             DivineHand(frame, true, waist, anatomicalLeft, forward, quietArm, wristW * (1 - _replyWeight),
-                _variation.Side > 0f ? hand : 0f, shift, _variation.RestSide > 0f);
+                _variation.Side > 0f ? hand : 0f, shift, _variation.RestSide > 0f ? armRestHeight : .30f);
             DivineHand(frame, false, waist, -anatomicalLeft, forward, quietArm, wristW * (1 - _replyWeight),
-                _variation.Side < 0f ? hand : 0f, -shift, _variation.RestSide < 0f);
+                _variation.Side < 0f ? hand : 0f, -shift, _variation.RestSide < 0f ? armRestHeight : .30f);
         }
     }
 
@@ -223,16 +220,35 @@ public sealed class PerchPoseSource : IPoseSource
     }
 
     private void DivineHand(PoseFrame frame, bool left, Vector3 waist, Vector3 side, Vector3 forward,
-        float armWeight, float wristWeight, float examine, float settle, bool restsAtWaist)
+        float armWeight, float wristWeight, float examine, float settle, float restHeight)
     {
         HumanBodyBones wrist = left ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand;
-        float waistWeight = (restsAtWaist ? .57f : .30f) + .14f * settle;
+        float waistWeight = restHeight + .14f * settle;
         Vector3 waistTarget = waist + _height * (side * .092f + Vector3.down * .035f * settle);
         Vector3 target = Vector3.Lerp(Bone(frame, wrist), waistTarget, waistWeight);
         Vector3 idleFingers = Vector3.Lerp(Vector3.down + forward * .14f, forward - side * .55f, waistWeight);
         target = Vector3.Lerp(target, InspectionTarget(frame, side, forward), examine);
         Vector3 fingers = Vector3.Lerp(idleFingers, Vector3.up + forward * .45f - side * .2f, examine);
         Arm(frame, left, target, side, forward, fingers, armWeight, wristWeight);
+    }
+
+    private void WatchArms(PoseFrame frame, bool left, Vector3 side, Vector3 forward, float lift, float weight, float wristWeight)
+    {
+        var hand = left ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand;
+        var forearm = left ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm;
+        var otherHand = left ? HumanBodyBones.RightHand : HumanBodyBones.LeftHand;
+        Vector3 chin = Bone(frame, HumanBodyBones.Head) + _height *
+            (Vector3.down * .049f + side * .054f + forward * .046f);
+        Vector3 resting = Bone(frame, hand) + _height * (forward * .048f - side * .030f);
+        Vector3 handFacing = Vector3.Lerp(Vector3.down + forward * .3f, Vector3.up - side * .2f, lift);
+        Arm(frame, left, Vector3.Lerp(resting, chin, lift), side, forward, handFacing, weight, wristWeight);
+
+        // The free hand follows the actual elbow only as the other arm rises into a supported pose.
+        float support = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.40f, .90f, lift));
+        Vector3 elbow = Bone(frame, forearm) + _height * (-side * .024f + Vector3.down * .035f + forward * .023f);
+        Vector3 free = Bone(frame, otherHand) + _height * (forward * .037f + side * .034f);
+        Vector3 freeFacing = Vector3.Lerp(Vector3.down + forward * .3f, side + forward * .2f, support);
+        Arm(frame, !left, Vector3.Lerp(free, elbow, support), -side, forward, freeFacing, weight * .88f, wristWeight * .88f);
     }
 
     private Vector3 InspectionTarget(PoseFrame frame, Vector3 side, Vector3 forward) => Bone(frame, HumanBodyBones.Chest) +
