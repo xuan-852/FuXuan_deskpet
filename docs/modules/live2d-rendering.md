@@ -534,7 +534,7 @@ Windows D3D11 Player 的 Unity 主窗口不再承担 Live2D 像素合成：DWM �
 ### 3D 生理学运动协同与 Laban Effort 表现层（2026-12-03）
 
 - **皮层 Effort 与基底核门控**（`MotionEffortProfile.cs` / `CompanionUtility.cs`）：基于 `CompanionDrives` 与活动态实时评估 4 维 `LabanEffort`（Weight / Sustain / Directness / Boundness）与 `BasalGangliaGate`（动态释放或收束 Contrapposto 重心偏移、上肢协同、手指协同与抓取护身门控）。
-- **协同层与 5 组手指生理协同基**（`MotionSynergyLayer.cs`，`Order=10`）：在静立/推演/陪看态叠加 Contrapposto S 曲线、非周期呼吸节律、肩腕余势与 20+ 指骨生理协同基（`RelaxedCurl` / `SleeveGather` / `DivinerPoint` / `ChinPoise` / `GuardedFold`）；鼠标抓取态激活 `GuardedFold` 抑制 T-Pose；自主态通过 `ExpressionController` 驱动微表情并在对话或 `LookBackBenchmark` 激活时自动让位。
+- **手部协同与支撑适配**（`MotionSynergyLayer.cs`，`Order=10`）：五种基础手型保留各自的弯曲轮廓。坐姿搭腿或扶边、站姿抬手靠近下颌或扶肘时，`PerchPoseSource` 用手臂求解的目标发布左右手各自的视觉支撑面。掌面沿手腕轴逐渐转向支撑面，四根手指分别按空间调整弯曲，拇指随支撑收放。离开支撑、起身或被抓取时平滑释放。支撑面用于姿态表现，接触力仍需独立的物理求解。
 - **错峰起承与非周期节律**（`PerchPoseSource.cs`）：改用头→躯干→臂→腕分部位错峰（`StaggerWeight` + 4% 远端微过冲）与非周期停顿呼吸包络。
 - **V3 课程清单管线**（`motion_gen/curation/build_v3_synergy_manifest.py`）：按 `Freezing -> Releasing` 课程阶段导出含 `LabanEffort` 与 V2 重叠标记的 `v3-synergy-curriculum-v1` 清单（`research=18`, `publishable=4`）。
 - **验证**：EditMode 全量 `535 total / 531 passed / 0 failed / 4 skipped`（含 `MotionSynergyTests` 4/4），Windows Player 增量构建 `Succeeded`（`Assembly-CSharp.dll` 已更新）。

@@ -1,3 +1,4 @@
+using System.Reflection;
 using FuXuanPet.Core.Autonomy;
 using NUnit.Framework;
 using UnityEngine;
@@ -78,6 +79,90 @@ public class MotionSynergyTests
         finally
         {
             Object.DestroyImmediate(go);
+        }
+    }
+
+    [Test]
+    public void FingerCurlDependsOnIndividualClearanceAndSurfaceReach()
+    {
+        var near = new PoseFrame.HandSupport(Vector3.zero, Vector3.zero, Vector3.up, 1f);
+        MethodInfo influence = typeof(MotionSynergyLayer).GetMethod("SupportInfluence", BindingFlags.NonPublic | BindingFlags.Static);
+        MethodInfo conform = typeof(MotionSynergyLayer).GetMethod("ConformCurl", BindingFlags.NonPublic | BindingFlags.Static);
+        float Influence(Vector3 wrist) => (float)influence.Invoke(null, new object[] { near, wrist, .06f });
+        float Curl(float clearance, float weight) => (float)conform.Invoke(null, new object[] { 28f, clearance, .06f, weight });
+        Assert.That(Influence(Vector3.zero), Is.EqualTo(1f));
+        Assert.That(Influence(Vector3.right * .06f), Is.InRange(.1f, .8f));
+        Assert.That(Influence(Vector3.right * .10f), Is.Zero);
+        float tight = Curl(.005f, 1f);
+        float loose = Curl(.045f, 1f);
+        Assert.That(tight, Is.LessThan(6f));
+        Assert.That(loose, Is.GreaterThan(tight + 12f));
+        Assert.That(Curl(.005f, 0f), Is.EqualTo(28f));
+    }
+
+    [Test]
+    public void OfficialWristAdaptsToOneSupportAndReleasesWithoutChangingTheOtherHand()
+    {
+        var prefab = Resources.Load<GameObject>("FuXuan_Official");
+        Assert.That(prefab, Is.Not.Null);
+        var go = Object.Instantiate(prefab);
+        try
+        {
+            var rig = go.GetComponentInChildren<Animator>();
+            rig.enabled = false;
+            var body = go.AddComponent<BodyPoseCommit>();
+            body.Initialize(rig);
+            var layer = go.AddComponent<MotionSynergyLayer>();
+            layer.Initialize(go.transform, Vector3.forward);
+            body.RegisterLayer(layer);
+            var support = new LeftSupportSource();
+            void Step()
+            {
+                layer.UpdateAutonomousState(CompanionActivity.PerchRest, LabanEffort.FuXuanBaseline,
+                    FingerSynergyId.SleeveGather, false, false, true, true, 0f, 1f / 60f);
+                body.CommitPreparedFrame(support);
+            }
+
+            for (int i = 0; i < 100; i++) Step();
+            Quaternion leftRest = body.Frame.GetRotation(HumanBodyBones.LeftHand);
+            Quaternion rightRest = body.Frame.GetRotation(HumanBodyBones.RightHand);
+            support.Roll = 30f;
+            for (int i = 0; i < 90; i++) Step();
+            Quaternion leaned = body.Frame.GetRotation(HumanBodyBones.LeftHand);
+            Assert.That(Quaternion.Angle(leftRest, leaned), Is.GreaterThan(15f));
+            Assert.That(Quaternion.Angle(rightRest, body.Frame.GetRotation(HumanBodyBones.RightHand)), Is.LessThan(5f));
+            support.Roll = -30f;
+            for (int i = 0; i < 90; i++) Step();
+            Quaternion otherSide = body.Frame.GetRotation(HumanBodyBones.LeftHand);
+            Assert.That(Quaternion.Angle(leaned, otherSide), Is.GreaterThan(35f));
+
+            support.Roll = 0f;
+            Step();
+            Assert.That(body.Frame.LeftHandSupport.Weight, Is.Zero);
+            Assert.That(Quaternion.Angle(otherSide, body.Frame.GetRotation(HumanBodyBones.LeftHand)), Is.LessThan(9f));
+            for (int i = 0; i < 90; i++) Step();
+            Assert.That(Quaternion.Angle(leftRest, body.Frame.GetRotation(HumanBodyBones.LeftHand)), Is.LessThan(5f));
+        }
+        finally
+        {
+            Object.DestroyImmediate(go);
+        }
+    }
+
+    private sealed class LeftSupportSource : IPoseSource
+    {
+        public float Roll;
+
+        public void WritePose(PoseFrame frame)
+        {
+            if (Roll == 0f) return;
+            Vector3 wrist = frame.WorldMatrix(HumanBodyBones.LeftHand).GetColumn(3);
+            Vector3 middle = frame.WorldMatrix(HumanBodyBones.LeftMiddleProximal).GetColumn(3);
+            Vector3 index = frame.WorldMatrix(HumanBodyBones.LeftIndexProximal).GetColumn(3);
+            Vector3 little = frame.WorldMatrix(HumanBodyBones.LeftLittleProximal).GetColumn(3);
+            Vector3 direction = (middle - wrist).normalized;
+            Vector3 normal = Quaternion.AngleAxis(Roll, direction) * Vector3.Cross(direction, index - little).normalized;
+            frame.SetHandSupport(true, new PoseFrame.HandSupport(wrist, wrist - normal * .01f, normal, 1f));
         }
     }
 }

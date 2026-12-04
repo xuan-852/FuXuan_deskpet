@@ -6,6 +6,22 @@ public sealed class PoseFrame
 {
     public const int BoneCount = (int)HumanBodyBones.LastBone;
 
+    public readonly struct HandSupport
+    {
+        public readonly Vector3 WristTarget;
+        public readonly Vector3 SurfacePoint;
+        public readonly Vector3 SurfaceNormal;
+        public readonly float Weight;
+
+        public HandSupport(Vector3 wristTarget, Vector3 surfacePoint, Vector3 surfaceNormal, float weight)
+        {
+            WristTarget = wristTarget;
+            SurfacePoint = surfacePoint;
+            SurfaceNormal = surfaceNormal.normalized;
+            Weight = Mathf.Clamp01(weight);
+        }
+    }
+
     private readonly Transform[] _bones = new Transform[BoneCount];
     private readonly Quaternion[] _rotations = new Quaternion[BoneCount];
     private readonly Quaternion[] _restRotations = new Quaternion[BoneCount];
@@ -23,6 +39,14 @@ public sealed class PoseFrame
     public Quaternion RootWorldRotation { get; private set; }
     public float LeftFootContact { get; set; }
     public float RightFootContact { get; set; }
+    public HandSupport LeftHandSupport { get; private set; }
+    public HandSupport RightHandSupport { get; private set; }
+
+    public void SetHandSupport(bool left, HandSupport support)
+    {
+        if (left) LeftHandSupport = support;
+        else RightHandSupport = support;
+    }
 
     public bool HasBone(HumanBodyBones bone) => IsBodyBone(bone) && _bones[(int)bone] != null;
 
@@ -203,6 +227,7 @@ public sealed class PoseFrame
         YawDelta = 0f;
         HasRootPose = false;
         LeftFootContact = RightFootContact = 0f;
+        LeftHandSupport = RightHandSupport = default;
     }
 
     internal void CaptureVisiblePose()
@@ -217,6 +242,7 @@ public sealed class PoseFrame
         RootDelta = Vector3.zero;
         YawDelta = 0f;
         HasRootPose = false;
+        LeftHandSupport = RightHandSupport = default;
     }
 
     internal void CopyFrom(PoseFrame source)
@@ -236,6 +262,8 @@ public sealed class PoseFrame
         RootWorldRotation = source.RootWorldRotation;
         LeftFootContact = source.LeftFootContact;
         RightFootContact = source.RightFootContact;
+        LeftHandSupport = source.LeftHandSupport;
+        RightHandSupport = source.RightHandSupport;
     }
 
     internal void BlendLocalPoseFrom(PoseFrame source, float weight)

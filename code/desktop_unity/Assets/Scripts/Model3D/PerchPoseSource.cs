@@ -260,11 +260,16 @@ public sealed class PerchPoseSource : IPoseSource
         Vector3 target = Vector3.Lerp(Bone(frame, thigh), Bone(frame, knee), .46f) + _height *
             (Vector3.up * (.018f - .014f * pushOff) + side * .036f + forward * lapShift);
         Vector3 rail = Bone(frame, HumanBodyBones.Hips) + _height * (side * .14f - Vector3.up * .062f + forward * .04f);
-        target = Vector3.Lerp(target, rail, Mathf.Max(0f, support) * .86f);
+        float railWeight = Mathf.Max(0f, support) * .86f;
+        target = Vector3.Lerp(target, rail, railWeight);
         Vector3 fingerDir = forward + Vector3.down * (.18f + .12f * pushOff) - side * (.08f - lapShift * 3f);
         target = Vector3.Lerp(target, InspectionTarget(frame, side, forward), examine);
         fingerDir = Vector3.Lerp(fingerDir, Vector3.up + forward * .45f - side * .2f, examine);
         Arm(frame, left, target, side, forward, fingerDir, armWeight * .94f, wristWeight * .88f);
+        Vector3 thighAxis = Bone(frame, knee) - Bone(frame, thigh);
+        Vector3 lapNormal = Vector3.ProjectOnPlane(Vector3.up + side * .35f, thighAxis).normalized;
+        Vector3 normal = Vector3.Slerp(lapNormal, Vector3.up, railWeight);
+        PublishHandSupport(frame, left, target, normal, wristWeight * (1f - examine));
     }
 
     private void DivineHand(PoseFrame frame, bool left, Vector3 waist, Vector3 side, Vector3 forward,
@@ -290,6 +295,9 @@ public sealed class PerchPoseSource : IPoseSource
         Vector3 resting = Bone(frame, hand) + _height * (forward * .048f - side * .030f);
         Vector3 handFacing = Vector3.Lerp(Vector3.down + forward * .3f, Vector3.up - side * .2f, lift);
         Arm(frame, left, Vector3.Lerp(resting, chin, lift), side, forward, handFacing, weight, wristWeight);
+        Quaternion headTurn = frame.WorldRotation(HumanBodyBones.Head) *
+            Quaternion.Inverse(_standing.WorldRotation(HumanBodyBones.Head));
+        PublishHandSupport(frame, left, chin, headTurn * (side + forward * .45f).normalized, lift * lift * wristWeight);
 
         // The free hand follows the actual elbow only as the other arm rises into a supported pose.
         float support = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.40f, .90f, lift));
@@ -297,6 +305,14 @@ public sealed class PerchPoseSource : IPoseSource
         Vector3 free = Bone(frame, otherHand) + _height * (forward * .037f + side * .034f);
         Vector3 freeFacing = Vector3.Lerp(Vector3.down + forward * .3f, side + forward * .2f, support);
         Arm(frame, !left, Vector3.Lerp(free, elbow, support), -side, forward, freeFacing, weight * .88f, wristWeight * .88f);
+        PublishHandSupport(frame, !left, elbow, (Vector3.down - side * .36f).normalized, support * wristWeight);
+    }
+
+    private void PublishHandSupport(PoseFrame frame, bool left, Vector3 wristTarget, Vector3 normal, float weight)
+    {
+        // A visual support plane slightly below the wrist leaves space for the cloth.
+        frame.SetHandSupport(left, new PoseFrame.HandSupport(wristTarget,
+            wristTarget - normal * (.012f * _height), normal, weight));
     }
 
     private Vector3 InspectionTarget(PoseFrame frame, Vector3 side, Vector3 forward) => Bone(frame, HumanBodyBones.Chest) +

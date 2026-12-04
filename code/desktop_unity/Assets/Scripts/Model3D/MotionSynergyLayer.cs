@@ -6,7 +6,7 @@ using UnityEngine;
 /// Sits after MicroLife (8) and BoundaryLean (9), and before LookAt (12) and LookBackBenchmark (13):
 /// - Releases Contrapposto weight-shift + upper-limb synergy during calm/standing postures;
 /// - Suppresses stiff T-pose arm flare during mouse grab (GuardedFold);
-/// - Drives 20+ finger DOFs via 5 physiological synergy bases modulated by LabanEffort;
+/// - Blends five base hand shapes and adapts each palm to the current support surface;
 /// - Links autonomous Effort to subtle facial expressions (yielding immediately to Dialogue).
 /// </summary>
 public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
@@ -25,6 +25,12 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
         HumanBodyBones.LeftRingIntermediate, HumanBodyBones.LeftLittleIntermediate
     };
 
+    private static readonly HumanBodyBones[] LeftFingerDistal =
+    {
+        HumanBodyBones.LeftIndexDistal, HumanBodyBones.LeftMiddleDistal,
+        HumanBodyBones.LeftRingDistal, HumanBodyBones.LeftLittleDistal
+    };
+
     private static readonly HumanBodyBones[] RightFingerProximal =
     {
         HumanBodyBones.RightIndexProximal, HumanBodyBones.RightMiddleProximal,
@@ -36,6 +42,19 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
         HumanBodyBones.RightIndexIntermediate, HumanBodyBones.RightMiddleIntermediate,
         HumanBodyBones.RightRingIntermediate, HumanBodyBones.RightLittleIntermediate
     };
+
+    private static readonly HumanBodyBones[] RightFingerDistal =
+    {
+        HumanBodyBones.RightIndexDistal, HumanBodyBones.RightMiddleDistal,
+        HumanBodyBones.RightRingDistal, HumanBodyBones.RightLittleDistal
+    };
+
+    private struct HandAdjustment
+    {
+        public float Roll;
+        public float Support;
+        public Vector4 Curl;
+    }
 
     private Transform _root;
     private Vector3 _localForward = Vector3.back;
@@ -49,6 +68,8 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
     private float _contrappostoGate, _upperGate, _fingerGate, _grabGuardGate;
     private readonly float[] _leftCurl = new float[4];
     private readonly float[] _rightCurl = new float[4];
+    private HandAdjustment _leftHand, _rightHand;
+    private float _handBlend;
     private bool _hasOwnedExternalMorph;
 
     public LabanEffort CurrentEffort => _effort;
@@ -86,6 +107,7 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
 
         EvaluateFingerTargets(synergy, effort, out float[] lTarget, out float[] rTarget);
         float fingerBlend = 1f - Mathf.Exp(-Mathf.Max(0.001f, dt) * 6.5f);
+        _handBlend = 1f - Mathf.Exp(-Mathf.Max(0f, dt) * 12f);
         for (int i = 0; i < 4; i++)
         {
             _leftCurl[i] = Mathf.Lerp(_leftCurl[i], lTarget[i], fingerBlend);
@@ -198,21 +220,93 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
             frame.AddWorldRotation(HumanBodyBones.RightLowerLeg, right, 24f * g);
         }
 
-        // 4. 20+ Finger DOFs via 5 physiological synergy bases (yields if LookBackBenchmark is active)
-        if (_fingerGate > 0.01f && (_benchmark == null || !_benchmark.IsActive))
+        if (_benchmark != null && _benchmark.IsActive)
         {
-            for (int i = 0; i < 4; i++)
-            {
-                float lDeg = _leftCurl[i] * _fingerGate;
-                float rDeg = -_rightCurl[i] * _fingerGate;
-                frame.AddWorldRotation(LeftFingerProximal[i], forward, lDeg * 0.72f);
-                frame.AddWorldRotation(LeftFingerIntermediate[i], forward, lDeg * 0.90f);
-                frame.AddWorldRotation(RightFingerProximal[i], forward, rDeg * 0.72f);
-                frame.AddWorldRotation(RightFingerIntermediate[i], forward, rDeg * 0.90f);
-            }
-            frame.AddWorldRotation(HumanBodyBones.LeftThumbProximal, Vector3.up, -12f * _fingerGate);
-            frame.AddWorldRotation(HumanBodyBones.RightThumbProximal, Vector3.up, 12f * _fingerGate);
+            _leftHand = _rightHand = default;
+            return;
         }
+        if (_fingerGate <= 0.01f) return;
+        ShapeHand(frame, true, frame.LeftHandSupport, _leftCurl, ref _leftHand);
+        ShapeHand(frame, false, frame.RightHandSupport, _rightCurl, ref _rightHand);
+    }
+
+    private void ShapeHand(PoseFrame frame, bool left, PoseFrame.HandSupport surface, float[] baseCurl,
+        ref HandAdjustment adjustment)
+    {
+        var wrist = left ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand;
+        var proximal = left ? LeftFingerProximal : RightFingerProximal;
+        var intermediate = left ? LeftFingerIntermediate : RightFingerIntermediate;
+        var distal = left ? LeftFingerDistal : RightFingerDistal;
+        if (!frame.HasBone(wrist) || !frame.HasBone(proximal[0]) ||
+            !frame.HasBone(proximal[1]) || !frame.HasBone(proximal[3])) return;
+        Vector3 origin = Position(frame, wrist);
+        Vector3 palm = Position(frame, proximal[1]) - origin;
+        if (palm.sqrMagnitude < 1e-8f) return;
+        Vector3 direction = palm.normalized;
+        Vector3 knuckles = Position(frame, proximal[0]) - Position(frame, proximal[3]);
+        Vector3 inward = Vector3.Cross(direction, knuckles).normalized * (left ? -1f : 1f);
+        float contact = SupportInfluence(surface, origin, palm.magnitude) * (1f - _grabGuardGate);
+
+        float roll = SurfaceRoll(direction, inward, surface.SurfaceNormal) * contact;
+        if (_grabGuardGate > .01f && frame.HasBone(HumanBodyBones.Chest))
+        {
+            Vector3 fromChest = origin - Position(frame, HumanBodyBones.Chest);
+            float nearChest = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2f, 5f, fromChest.magnitude / palm.magnitude));
+            roll += SurfaceRoll(direction, inward, fromChest.normalized) * nearChest * _grabGuardGate * .55f;
+        }
+        adjustment.Roll = Mathf.Lerp(adjustment.Roll, roll, _handBlend);
+        adjustment.Support = Mathf.Lerp(adjustment.Support, contact, _handBlend);
+        frame.AddWorldRotation(wrist, direction, adjustment.Roll);
+        inward = Quaternion.AngleAxis(adjustment.Roll, direction) * inward;
+
+        float facing = Mathf.Clamp01(Vector3.Dot(inward, -surface.SurfaceNormal));
+        for (int i = 0; i < proximal.Length; i++)
+        {
+            if (!frame.HasBone(proximal[i]) || !frame.HasBone(intermediate[i])) continue;
+            Vector3 start = Position(frame, proximal[i]);
+            Vector3 middle = Position(frame, intermediate[i]);
+            bool hasDistal = frame.HasBone(distal[i]);
+            Vector3 last = hasDistal ? Position(frame, distal[i]) : middle;
+            Vector3 tip = last + (last - (hasDistal ? middle : start)) * .65f;
+            Vector3 hinge = Vector3.Cross(middle - start, inward).normalized;
+            float curl = baseCurl[i] * _fingerGate;
+            float clearance = Vector3.Dot(tip - surface.SurfacePoint, surface.SurfaceNormal);
+            float safeCurl = ConformCurl(curl, clearance, Vector3.Distance(tip, start), contact * facing);
+            adjustment.Curl[i] = Mathf.Lerp(adjustment.Curl[i], safeCurl - curl, _handBlend);
+            curl = Mathf.Max(0f, curl + adjustment.Curl[i]);
+            frame.AddWorldRotation(proximal[i], hinge, curl * .72f);
+            frame.AddWorldRotation(intermediate[i], hinge, curl * .90f);
+            if (hasDistal) frame.AddWorldRotation(distal[i], hinge, curl * .25f);
+        }
+
+        var thumb = left ? HumanBodyBones.LeftThumbProximal : HumanBodyBones.RightThumbProximal;
+        var thumbMiddle = left ? HumanBodyBones.LeftThumbIntermediate : HumanBodyBones.RightThumbIntermediate;
+        if (!frame.HasBone(thumb) || !frame.HasBone(thumbMiddle)) return;
+        Vector3 thumbAxis = Vector3.Cross(Position(frame, thumbMiddle) - Position(frame, thumb), inward).normalized;
+        float thumbCurl = Mathf.Lerp(10f + 8f * _grabGuardGate, 4f, adjustment.Support);
+        frame.AddWorldRotation(thumb, thumbAxis, thumbCurl * _fingerGate);
+    }
+
+    private static Vector3 Position(PoseFrame frame, HumanBodyBones bone) => frame.WorldMatrix(bone).GetColumn(3);
+
+    internal static float SupportInfluence(PoseFrame.HandSupport surface, Vector3 wrist, float palmLength)
+    {
+        float reach = Vector3.Distance(surface.WristTarget, wrist) / palmLength;
+        return surface.Weight * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, 1.45f, reach)));
+    }
+
+    internal static float SurfaceRoll(Vector3 direction, Vector3 inward, Vector3 normal)
+    {
+        Vector3 goal = Vector3.ProjectOnPlane(-normal, direction);
+        if (goal.sqrMagnitude < .001f) return 0f;
+        return Mathf.Clamp(Vector3.SignedAngle(inward, goal, direction), -36f, 36f);
+    }
+
+    internal static float ConformCurl(float curl, float clearance, float span, float weight)
+    {
+        if (span < .001f || weight <= 0f) return curl;
+        float limit = Mathf.Asin(Mathf.Clamp01(clearance / span)) * Mathf.Rad2Deg / 1.87f;
+        return Mathf.Lerp(curl, Mathf.Min(curl, limit), weight);
     }
 
     public static void EvaluateFingerTargets(FingerSynergyId id, LabanEffort effort, out float[] leftDeg, out float[] rightDeg)
