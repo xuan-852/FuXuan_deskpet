@@ -70,9 +70,12 @@ def render_bvh_contact_sheet(
     duration_sec: float = 2.5,
     cell_w: int = 320,
     cell_h: int = 320,
+    end_frame: int | None = None,
+    parsed_source: Bvh | None = None,
+    view_angles: tuple[float, ...] | None = None,
 ) -> dict:
     """Render a 2x3 (6-frame) blind contact sheet PNG and return clip metadata."""
-    bvh = load_source(bvh_path)
+    bvh = parsed_source if parsed_source is not None else load_source(bvh_path)
     scale = default_source_scale(layout)
     fps = max(1.0, bvh.fps)
     total_frames = bvh.frame_count
@@ -81,8 +84,14 @@ def render_bvh_contact_sheet(
     if start_frame is None:
         # Pick middle window where expressive action is most active
         start_frame = max(0, (total_frames - win_frames) // 2)
-    end_frame = min(total_frames - 1, start_frame + win_frames)
+    end_frame = min(total_frames - 1, start_frame + win_frames) if end_frame is None else end_frame
+    if not 0 <= start_frame < end_frame < total_frames:
+        raise ValueError(f"Invalid inclusive source interval: {start_frame}:{end_frame}")
+    if view_angles is not None and len(view_angles) != 6:
+        raise ValueError("A multi-view sheet requires exactly six view angles")
     sample_indices = np.linspace(start_frame, end_frame, 6).round().astype(int)
+    if view_angles is not None:
+        sample_indices[:] = (start_frame + end_frame) // 2
 
     # Align clip so frame 0 faces ~22 deg 3/4 view toward camera (+Z)
     init_yaw = _compute_initial_yaw(bvh, int(sample_indices[0]), scale)
@@ -113,7 +122,12 @@ def render_bvh_contact_sheet(
     centered[:, :, 1] -= min_y
 
     # Apply camera 3/4 rotation
-    cam_pts = np.einsum("ij,tkj->tki", view_rot, centered)
+    if view_angles is None:
+        cam_pts = np.einsum("ij,tkj->tki", view_rot, centered)
+    else:
+        cam_pts = np.stack([points @ (_rot_x(math.radians(-8.0)) @
+                                     _rot_y(-init_yaw + math.radians(angle))).T
+                            for points, angle in zip(centered, view_angles)])
 
     # Normalize scale to fit cell cleanly (using only real body joints)
     body_cam = cam_pts[:, body_indices, :]
@@ -190,7 +204,8 @@ def render_bvh_contact_sheet(
 
         # Clean blind timestamp label ONLY (zero filename/style leak)
         t_sec = (int(fidx) - int(start_frame)) / fps
-        draw.text((ox + 10, oy + 8), f"t={t_sec:.2f}s", fill=(180, 188, 212), font=font)
+        label = f"t={t_sec:.2f}s" if view_angles is None else f"view={view_angles[slot]:g} deg"
+        draw.text((ox + 10, oy + 8), label, fill=(180, 188, 212), font=font)
 
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
