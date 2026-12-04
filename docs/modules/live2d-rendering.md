@@ -535,6 +535,7 @@ Windows D3D11 Player 的 Unity 主窗口不再承担 Live2D 像素合成：DWM �
 
 - **皮层 Effort 与基底核门控**（`MotionEffortProfile.cs` / `CompanionUtility.cs`）：基于 `CompanionDrives` 与活动态实时评估 4 维 `LabanEffort`（Weight / Sustain / Directness / Boundness）与 `BasalGangliaGate`（动态释放或收束 Contrapposto 重心偏移、上肢协同、手指协同与抓取护身门控）。
 - **手部协同与支撑适配**（`MotionSynergyLayer.cs`，`Order=10`）：五种基础手型保留各自的弯曲轮廓。坐姿搭腿或扶边、站姿抬手靠近下颌或扶肘时，`PerchPoseSource` 用手臂求解的目标发布左右手各自的视觉支撑面。掌面沿手腕轴逐渐转向支撑面，四根手指分别按空间调整弯曲，拇指随支撑收放。离开支撑、起身或被抓取时平滑释放。支撑面用于姿态表现，接触力仍需独立的物理求解。
+- **抬手轨迹生成**（`HandReachPrior.cs`）：坐姿和站姿的自然抬手查看，根据身体当前手位和意图落点计算路径。路径变化从 StayStill 真人动捕的手腕轨迹拟合，每次进入动作固定一次采样，路径在接近起点和落点时收敛。响应接管继续走已有的姿态让位。拟合入口为 `motion_gen/train_hand_reach.py`，导出的 `Resources/M4/HandReachPrior.json` 仅保存统计参数。保留验证集上平均弧线未优于直达，因此本版保持直达基线并使用已拟合的两种连续变化方向。该资产缺失或校验失败时恢复直达。
 - **错峰起承与非周期节律**（`PerchPoseSource.cs`）：改用头→躯干→臂→腕分部位错峰（`StaggerWeight` + 4% 远端微过冲）与非周期停顿呼吸包络。
 - **V3 课程清单管线**（`motion_gen/curation/build_v3_synergy_manifest.py`）：按 `Freezing -> Releasing` 课程阶段导出含 `LabanEffort` 与 V2 重叠标记的 `v3-synergy-curriculum-v1` 清单（`research=18`, `publishable=4`）。
 - **验证**：EditMode 全量 `535 total / 531 passed / 0 failed / 4 skipped`（含 `MotionSynergyTests` 4/4），Windows Player 增量构建 `Succeeded`（`Assembly-CSharp.dll` 已更新）。

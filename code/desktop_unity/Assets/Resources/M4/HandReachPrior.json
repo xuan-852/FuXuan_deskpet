@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "sourceUrl": "https://doi.org/10.5281/zenodo.18741736",
+  "attribution": "Atxa Landa, Rodriguez, Lazkano & Kucherenko, StayStill (2026). Copyright (c) [2026] [Eneko Atxa landa]",
+  "licenseNotice": "MIT License\n\nCopyright (c) [2026] [Eneko Atxa landa]\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+  "manifestSha256": "2669c34b1272121ab63c43c633ea160dadd1fe0f4b7fdcf08a747c38e303a73c",
+  "validationMeanGain": 0.0,
+  "validation": {
+    "train": {
+      "windows": 412,
+      "performer_groups": 20,
+      "learned_mean_normalized_error": 0.1365744216627866,
+      "straight_mean_normalized_error": 0.1365744216627866
+    },
+    "validation": {
+      "windows": 36,
+      "performer_groups": 3,
+      "learned_mean_normalized_error": 0.07871920577863778,
+      "straight_mean_normalized_error": 0.07871920577863778
+    },
+    "test": {
+      "windows": 117,
+      "performer_groups": 4,
+      "learned_mean_normalized_error": 0.11869048289186385,
+      "straight_mean_normalized_error": 0.11869048289186385
+    }
+  },
+  "coefficients": [
+    {
+      "x": -0.0,
+      "y": -0.0,
+      "z": 0.0
+    },
+    {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    {
+      "x": -0.0,
+      "y": -0.0,
+      "z": -0.0
+    },
+    {
+      "x": -0.0,
+      "y": -0.0,
+      "z": -0.0
+    },
+    {
+      "x": -0.0,
+      "y": 0.0,
+      "z": -0.0
+    },
+    {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    {
+      "x": -0.0,
+      "y": -0.0,
+      "z": -0.0
+    },
+    {
+      "x": -0.0,
+      "y": 0.0,
+      "z": -0.0
+    }
+  ],
+  "variation": [
+    {
+      "x": -0.0198367,
+      "y": 0.0003033,
+      "z": 0.0288067
+    },
+    {
+      "x": -0.1064915,
+      "y": -0.0180482,
+      "z": -0.0598659
+    },
+    {
+      "x": -0.097191,
+      "y": -0.030323,
+      "z": -0.0424003
+    },
+    {
+      "x": 0.0191355,
+      "y": 0.0064447,
+      "z": -0.0243336
+    }
+  ]
+}

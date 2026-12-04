@@ -12,6 +12,9 @@ public sealed class PerchPoseSource : IPoseSource
     private readonly Transform _hips;
     private readonly Vector3 _localForward;
     private readonly IdlePostureVariation _variation;
+    private readonly HandReachPrior _handReach;
+    private readonly System.Random _handStyleRandom;
+    private Vector2 _handStyle;
     private float _age, _loopClock, _releaseWeight, _replyWeight, _accent;
     private float _height, _hipHeight;
     private float _leftYawSign;
@@ -24,6 +27,9 @@ public sealed class PerchPoseSource : IPoseSource
         _hips = rig.GetBoneTransform(HumanBodyBones.Hips);
         _localForward = localForward;
         _variation = new IdlePostureVariation(variationSeed);
+        _handReach = HandReachPrior.LoadDefault();
+        _handStyleRandom = variationSeed.HasValue
+            ? new System.Random(variationSeed.Value ^ 0x2ae175d) : new System.Random();
         _standing.Bind(root, rig);
     }
 
@@ -67,7 +73,16 @@ public sealed class PerchPoseSource : IPoseSource
         _replyWeight = Mathf.MoveTowards(_replyWeight, _responding ? 1 : 0, dt * (_responding ? 4.8f : 1.8f));
         _accent = Mathf.MoveTowards(_accent, 0f, dt * .8f);
         if (Phase == PerchPhase.Loop)
+        {
+            var previous = _variation.Gesture;
             _variation.Advance(dt, Activity, !_responding && !_activityOwnsAttention, _liveEnergy, _liveCuriosity);
+            if (_variation.Gesture == IdleGesture.InspectHand && previous != IdleGesture.InspectHand)
+            {
+                _handStyle = new Vector2(SampleHandStyle(), SampleHandStyle());
+                if (_handReach != null && ChatManager.IsTestMode)
+                    Debug.Log(System.FormattableString.Invariant($"[HandReach] pose={Activity} side={_variation.Side} style={_handStyle.x:F3},{_handStyle.y:F3}"));
+            }
+        }
         if (_age < TransitionSeconds) return;
         if (Phase == PerchPhase.Enter) Phase = PerchPhase.Loop;
         if (Phase == PerchPhase.Exit) Phase = PerchPhase.Handoff;
@@ -263,7 +278,7 @@ public sealed class PerchPoseSource : IPoseSource
         float railWeight = Mathf.Max(0f, support) * .86f;
         target = Vector3.Lerp(target, rail, railWeight);
         Vector3 fingerDir = forward + Vector3.down * (.18f + .12f * pushOff) - side * (.08f - lapShift * 3f);
-        target = Vector3.Lerp(target, InspectionTarget(frame, side, forward), examine);
+        target = ReachInspectionTarget(frame, target, side, forward, examine);
         fingerDir = Vector3.Lerp(fingerDir, Vector3.up + forward * .45f - side * .2f, examine);
         Arm(frame, left, target, side, forward, fingerDir, armWeight * .94f, wristWeight * .88f);
         Vector3 thighAxis = Bone(frame, knee) - Bone(frame, thigh);
@@ -280,7 +295,7 @@ public sealed class PerchPoseSource : IPoseSource
         Vector3 waistTarget = waist + _height * (side * .092f + Vector3.down * .035f * settle);
         Vector3 target = Vector3.Lerp(Bone(frame, wrist), waistTarget, waistWeight);
         Vector3 idleFingers = Vector3.Lerp(Vector3.down + forward * .14f, forward - side * .55f, waistWeight);
-        target = Vector3.Lerp(target, InspectionTarget(frame, side, forward), examine);
+        target = ReachInspectionTarget(frame, target, side, forward, examine);
         Vector3 fingers = Vector3.Lerp(idleFingers, Vector3.up + forward * .45f - side * .2f, examine);
         Arm(frame, left, target, side, forward, fingers, armWeight, wristWeight);
     }
@@ -317,6 +332,19 @@ public sealed class PerchPoseSource : IPoseSource
 
     private Vector3 InspectionTarget(PoseFrame frame, Vector3 side, Vector3 forward) => Bone(frame, HumanBodyBones.Chest) +
         _height * (forward * .18f + side * .13f + Vector3.up * .025f);
+
+    private Vector3 ReachInspectionTarget(PoseFrame frame, Vector3 from, Vector3 side, Vector3 forward, float examine)
+    {
+        if (examine <= 0f) return from;
+        Vector3 target = InspectionTarget(frame, side, forward);
+        if (_handReach == null) return Vector3.Lerp(from, target, examine);
+        float extent = Mathf.Max(examine, _variation.Amount);
+        Vector2 style = _handStyle * Mathf.Lerp(.6f, 1f, _liveCuriosity);
+        return _handReach.Evaluate(from, Vector3.Lerp(from, target, extent), side, forward, examine / extent, style);
+    }
+
+    private float SampleHandStyle() =>
+        (float)(_handStyleRandom.NextDouble() + _handStyleRandom.NextDouble() - 1.0) * 1.8f;
 
     private static void Arm(PoseFrame frame, bool left, Vector3 target, Vector3 side, Vector3 forward,
         Vector3 fingersToward, float weight, float wristWeight)
