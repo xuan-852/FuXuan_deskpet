@@ -44,17 +44,25 @@ python -B motion_gen/curation/build_v3_admission.py logs/motion_curation/expansi
 
 ### 站姿与表达动作的实模复筛
 
+`prepare_staystill.py` 可从已有 StayStill 来源清单重算一批独立候选。它按发布记录核对数据压缩包，在原始来源哈希与许可校验通过后，使用同一表演者的待机片段校准。它保留原始帧区间、演员分组、官方数据分区和归属信息。 [StayStill 数据集发布记录](https://zenodo.org/records/18741736)
+
 ```powershell
-python -B motion_gen/curation/prepare_character_review.py logs/motion_curation/staystill_batch_04/provenance.json --clip b04_072 --clip b04_019 --out logs/motion_curation/character_review --stride 2
+python -B motion_gen/curation/prepare_staystill.py logs/motion_curation/staystill_batch_04 --out logs/motion_curation/staystill-expressive --preserve-elbow-flexion
+```
+
+在表达重定向模式中，上臂受袖片间距修正时带动前臂，保留原始屈肘角度。前臂和手腕沿关节链传递转轴，避免经过正前方时突然翻滚。输出仍过完整骨骼的 45° 单帧跳变校验，并标为待复筛。原有走位库继续使用默认重定向模式。
+
+```powershell
+python -B motion_gen/curation/prepare_character_review.py logs/motion_curation/staystill-expressive/provenance.json --clip b04_072 --clip b04_047 --out logs/motion_curation/character_review --stride 2
 $env:FU_XUAN_MESH_REVIEW = (Resolve-Path 'logs/motion_curation/character_review').Path
 $env:FU_XUAN_CHECK_SLEEVES = '0'
 # 使用本机团结 Editor，以两个逻辑核运行以下参数。
 # -batchmode -quit -projectPath code/desktop_unity -executeMethod StayStillMeshReview.Render
 ```
 
-准备脚本核对原文件和切片区间，将源文件、规范 NPZ 和渲染输入的 SHA-256 写入 `review-inputs.json`。编辑器独立实例化官方模型，按 30Hz 提交人体姿态，经现有袖根补偿后推进衣发二级物理。输出固定正面与左右斜侧图。上例每两帧导出一张，播放时按 15fps；衣发仍以 30Hz 连续推进。该入口用于站姿和表达动作证据，完整桌宠走位、渲染和动态交互需在 Player 复核。
+准备脚本核对原文件和切片区间，将源文件、规范 NPZ 和渲染输入的 SHA-256 写入 `review-inputs.json`。编辑器独立实例化官方模型，按 30Hz 提交人体姿态，经现有袖根补偿后推进衣发二级物理，再逐帧烘焙蒙皮。输出固定正面与左右斜侧图。上例每两帧导出一张，播放时按 15fps；衣发仍以 30Hz 连续推进。该入口用于站姿和表达动作证据，完整桌宠走位、渲染和动态交互需在 Player 复核。
 
-将 `FU_XUAN_CHECK_SLEEVES` 设为 `1` 并以 `-nographics` 重跑相同输入，可导出采样帧的 `sleeve-crossings.csv` 与 `sleeve-contact-points.csv`。后者记录每个材质内部去重后，每条袖片边与衣身的首个交点、材质对及模型局部坐标。肩口搭接、袖片与下裙交叉需要对照各自位置和连续画面判读。工具只产出证据，复筛裁决仍由独立评审填写。
+将 `FU_XUAN_CHECK_SLEEVES` 设为 `1` 并以 `-nographics` 重跑相同输入，可导出采样帧的 `sleeve-crossings.csv` 与 `sleeve-contact-points.csv`。后者记录每个材质内部去重后，每条袖片边与衣身的首个交点、材质对及模型局部坐标。两轮分别写出 `joints-render.csv` 与 `joints-contacts.csv`，供核对渲染与接触采样用了同一帧关节姿态。肩口搭接、袖片与下裙交叉需要对照各自位置和连续画面判读。工具只产出证据，复筛裁决仍由独立评审填写。
 
 相关验证：
 

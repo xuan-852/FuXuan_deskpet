@@ -42,6 +42,44 @@ public static class StayStillMeshReview
         }
     }
 
+    private sealed class ReviewSkins : IDisposable
+    {
+        private readonly SkinnedMeshRenderer[] _skins;
+        private readonly Mesh[] _meshes;
+
+        public ReviewSkins(GameObject pet)
+        {
+            _skins = Array.FindAll(pet.GetComponentsInChildren<SkinnedMeshRenderer>(), skin => skin.enabled);
+            _meshes = new Mesh[_skins.Length];
+            for (int i = 0; i < _skins.Length; i++)
+            {
+                var skin = _skins[i];
+                var host = new GameObject("Baked review skin") { layer = skin.gameObject.layer };
+                host.transform.SetParent(skin.transform, false);
+                _meshes[i] = new Mesh();
+                host.AddComponent<MeshFilter>().sharedMesh = _meshes[i];
+                var renderer = host.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = skin.sharedMaterials;
+                renderer.shadowCastingMode = skin.shadowCastingMode;
+                renderer.receiveShadows = skin.receiveShadows;
+                skin.enabled = false;
+            }
+        }
+
+        public void BakeFrame()
+        {
+            // Camera.Render does not advance the editor player loop between samples.
+            for (int i = 0; i < _skins.Length; i++)
+                _skins[i].BakeMesh(_meshes[i]);
+        }
+
+        public void Dispose()
+        {
+            foreach (var mesh in _meshes)
+                UnityEngine.Object.DestroyImmediate(mesh);
+        }
+    }
+
     public static void Render()
     {
         string directory = Environment.GetEnvironmentVariable("FU_XUAN_MESH_REVIEW");
@@ -69,8 +107,10 @@ public static class StayStillMeshReview
         bool priorBackfaces = Physics.queriesHitBackfaces;
         using var contacts = checkContact ? new StreamWriter(Path.Combine(directory, "sleeve-crossings.csv")) : null;
         using var points = checkContact ? new StreamWriter(Path.Combine(directory, "sleeve-contact-points.csv")) : null;
+        using var joints = new StreamWriter(Path.Combine(directory, checkContact ? "joints-contacts.csv" : "joints-render.csv"));
         contacts?.WriteLine("clip,frame,sleeve_edges,body_triangles,intersecting_edges");
         points?.WriteLine("clip,frame,sleeve_material,body_material,model_x,model_y,model_z");
+        joints.WriteLine("clip,frame,joint,model_x,model_y,model_z");
         if (checkContact) Physics.queriesHitBackfaces = true;
         var image = new Texture2D(width, height, TextureFormat.RGB24, false);
         try
@@ -80,7 +120,7 @@ public static class StayStillMeshReview
                 var pet = UnityEngine.Object.Instantiate(prefab);
                 try
                 {
-                    RenderClip(batch, clip, pet, directory, views, stride, camera, target, image, contacts, points);
+                    RenderClip(batch, clip, pet, directory, views, stride, camera, target, image, contacts, points, joints);
                 }
                 finally
                 {
@@ -100,7 +140,7 @@ public static class StayStillMeshReview
 
     private static void RenderClip(Batch batch, Clip clip, GameObject pet, string directory,
         float[] views, int stride, Camera camera, RenderTexture target, Texture2D image,
-        StreamWriter contacts, StreamWriter points)
+        StreamWriter contacts, StreamWriter points, StreamWriter joints)
     {
         var animator = pet.GetComponentInChildren<Animator>();
         var roles = Array.ConvertAll(batch.bones, name => (HumanBodyBones)Enum.Parse(typeof(HumanBodyBones), name));
@@ -133,6 +173,7 @@ public static class StayStillMeshReview
 
         var folder = Path.Combine(directory, clip.id);
         Directory.CreateDirectory(folder);
+        using var reviewSkins = contacts == null ? new ReviewSkins(pet) : null;
         for (int i = 0; i < clip.frames.Length; i++)
         {
             var frame = clip.frames[i];
@@ -156,11 +197,17 @@ public static class StayStillMeshReview
             }
             if (i % stride != 0)
                 continue;
+            for (int j = 0; j < roles.Length; j++)
+            {
+                var local = pet.transform.InverseTransformPoint(bones[j].position);
+                joints.WriteLine(FormattableString.Invariant($"{clip.id},{i},{roles[j]},{local.x:F6},{local.y:F6},{local.z:F6}"));
+            }
             if (contacts != null)
             {
                 CheckSleeves(pet, contacts, points, clip.id, i);
                 continue;
             }
+            reviewSkins.BakeFrame();
             // Horizontal tracking maintains a fixed vertical reference and camera yaw through the sequence.
             var center = springs == null ? (head.position + foot.position) * .5f : restCenter + frame.root;
             var forward = springs == null
