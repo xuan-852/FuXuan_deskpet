@@ -74,6 +74,76 @@ public class MotionMatchingProviderTests
 
     [TestCase(1)]
     [TestCase(-1)]
+    public void WalkingTurnsBeforeMovingAndBrakesBeforeTurningBack(int direction)
+    {
+        var source = new MotionMatchingProvider(Fixture(), _profile);
+        float heading = 46f * direction;
+        Vector3 path = Quaternion.Euler(0f, heading, 0f) * Vector3.forward;
+        Assert.That(source.Submit(new LocomotionIntent(path * .36f, heading, 0)), Is.True);
+        for (int i = 0; i < 10; i++)
+        {
+            source.Advance(Step);
+            Assert.That(source.Current.Translation.sqrMagnitude, Is.LessThan(1e-7f));
+        }
+        Assert.That(source.Facing * direction, Is.GreaterThan(1f));
+        for (int i = 0; i < 140; i++) source.Advance(Step);
+        Assert.That(source.Velocity.magnitude, Is.GreaterThan(.25f));
+
+        float headingAtStop = source.Facing;
+        Assert.That(source.Submit(new LocomotionIntent(Vector3.zero, 0f, 0)), Is.True);
+        for (int i = 0; i < 10; i++) source.Advance(Step);
+        Assert.That(source.Velocity.magnitude, Is.InRange(_profile.settledSpeed, .26f));
+        Assert.That(Mathf.Abs(Mathf.DeltaAngle(headingAtStop, source.Facing)), Is.LessThan(.1f));
+        for (int i = 0; i < 250; i++) source.Advance(Step);
+        Assert.That(source.Settled, Is.True);
+    }
+
+    [Test]
+    public void AirborneSwingFootRejectsSideRollWhileKeepingToeLift()
+    {
+        var model = Object.Instantiate(Resources.Load<GameObject>("FuXuan_Official"));
+        var options = Object.Instantiate(Resources.Load<MotionBrainProfile>("M4/MotionBrainProfile"));
+        try
+        {
+            Animator animator = model.GetComponentInChildren<Animator>(true);
+            var commit = model.AddComponent<BodyPoseCommit>();
+            commit.Initialize(animator);
+            var bridge = new ActionChunkBridge(animator,
+                Resources.Load<FuXuanPet.Core.M1.CharacterRigProfile>("M1/CharacterRigProfile"), options);
+            Assert.That(bridge.TryEnableConfigured(0f), Is.True);
+            bridge.BindFrame(commit.Frame);
+            Transform ankle = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+            Transform toes = animator.GetBoneTransform(HumanBodyBones.LeftToes);
+            var root = new Pose(model.transform.position, model.transform.rotation);
+            Vector3 forward = Vector3.ProjectOnPlane(toes.position - ankle.position, Vector3.up).normalized;
+            Assert.That(forward.sqrMagnitude, Is.GreaterThan(.95f));
+            Vector3 localForward = ankle.InverseTransformDirection(forward);
+            Vector3 localUp = ankle.InverseTransformDirection(Vector3.up);
+            Vector3 localRight = Vector3.Cross(localUp, localForward);
+            bridge.ResumeVisiblePose(0f, 0);
+            ActionChunk outgoing = bridge.Source.Current;
+            int index = Array.IndexOf(outgoing.Bones, HumanBodyBones.LeftFoot);
+            Assert.That(index, Is.GreaterThanOrEqualTo(0));
+            outgoing.Rotations[index] *= Quaternion.AngleAxis(-27f, localRight) * Quaternion.AngleAxis(56f, localForward);
+            bridge.AdvanceFootLocks(commit.Frame, root, Step);
+            commit.CommitPreparedFrame(bridge, root);
+
+            Vector3 toeAxis = ankle.TransformDirection(localForward);
+            Vector3 normal = Vector3.ProjectOnPlane(Vector3.up, toeAxis);
+            float roll = Vector3.SignedAngle(normal, ankle.TransformDirection(localUp), toeAxis);
+            Assert.That(roll, Is.EqualTo(options.maxLateralSoleTilt).Within(.2f));
+            Assert.That(Vector3.Angle(Vector3.ProjectOnPlane(toeAxis, Vector3.up), toeAxis), Is.EqualTo(27f).Within(.2f));
+            Assert.That(commit.Frame.LeftFootContact, Is.Zero);
+        }
+        finally
+        {
+            Object.DestroyImmediate(model);
+            Object.DestroyImmediate(options);
+        }
+    }
+
+    [TestCase(1)]
+    [TestCase(-1)]
     public void NeuralWalkingKeepsTheSameLimbPhaseAsDesktopTranslation(int direction)
     {
         var fallback = new MotionMatchingProvider(Fixture(), _profile);

@@ -231,9 +231,12 @@ namespace FuXuanPet.Core.M4
             bool stopping = _braking && speed > threshold;
             _braking = stopping;
             bool turning = Mathf.Abs(facingError) > _profile.settledAngle;
+            bool preparing = _recentStart && targetSpeed > threshold && Mathf.Abs(facingError) > _profile.walkStartHeadingTolerance;
+            bool turningInPlace = !stopping && turning && (preparing || targetSpeed <= threshold);
             MotionKind turn = facingError < 0 ? MotionKind.Left : MotionKind.Right;
             MotionKind desired;
             if (stopping) desired = MotionKind.Stop;
+            else if (preparing) desired = turn;
             else if (targetSpeed <= threshold) desired = turning ? turn : MotionKind.Idle;
             else if (_recentStart || (CurrentKind == MotionKind.Start && speed < targetSpeed * .78f))
                 desired = MotionKind.Start;
@@ -245,7 +248,7 @@ namespace FuXuanPet.Core.M4
             int next = _data.Next[_row];
             if (consider)
             {
-                PredictTrajectory();
+                PredictTrajectory(preparing, stopping);
                 int queryPose = _row;
                 _data.WriteQuery(queryPose, _plannedTrajectory, _query);
                 for (int i = 0; i < _weights.Length; i++)
@@ -265,15 +268,14 @@ namespace FuXuanPet.Core.M4
             bool switched = next != _data.Next[_row];
             if (switched || (next != _row && next != _row + 1))
             {
-                BeginInertialization(next);
+                BeginInertialization(next, turningInPlace);
                 if (switched) _switchTime = _profile.switchCooldown;
             }
 
             _row = next;
-            _recentStart = false;
-            bool turningInPlace = !stopping && turning && targetSpeed <= threshold;
+            _recentStart = preparing;
             ApplyPose(turningInPlace);
-            MoveRoot(facingError, stopping, turning);
+            MoveRoot(stopping ? 0f : facingError, turningInPlace, preparing);
             byte contact = _data.Contacts[_row];
             if (contact != 0)
             {
@@ -287,7 +289,7 @@ namespace FuXuanPet.Core.M4
             Current.FootContact = contact;
         }
 
-        private void PredictTrajectory()
+        private void PredictTrajectory(bool preparing, bool stopping)
         {
             Quaternion inverse = Quaternion.Euler(0, -_facing, 0);
             Vector3 position = Vector3.zero;
@@ -296,10 +298,13 @@ namespace FuXuanPet.Core.M4
             const float predictStep = .05f;
             for (int i = 0; i < 12; i++)
             {
-                velocity = Vector3.MoveTowards(velocity, _request.Velocity,
-                    Acceleration(_request.Velocity.sqrMagnitude, velocity.sqrMagnitude) * predictStep);
+                bool stillPreparing = preparing && Mathf.Abs(Mathf.DeltaAngle(angle, _request.Facing)) > _profile.walkStartHeadingTolerance;
+                Vector3 target = stillPreparing ? Vector3.zero : _request.Velocity;
+                velocity = Vector3.MoveTowards(velocity, target,
+                    Acceleration(target.sqrMagnitude, velocity.sqrMagnitude) * predictStep);
                 position += velocity * predictStep;
-                angle = Mathf.MoveTowardsAngle(angle, _request.Facing, _profile.turnSpeed * predictStep);
+                if (!stopping || velocity.sqrMagnitude <= _profile.settledSpeed * _profile.settledSpeed)
+                    angle = Mathf.MoveTowardsAngle(angle, _request.Facing, _profile.turnSpeed * predictStep);
                 if (i % 4 != 3) continue;
                 int index = i / 4 * 4;
                 Vector3 relative = inverse * position;
@@ -314,20 +319,21 @@ namespace FuXuanPet.Core.M4
         private float Acceleration(float targetSquared, float previousSquared) =>
             targetSquared < previousSquared ? _profile.speedBraking : _profile.speedAcceleration;
 
-        private void MoveRoot(float facingError, bool stopping, bool turning)
+        private void MoveRoot(float facingError, bool turningInPlace, bool preparing)
         {
-            _wishVelocity = Vector3.MoveTowards(_wishVelocity, _request.Velocity,
-                Acceleration(_request.Velocity.sqrMagnitude, _wishVelocity.sqrMagnitude) * Step);
+            Vector3 requested = preparing ? Vector3.zero : _request.Velocity;
+            _wishVelocity = Vector3.MoveTowards(_wishVelocity, requested,
+                Acceleration(requested.sqrMagnitude, _wishVelocity.sqrMagnitude) * Step);
             Vector3 authored = _data.RootMotion[_row];
             Vector3 authoredVelocity = Quaternion.Euler(0, _facing, 0) * new Vector3(authored.x, 0, authored.y);
             Vector3 targetVelocity = _wishVelocity;
-            if (_request.Velocity.sqrMagnitude > .002f && Vector3.Dot(authoredVelocity, _wishVelocity) > 0)
+            if (requested.sqrMagnitude > .002f && Vector3.Dot(authoredVelocity, _wishVelocity) > 0)
             {
                 float cap = _wishVelocity.magnitude * 1.20f;
                 targetVelocity = Vector3.Lerp(_wishVelocity, Vector3.ClampMagnitude(authoredVelocity, cap),
                     _profile.authoredSpeedWeight);
             }
-            if (!stopping && turning && _request.Velocity.sqrMagnitude < .002f)
+            if (turningInPlace && !preparing)
                 targetVelocity += authoredVelocity * _profile.turningTranslation;
             _actualVelocity = Vector3.MoveTowards(_actualVelocity, targetVelocity,
                 Acceleration(targetVelocity.sqrMagnitude, _actualVelocity.sqrMagnitude) * Step);
@@ -353,11 +359,9 @@ namespace FuXuanPet.Core.M4
 
         private static bool speedSqBelow(Vector3 v, float limit) => v.sqrMagnitude < limit * limit;
 
-        private void BeginInertialization(int target)
+        private void BeginInertialization(int target, bool turningInPlace = false)
         {
             int next = _data.Next[target];
-            bool turningInPlace = _request.Velocity.sqrMagnitude <= _profile.settledSpeed * _profile.settledSpeed
-                && Mathf.Abs(Mathf.DeltaAngle(_facing, _request.Facing)) > _profile.settledAngle;
             for (int i = 0; i < _previous.Length; i++)
             {
                 Quaternion sample = SampleTargetRotation(target, i, turningInPlace);

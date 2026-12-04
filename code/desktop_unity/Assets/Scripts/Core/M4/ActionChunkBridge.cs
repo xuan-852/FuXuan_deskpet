@@ -16,8 +16,8 @@ namespace FuXuanPet.Core.M4
         private PoseFrame _boundFrame;
         private readonly SupportFoot[] _support =
         {
-            new SupportFoot(0, HumanBodyBones.LeftFoot),
-            new SupportFoot(1, HumanBodyBones.RightFoot)
+            new SupportFoot(0, HumanBodyBones.LeftFoot, HumanBodyBones.LeftToes),
+            new SupportFoot(1, HumanBodyBones.RightFoot, HumanBodyBones.RightToes)
         };
         public IActionChunkSource Source { get; private set; }
 
@@ -94,7 +94,8 @@ namespace FuXuanPet.Core.M4
             if (!_options.pinSupportFeet) return;
             Quaternion rootRotation = frame.HasRootPose ? frame.RootWorldRotation : _animator.transform.rotation;
             foreach (SupportFoot foot in _support)
-                foot.Apply(frame, rootRotation, _options.maxFootCorrection, _options.maxPlantedSoleTilt);
+                foot.Apply(frame, rootRotation, _options.maxFootCorrection, _options.maxPlantedSoleTilt,
+                    _options.maxLateralSoleTilt);
         }
 
         private void WriteSample(PoseFrame frame, ActionChunk chunk)
@@ -148,21 +149,31 @@ namespace FuXuanPet.Core.M4
         private sealed class SupportFoot
         {
             private readonly int _side;
-            private readonly HumanBodyBones _ankle;
+            private readonly HumanBodyBones _ankle, _toe;
             private bool _planted;
-            private Vector3 _anchor, _soleUp;
+            private Vector3 _anchor, _soleUp, _soleForward;
             private float _anchorFacing, _weight;
 
-            public SupportFoot(int side, HumanBodyBones ankle)
+            public SupportFoot(int side, HumanBodyBones ankle, HumanBodyBones toe)
             {
                 _side = side;
                 _ankle = ankle;
+                _toe = toe;
             }
 
             public void CalibrateSole(PoseFrame frame)
             {
-                if (_soleUp == Vector3.zero && frame.HasBone(_ankle))
-                    _soleUp = Quaternion.Inverse(frame.WorldRotation(_ankle)) * Vector3.up;
+                if (_soleUp != Vector3.zero || !frame.HasBone(_ankle)) return;
+                Quaternion local = Quaternion.Inverse(frame.WorldRotation(_ankle));
+                _soleUp = local * Vector3.up;
+                Vector3 forward = frame.RootWorldRotation * Vector3.forward;
+                if (frame.HasBone(_toe))
+                {
+                    Vector3 toToe = frame.WorldMatrix(_toe).GetColumn(3) - frame.WorldMatrix(_ankle).GetColumn(3);
+                    forward = Vector3.ProjectOnPlane(toToe, Vector3.up);
+                    if (forward.sqrMagnitude < 1e-6f) forward = frame.RootWorldRotation * Vector3.forward;
+                }
+                _soleForward = local * forward.normalized;
             }
 
             public void Advance(PoseFrame frame, bool contact, bool doubleSupport, float facing, float dt, float fade)
@@ -180,9 +191,19 @@ namespace FuXuanPet.Core.M4
                 _weight = Mathf.MoveTowards(_weight, contact ? 1 : 0, dt / fade);
             }
 
-            public void Apply(PoseFrame frame, Quaternion rootRotation, float maxCorrection, float maxSoleTilt)
+            public void Apply(PoseFrame frame, Quaternion rootRotation, float maxCorrection, float maxSoleTilt, float maxRoll)
             {
-                if (_weight <= 0 || !frame.HasBone(_ankle)) return;
+                if (!frame.HasBone(_ankle) || _soleForward == Vector3.zero) return;
+                // Leave toe lift and toe-off pitch intact. Limit twisting about the long axis of the shoe.
+                Quaternion raw = frame.WorldRotation(_ankle);
+                Vector3 forward = raw * _soleForward;
+                Vector3 neutralUp = Vector3.ProjectOnPlane(Vector3.up, forward);
+                if (neutralUp.sqrMagnitude > .02f)
+                {
+                    float roll = Vector3.SignedAngle(neutralUp, raw * _soleUp, forward);
+                    frame.AddWorldRotation(_ankle, forward, Mathf.Clamp(roll, -maxRoll, maxRoll) - roll);
+                }
+                if (_weight <= 0f) return;
                 Vector3 anklePosition = frame.WorldMatrix(_ankle).GetColumn(3);
                 Vector3 error = _anchor - anklePosition;
                 error.y = 0; // vertical articulation and pelvis stay with the sampled pose

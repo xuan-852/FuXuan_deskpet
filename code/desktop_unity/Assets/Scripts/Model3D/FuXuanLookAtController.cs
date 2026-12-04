@@ -123,9 +123,10 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
 
     private bool _screenObservation;
     private bool _screenHeadTracks;
-    private Vector2 _idleEyeOffset, _idleEyeCurrent;
+    private Vector2 _idleEyeOffset, _idleEyeCurrent, _travelLook;
 
     internal void SetIdleEyeOffset(Vector2 degrees) => _idleEyeOffset = degrees;
+    internal void SetTravelLook(Vector2 normalizedTarget) => _travelLook = normalizedTarget;
 
     internal void SetScreenObservation(Vector2? target, bool headTracks)
     {
@@ -177,6 +178,7 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
         Vector2 target = _microLifeEyes
             ? (_hasExternalTarget ? _externalTarget : Vector2.zero)
             : EvaluateDesiredTarget(dt);
+        if (!_hasExternalTarget && _travelLook != Vector2.zero) target = _travelLook;
         Vector2 desired = target * _dampingWeight;
         Vector2 legacySaccade = _microLifeEyes || _screenObservation ? Vector2.zero : _saccadeOffset;
 

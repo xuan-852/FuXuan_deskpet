@@ -34,6 +34,7 @@ MonoBehaviour:
   turnAcceleration: 240
   settledSpeed: 0.055
   settledAngle: 4.5
+  walkStartHeadingTolerance: 22
   turningTranslation: 0.05
   authoredSpeedWeight: 0.26
   authoredYawWeight: 0.62
@@ -42,3 +43,4 @@ MonoBehaviour:
   footPinFade: 0.066
   maxFootCorrection: 0.095
   maxPlantedSoleTilt: 40
+  maxLateralSoleTilt: 18

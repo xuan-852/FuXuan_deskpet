@@ -10,6 +10,7 @@ public partial class Model3DRenderer
     private readonly System.Random _perchExpressionRandom = new System.Random();
     private CompanionActivity? _perchReview;
     private int? _perchDestination;
+    private double _perchDepartureAt;
     private bool _perchTravelling, _perchOwnsAutonomy, _perchNovelty, _priorDirectorAutonomy, _perchProbeFraming;
 
     private void UpdateCompanionAutonomy()
@@ -24,6 +25,7 @@ public partial class Model3DRenderer
         if (!supported)
         {
             _lookAtController?.SetIdleEyeOffset(Vector2.zero);
+            _lookAtController?.SetTravelLook(Vector2.zero);
             RestoreDirectorAutonomy();
             if (_motion?.MaintainsPosture == true && _pet.onGround && !_pet.isDragging && _m0GrabProbe == null &&
                 !_pet.IsActionMovementLocked && !(_motionDirector?.IsPlayingAction ?? false))
@@ -73,7 +75,10 @@ public partial class Model3DRenderer
             EndCompanionRelocation();
         bool relocate = wanted == CompanionActivity.Relocate;
         if (relocate && !_perchDestination.HasValue && !flow && !user)
+        {
             _perchDestination = destination;
+            _perchDepartureAt = Time.timeAsDouble + .30;
+        }
 
         CompanionActivity? postureGoal = wanted == CompanionActivity.Relocate || wanted == CompanionActivity.EngageUser ||
             _pet.petVx != 0 ? null : wanted;
@@ -86,6 +91,13 @@ public partial class Model3DRenderer
             _perceptionStimulusPulse, flow || ScreenOwnsPose);
         _motion.SetPostureGoal(postureGoal, user, canEnter: !ScreenOwnsPose, accent, postureDt);
         _lookAtController?.SetIdleEyeOffset(_motion.IdleEyeOffset);
+        Vector2 travelLook = Vector2.zero;
+        if (_perchDestination.HasValue && !ScreenOwnsPose)
+        {
+            float direction = Mathf.Clamp((_perchDestination.Value - StageCenter) / Mathf.Max(180f, Screen.width * .22f), -1f, 1f);
+            travelLook = new Vector2(direction, .13f * Mathf.Abs(direction)) * (_perchTravelling ? .22f : .84f);
+        }
+        _lookAtController?.SetTravelLook(travelLook);
         if (_motionSynergy != null)
         {
             LabanEffort effort = _companionUtility.CurrentEffort;
@@ -98,7 +110,7 @@ public partial class Model3DRenderer
             _motionSynergy.StepExpression(_expressionController, user || DialogueActive);
         }
         if (_motion.MaintainsPosture) return;
-        if (relocate && _perchDestination.HasValue && !_perchTravelling)
+        if (relocate && _perchDestination.HasValue && !_perchTravelling && !ScreenOwnsPose && Time.timeAsDouble >= _perchDepartureAt)
         {
             _perchTravelling = true;
             MoveStageTo(_perchDestination.Value);

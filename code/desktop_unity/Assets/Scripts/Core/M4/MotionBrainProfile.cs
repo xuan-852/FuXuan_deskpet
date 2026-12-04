@@ -24,6 +24,7 @@ namespace FuXuanPet.Core.M4
         [Min(1)] public float turnAcceleration = 330f;
         [Min(.005f)] public float settledSpeed = .055f;
         [Min(.5f)] public float settledAngle = 4.5f;
+        [Range(8f, 45f)] public float walkStartHeadingTolerance = 22f;
         [Range(0, 1)] public float turningTranslation = .15f;
         [Range(0, 1)] public float authoredSpeedWeight = .26f;
         [Range(0, 1)] public float authoredYawWeight = .37f;
@@ -32,5 +33,6 @@ namespace FuXuanPet.Core.M4
         [Min(.005f)] public float footPinFade = .066f;
         [Min(.01f)] public float maxFootCorrection = .092f;
         [Range(5f, 90f)] public float maxPlantedSoleTilt = 40f;
+        [Range(5f, 45f)] public float maxLateralSoleTilt = 18f;
     }
 }
