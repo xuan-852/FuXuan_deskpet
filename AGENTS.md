@@ -10,6 +10,10 @@
 
 Unity（团结引擎 Tuanjie 2022.3.62t7）+ Live2D 的 Windows 桌面 AI 伴侣「符玄」，具备感知-决策-执行-记忆闭环，内置 65 个工具（声明 65 / 注册 62；口径与命令：`git ls-tree -r --name-only HEAD -- code/desktop_unity/Assets/Scripts` 逐文件 `git show`，按正则 `public\s+(?:override\s+)?string\s+ToolName\s*=>\s*"([^"]+)"` 统计得 13 个工具文件、65 个唯一声明；注册数 = 65 − 3，扣除 `ToolRegistry.cs` 的 `DisabledToolReasons` 中与声明同时命中的 `generate_motion`/`play_action`/`self_review`），通过本地 Node.js 桥接调用 OpenClaw AI 与 Python 办公生成器。
 
+## 3D 具身架构
+
+涉及 3D 自治、传感器、动作小脑、手部、接触或训练数据时，先读[符玄 3D 生理启发式控制架构](docs/decisions/2026-12-05-physiology-inspired-motion-architecture.md)。已有 RTOS 按多天、小时、约 4 Hz 桌面状态消费和逐帧身体控制分工。目标是手、身体与接触响应在同一动作小脑内共同训练、统一出姿态。上层给目标与态度，物理提供实际接触和支撑。现有规则姿态只用于兼容、回退或对照，新增能力不得以手 K 或固定情境剧本替代联合学习。用连续实机录像验收上下文变化、打断及恢复。
+
 ## 技术栈速览
 
 | 层 | 位置 | 语言 |

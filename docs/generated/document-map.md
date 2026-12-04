@@ -9,6 +9,9 @@
 - [生命状态与动作控制中枢迭代方向](../../docs/decisions/2026-09-24-life-state-action-control-iteration-direction.md) — `docs/decisions/2026-09-24-life-state-action-control-iteration-direction.md`
 - [符玄桌宠项目产品体验与顶层设计目标](../../docs/decisions/2026-09-24-product-experience-and-project-goals.md) — `docs/decisions/2026-09-24-product-experience-and-project-goals.md`
 - [符玄桌面伴侣：六大系统顶层验收标准与春节前 v2.0 演进北极星](../../docs/decisions/2026-12-02-six-systems-northstar-and-acceptance.md) — `docs/decisions/2026-12-02-six-systems-northstar-and-acceptance.md`
+- [ADR: 符玄 3D 桌面伴侣与助手——感知、自主栖息与三端治理顶层架构收敛](../../docs/decisions/2026-12-03-embodied-perception-autonomy-and-tri-tier-convergence.md) — `docs/decisions/2026-12-03-embodied-perception-autonomy-and-tri-tier-convergence.md`
+- [符玄招牌动作语汇、小脑开放变体与 V3 垂直证伪架构讨论稿](../../docs/decisions/2026-12-03-fuxuan-signature-vocabulary-and-v3-architecture.md) — `docs/decisions/2026-12-03-fuxuan-signature-vocabulary-and-v3-architecture.md`
+- [符玄 3D 生理启发式控制架构](../../docs/decisions/2026-12-05-physiology-inspired-motion-architecture.md) — `docs/decisions/2026-12-05-physiology-inspired-motion-architecture.md`
 - [首版默认运行阈值](../../docs/decisions/default-operational-thresholds.md) — `docs/decisions/default-operational-thresholds.md`
 - [文档治理与任务分发规范](../../docs/decisions/documentation-governance.md) — `docs/decisions/documentation-governance.md`
 - [旧文档迁移与归档计划](../../docs/decisions/legacy-document-migration-plan.md) — `docs/decisions/legacy-document-migration-plan.md`
