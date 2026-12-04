@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 
 /// <summary>
@@ -42,10 +42,13 @@ public class EmotionState
     /// <summary>
     /// 每帧自动衰减（大环：几小时尺度收敛回人格基线）
     /// </summary>
-    public void TickDecay()
+    public void TickDecay() => TickDecay(Time.time);
+
+    /// <summary>使用同一单调时钟更新，便于离线验证小时尺度的衰减。</summary>
+    public void TickDecay(float now)
     {
         if (decayHalfLife <= 0f) return;
-        float now = Time.time;
+        if (float.IsNaN(now) || float.IsInfinity(now)) return;
         if (_lastUpdateTime < 0f) { _lastUpdateTime = now; return; }
         float dt = now - _lastUpdateTime;
         if (dt <= 0f) return;

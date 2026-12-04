@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -51,6 +51,7 @@ public class PersonalityData
     public int totalInteractions = 0;
     public string firstSeen = "";
     public string lastInteractionDate = "";
+    public string lastBaselineDecayDate = "";
     public List<string> milestones = new List<string>();
 }
 
@@ -111,6 +112,7 @@ public class PersonalityManager : MonoBehaviour
     {
         _data.totalInteractions++;
         _data.lastInteractionDate = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+        _data.lastBaselineDecayDate = DateTime.Now.ToString("O");
 
         // ——— 熟悉度自动增长（对数型，越往后越慢）———
         _data.relationship.familiarity = Mathf.Clamp01(
@@ -430,7 +432,7 @@ public class PersonalityManager : MonoBehaviour
             if (loaded != null)
             {
                 _data = loaded;
-                ApplyMultiDayBaselineDecay();
+                ApplyMultiDayBaselineDecay(DateTime.Now);
                 Debug.Log($"[PersonalityManager] ✅ 人格已载入，交互{_data.totalInteractions}次，里程碑{_data.milestones.Count}个");
             }
         }
@@ -443,11 +445,13 @@ public class PersonalityManager : MonoBehaviour
     /// <summary>
     /// 超大环（多天尺度）：若距离上次交互已过数天，特质向均衡基线缓慢回落（半衰期 5 天）。
     /// </summary>
-    private void ApplyMultiDayBaselineDecay()
+    private void ApplyMultiDayBaselineDecay(DateTime now)
     {
         if (string.IsNullOrEmpty(_data.lastInteractionDate)) return;
         if (!DateTime.TryParse(_data.lastInteractionDate, out DateTime last)) return;
-        double elapsedDays = (DateTime.Now - last).TotalDays;
+        if (DateTime.TryParse(_data.lastBaselineDecayDate, out DateTime decayedAt) && decayedAt > last)
+            last = decayedAt;
+        double elapsedDays = (now - last).TotalDays;
         if (elapsedDays <= 0.05) return;
         const float halfLifeDays = 5f;
         float factor = Mathf.Pow(0.5f, (float)elapsedDays / halfLifeDays);
@@ -457,5 +461,7 @@ public class PersonalityManager : MonoBehaviour
         _data.traits.playfulness = baseline.playfulness + (_data.traits.playfulness - baseline.playfulness) * factor;
         _data.traits.confidence = baseline.confidence + (_data.traits.confidence - baseline.confidence) * factor;
         _data.traits.curiosity = baseline.curiosity + (_data.traits.curiosity - baseline.curiosity) * factor;
+        // Save() may be called separately from a conversation; never charge the same interval twice.
+        _data.lastBaselineDecayDate = now.ToString("O");
     }
 }

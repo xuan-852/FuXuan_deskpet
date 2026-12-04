@@ -44,6 +44,10 @@
 **持久化**：`pet_personality.json`
 `MotionAgent` 在动作循环中按帧调用 `DriftTowardNeutral()`，用于无交互时人格向中性值缓慢回归。
 
+2026-12-04 RTOS 数值回归：`EmotionState.TickDecay(float now)` 使用与实时入口相同的单调时钟，默认半衰期为 7200 秒；忽略非有限值和倒退的时刻。`PersonalityManager.Load()` 以 5 天半衰期把五项特质向初始基线回落，保持关系值、交互计数和实际交互日期。新增可兼容旧存档的 `lastBaselineDecayDate`，随已有 `Save()` 路径保存；已衰减状态单独保存后重载时只计算新增时间，不重复应用同一离线区间。
+
+`PerchRtosRegressionTests` 的 16 例覆盖两小时衰减、时钟分步等价与无效时间、五天人格衰减、关系保留、隔离保存重载、无效日期，以及真实三维骨架手位/坐立时长、气泡投影和感知边界。2026-12-04 本地共享工作区全量 EditMode 为 **568 total / 564 passed / 0 failed / 4 skipped**；隔离 Player 构建和完整 `runtime_smoke.cjs` 通过，生产记忆内容、存在性与修改时间均未改变。测试 XML 保留于 `logs/build/goal_audit/redharbor-330/stage1-test-results.xml`，构建与冒烟日志为 `logs/build/redharbor-330-{quick,tests-r2,player,smoke}.log`。
+
 ### 2.3 知识库（KnowledgeBaseManager）
 
 - 本地 RAG：Ollama `/api/embed` + nomic-embed-text 嵌入 → 余弦 TopK 检索
