@@ -90,7 +90,7 @@ namespace FuXuanPet.Core.M4
         public ActionChunk Current { get; }
         public float Facing => _facing;
         public Vector3 Velocity => _actualVelocity;
-        public bool Settled => _actualVelocity.sqrMagnitude < .0009f &&
+        public bool Settled => !_braking && _actualVelocity.sqrMagnitude < .0009f &&
                                Mathf.Abs(Mathf.DeltaAngle(_facing, _request.Facing)) < .6f;
         public long LastSearchTicks { get; private set; }
         public int SearchCount { get; private set; }
@@ -180,7 +180,7 @@ namespace FuXuanPet.Core.M4
             if (token.Epoch == _control.Epoch && token.Authority == _control.Authority)
                 return;
             _control = token;
-            _braking = _wishVelocity.sqrMagnitude > .003f;
+            _braking |= _wishVelocity.sqrMagnitude > .003f;
             _request = new LocomotionIntent(Vector3.zero, 0f, token.Epoch);
             _forceSearch = true;
             _recentStart = false;
@@ -228,7 +228,11 @@ namespace FuXuanPet.Core.M4
             float targetSpeed = _request.Velocity.magnitude;
             float speed = _actualVelocity.magnitude;
             float threshold = _profile.settledSpeed;
-            bool stopping = _braking && speed > threshold;
+            int next = _data.Next[_row];
+            bool committedStop = _braking && (CurrentKind & MotionKind.Stop) != 0;
+            bool lastStepInProgress = committedStop && next != _row &&
+                ((Current.FootContact & 3) != 3 || (_data.Contacts[next] & 3) != 3);
+            bool stopping = _braking && (speed > threshold || lastStepInProgress);
             _braking = stopping;
             bool turning = Mathf.Abs(facingError) > _profile.settledAngle;
             bool preparing = _recentStart && targetSpeed > threshold && Mathf.Abs(facingError) > _profile.walkStartHeadingTolerance;
@@ -242,10 +246,11 @@ namespace FuXuanPet.Core.M4
                 desired = MotionKind.Start;
             else desired = turning && Mathf.Abs(facingError) > 19 ? turn | MotionKind.Walk : MotionKind.Walk;
 
-            if (_data.Next[_row] == _row || (_data.Kind[_row] & desired) == 0)
+            if (next == _row || (CurrentKind & desired) == 0)
                 _forceSearch = true;
-            bool consider = _forceSearch || (_framesUntilSearch <= 0 && _switchTime <= 0);
-            int next = _data.Next[_row];
+            // Preserve the matched deceleration step through its footfall. Reselecting stop
+            // frames can restart that step, even when the stage velocity is already zero.
+            bool consider = !(stopping && committedStop) && (_forceSearch || (_framesUntilSearch <= 0 && _switchTime <= 0));
             if (consider)
             {
                 PredictTrajectory(preparing, stopping);

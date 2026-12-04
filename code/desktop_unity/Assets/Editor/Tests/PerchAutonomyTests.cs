@@ -216,9 +216,15 @@ public sealed class PerchAutonomyTests
             Vector3 rightFoot = commit.Frame.WorldMatrix(HumanBodyBones.RightFoot).GetColumn(3);
             Vector3 leftHand = commit.Frame.WorldMatrix(HumanBodyBones.LeftHand).GetColumn(3);
             Vector3 rightHand = commit.Frame.WorldMatrix(HumanBodyBones.RightHand).GetColumn(3);
+            Vector3 supportAxis = Vector3.ProjectOnPlane(leftFoot - rightFoot, Vector3.up).normalized;
+            Vector3 hip = commit.Frame.WorldMatrix(HumanBodyBones.Hips).GetColumn(3);
+            Quaternion leftSole = commit.Frame.WorldRotation(HumanBodyBones.LeftFoot);
+            Quaternion rightSole = commit.Frame.WorldRotation(HumanBodyBones.RightFoot);
             int heldFrames = 0;
             bool tookAnotherRestingPose = false;
-            for (int step = 0; step < 450; step++)
+            float leftTransfer = 0f;
+            float rightTransfer = 0f;
+            for (int step = 0; step < 750; step++)
             {
                 pose.Advance(.20f);
                 commit.CommitPreparedFrame(pose);
@@ -226,6 +232,12 @@ public sealed class PerchAutonomyTests
                 Assert.That(Vector3.Distance(commit.Frame.WorldMatrix(HumanBodyBones.RightFoot).GetColumn(3), rightFoot), Is.LessThan(.001f));
                 Assert.That(commit.Frame.LeftFootContact, Is.EqualTo(1));
                 Assert.That(commit.Frame.RightFootContact, Is.EqualTo(1));
+                Assert.That(Quaternion.Angle(commit.Frame.WorldRotation(HumanBodyBones.LeftFoot), leftSole), Is.LessThan(.12f));
+                Assert.That(Quaternion.Angle(commit.Frame.WorldRotation(HumanBodyBones.RightFoot), rightSole), Is.LessThan(.12f));
+                Vector3 offset = (Vector3)commit.Frame.WorldMatrix(HumanBodyBones.Hips).GetColumn(3) - hip;
+                float towardLeft = Vector3.Dot(offset, supportAxis);
+                leftTransfer = Mathf.Max(leftTransfer, towardLeft);
+                rightTransfer = Mathf.Max(rightTransfer, -towardLeft);
 
                 Vector3 currentLeft = commit.Frame.WorldMatrix(HumanBodyBones.LeftHand).GetColumn(3);
                 Vector3 currentRight = commit.Frame.WorldMatrix(HumanBodyBones.RightHand).GetColumn(3);
@@ -235,6 +247,12 @@ public sealed class PerchAutonomyTests
             }
 
             Assert.That(tookAnotherRestingPose, Is.True);
+            Assert.That(leftTransfer, Is.GreaterThan(.009f));
+            Assert.That(rightTransfer, Is.GreaterThan(.009f));
+            pose.Exit();
+            pose.Advance(1.05f);
+            commit.CommitPreparedFrame(pose);
+            Assert.That(Vector3.Distance(hip, commit.Frame.WorldMatrix(HumanBodyBones.Hips).GetColumn(3)), Is.LessThan(.001f));
         });
     }
 

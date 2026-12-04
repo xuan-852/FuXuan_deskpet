@@ -99,6 +99,38 @@ public class MotionMatchingProviderTests
     }
 
     [Test]
+    public void BrakingCarriesTheSelectedStepThroughItsFootfallBeforeTurning()
+    {
+        var source = new MotionMatchingProvider(Fixture(), _profile);
+        const float heading = 38f;
+        Vector3 path = Quaternion.Euler(0f, heading, 0f) * Vector3.forward;
+        source.Submit(new LocomotionIntent(path * .36f, heading, 0));
+        for (int i = 0; i < 180; i++) source.Advance(Step);
+        Assert.That(source.Velocity.magnitude, Is.GreaterThan(.25f));
+        float headingAtStop = source.Facing;
+
+        // The desktop can come to rest before the selected stop pose completes its last step.
+        _profile.speedBraking = 30f;
+        source.Submit(new LocomotionIntent(Vector3.zero, 0f, 0));
+        source.Advance(Step);
+        Assert.That(source.Velocity.sqrMagnitude, Is.Zero);
+        Assert.That(source.CurrentKind, Is.EqualTo(MotionKind.Stop));
+        Assert.That(source.Current.FootContact, Is.EqualTo(1));
+        int matchedFrame = source.Row;
+
+        source.Advance(Step);
+        Assert.That(source.Row, Is.EqualTo(matchedFrame + 1));
+        Assert.That(source.Current.FootContact, Is.EqualTo(1));
+        Assert.That(source.Facing, Is.EqualTo(headingAtStop).Within(.01f));
+        source.Advance(Step);
+        Assert.That(source.Current.FootContact, Is.EqualTo(3));
+        Assert.That(source.Facing, Is.EqualTo(headingAtStop).Within(.01f));
+
+        for (int i = 0; i < 250; i++) source.Advance(Step);
+        Assert.That(source.Settled, Is.True);
+    }
+
+    [Test]
     public void AirborneSwingFootRejectsSideRollWhileKeepingToeLift()
     {
         var model = Object.Instantiate(Resources.Load<GameObject>("FuXuan_Official"));
@@ -419,7 +451,8 @@ public class MotionMatchingProviderTests
 
     private static MotionDatabase Fixture(string bone = "Hips")
     {
-        const int frames = 6;
+        const int firstStop = 5;
+        const int frames = 9;
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
         writer.Write(0x4432344d);
@@ -432,9 +465,9 @@ public class MotionMatchingProviderTests
         writer.Write(Encoding.ASCII.GetBytes(bone));
         for (int i = 0; i < MotionDatabase.Dimensions; i++) writer.Write(0f);
         for (int i = 0; i < MotionDatabase.Dimensions; i++) writer.Write(1f);
-        for (int i = 0; i < frames; i++) writer.Write(i);
-        for (int i = 0; i < frames; i++) writer.Write(1 << i);
-        for (int i = 0; i < frames; i++) writer.Write((byte)(i == 0 ? 3 : 1));
+        for (int i = 0; i < frames; i++) writer.Write(i >= firstStop ? Mathf.Min(i + 1, frames - 1) : i);
+        for (int i = 0; i < frames; i++) writer.Write(1 << Mathf.Min(i, firstStop));
+        for (int i = 0; i < frames; i++) writer.Write((byte)(i == 0 || i >= firstStop + 2 ? 3 : 1));
         for (int i = 0; i < frames * MotionDatabase.Dimensions; i++) writer.Write(0f);
         for (int i = 0; i < frames; i++)
         {
@@ -451,7 +484,7 @@ public class MotionMatchingProviderTests
             writer.Write(i + 1 < frames ? i + 1 : -1);
             writer.Write(-1);
             writer.Write(0);
-            writer.Write((1 << frames) - (1 << i));
+            writer.Write((1 << (firstStop + 1)) - (1 << Mathf.Min(i, firstStop)));
         }
         return MotionDatabase.Load(stream.ToArray());
     }

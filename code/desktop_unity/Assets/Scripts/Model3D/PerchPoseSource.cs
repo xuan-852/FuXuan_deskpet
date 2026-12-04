@@ -128,7 +128,7 @@ public sealed class PerchPoseSource : IPoseSource
         float handPitch = 14f * hand;
         if (Seated)
         {
-            float seatSupport = _variation.SeatSupport;
+            float seatSupport = _variation.SupportSide;
             float exitU = Phase == PerchPhase.Exit ? Mathf.Clamp01(_age / TransitionSeconds) : 0f;
             float pushOff = Phase == PerchPhase.Exit ? Mathf.Sin(Mathf.Clamp01(exitU / 0.58f) * Mathf.PI) * _releaseWeight : 0f;
             if (Phase == PerchPhase.Exit)
@@ -159,6 +159,11 @@ public sealed class PerchPoseSource : IPoseSource
             return;
         }
 
+        float support = _variation.SupportSide * w;
+        ApplyStandingSupport(frame, forward, anatomicalLeft, support);
+        float supportRoll = support * Mathf.Sign(Vector3.Dot(Vector3.Cross(anatomicalLeft, forward), Vector3.up));
+        frame.AddWorldRotation(HumanBodyBones.Spine, forward, -4.6f * supportRoll);
+        frame.AddWorldRotation(HumanBodyBones.Head, forward, 2.2f * supportRoll);
         Vector3 chest = Bone(frame, HumanBodyBones.Chest);
         float armRestHeight = _variation.ArmRestHeight;
         if (Activity == CompanionActivity.QuietWatch)
@@ -180,6 +185,49 @@ public sealed class PerchPoseSource : IPoseSource
                 _variation.Side > 0f ? hand : 0f, shift, _variation.RestSide > 0f ? armRestHeight : .30f);
             DivineHand(frame, false, waist, -anatomicalLeft, forward, quietArm, wristW * (1 - _replyWeight),
                 _variation.Side < 0f ? hand : 0f, -shift, _variation.RestSide < 0f ? armRestHeight : .30f);
+        }
+    }
+
+    private void ApplyStandingSupport(PoseFrame frame, Vector3 forward, Vector3 anatomicalLeft, float support)
+    {
+        if (Mathf.Abs(support) < .001f || _hips == null ||
+            !frame.HasBone(HumanBodyBones.LeftFoot) || !frame.HasBone(HumanBodyBones.RightFoot)) return;
+
+        var left = new StandingLeg(frame, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, forward);
+        var right = new StandingLeg(frame, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, forward);
+        float span = Mathf.Abs(Vector3.Dot(left.Ankle - right.Ankle, anatomicalLeft));
+        float reach = Mathf.Min(.30f * span, .042f * _height);
+        Vector3 lateral = anatomicalLeft * (reach * support);
+        float drop = Mathf.Max(left.RequiredDrop(lateral), right.RequiredDrop(lateral));
+        frame.HipsLocalPosition += _hips.parent.InverseTransformVector(lateral - Vector3.up * drop);
+        frame.SolveLeg(0, left.Ankle, left.KneePole, plantedRotation: left.Sole);
+        frame.SolveLeg(1, right.Ankle, right.KneePole, plantedRotation: right.Sole);
+    }
+
+    private readonly struct StandingLeg
+    {
+        private readonly Vector3 _hip;
+        private readonly float _reach;
+        public readonly Vector3 Ankle, KneePole;
+        public readonly Quaternion Sole;
+
+        public StandingLeg(PoseFrame frame, HumanBodyBones thigh, HumanBodyBones shin, HumanBodyBones foot, Vector3 forward)
+        {
+            _hip = Bone(frame, thigh);
+            Vector3 knee = Bone(frame, shin);
+            Ankle = Bone(frame, foot);
+            Sole = frame.WorldRotation(foot);
+            _reach = Vector3.Distance(_hip, knee) + Vector3.Distance(knee, Ankle) - .00015f;
+            Vector3 originalBend = Vector3.ProjectOnPlane(knee - _hip, Ankle - _hip);
+            KneePole = originalBend.sqrMagnitude > .0000001f ? originalBend.normalized : forward;
+        }
+
+        public float RequiredDrop(Vector3 hipShift)
+        {
+            Vector3 reach = _hip + hipShift - Ankle;
+            float planar = Vector3.ProjectOnPlane(reach, Vector3.up).sqrMagnitude;
+            float availableHeight = Mathf.Sqrt(Mathf.Max(0f, _reach * _reach - planar));
+            return Mathf.Max(0f, reach.y - availableHeight);
         }
     }
 

@@ -9,7 +9,7 @@ namespace FuXuanPet.Core.Autonomy
         private readonly System.Random _random;
         private IdleGesture _previous;
         private float _wait, _elapsed, _duration, _gate;
-        private float _seatFrom, _seatTo;
+        private float _supportFrom, _supportTo;
         private float _armsFrom, _armsTo;
         private bool _yielding;
 
@@ -17,7 +17,7 @@ namespace FuXuanPet.Core.Autonomy
 
         public IdleGesture Gesture { get; private set; }
         public float RestSide { get; private set; }
-        public float SeatSupport { get; private set; }
+        public float SupportSide { get; private set; }
         public float ArmRestHeight { get; private set; }
         public float Side { get; private set; }
         public float Amount { get; private set; }
@@ -39,7 +39,7 @@ namespace FuXuanPet.Core.Autonomy
             RestSide = _random.Next(2) == 0 ? -1f : 1f;
             _gate = 1f;
             _yielding = false;
-            SeatSupport = 0f;
+            SupportSide = 0f;
             ArmRestHeight = Range(.38f, .82f);
         }
 
@@ -53,8 +53,9 @@ namespace FuXuanPet.Core.Autonomy
                 if (!_yielding && Gesture == IdleGesture.Settle)
                 {
                     float transfer = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.12f, .70f, Progress));
-                    if (activity == CompanionActivity.PerchRest) SeatSupport = Mathf.Lerp(_seatFrom, _seatTo, transfer);
-                    else ArmRestHeight = Mathf.Lerp(_armsFrom, _armsTo, transfer);
+                    SupportSide = Mathf.Lerp(_supportFrom, _supportTo, transfer);
+                    if (activity != CompanionActivity.PerchRest)
+                        ArmRestHeight = Mathf.Lerp(_armsFrom, _armsTo, transfer);
                 }
                 if (_elapsed < _duration && _gate > 0f) return;
                 _previous = Gesture;
@@ -78,17 +79,17 @@ namespace FuXuanPet.Core.Autonomy
             else if (choice < look + inspect + settle || !seated) Gesture = IdleGesture.Settle;
             else Gesture = IdleGesture.SwingFoot;
             Side = _random.Next(2) == 0 ? -1f : 1f;
-            if (seated && Mathf.Abs(SeatSupport) > .45f && (Gesture == IdleGesture.InspectHand || Gesture == IdleGesture.SwingFoot))
-                Side = -Mathf.Sign(SeatSupport);
+            if (seated && Mathf.Abs(SupportSide) > .45f && (Gesture == IdleGesture.InspectHand || Gesture == IdleGesture.SwingFoot))
+                Side = -Mathf.Sign(SupportSide);
             Amount = Range(.72f, 1f);
             if (Gesture == IdleGesture.Settle)
             {
-                if (seated)
-                {
-                    _seatFrom = SeatSupport;
-                    _seatTo = Mathf.Abs(SeatSupport) > .45f ? 0f : Side * Amount;
-                }
-                else
+                _supportFrom = SupportSide;
+                // Seat adjustments can return to center. On two planted feet, the next rest
+                // tends to load the lighter foot, then holds that balance after the gesture.
+                _supportTo = Mathf.Abs(SupportSide) <= .45f ? Side * Amount :
+                    seated ? 0f : -Mathf.Sign(SupportSide) * Amount;
+                if (!seated)
                 {
                     _armsFrom = ArmRestHeight;
                     _armsTo = ArmRestHeight > .55f ? Range(.22f, .42f) : Range(.78f, .97f);
