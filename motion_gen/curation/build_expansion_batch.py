@@ -20,8 +20,8 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from schema import CORE_BONES, ROT_DIM, TARGET_FPS, quat_to_rot6d, rot6d_to_matrix  # noqa: E402
-from audit_candidate_coverage import frame_number, inspect_npz  # noqa: E402
-from render_contact_sheet import load_source, render_bvh_contact_sheet  # noqa: E402
+from curation.audit_candidate_coverage import frame_number, inspect_npz  # noqa: E402
+from curation.render_contact_sheet import load_source, render_bvh_contact_sheet  # noqa: E402
 from clean import default_source_scale, process_clip, standing_reference  # noqa: E402
 from rig import load_rig  # noqa: E402
 from prepare_training_data import frame_velocities  # noqa: E402
@@ -84,11 +84,12 @@ def image_visible(path: Path) -> bool:
     return True
 
 
-def retarget_candidate(record: dict, parsed, rig, reference) -> np.ndarray:
+def retarget_candidate(record: dict, parsed, rig, reference, *, preserve_elbow_flexion: bool = False) -> np.ndarray:
     clip = process_clip(record["clip_id"], record["source_path"], rig,
                         record["start_frame"], record["end_frame"], False, record["category_hint"],
                         target_fps=TARGET_FPS, reference=reference, source_layout=record["layout"],
-                        source_scale=default_source_scale(record["layout"]), parsed_source=parsed)
+                        source_scale=default_source_scale(record["layout"]), parsed_source=parsed,
+                        preserve_elbow_flexion=preserve_elbow_flexion)
     indices = [clip["human_names"].index(name) for name in CORE_BONES]
     quats = clip["local_quaternions"][:, indices]
     return np.column_stack((quat_to_rot6d(quats).reshape(len(quats), ROT_DIM), clip["hips_position"],

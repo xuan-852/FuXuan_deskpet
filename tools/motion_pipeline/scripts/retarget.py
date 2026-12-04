@@ -74,8 +74,9 @@ def bend_leg(reach: np.ndarray, thigh: float, shin: float,
 
 
 class Retargeter:
-    def __init__(self, rig: TargetRig):
+    def __init__(self, rig: TargetRig, *, preserve_elbow_flexion: bool = False):
         self.rig = rig
+        self.preserve_elbow_flexion = preserve_elbow_flexion
         self.human_index = {name: rig.human[name] for name in (*SOURCE_TO_HUMAN.values(), *FINGER_NAMES)}
         self.by_index = {index: name for name, index in self.human_index.items()}
         self.source = {human: source for source, human in SOURCE_TO_HUMAN.items()}
@@ -162,9 +163,14 @@ class Retargeter:
         outward = self.rig.character_left * (1 if side == "Left" else -1)
         # The sleeve and a curled hand need some room beside the target's
         # skirt. Keep the measured forward swing and a small lateral clearance.
-        upper_axis = unit(upper_axis + outward * max(0., .33 - np.dot(upper_axis, outward)))
-        side_clearance = .35 - .16 * abs(lower_axis[2])
-        lower_axis = unit(lower_axis + outward * max(0., side_clearance - np.dot(lower_axis, outward)))
+        cleared_upper = unit(upper_axis + outward * max(0., .33 - np.dot(upper_axis, outward)))
+        if self.preserve_elbow_flexion:
+            # A shoulder correction carries the forearm so a bent gesture retains its original elbow angle.
+            lower_axis = quaternion_to_matrix(quat_between(upper_axis, cleared_upper)) @ lower_axis
+        else:
+            side_clearance = .35 - .16 * abs(lower_axis[2])
+            lower_axis = unit(lower_axis + outward * max(0., side_clearance - np.dot(lower_axis, outward)))
+        upper_axis = cleared_upper
         across = unit(rest[index] - rest[little])
         palm_axis = unit(rest[middle] - rest[hand])
         # A finger's knuckle line points from little finger to index. Point
@@ -172,9 +178,18 @@ class Retargeter:
         # facing the body. The target's rest roll is removed for each segment.
         palm_inward = unit(outward * -1 + lower_axis * np.dot(lower_axis, outward))
         wrist_axis = unit(lower_axis + palm_inward * .055)
-        world[hand] = frame(wrist_axis, _FORWARD) @ frame(palm_axis, across).T @ bind[hand]
-        world[lower] = frame(lower_axis, _FORWARD) @ frame(rest[hand] - rest[lower], across).T @ bind[lower]
-        world[upper] = frame(upper_axis, _FORWARD) @ frame(rest[lower] - rest[upper], _FORWARD).T @ bind[upper]
+        upper_frame = frame(upper_axis, _FORWARD)
+        if self.preserve_elbow_flexion:
+            # Carry roll down the chain. Reprojecting global forward independently
+            # would flip the twist as a reach passes straight ahead.
+            lower_frame = quaternion_to_matrix(quat_between(upper_axis, lower_axis)) @ upper_frame
+            wrist_frame = quaternion_to_matrix(quat_between(lower_axis, wrist_axis)) @ lower_frame
+        else:
+            lower_frame = frame(lower_axis, _FORWARD)
+            wrist_frame = frame(wrist_axis, _FORWARD)
+        world[hand] = wrist_frame @ frame(palm_axis, across).T @ bind[hand]
+        world[lower] = lower_frame @ frame(rest[hand] - rest[lower], across).T @ bind[lower]
+        world[upper] = upper_frame @ frame(rest[lower] - rest[upper], _FORWARD).T @ bind[upper]
         chest = self.human_index["Chest"]
         world[shoulder] = world[chest] @ bind[chest].T @ bind[shoulder]
 

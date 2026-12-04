@@ -80,6 +80,8 @@ def source_indices(bvh: Bvh, layout: str) -> dict[str, int]:
         mapping = _ACCAD_JOINTS
     elif layout == "cmu":
         mapping = _CMU_JOINTS
+    elif layout == "staystill_lafan_cm":
+        mapping = {**_ACCAD_JOINTS, "Toes_L": "LeftToe", "Toes_R": "RightToe"}
     else:
         raise ValueError(f"Unknown BVH source layout: {layout}")
     missing = sorted(set(mapping.values()) - available.keys())
@@ -321,6 +323,7 @@ def process_clip(
     source_layout: str = "bandai",
     source_scale: float = 0.01,
     parsed_source: Bvh | None = None,
+    preserve_elbow_flexion: bool = False,
 ) -> dict:
     bvh = parsed_source if parsed_source is not None else load_source(bvh_path)
     indices = source_indices(bvh, source_layout)
@@ -337,7 +340,7 @@ def process_clip(
     yaw = np.convolve(np.pad(yaw, (2, 2), mode="edge"), kernel, mode="valid")
     yaw -= yaw[0]
 
-    retargeter = Retargeter(rig)
+    retargeter = Retargeter(rig, preserve_elbow_flexion=preserve_elbow_flexion)
     reference = reference or standing_reference(Path(bvh_path), start, end, source_layout=source_layout,
                                                  source_scale=source_scale)
     if reference.source_layout != source_layout:

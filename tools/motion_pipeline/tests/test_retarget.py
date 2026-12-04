@@ -1,15 +1,54 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 
 from clean import alignment_matrix, anatomical_leg_length
 from retarget import Retargeter, axis_rotation, bend_leg, rotation_delta, yaw_basis
+from rig import load_rig
 
 
 class RetargetTests(unittest.TestCase):
+    def test_expressive_arm_clearance_preserves_source_flexion_on_both_sides(self):
+        rig = load_rig(Path(__file__).resolve().parents[1] / "config/fuxuan_rig.json")
+        for side, direction in (("Left", rig.character_left), ("Right", -rig.character_left)):
+            with self.subTest(side=side):
+                upper_direction = np.array([0., -.8, .6])
+                lower_direction = -.8 * direction + np.array([0., .48, .36])
+                src = {side + "UpperArm": np.zeros(3), side + "LowerArm": upper_direction,
+                       side + "Hand": upper_direction + lower_direction}
+                expected = np.dot(upper_direction, lower_direction)
+                solved = []
+                for preserve in (False, True):
+                    solver = Retargeter(rig, preserve_elbow_flexion=preserve)
+                    world = {rig.human["Chest"]: rig.rest_world_rotation[rig.human["Chest"]]}
+                    solver._arm(side, src, world)
+                    indices = [rig.human[side + bone] for bone in ("UpperArm", "LowerArm", "Hand")]
+                    rest_axes = np.diff(rig.rest_world_position[indices], axis=0)
+                    axes = [world[index] @ rig.rest_world_rotation[index].T @ axis
+                            for index, axis in zip(indices, rest_axes)]
+                    solved.append(np.dot(*axes) / np.prod(np.linalg.norm(axes, axis=1)))
+                self.assertGreater(abs(solved[0] - expected), .05)
+                self.assertAlmostEqual(solved[1], expected, places=6)
+
+    def test_expressive_forearm_roll_stays_continuous_across_forward(self):
+        rig = load_rig(Path(__file__).resolve().parents[1] / "config/fuxuan_rig.json")
+        solver = Retargeter(rig, preserve_elbow_flexion=True)
+        world_rotations = []
+        for height in (-.01, .01):
+            upper = .35 * rig.character_left + np.array([0., -.93, 0.])
+            source = {"LeftUpperArm": np.zeros(3), "LeftLowerArm": upper,
+                      "LeftHand": upper + [0., height, 1.]}
+            world = {rig.human["Chest"]: rig.rest_world_rotation[rig.human["Chest"]]}
+            solver._arm("Left", source, world)
+            world_rotations.append(np.array([world[rig.human[name]] for name in ("LeftLowerArm", "LeftHand")]))
+        change = world_rotations[1] @ world_rotations[0].transpose(0, 2, 1)
+        angles = np.degrees(np.arccos(np.clip((np.trace(change, axis1=1, axis2=2) - 1) / 2, -1, 1)))
+        self.assertLess(float(angles.max()), 4.)
+
     def test_reflected_head_delta_keeps_pitch_and_changes_yaw_sign(self):
         reflect = alignment_matrix(np.array([1., 0., 0.]))
         left_pitch = axis_rotation(np.array([1., 0., 0.]), np.radians(13))
