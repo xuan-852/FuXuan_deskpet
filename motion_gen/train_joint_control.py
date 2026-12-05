@@ -50,11 +50,11 @@ def project_pose(output, history):
 
 class JointControl(nn.Module):
     """The shared history drives both heads. Wrist rotation has one owner."""
-    def __init__(self, mean, scale, width=128):
+    def __init__(self, mean, scale, width=128, *, turn_goal_dim=0):
         super().__init__()
         self.register_buffer("mean", torch.as_tensor(mean, dtype=torch.float32))
         self.register_buffer("scale", torch.as_tensor(scale, dtype=torch.float32))
-        self.shared = nn.Sequential(nn.Linear(3 * DIM, width), nn.LayerNorm(width), nn.SiLU(),
+        self.shared = nn.Sequential(nn.Linear(3 * DIM + turn_goal_dim, width), nn.LayerNorm(width), nn.SiLU(),
                                     nn.Linear(width, width), nn.SiLU())
         self.body = nn.Linear(width, STEPS * POSE_DIM)
         self.fingers = nn.Sequential(nn.Linear(width + 12, width), nn.SiLU(), nn.Linear(width, FINGER_DIM))
@@ -64,9 +64,11 @@ class JointControl(nn.Module):
         nn.init.zeros_(self.fingers[-1].bias)
         self.register_buffer("phase", torch.arange(1, STEPS + 1, dtype=torch.float32)[None, :, None] / STEPS)
 
-    def forward(self, history):
+    def forward(self, history, yaw_remaining=None):
         h = (history - self.mean) / self.scale
         features = torch.cat((h[:, -1], h[:, -1] - h[:, -4], h[:, -4] - h[:, 0]), dim=-1)
+        if yaw_remaining is not None:
+            features = torch.cat((features, yaw_remaining), dim=-1)
         state = self.shared(features)
         base = kinematic_prior(h)
         body = base[..., :POSE_DIM] + self.phase * self.body(state).reshape(-1, STEPS, POSE_DIM)
