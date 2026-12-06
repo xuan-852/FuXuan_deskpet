@@ -43,6 +43,60 @@ namespace FuXuanPet.Core.Perception
             if (previous != IntPtr.Zero) SetThreadDpiAwarenessContext(previous);
         }
 
+        // Independent Win32 geometry read. Window state and rectangles do not establish compositor visibility.
+        internal static G0NativeLines ReadG0NativeLines()
+        {
+            IntPtr previous = IntPtr.Zero;
+            try
+            {
+                previous = UsePhysicalCoordinates();
+                if (previous == IntPtr.Zero) return G0NativeLines.Unknown(G0Reason.DpiContextUnavailable);
+                if (!IsInteractiveDesktop() || GetSystemMetrics(80) != 1)
+                    return G0NativeLines.Unknown(G0Reason.UnsupportedDesktop);
+
+                var primary = MonitorFromPoint(default, 1);
+                var monitor = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+                if (primary == IntPtr.Zero || !GetMonitorInfoW(primary, ref monitor) ||
+                    (monitor.Flags & 1) == 0 || !monitor.Bounds.Valid)
+                    return G0NativeLines.Unknown(G0Reason.MonitorUnavailable);
+
+                var bounds = monitor.Bounds;
+                return new G0NativeLines(primary, bounds, G0PixelLine.Horizontal(bounds.Left, bounds.Right, bounds.Bottom),
+                    ReadG0TaskbarTop(primary, monitor));
+            }
+            catch (DllNotFoundException) { return G0NativeLines.Unknown(G0Reason.NativeUnavailable); }
+            catch (EntryPointNotFoundException) { return G0NativeLines.Unknown(G0Reason.NativeUnavailable); }
+            finally { RestoreCoordinates(previous); }
+        }
+
+        private static G0PixelLine ReadG0TaskbarTop(IntPtr primary, MonitorInfo monitor)
+        {
+            var hwnd = FindWindowW("Shell_TrayWnd", null);
+            if (hwnd == IntPtr.Zero) return G0PixelLine.Unknown(G0Reason.TaskbarNotFound);
+            if (MonitorFromWindow(hwnd, 0) != primary)
+                return G0PixelLine.Unknown(G0Reason.TaskbarMonitorMismatch);
+            if (DwmGetWindowAttribute(hwnd, Cloaked, out int cloak, sizeof(int)) != 0)
+                return G0PixelLine.Unknown(G0Reason.DwmUnavailable);
+            if (cloak != 0 || IsIconic(hwnd) || !IsWindowVisible(hwnd))
+                return G0PixelLine.Absent(G0Reason.TaskbarHidden);
+
+            var appBar = new AppBarData { Size = Marshal.SizeOf<AppBarData>() };
+            if ((SHAppBarMessage(4, ref appBar).ToUInt64() & 1) != 0)
+                return G0PixelLine.Unknown(G0Reason.AutoHideUnconfirmed);
+            if (DwmGetWindowAttribute(hwnd, ExtendedFrameBounds, out DesktopRect frame, Marshal.SizeOf<DesktopRect>()) != 0)
+                return G0PixelLine.Unknown(G0Reason.DwmUnavailable);
+            if (!GetWindowRect(hwnd, out var rect) || !rect.Valid || !rect.Equals(frame))
+                return G0PixelLine.Unknown(G0Reason.TaskbarGeometryUnconfirmed);
+
+            var screen = monitor.Bounds;
+            if (rect.Left != screen.Left || rect.Right != screen.Right || rect.Bottom != screen.Bottom ||
+                rect.Top <= screen.Top || !monitor.Work.Valid || monitor.Work.Bottom != rect.Top ||
+                FindWindowW("Shell_TrayWnd", null) != hwnd)
+                return G0PixelLine.Unknown(G0Reason.TaskbarGeometryUnconfirmed);
+
+            return G0PixelLine.Horizontal(rect.Left, rect.Right, rect.Top);
+        }
+
         public InputRhythm ReadInput(double now)
         {
             GetPhysicalCursorPos(out Point cursor);
@@ -169,6 +223,14 @@ namespace FuXuanPet.Core.Perception
 
         [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
         [StructLayout(LayoutKind.Sequential)] private struct LastInput { public int Size; public uint Ticks; }
+        [StructLayout(LayoutKind.Sequential)] private struct AppBarData
+        {
+            public int Size;
+            public IntPtr Window;
+            public uint Callback, Edge;
+            public DesktopRect Bounds;
+            public IntPtr Parameter;
+        }
         [StructLayout(LayoutKind.Sequential)] private struct MonitorInfo { public int Size; public DesktopRect Bounds, Work; public uint Flags; }
         private delegate bool EnumCallback(IntPtr window, IntPtr parameter);
 
@@ -181,6 +243,7 @@ namespace FuXuanPet.Core.Perception
         [DllImport("user32.dll")] private static extern bool EnumWindows(EnumCallback callback, IntPtr parameter);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
         [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
+        [DllImport("shell32.dll")] private static extern UIntPtr SHAppBarMessage(uint message, ref AppBarData data);
         [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out DesktopRect rect);

@@ -75,6 +75,132 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     private bool _overlayOwnerActive;
     private NativeLive2DOverlay _nativeOverlay;
 
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+    private static long _g0Sequence, _g0CaptureSequence;
+    private static readonly bool TraceG0 = Environment.GetEnvironmentVariable("FU_XUAN_TRACE_G0") == "1";
+    private (int Frame, bool Seen, long Token, NativeLive2DOverlay Owner, int CameraId,
+        RenderTexture Source, int Width, int Height, Matrix4x4 InverseViewProjection, Plane StageReferencePlane) _g0Capture;
+    private G0StageObservation _g0Observation;
+    private (NativeLive2DOverlay Owner, Camera Camera, RenderTexture Target) _g0ObservationSource;
+
+    private void CaptureG0StageFrame(Camera camera)
+    {
+        if (camera == null || camera != _overlayCamera) return;
+
+        int frame = Time.frameCount;
+        if (_g0Capture.Seen && _g0Capture.Frame == frame)
+        {
+            _g0Capture.Token = 0;
+            _nativeOverlay?.MarkG0RenderedSource(null, 0);
+            return;
+        }
+
+        _g0Capture = default;
+        _g0Capture.Frame = frame;
+        _g0Capture.Seen = true;
+        var source = _overlayRT;
+        var renderTarget = _supersampledRT;
+        // AfterEverything resolves the camera target into the RT read by the native overlay.
+        if (!_overlayOwnerActive || _nativeOverlay == null || source == null || !source.IsCreated() ||
+            renderTarget == null || camera.targetTexture != renderTarget || !renderTarget.IsCreated())
+        {
+            _nativeOverlay?.MarkG0RenderedSource(null, 0);
+            return;
+        }
+
+        long token = System.Threading.Interlocked.Increment(ref _g0CaptureSequence);
+        var inverseViewProjection = (camera.projectionMatrix * camera.worldToCameraMatrix).inverse;
+        var stageReferencePlane = new Plane(Vector3.forward, isolatedWorldOrigin);
+        _g0Capture = (frame, true, token, _nativeOverlay, camera.GetInstanceID(), source,
+            source.width, source.height, inverseViewProjection, stageReferencePlane);
+        _nativeOverlay.MarkG0RenderedSource(source, token);
+    }
+
+    private void ObserveG0StageLines(long token, DesktopRect window, DesktopRect region)
+    {
+        int frame = Time.frameCount;
+        _g0ObservationSource = (_nativeOverlay, _overlayCamera, _overlayRT);
+        var capture = _g0Capture;
+        if (G0PresentationIdentity.Matches(capture.Token, token)) _g0Capture.Token = 0;
+
+        G0Reason rejection = G0Reason.None;
+        if (!_overlayOwnerActive || _nativeOverlay == null)
+            rejection = G0Reason.NoOverlayOwner;
+        else if (!G0PresentationIdentity.Matches(capture.Token, token) || !ReferenceEquals(capture.Owner, _nativeOverlay) ||
+            _overlayCamera == null || capture.CameraId != _overlayCamera.GetInstanceID() ||
+            capture.Source == null || !ReferenceEquals(capture.Source, _overlayRT) || !capture.Source.IsCreated() ||
+            capture.Source.width != capture.Width || capture.Source.height != capture.Height)
+            rejection = G0Reason.CaptureMismatch;
+        else if (!window.Valid || window.Width != capture.Width || window.Height != capture.Height)
+            rejection = G0Reason.InvalidPresentation;
+
+        if (rejection != G0Reason.None)
+        {
+            _g0Observation = NewG0Unknown(frame, rejection);
+            if (TraceG0) LogG0Presentation(token, _g0Observation);
+            return;
+        }
+
+        var native = WindowsDesktopState.ReadG0NativeLines();
+        var screen = native.MonitorBounds;
+        var clip = G0PixelLine.Unknown(G0Reason.ClipUnconfirmed);
+        if (screen.Valid && region.Valid)
+        {
+            int left = Math.Max(screen.Left, Math.Max(window.Left, region.Left));
+            int right = Math.Min(screen.Right, Math.Min(window.Right, region.Right));
+            int top = Math.Max(screen.Top, Math.Max(window.Top, region.Top));
+            int bottom = Math.Min(screen.Bottom, Math.Min(window.Bottom, region.Bottom));
+            if (left < right && top < bottom) clip = G0PixelLine.Horizontal(left, right, bottom);
+        }
+
+        var support = native.TaskbarTop.State == G0LineState.Absent
+            ? G0PixelLine.Absent(native.TaskbarTop.Reason)
+            : G0PixelLine.Unknown(native.TaskbarTop.State == G0LineState.Unknown
+                ? native.TaskbarTop.Reason : G0Reason.OcclusionUnconfirmed);
+        _g0Observation = new G0StageObservation(System.Threading.Interlocked.Increment(ref _g0Sequence),
+            System.Diagnostics.Stopwatch.GetTimestamp(), frame, capture.Frame, capture.CameraId, native, clip, support,
+            token, capture.Source.GetInstanceID(), window, region, capture.InverseViewProjection, capture.StageReferencePlane);
+        if (TraceG0) LogG0Presentation(token, _g0Observation);
+    }
+
+    private static void LogG0Presentation(long token, G0StageObservation observation)
+    {
+        static string Line(G0PixelLine pixel, G0WorldLine world)
+        {
+            static string PixelPoint(Vector2Int? point) => point.HasValue
+                ? FormattableString.Invariant($"({point.Value.x},{point.Value.y})") : "-";
+            static string WorldPoint(Vector3? point) => point.HasValue
+                ? FormattableString.Invariant($"({point.Value.x:R},{point.Value.y:R},{point.Value.z:R})") : "-";
+            return $"2D={pixel.State}/{pixel.Reason}:{PixelPoint(pixel.Left)}..{PixelPoint(pixel.Right)} " +
+                $"3D={world.State}/{world.Reason}:{WorldPoint(world.Left)}..{WorldPoint(world.Right)}";
+        }
+
+        Debug.Log(FormattableString.Invariant($"[G0] token={token} acceptedToken={observation.PresentationToken} stopwatchTicks={observation.StopwatchTicks} frame={observation.ObservationFrame} captureFrame={observation.CaptureFrame} camera={observation.CameraInstanceId} rt={observation.PresentedTextureInstanceId} planeSource=\"{observation.StageReferencePlaneSource ?? "unavailable"}\" support={observation.EffectiveSupport.State}/{observation.EffectiveSupport.Reason} occlusion={observation.Native.Occlusion} ground[{Line(observation.Native.ScreenBottom, observation.GroundWorld)}] seat[{Line(observation.Native.TaskbarTop, observation.SeatWorld)}] clip[{Line(observation.ClipBottom, observation.ClipWorld)}]"));
+    }
+
+    public G0StageObservation GetG0StageObservation()
+    {
+        int frame = Time.frameCount;
+        if (!_overlayOwnerActive || _nativeOverlay == null)
+            return NewG0Unknown(frame, G0Reason.NoOverlayOwner, published: false);
+
+        if (_g0Observation.Sequence != 0 && _g0Observation.ObservationFrame == frame &&
+            ReferenceEquals(_g0ObservationSource.Owner, _nativeOverlay) &&
+            _g0ObservationSource.Camera == _overlayCamera && _g0ObservationSource.Target == _overlayRT &&
+            (!_g0Observation.CaptureFrame.HasValue ||
+                (_overlayCamera != null && _overlayRT != null && _overlayRT.IsCreated())))
+            return _g0Observation;
+
+        return NewG0Unknown(frame, G0Reason.NoCurrentPresentation, published: false);
+    }
+
+    private static G0StageObservation NewG0Unknown(int frame, G0Reason reason, bool published = true) =>
+        new G0StageObservation(published ? System.Threading.Interlocked.Increment(ref _g0Sequence) : 0,
+            published ? System.Diagnostics.Stopwatch.GetTimestamp() : 0, frame, null, null, G0NativeLines.Unknown(reason),
+            G0PixelLine.Unknown(reason), G0PixelLine.Unknown(reason));
+
+#endif
+
     // 材质缓存（保留每个槽位独立的基础 Alpha 与描边基准宽，避免热调时覆盖各材质差异）
     private readonly List<Material> _runtimeMaterials = new List<Material>();
     private readonly List<float> _baseMaterialAlphas = new List<float>();
@@ -305,6 +431,10 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _nativeOverlay = gameObject.GetComponent<NativeLive2DOverlay>();
         if (_nativeOverlay == null)
             _nativeOverlay = gameObject.AddComponent<NativeLive2DOverlay>();
+#if UNITY_STANDALONE_WIN
+        Camera.onPostRender += CaptureG0StageFrame;
+        _nativeOverlay.G0SurfacePresented += ObserveG0StageLines;
+#endif
 #endif
     }
 
@@ -315,6 +445,12 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _overlayOwnerActive = active;
         if (!active)
         {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            _g0Capture = default;
+            _g0Observation = default;
+            _g0ObservationSource = default;
+            _nativeOverlay?.MarkG0RenderedSource(null, 0);
+#endif
             HideDialogue();
             EndDesktopTravel();
             if (_desktopGrab)
@@ -961,6 +1097,10 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _desktopActions?.Dispose();
         _m0GrabProbe?.Dispose();
         _m0GrabProbe = null;
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        Camera.onPostRender -= CaptureG0StageFrame;
+        if (_nativeOverlay != null) _nativeOverlay.G0SurfacePresented -= ObserveG0StageLines;
+#endif
         _overlayOwnerActive = false;
         UpdateImportedMovementLock();
         foreach (Material m in _runtimeMaterials)
