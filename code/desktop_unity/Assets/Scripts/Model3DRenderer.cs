@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using FuXuanPet.Core.M1;
 using FuXuanPet.Core.M0;
 using FuXuanPet.Core.M3;
+using FuXuanPet.Core.Perception;
 using UnityEngine;
 using UnityEngine.Rendering;
 using static FuXuan3DDefaults;
