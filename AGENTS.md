@@ -1,5 +1,7 @@
 # AGENTS.md — 符玄桌宠项目 AI 协作指南
 
+> **强制前置阅读（最高优先级红线）**：所有 Agent（Codex、OpenCode、Gemini 等）在执行任何开发、测试或 Git 操作前，**必须先完整阅读并严格遵守 [`docs/governance/AGENT_CONSTRAINTS.md`](docs/governance/AGENT_CONSTRAINTS.md)**；任何任务若与该硬约束冲突，必须先停手向用户汇报。
+
 > 本文件是 AI 编码代理（GitHub Copilot / Claude Code 等）的**快速入口**。
 > 详细规范见 [`docs/development-standards.md`](docs/development-standards.md)（两者冲突时以详细版为准）。
 > 📚 **文档总索引**：[`docs/README.md`](docs/README.md)——顶层权威文档表 + 10 个模块文档（`docs/modules/`）。
