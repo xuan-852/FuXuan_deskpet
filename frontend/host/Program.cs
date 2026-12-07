@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -34,7 +35,45 @@ internal static class Program
 
 internal sealed class DesktopWindow : Form
 {
-    private readonly WebView2 _view = new() { Dock = DockStyle.Fill };
+    private const int WM_NCLBUTTONDOWN = 0x00A1;
+    private const int HTCAPTION = 2;
+    private const int HTLEFT = 10;
+    private const int HTRIGHT = 11;
+    private const int HTTOP = 12;
+    private const int HTTOPLEFT = 13;
+    private const int HTTOPRIGHT = 14;
+    private const int HTBOTTOM = 15;
+    private const int HTBOTTOMLEFT = 16;
+    private const int HTBOTTOMRIGHT = 17;
+    private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    private const int DWMWCP_ROUND = 2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MARGINS
+    {
+        public int Left;
+        public int Right;
+        public int Top;
+        public int Bottom;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS pMarInset);
+
+    private readonly WebView2 _view = new()
+    {
+        Dock = DockStyle.Fill,
+        DefaultBackgroundColor = Color.FromArgb(14, 17, 32),
+    };
     private readonly Uri _origin;
     private readonly Uri _page;
     private readonly string _token;
@@ -45,11 +84,85 @@ internal sealed class DesktopWindow : Form
         _page = new Uri(_origin, "/app/?theme=" + Uri.EscapeDataString(theme) + "&view=" + Uri.EscapeDataString(view));
         _token = token;
         Text = "符玄 · 太卜司";
+        FormBorderStyle = FormBorderStyle.None;
+        BackColor = Color.FromArgb(14, 17, 32);
+        MinimumSize = new Size(420, 350);
         ClientSize = new Size(Math.Min(Math.Max(width, 420), 2200), Math.Min(Math.Max(height, 350), 1700));
         StartPosition = FormStartPosition.CenterScreen;
         Controls.Add(_view);
         Shown += async (_, _) => await InitializeBrowser();
-        Resize += (_, _) => _view.Visible = WindowState != FormWindowState.Minimized;
+        Resize += (_, _) =>
+        {
+            _view.Visible = WindowState != FormWindowState.Minimized;
+            NotifyWindowState();
+        };
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        ApplyWindowChrome();
+    }
+
+    private void ApplyWindowChrome()
+    {
+        try
+        {
+            int preference = DWMWCP_ROUND;
+            DwmSetWindowAttribute(Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
+        }
+        catch
+        {
+            // Ignore on Windows builds that do not support Win11 rounded corner attribute.
+        }
+
+        try
+        {
+            var margins = new MARGINS { Left = 1, Right = 1, Top = 1, Bottom = 1 };
+            DwmExtendFrameIntoClientArea(Handle, ref margins);
+        }
+        catch
+        {
+            // Ignore if DWM composition is unavailable.
+        }
+    }
+
+    private void BeginNativeHitTest(int hitTest)
+    {
+        if (hitTest != HTCAPTION && WindowState != FormWindowState.Normal)
+            return;
+        ReleaseCapture();
+        SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)hitTest, IntPtr.Zero);
+    }
+
+    private void ToggleMaximize()
+    {
+        if (WindowState == FormWindowState.Maximized)
+        {
+            WindowState = FormWindowState.Normal;
+        }
+        else
+        {
+            var screen = Screen.FromHandle(Handle);
+            var work = screen.WorkingArea;
+            var bounds = screen.Bounds;
+            MaximizedBounds = new Rectangle(work.X - bounds.X, work.Y - bounds.Y, work.Width, work.Height);
+            WindowState = FormWindowState.Maximized;
+        }
+        NotifyWindowState();
+    }
+
+    private void NotifyWindowState()
+    {
+        try
+        {
+            _view.CoreWebView2?.PostWebMessageAsString(
+                WindowState == FormWindowState.Maximized ? "state:maximized" : "state:normal");
+        }
+        catch
+        {
+            // Ignore during shutdown or pre-init.
+        }
     }
 
     private bool IsLocal(Uri uri) => uri.Scheme == _origin.Scheme && uri.Host == _origin.Host && uri.Port == _origin.Port;
@@ -102,12 +215,24 @@ internal sealed class DesktopWindow : Form
                 {
                     case "close": Close(); break;
                     case "minimize": WindowState = FormWindowState.Minimized; break;
+                    case "toggle-maximize": ToggleMaximize(); break;
+                    case "drag": BeginNativeHitTest(HTCAPTION); break;
+                    case "resize:n": BeginNativeHitTest(HTTOP); break;
+                    case "resize:s": BeginNativeHitTest(HTBOTTOM); break;
+                    case "resize:e": BeginNativeHitTest(HTRIGHT); break;
+                    case "resize:w": BeginNativeHitTest(HTLEFT); break;
+                    case "resize:ne": BeginNativeHitTest(HTTOPRIGHT); break;
+                    case "resize:nw": BeginNativeHitTest(HTTOPLEFT); break;
+                    case "resize:se": BeginNativeHitTest(HTBOTTOMRIGHT); break;
+                    case "resize:sw": BeginNativeHitTest(HTBOTTOMLEFT); break;
                 }
             };
             browser.NavigationCompleted += (_, args) =>
             {
                 if (!args.IsSuccess && args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
                     Text = "符玄 · 本地 Bridge 未连接";
+                else
+                    NotifyWindowState();
             };
             browser.Navigate(_page.ToString());
         }

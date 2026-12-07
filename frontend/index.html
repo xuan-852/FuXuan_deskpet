@@ -9,6 +9,16 @@
 </head>
 <body>
   <div class="app-shell">
+    <!-- Frameless Native Window Edge Resize Handles -->
+    <div class="resize-edge resize-n" data-edge="n" aria-hidden="true"></div>
+    <div class="resize-edge resize-s" data-edge="s" aria-hidden="true"></div>
+    <div class="resize-edge resize-e" data-edge="e" aria-hidden="true"></div>
+    <div class="resize-edge resize-w" data-edge="w" aria-hidden="true"></div>
+    <div class="resize-edge resize-ne" data-edge="ne" aria-hidden="true"></div>
+    <div class="resize-edge resize-nw" data-edge="nw" aria-hidden="true"></div>
+    <div class="resize-edge resize-se" data-edge="se" aria-hidden="true"></div>
+    <div class="resize-edge resize-sw" data-edge="sw" aria-hidden="true"></div>
+
     <div class="ambient-layer"></div>
     <canvas id="ambient-canvas" class="ambient-canvas" aria-hidden="true"></canvas>
     <div id="corner-motif" class="corner-motif" aria-hidden="true"></div>
@@ -47,6 +57,11 @@
             <line x1="5" y1="12" x2="19" y2="12" stroke-linecap="round" />
           </svg>
         </button>
+        <button id="btn-win-max" class="icon-btn" title="最大化" aria-label="最大化">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="4" width="16" height="16" rx="2.5" />
+          </svg>
+        </button>
         <button id="btn-win-close" class="icon-btn danger" title="关闭" aria-label="关闭">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <line x1="6" y1="6" x2="18" y2="18" stroke-linecap="round" />
@@ -83,6 +98,7 @@
                 <path d="M9 12l2 2 4-4" />
               </svg>
               <span>任务进度</span>
+              <span id="nav-task-badge" class="nav-badge" hidden></span>
             </button>
             <button class="nav-item" data-view="report">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -91,6 +107,11 @@
               <span>今日玉兆</span>
             </button>
             <button class="nav-item" data-view="memory">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 4h11a2 2 0 0 1 2 2v13.5l-4.5-2.6L10 19.5 6 17V4z" />
+                <line x1="9.5" y1="8.5" x2="15.5" y2="8.5" />
+                <line x1="9.5" y1="12" x2="13.5" y2="12" />
+              </svg>
               <span>长期记忆</span>
             </button>
             <button class="nav-item" data-view="settings">
@@ -127,7 +148,12 @@
             </div>
             <div class="composer-box">
               <textarea id="composer-input" class="composer-input" rows="1" maxlength="4000" placeholder="向符玄交代事宜，回车发送，Shift+Enter 换行…"></textarea>
-              <button id="btn-stop" class="toggle-btn" hidden>停止</button>
+              <button id="btn-stop" class="stop-btn" type="button" hidden>
+                <svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+                  <rect x="2" y="2" width="8" height="8" rx="1.6" />
+                </svg>
+                <span>停止</span>
+              </button>
               <button id="btn-send" class="send-btn" title="发送" aria-label="发送">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <line x1="22" y1="2" x2="11" y2="13" />
@@ -143,7 +169,7 @@
           <div class="subview-scroll">
             <div class="subview-header">
               <h2>气韵皮肤 · 太卜司与五节令</h2>
-              <p>低饱和东方美学轻玻璃色盘，边角极简矢量纹样不干扰正文阅读，支持按节令日历自动切换。</p>
+              <p>低饱和东方美学轻玻璃色盘，边角极简矢量纹样不干扰正文阅读，支持按农历节令自动切换。</p>
             </div>
 
             <div class="card">
@@ -157,27 +183,70 @@
             <div class="card">
               <div class="card-title">
                 <span>中国传统五节令皮肤</span>
-                <span style="font-size:11.5px;color:var(--text-muted);font-weight:400;">新春 · 元宵 · 端午 · 七夕 · 中秋</span>
+                <span class="card-subtitle">新春 · 元宵 · 端午 · 七夕 · 中秋</span>
               </div>
               <div id="skin-grid-festival" class="skin-grid"></div>
             </div>
           </div>
         </section>
 
-        <!-- 3. Reminders View -->
+        <!-- 3. Reminders / Tasks View -->
         <section id="view-reminders" class="view-panel">
           <div class="subview-scroll">
-            <div class="subview-header"><h2>任务进度</h2></div>
+            <div class="subview-header">
+              <h2>任务进度</h2>
+              <p>查看符玄当前排队、执行与已完成的工具任务，随时中止进行中的任务。</p>
+            </div>
+            <div id="tasks-empty" class="empty-state">
+              <div class="empty-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="4" width="16" height="16" rx="3" />
+                  <path d="M9 12l2 2 4-4" />
+                </svg>
+              </div>
+              <strong>暂无运行中的任务</strong>
+              <p>在「对话」中交代需要调用工具的事项后，任务步骤与进度会实时呈现在此。</p>
+            </div>
             <div id="task-cards" class="bridge-card-list" hidden></div>
           </div>
         </section>
 
+        <!-- 4. Daily Report View -->
         <section id="view-report" class="view-panel">
           <div class="subview-scroll">
             <div class="subview-header">
               <h2>今日玉兆 · 工作脉络</h2>
-              <p>本地优先，只汇总经你显式授权的项目与协作记录。</p>
+              <p>本地实时态势汇总，所有统计仅来自当前本机会话、任务与长期记忆。</p>
             </div>
+
+            <div class="stat-grid">
+              <div class="stat-card">
+                <span class="stat-label">本会话轮次</span>
+                <strong id="stat-turns" class="stat-value">0</strong>
+                <span id="stat-turns-sub" class="stat-sub">尚未开始对话</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">协作任务</span>
+                <strong id="stat-tasks" class="stat-value">0</strong>
+                <span id="stat-tasks-sub" class="stat-sub">无运行中任务</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">长期记忆</span>
+                <strong id="stat-memories" class="stat-value">-</strong>
+                <span id="stat-memories-sub" class="stat-sub">打开长期记忆后同步</span>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">
+                <span>近期脉络</span>
+                <span class="card-subtitle">实时同步自本地会话</span>
+              </div>
+              <div id="report-recent-list" class="recent-list">
+                <p class="inline-status">暂未记录近期对话或任务。</p>
+              </div>
+            </div>
+
             <div class="card">
               <div class="card-title"><span>系统状态速览</span></div>
               <div class="setting-row">
@@ -191,16 +260,34 @@
           </div>
         </section>
 
+        <!-- 5. Long-term Memory View -->
         <section id="view-memory" class="view-panel">
           <div class="subview-scroll">
-            <div class="subview-header"><h2>长期记忆</h2></div>
-            <button type="button" id="btn-refresh-memory" class="toggle-btn">刷新</button>
+            <div class="subview-header-row">
+              <div class="subview-header">
+                <h2>长期记忆</h2>
+                <p>符玄为你沉淀的偏好与重要事实，可随时润色修订或移除。</p>
+              </div>
+              <div class="header-actions">
+                <span id="memory-count" class="status-pill">0 条</span>
+                <button type="button" id="btn-refresh-memory" class="toggle-btn">刷新</button>
+              </div>
+            </div>
             <p id="memory-feedback" class="inline-status" role="status"></p>
+            <div id="memory-empty" class="empty-state" hidden>
+              <div class="empty-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M6 4h11a2 2 0 0 1 2 2v13.5l-4.5-2.6L10 19.5 6 17V4z" />
+                </svg>
+              </div>
+              <strong>暂无长期记忆</strong>
+              <p>日常相处中形成的稳定偏好与待办背景会自动归档到这里。</p>
+            </div>
             <div id="memory-list" class="bridge-card-list"></div>
           </div>
         </section>
 
-        <!-- 5. Settings View -->
+        <!-- 6. Settings View -->
         <section id="view-settings" class="view-panel">
           <div class="subview-scroll">
             <div class="subview-header">
@@ -231,11 +318,25 @@
   </div>
 
   <dialog id="tool-approval" class="bridge-dialog" aria-labelledby="approval-title">
-    <h2 id="approval-title">允许这次操作？</h2>
-    <p id="approval-detail"></p>
+    <div class="dialog-header">
+      <div class="dialog-icon" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3l8 4v5c0 5-3.5 8.5-8 9.5-4.5-1-8-4.5-8-9.5V7l8-4z" />
+          <line x1="12" y1="9" x2="12" y2="13" />
+          <circle cx="12" cy="16.5" r="0.8" fill="currentColor" />
+        </svg>
+      </div>
+      <div>
+        <h2 id="approval-title">允许这次操作？</h2>
+        <span class="dialog-sub">高风险或敏感工具需要你的明确确认</span>
+      </div>
+    </div>
+    <p id="approval-detail" class="dialog-detail"></p>
     <p id="approval-error" class="inline-status" role="status"></p>
-    <button type="button" id="approval-deny" class="toggle-btn" autofocus>拒绝</button>
-    <button type="button" id="approval-allow" class="toggle-btn">仅允许一次</button>
+    <div class="dialog-actions">
+      <button type="button" id="approval-deny" class="toggle-btn muted" autofocus>拒绝</button>
+      <button type="button" id="approval-allow" class="toggle-btn primary">仅允许一次</button>
+    </div>
   </dialog>
   <script src="./ambient.js"></script>
   <script src="./app.js"></script>

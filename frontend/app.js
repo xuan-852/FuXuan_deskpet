@@ -125,10 +125,45 @@
     view: "chat",
     stickerIdx: 0,
     ambient: null,
+    turns: [],
     messages: [],
+    tasks: [],
+    memoriesCount: null,
     activeTurn: null,
     stream: null,
     approval: null,
+  };
+
+  // Accurate Gregorian date windows (MM-DD inclusive) for Chinese traditional lunar festivals (2025–2028)
+  const LUNAR_FESTIVAL_WINDOWS = {
+    2025: [
+      ["01-26", "02-09", "cn_new_year"],
+      ["02-10", "02-15", "lantern_festival"],
+      ["05-28", "06-03", "dragon_boat"],
+      ["08-26", "08-31", "qixi"],
+      ["10-03", "10-09", "mid_autumn"],
+    ],
+    2026: [
+      ["02-14", "02-28", "cn_new_year"],
+      ["03-01", "03-06", "lantern_festival"],
+      ["06-16", "06-22", "dragon_boat"],
+      ["08-16", "08-22", "qixi"],
+      ["09-22", "09-28", "mid_autumn"],
+    ],
+    2027: [
+      ["02-03", "02-17", "cn_new_year"],
+      ["02-18", "02-23", "lantern_festival"],
+      ["06-06", "06-12", "dragon_boat"],
+      ["08-05", "08-11", "qixi"],
+      ["09-12", "09-18", "mid_autumn"],
+    ],
+    2028: [
+      ["01-23", "02-06", "cn_new_year"],
+      ["02-07", "02-12", "lantern_festival"],
+      ["05-25", "05-31", "dragon_boat"],
+      ["08-23", "08-29", "qixi"],
+      ["09-30", "10-06", "mid_autumn"],
+    ],
   };
 
   function postNative(action) {
@@ -136,13 +171,16 @@
   }
 
   function resolveAutoHoliday(now = new Date()) {
-    const m = now.getMonth() + 1;
-    const d = now.getDate();
-    if ((m === 1 && d >= 20) || (m === 2 && d <= 20)) return "cn_new_year";
-    if ((m === 2 && d >= 21) || (m === 3 && d <= 10)) return "lantern_festival";
-    if ((m === 5 && d >= 25) || (m === 6 && d <= 25)) return "dragon_boat";
-    if (m === 8 && d >= 1 && d <= 20) return "qixi";
-    if (m === 9 || (m === 10 && d <= 10)) return "mid_autumn";
+    const year = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const dd = String(now.getDate()).padStart(2, "0");
+    const md = `${mm}-${dd}`;
+    const windows = LUNAR_FESTIVAL_WINDOWS[year];
+    if (windows) {
+      for (const [start, end, themeId] of windows) {
+        if (md >= start && md <= end) return themeId;
+      }
+    }
     return "starlight";
   }
 
@@ -178,17 +216,150 @@
       n.classList.toggle("active", n.dataset.view === viewId);
     });
     if (viewId === "memory") void refreshMemory();
+    if (viewId === "report") {
+      updateReportOverview();
+      if (state.memoriesCount === null && location.protocol === "http:") {
+        void api("/v1/memory").then((res) => {
+          state.memoriesCount = Array.isArray(res.entries) ? res.entries.length : 0;
+          updateReportOverview();
+        }).catch(() => {});
+      }
+    }
+  }
+
+  function escapeHtml(raw) {
+    return String(raw)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function formatInlineMarkdown(escapedLine) {
+    const inlineCodes = [];
+    const withTokens = escapedLine.replace(/`([^`\n]+)`/g, (_, code) => {
+      const idx = inlineCodes.length;
+      inlineCodes.push(`<code>${code}</code>`);
+      return `\u0000IC${idx}\u0000`;
+    });
+    const styled = withTokens
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
+    return styled.replace(/\u0000IC(\d+)\u0000/g, (_, idx) => inlineCodes[Number(idx)] || "");
   }
 
   function formatLiteMarkdown(text) {
-    const esc = text
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
-    return esc
-      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-      .replace(/`([^`]+)`/g, "<code>$1</code>")
-      .replace(/\n/g, "<br />");
+    const normalized = String(text || "").replace(/\r\n?/g, "\n");
+    const codeBlocks = [];
+    const stripped = normalized.replace(/```([A-Za-z0-9_+#.-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+      const idx = codeBlocks.length;
+      const safeLang = escapeHtml((lang || "text").trim() || "text");
+      const safeCode = escapeHtml(code.replace(/\n$/, ""));
+      codeBlocks.push(
+        `<div class="md-pre"><div class="md-code-header"><span>${safeLang}</span>` +
+        `<button type="button" class="md-copy-btn">复制</button></div>` +
+        `<pre><code>${safeCode}</code></pre></div>`
+      );
+      return `\n\u0000CB${idx}\u0000\n`;
+    });
+
+    const lines = stripped.split("\n");
+    const out = [];
+    let listTag = null;
+
+    const closeList = () => {
+      if (listTag) {
+        out.push(`</${listTag}>`);
+        listTag = null;
+      }
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+      const rawLine = lines[i];
+      const blockMatch = rawLine.match(/^\u0000CB(\d+)\u0000$/);
+      if (blockMatch) {
+        closeList();
+        out.push(codeBlocks[Number(blockMatch[1])] || "");
+        continue;
+      }
+
+      const ulMatch = rawLine.match(/^\s*[-*•]\s+(.+)$/);
+      if (ulMatch) {
+        if (listTag !== "ul") {
+          closeList();
+          listTag = "ul";
+          out.push("<ul>");
+        }
+        out.push(`<li>${formatInlineMarkdown(escapeHtml(ulMatch[1]))}</li>`);
+        continue;
+      }
+
+      const olMatch = rawLine.match(/^\s*\d+[.)]\s+(.+)$/);
+      if (olMatch) {
+        if (listTag !== "ol") {
+          closeList();
+          listTag = "ol";
+          out.push("<ol>");
+        }
+        out.push(`<li>${formatInlineMarkdown(escapeHtml(olMatch[1]))}</li>`);
+        continue;
+      }
+
+      closeList();
+
+      const headingMatch = rawLine.match(/^#{1,3}\s+(.+)$/);
+      if (headingMatch) {
+        out.push(`<div class="md-h">${formatInlineMarkdown(escapeHtml(headingMatch[1]))}</div>`);
+        continue;
+      }
+
+      const quoteMatch = rawLine.match(/^>\s?(.*)$/);
+      if (quoteMatch) {
+        out.push(`<blockquote>${formatInlineMarkdown(escapeHtml(quoteMatch[1]))}</blockquote>`);
+        continue;
+      }
+
+      const formatted = formatInlineMarkdown(escapeHtml(rawLine));
+      if (out.length > 0) {
+        const prev = out[out.length - 1];
+        const prevIsBlock = /<\/(ul|ol|blockquote|div)>$/.test(prev);
+        if (!prevIsBlock) out.push("<br />");
+      }
+      if (formatted || out.length === 0) out.push(formatted);
+    }
+
+    closeList();
+    return out.join("");
+  }
+
+  async function copyToClipboard(text, btn) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        throw new Error("fallback");
+      }
+    } catch (_) {
+      const helper = document.createElement("textarea");
+      helper.value = text;
+      helper.style.position = "fixed";
+      helper.style.opacity = "0";
+      document.body.appendChild(helper);
+      helper.select();
+      try { document.execCommand("copy"); } catch (__) {}
+      helper.remove();
+    }
+    if (btn) {
+      const orig = btn.dataset.origLabel || btn.textContent;
+      btn.dataset.origLabel = orig;
+      btn.textContent = "已复制";
+      btn.classList.add("copied");
+      clearTimeout(btn._copyTimer);
+      btn._copyTimer = setTimeout(() => {
+        btn.textContent = orig;
+        btn.classList.remove("copied");
+      }, 1400);
+    }
   }
 
   function renderMessages() {
@@ -197,6 +368,24 @@
     const scrollTop = container.scrollTop;
     container.innerHTML = "";
     const rows = state.sticker ? [...state.messages, state.sticker] : state.messages;
+
+    const activeTurnObj = state.activeTurn
+      ? state.turns.find((t) => t.id === state.activeTurn)
+      : null;
+    const showThinking = Boolean(activeTurnObj && !activeTurnObj.reply);
+
+    if (rows.length === 0 && !showThinking) {
+      const empty = document.createElement("div");
+      empty.className = "chat-empty";
+      empty.innerHTML = `
+        <div class="chat-empty-crest"><img src="./assets/fuxuan_avatar.png" alt="符玄" /></div>
+        <h3>太卜司在侧</h3>
+        <p>有何事宜尽管道来。无论是整理今日要务、拆解工具任务，还是小憩片刻，本座都替你妥帖记着。</p>
+      `;
+      container.appendChild(empty);
+      return;
+    }
+
     for (const msg of rows) {
       const row = document.createElement("div");
       row.className = `msg-row ${msg.role}`;
@@ -226,6 +415,14 @@
           ${stickerHtml}
         </div>
       `;
+      if (msg.role === "assistant" && msg.text) {
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "msg-copy-btn";
+        copyBtn.textContent = "复制";
+        copyBtn._rawText = msg.text;
+        row.querySelector(".msg-meta").appendChild(copyBtn);
+      }
       if (msg.status) {
         const status = document.createElement("small");
         status.className = "inline-status";
@@ -234,6 +431,26 @@
       }
       container.appendChild(row);
     }
+
+    if (showThinking) {
+      const row = document.createElement("div");
+      row.className = "msg-row assistant";
+      row.innerHTML = `
+        <div class="avatar"><img src="./assets/fuxuan_avatar.png" alt="符玄" /></div>
+        <div class="msg-content-col">
+          <div class="msg-meta">
+            <span>符玄</span>
+            <span>推演中</span>
+          </div>
+          <div class="msg-bubble thinking-bubble">
+            <span>法眼推演中</span>
+            <span class="thinking-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+          </div>
+        </div>
+      `;
+      container.appendChild(row);
+    }
+
     container.scrollTop = atBottom ? container.scrollHeight : scrollTop;
   }
 
@@ -316,8 +533,9 @@
 
   function applySession(session) {
     state.activeTurn = session.activeId;
+    state.turns = Array.isArray(session.turns) ? session.turns : [];
     const statusText = { interrupted: "已打断", expired: "已超时", error: "生成失败" };
-    state.messages = session.turns.flatMap((turn) => {
+    state.messages = state.turns.flatMap((turn) => {
       const time = new Date(turn.createdAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
       const rows = [{ role: "user", time, text: turn.text }];
       if (turn.reply || statusText[turn.status])
@@ -327,6 +545,71 @@
     document.getElementById("btn-stop").hidden = !state.activeTurn;
     showBridgeStatus(session.unityReady ? "ready" : "no-unity");
     renderMessages();
+    updateReportOverview();
+  }
+
+  function updateReportOverview() {
+    const turnsEl = document.getElementById("stat-turns");
+    if (!turnsEl) return;
+
+    const turnCount = state.turns.length;
+    turnsEl.textContent = String(turnCount);
+    document.getElementById("stat-turns-sub").textContent = state.activeTurn
+      ? "当前有 1 轮推演进行中"
+      : turnCount > 0 ? "本会话已实时同步" : "尚未开始对话";
+
+    const activeTasks = state.tasks.filter((t) => t.status === "queued" || t.status === "running").length;
+    const doneTasks = state.tasks.filter((t) => t.status === "done").length;
+    document.getElementById("stat-tasks").textContent = String(state.tasks.length);
+    document.getElementById("stat-tasks-sub").textContent = activeTasks > 0
+      ? `${activeTasks} 项进行中 · ${doneTasks} 项已完成`
+      : state.tasks.length > 0 ? `已完成 ${doneTasks} 项` : "无运行中任务";
+
+    document.getElementById("stat-memories").textContent = state.memoriesCount === null
+      ? "-"
+      : String(state.memoriesCount);
+    document.getElementById("stat-memories-sub").textContent = state.memoriesCount === null
+      ? "切至「长期记忆」或待同步"
+      : state.memoriesCount > 0 ? "本地长期记忆已就绪" : "暂无长期记忆条目";
+
+    const recentRoot = document.getElementById("report-recent-list");
+    recentRoot.replaceChildren();
+    const recentItems = [];
+    for (const turn of state.turns.slice(-4)) {
+      recentItems.push({
+        ts: Number(turn.createdAt) || 0,
+        text: "对话 · " + String(turn.text || "").slice(0, 72),
+        meta: turn.reply ? "已回复" : (turn.id === state.activeTurn ? "推演中" : (turn.status || "")),
+      });
+    }
+    for (const task of state.tasks.slice(-4)) {
+      recentItems.push({
+        ts: Number(task.updatedAt || task.createdAt) || 0,
+        text: "任务 · " + String(task.text || "").slice(0, 72),
+        meta: taskStatus[task.status] || task.status || "",
+      });
+    }
+    recentItems.sort((a, b) => b.ts - a.ts);
+    const topItems = recentItems.slice(0, 5);
+    if (topItems.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "inline-status";
+      empty.textContent = "暂未记录近期对话或任务。";
+      recentRoot.appendChild(empty);
+      return;
+    }
+    for (const item of topItems) {
+      const row = document.createElement("div");
+      row.className = "recent-item";
+      const textSpan = document.createElement("span");
+      textSpan.className = "recent-item-text";
+      textSpan.textContent = item.text;
+      const metaSpan = document.createElement("span");
+      metaSpan.className = "recent-item-meta";
+      metaSpan.textContent = item.meta;
+      row.append(textSpan, metaSpan);
+      recentRoot.appendChild(row);
+    }
   }
 
   function showBridgeStatus(status) {
@@ -380,9 +663,9 @@
 
   const taskStatus = { queued: "排队中", running: "执行中", done: "完成", error: "失败", cancelled: "已取消" };
 
-  function makeButton(label, onClick) {
+  function makeButton(label, onClick, className = "toggle-btn") {
     const button = document.createElement("button");
-    button.className = "toggle-btn";
+    button.className = className;
     button.type = "button";
     button.textContent = label;
     button.addEventListener("click", onClick);
@@ -394,28 +677,54 @@
     state.refreshing = true;
     try {
       const [{ tasks }, { approvals }] = await Promise.all([api("/v1/tasks"), api("/v1/approvals")]);
+      state.tasks = Array.isArray(tasks) ? tasks : [];
+      const activeCount = state.tasks.filter((t) => t.status === "queued" || t.status === "running").length;
+      const navBadge = document.getElementById("nav-task-badge");
+      if (navBadge) {
+        navBadge.textContent = String(activeCount);
+        navBadge.hidden = activeCount === 0;
+      }
+
       const root = document.getElementById("task-cards");
-      const version = JSON.stringify(tasks);
+      const emptyEl = document.getElementById("tasks-empty");
+      const version = JSON.stringify(state.tasks);
       if (state.taskVersion !== version) {
         state.taskVersion = version;
         root.replaceChildren();
-        for (const task of tasks) {
+        for (const task of state.tasks) {
           const card = document.createElement("article");
           card.className = "bridge-card";
+
+          const header = document.createElement("div");
+          header.className = "task-card-header";
+          const badge = document.createElement("span");
+          const safeStatus = taskStatus[task.status] ? task.status : "queued";
+          badge.className = `task-status-badge ${safeStatus}`;
+          badge.textContent = taskStatus[task.status] || task.status;
           const title = document.createElement("strong");
-          title.textContent = (taskStatus[task.status] || task.status) + " · " + task.text.slice(0, 130);
+          title.className = "task-card-title";
+          title.textContent = String(task.text || "").slice(0, 130);
+          header.append(badge, title);
+
           const detail = document.createElement("p");
-          detail.textContent = task.result || task.error || task.steps.slice(-3).map((step) =>
+          detail.textContent = task.result || task.error || (task.steps || []).slice(-3).map((step) =>
             [step.tool, step.summary].filter(Boolean).join(" · ")).join("\n");
-          card.append(title, detail);
-          if (["queued", "running"].includes(task.status))
-            card.append(makeButton("取消任务", async () => {
+          card.append(header, detail);
+
+          if (["queued", "running"].includes(task.status)) {
+            const actions = document.createElement("div");
+            actions.className = "task-card-actions";
+            actions.append(makeButton("取消任务", async () => {
               try { await api("/task/" + task.id + "/cancel", { method: "POST", body: {} }); }
               catch (error) { setChatStatus(error.message); }
-            }));
+            }, "toggle-btn danger-outline"));
+            card.append(actions);
+          }
           root.append(card);
         }
-        root.hidden = tasks.length === 0;
+        root.hidden = state.tasks.length === 0;
+        if (emptyEl) emptyEl.hidden = state.tasks.length > 0;
+        updateReportOverview();
       }
       presentApproval(approvals[0] || null);
     } catch (_) {
@@ -462,20 +771,37 @@
   async function refreshMemory() {
     const list = document.getElementById("memory-list");
     const feedback = document.getElementById("memory-feedback");
+    const emptyEl = document.getElementById("memory-empty");
+    const countEl = document.getElementById("memory-count");
     try {
       const current = await api("/v1/memory");
+      const entries = Array.isArray(current.entries) ? current.entries : [];
+      state.memoriesCount = entries.length;
+      if (countEl) countEl.textContent = `${entries.length} 条`;
       list.replaceChildren();
-      if (!current.entries.length) feedback.textContent = "暂无长期记忆";
-      else feedback.textContent = "";
-      for (const entry of current.entries) {
+      if (emptyEl) emptyEl.hidden = entries.length > 0;
+      feedback.textContent = "";
+      for (const entry of entries) {
         const card = document.createElement("article");
-        card.className = "bridge-card";
+        card.className = "bridge-card memory-card";
+
+        const head = document.createElement("div");
+        head.className = "memory-card-head";
+        const tag = document.createElement("span");
+        tag.textContent = entry.category || entry.type || "长期记忆";
+        const counter = document.createElement("span");
+        const updateCounter = () => { counter.textContent = `${input.value.length} / 180`; };
+
         const input = document.createElement("textarea");
         input.className = "composer-input";
         input.maxLength = 180;
-        input.value = entry.summary;
+        input.value = entry.summary || "";
         input.setAttribute("aria-label", "记忆内容");
         input.rows = 2;
+        updateCounter();
+        input.addEventListener("input", updateCounter);
+        head.append(tag, counter);
+
         async function save(method) {
           try {
             if (method === "DELETE" && !window.confirm("删除这条长期记忆？")) return;
@@ -487,12 +813,36 @@
             feedback.textContent = error.message;
           }
         }
-        card.append(input, makeButton("保存", () => save("PATCH")), makeButton("删除", () => save("DELETE")));
+        const actions = document.createElement("div");
+        actions.className = "memory-actions";
+        // Keep Save as the first button inside each card for keyboard/automation contract stability
+        actions.append(
+          makeButton("保存", () => save("PATCH"), "toggle-btn"),
+          makeButton("删除", () => save("DELETE"), "toggle-btn danger-outline")
+        );
+        card.append(head, input, actions);
         list.append(card);
       }
+      updateReportOverview();
     } catch (error) {
       feedback.textContent = error.message;
     }
+  }
+
+  function updateMaximizeButton(isMaximized) {
+    document.body.classList.toggle("window-maximized", isMaximized);
+    const btn = document.getElementById("btn-win-max");
+    if (!btn) return;
+    btn.title = isMaximized ? "还原" : "最大化";
+    btn.setAttribute("aria-label", btn.title);
+    btn.innerHTML = isMaximized
+      ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+           <rect x="4" y="8" width="12" height="12" rx="2" />
+           <path d="M8 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2" />
+         </svg>`
+      : `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+           <rect x="4" y="4" width="16" height="16" rx="2.5" />
+         </svg>`;
   }
 
   function bindEvents() {
@@ -519,7 +869,44 @@
     });
 
     document.getElementById("btn-win-min").addEventListener("click", () => postNative("minimize"));
+    document.getElementById("btn-win-max")?.addEventListener("click", () => postNative("toggle-maximize"));
     document.getElementById("btn-win-close").addEventListener("click", () => postNative("close"));
+
+    const titlebar = document.querySelector(".titlebar");
+    titlebar?.addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || e.target.closest("button, input, textarea, a")) return;
+      postNative("drag");
+    });
+    titlebar?.addEventListener("dblclick", (e) => {
+      if (e.target.closest("button, input, textarea, a")) return;
+      postNative("toggle-maximize");
+    });
+
+    document.querySelectorAll(".resize-edge").forEach((edge) => {
+      edge.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        postNative("resize:" + edge.dataset.edge);
+      });
+    });
+
+    window.chrome?.webview?.addEventListener("message", (event) => {
+      if (event.data === "state:maximized") updateMaximizeButton(true);
+      else if (event.data === "state:normal") updateMaximizeButton(false);
+    });
+
+    document.getElementById("chat-messages").addEventListener("click", (e) => {
+      const codeBtn = e.target.closest(".md-copy-btn");
+      if (codeBtn) {
+        const codeEl = codeBtn.closest(".md-pre")?.querySelector("pre code");
+        if (codeEl) void copyToClipboard(codeEl.textContent || "", codeBtn);
+        return;
+      }
+      const msgBtn = e.target.closest(".msg-copy-btn");
+      if (msgBtn && typeof msgBtn._rawText === "string") {
+        void copyToClipboard(msgBtn._rawText, msgBtn);
+      }
+    });
 
     const input = document.getElementById("composer-input");
     const send = () => {
