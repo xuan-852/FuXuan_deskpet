@@ -1,0 +1,4 @@
+# G2 simulation pins. The PPO trainer uses the runtime-provided torch wheel.
+numpy==2.5.5
+scipy==1.18.1
+mujoco==4.1.0

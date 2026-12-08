@@ -1,0 +1,314 @@
+{
+  "checks": {
+    "compositor": true,
+    "thirty_seconds": true,
+    "performance": true,
+    "restart": true,
+    "safety": true,
+    "crossfade": true,
+    "live_shutdown": true
+  },
+  "player": {
+    "asset": "Assets/Models/FuxuanOfficial/Resources/FuXuan_Official.prefab",
+    "device": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+    "renderer": "Direct3D11",
+    "final_state": "FallbackLocal",
+    "backend_error": "",
+    "backend_pids": [
+      35476,
+      47580
+    ],
+    "backend_exit_codes": [
+      137,
+      0
+    ],
+    "seconds": 44.0001079,
+    "fps": 61.88621187449406,
+    "poll_hz": 123.79515096598206,
+    "cpu_core_pct": 54.82941099787621,
+    "main_thread_core_pct": 35.29820889371046,
+    "stale_detect_ms": 86.0278,
+    "width": 960,
+    "height": 720,
+    "core_count": 32,
+    "frames": 5448,
+    "live_frames": 4806,
+    "verified_arm_writes": 5448,
+    "live_new_frames": 2340,
+    "safety_rejects": 0,
+    "eof_transitions": 1,
+    "stale_transitions": 1,
+    "cloth_nodes": 419,
+    "cloth_colliders": 52,
+    "cloth_links": 212,
+    "dropped_sequences": 0,
+    "torn_reads": 0,
+    "commit_gc_bytes": -1,
+    "peak_commit_gc_bytes": -1,
+    "rendered_frames": 2724,
+    "thread_gc_counter_verified": false,
+    "transparent_borderless": true,
+    "root_vertical_offset_mm": -26.249366760253906,
+    "events": [
+      "0.011 BlendingIn initial_waiting",
+      "0.133 Live initial_waiting",
+      "16.069 BlendingOut stale(86.0ms>80ms)",
+      "16.422 FallbackLocal stale(86.0ms>80ms)",
+      "18.491 BlendingIn stale(86.0ms>80ms)",
+      "18.612 Live stale(86.0ms>80ms)",
+      "41.488 BlendingOut clean_eof",
+      "41.843 FallbackLocal clean_eof"
+    ],
+    "commit_ms": {
+      "count": 5448,
+      "p50": 0.2442,
+      "p99": 0.4193,
+      "max": 3.3239
+    },
+    "pose_latency_ms": {
+      "count": 2340,
+      "p50": 4.3058,
+      "p99": 8.29,
+      "max": 13.3789
+    },
+    "frame_ms": {
+      "count": 2723,
+      "p50": 16.1304,
+      "p99": 16.4927,
+      "max": 32.5978
+    },
+    "gpu_frame_ms": {
+      "count": 2724,
+      "p50": 0.545792,
+      "p99": 1.088,
+      "max": 3.998976
+    },
+    "cloth_ms": {
+      "count": 2724,
+      "p50": 4.0117,
+      "p99": 5.2305,
+      "max": 10.786
+    },
+    "frame_gc_bytes": {
+      "count": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0
+    },
+    "visuals": [
+      {
+        "state": "Live",
+        "file": "render_0.png",
+        "time_s": 2.0044553,
+        "left_sole_mm": -0.16148947179317474,
+        "right_sole_mm": 0.051762908697128296,
+        "left_upper_to_down_deg": 28.94891357421875,
+        "right_upper_to_down_deg": 32.28700637817383,
+        "left_elbow_deg": 21.11962890625,
+        "right_elbow_deg": 26.855318069458008,
+        "left_upper_forearm_ratio": 1.071089506149292,
+        "right_upper_forearm_ratio": 0.9996859431266785
+      },
+      {
+        "state": "Live",
+        "file": "render_1.png",
+        "time_s": 12.124154,
+        "left_sole_mm": -0.2263188362121582,
+        "right_sole_mm": -0.0007338821887969971,
+        "left_upper_to_down_deg": 29.31859016418457,
+        "right_upper_to_down_deg": 33.25788116455078,
+        "left_elbow_deg": 22.608816146850586,
+        "right_elbow_deg": 28.152114868164062,
+        "left_upper_forearm_ratio": 1.0710891485214233,
+        "right_upper_forearm_ratio": 0.9996864199638367
+      },
+      {
+        "state": "Live",
+        "file": "render_2.png",
+        "time_s": 13.465465,
+        "left_sole_mm": 2.5269594192504883,
+        "right_sole_mm": 0.8084997534751892,
+        "left_upper_to_down_deg": 32.643089294433594,
+        "right_upper_to_down_deg": 36.12028884887695,
+        "left_elbow_deg": 20.233928680419922,
+        "right_elbow_deg": 24.885610580444336,
+        "left_upper_forearm_ratio": 1.0710891485214233,
+        "right_upper_forearm_ratio": 0.9996856451034546
+      },
+      {
+        "state": "FallbackLocal",
+        "file": "render_3.png",
+        "time_s": 16.5510746,
+        "left_sole_mm": -0.25749579071998596,
+        "right_sole_mm": 0.18027424812316895,
+        "left_upper_to_down_deg": 30.387371063232422,
+        "right_upper_to_down_deg": 32.090126037597656,
+        "left_elbow_deg": 21.543182373046875,
+        "right_elbow_deg": 28.15646743774414,
+        "left_upper_forearm_ratio": 1.0710902214050293,
+        "right_upper_forearm_ratio": 0.9996864199638367
+      },
+      {
+        "state": "Live",
+        "file": "render_4.png",
+        "time_s": 20.2013387,
+        "left_sole_mm": -0.2542920410633087,
+        "right_sole_mm": 0.7698386907577515,
+        "left_upper_to_down_deg": 33.25596237182617,
+        "right_upper_to_down_deg": 32.805904388427734,
+        "left_elbow_deg": 19.122520446777344,
+        "right_elbow_deg": 25.0081729888916,
+        "left_upper_forearm_ratio": 1.0710910558700562,
+        "right_upper_forearm_ratio": 0.999686062335968
+      },
+      {
+        "state": "Live",
+        "file": "render_5.png",
+        "time_s": 26.125940999999997,
+        "left_sole_mm": -0.5921181440353394,
+        "right_sole_mm": 0.9002611041069031,
+        "left_upper_to_down_deg": 33.14741516113281,
+        "right_upper_to_down_deg": 31.83011245727539,
+        "left_elbow_deg": 20.583494186401367,
+        "right_elbow_deg": 28.613731384277344,
+        "left_upper_forearm_ratio": 1.071088433265686,
+        "right_upper_forearm_ratio": 0.9996859431266785
+      },
+      {
+        "state": "Live",
+        "file": "render_6.png",
+        "time_s": 27.56502,
+        "left_sole_mm": -0.6783101558685303,
+        "right_sole_mm": 0.5741380453109741,
+        "left_upper_to_down_deg": 39.24244689941406,
+        "right_upper_to_down_deg": 43.49834060668945,
+        "left_elbow_deg": 4.585864067077637,
+        "right_elbow_deg": 29.282657623291016,
+        "left_upper_forearm_ratio": 1.0710904598236084,
+        "right_upper_forearm_ratio": 0.9996863603591919
+      },
+      {
+        "state": "Live",
+        "file": "render_7.png",
+        "time_s": 29.050805,
+        "left_sole_mm": -0.7668193578720093,
+        "right_sole_mm": -0.34748202562332153,
+        "left_upper_to_down_deg": 30.256380081176758,
+        "right_upper_to_down_deg": 30.372676849365234,
+        "left_elbow_deg": 21.139183044433594,
+        "right_elbow_deg": 26.997465133666992,
+        "left_upper_forearm_ratio": 1.071089267730713,
+        "right_upper_forearm_ratio": 0.9996866583824158
+      }
+    ]
+  },
+  "pose_drop_pct": 0.0,
+  "pose_frames": 2340,
+  "backend_processes_gone": true,
+  "publishers": [
+    {
+      "case": "feet_only",
+      "crashed_at_s": 16.0,
+      "frames": 8000,
+      "published_frames": 960,
+      "action_dim": 41,
+      "peak_tau_nm": 51.273237937844826,
+      "min_foot_n": 113.19245205760784,
+      "peak_foot_slip_mm_s": 9.923929968492544,
+      "qp_failures": 0
+    },
+    {
+      "case": "feet_only",
+      "map_name": "Local\\FuXuanDesktop_2d689fd2043c410fa699686eac3c00f2_2",
+      "epoch_initial": 2,
+      "epoch_final": 2,
+      "realtime_paced": true,
+      "desktop_phase_s": 16.594,
+      "pub_hz_target": 60.0,
+      "wall_s": 23.0000694,
+      "elapsed_s": 23.0000704,
+      "cpu_s": 9.609375,
+      "physics_steps": 11500,
+      "policy_steps": 1150,
+      "published_frames": 1381,
+      "action_dim": 41,
+      "pub_interval_mean_ms": 16.662977608695655,
+      "pub_interval_p99_ms": 16.742673,
+      "qp_failures": 0,
+      "tail_pass": 501,
+      "peak_tau_nm": 43.983555845498444,
+      "min_foot_n": 116.58112925858231,
+      "peak_foot_slip_mm_s": 7.031311924749138,
+      "passed": true
+    }
+  ],
+  "crossfade": {
+    "12": {
+      "switch_frame_deg_before": 1.6259315058933663,
+      "switch_frame_deg_after": 0.27893501017274835,
+      "crossfade_window_peak_deg": 1.8824040104167963
+    },
+    "24": {
+      "switch_frame_deg_before": 0.15966055152386752,
+      "switch_frame_deg_after": 0.15966055152386752,
+      "crossfade_window_peak_deg": 3.995201410443679
+    }
+  },
+  "fast_rtf": [
+    0.4005844,
+    0.4223977666666667,
+    0.32391396666666666
+  ],
+  "compositor": [
+    {
+      "fixture_corners": 4,
+      "model_samples": 526,
+      "captured": true,
+      "frame": 0
+    },
+    {
+      "fixture_corners": 4,
+      "model_samples": 478,
+      "captured": true,
+      "frame": 1
+    },
+    {
+      "fixture_corners": 4,
+      "model_samples": 511,
+      "captured": true,
+      "frame": 2
+    },
+    {
+      "fixture_corners": 4,
+      "model_samples": 485,
+      "captured": true,
+      "frame": 3
+    },
+    {
+      "fixture_corners": 4,
+      "model_samples": 521,
+      "captured": true,
+      "frame": 4
+    },
+    {
+      "fixture_corners": 4,
+      "model_samples": 507,
+      "captured": true,
+      "frame": 5
+    },
+    {
+      "fixture_corners": 4,
+      "model_samples": 504,
+      "captured": true,
+      "frame": 6
+    },
+    {
+      "fixture_corners": 4,
+      "model_samples": 491,
+      "captured": true,
+      "frame": 7
+    }
+  ],
+  "weight_sha256": "d35a935f74baeebb6cf37c4b84eb2602d96f97cb8ac08f252094180e5a7544f2",
+  "plant_sha256": "5876184a2a9d3266d50587e5ed2f043d4395e18ef0b81c026edc5c640c6edfc3"
+}

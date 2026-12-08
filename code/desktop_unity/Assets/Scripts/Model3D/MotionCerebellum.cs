@@ -59,6 +59,7 @@ public sealed class MotionCerebellum : IPoseSource, IDisposable
 
     internal void BindDesktopChunks(DesktopActionChunks chunks) => _chunks = chunks;
     internal void SetDiagnosticPose(IPoseSource provider) => _diagnostic = provider;
+    internal Func<PoseFrame, Action<PoseFrame>, bool> L2RealtimeWriter { get; set; }
 
     // A response occupies eyes/head and the posture's upper-body expression. Its support and enter phase stay active.
     public void SetPostureGoal(CompanionActivity? goal, bool responding, bool canEnter, bool accent, float dt,
@@ -209,8 +210,11 @@ public sealed class MotionCerebellum : IPoseSource, IDisposable
         if (_diagnostic != null) { _diagnostic.WritePose(frame); return; }
         if (MaintainsPosture) { _posture.WritePose(frame); return; }
         if (_chunks?.HasPose == true) { _chunks.WritePose(frame); return; }
-        if (UsesLocomotion) _locomotion.WritePose(frame);
-        else _fallback?.WritePose(frame);
+        Action<PoseFrame> localWriter = UsesLocomotion
+            ? (Action<PoseFrame>)_locomotion.WritePose
+            : (f => _fallback?.WritePose(f));
+        if (L2RealtimeWriter != null && L2RealtimeWriter(frame, localWriter)) return;
+        localWriter(frame);
     }
 
     private void WritePhysicalPose(PoseFrame frame)

@@ -1,0 +1,436 @@
+{
+  "checks": {
+    "compositor": true,
+    "thirty_seconds": true,
+    "performance": true,
+    "restart": true,
+    "safety": true,
+    "crossfade": true,
+    "live_shutdown": true,
+    "hand_layer": true,
+    "real_mouse": true,
+    "taskbar_edge": true,
+    "visual_edge": true,
+    "window_edge": true,
+    "geometry": true,
+    "shared_memory_intact": true
+  },
+  "player": {
+    "asset": "Assets/Models/FuxuanOfficial/Resources/FuXuan_Official.prefab",
+    "device": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+    "renderer": "Direct3D11",
+    "final_state": "FallbackLocal",
+    "backend_error": "",
+    "backend_pids": [
+      46448,
+      46344
+    ],
+    "backend_exit_codes": [
+      137,
+      0
+    ],
+    "finger_bones": 30,
+    "display_count": 1,
+    "wrist_raw_max_deg": 38.50021743774414,
+    "wrist_limited_max_deg": 33.95698547363281,
+    "forearm_shared_max_deg": 0.09163085371255875,
+    "seconds": 44.0032505,
+    "fps": 61.90451771284487,
+    "poll_hz": 123.80903542568974,
+    "cpu_core_pct": 57.38212453191384,
+    "main_thread_core_pct": 36.076880275015135,
+    "stale_detect_ms": 85.1281,
+    "width": 960,
+    "height": 720,
+    "core_count": 32,
+    "frames": 5449,
+    "live_frames": 4806,
+    "verified_arm_writes": 5449,
+    "live_new_frames": 2340,
+    "safety_rejects": 0,
+    "eof_transitions": 1,
+    "stale_transitions": 1,
+    "cloth_nodes": 419,
+    "cloth_colliders": 52,
+    "cloth_links": 212,
+    "dropped_sequences": 0,
+    "torn_reads": 0,
+    "commit_gc_bytes": -1,
+    "peak_commit_gc_bytes": -1,
+    "rendered_frames": 2725,
+    "thread_gc_counter_verified": false,
+    "transparent_borderless": true,
+    "negative_monitor_geometry": true,
+    "root_vertical_offset_mm": -26.13465690612793,
+    "events": [
+      "0.013 BlendingIn initial_waiting",
+      "0.137 Live initial_waiting",
+      "16.071 BlendingOut stale(85.1ms>80ms)",
+      "16.426 FallbackLocal stale(85.1ms>80ms)",
+      "18.380 BlendingIn stale(85.1ms>80ms)",
+      "18.501 Live stale(85.1ms>80ms)",
+      "41.378 BlendingOut clean_eof",
+      "41.733 FallbackLocal clean_eof"
+    ],
+    "commit_ms": {
+      "count": 5449,
+      "p50": 0.3109,
+      "p99": 0.5392,
+      "max": 3.6542
+    },
+    "pose_latency_ms": {
+      "count": 2340,
+      "p50": 4.3317,
+      "p99": 8.3611,
+      "max": 14.2901
+    },
+    "frame_ms": {
+      "count": 2724,
+      "p50": 16.1323,
+      "p99": 16.5833,
+      "max": 32.191
+    },
+    "gpu_frame_ms": {
+      "count": 2725,
+      "p50": 0.552704,
+      "p99": 1.014016,
+      "max": 2.604544
+    },
+    "cloth_ms": {
+      "count": 2725,
+      "p50": 3.9641,
+      "p99": 5.4966,
+      "max": 8.9232
+    },
+    "frame_gc_bytes": {
+      "count": 0,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0
+    },
+    "visuals": [
+      {
+        "state": "Live",
+        "file": "render_0.png",
+        "time_s": 2.0089289,
+        "left_sole_mm": -0.12140348553657532,
+        "right_sole_mm": 0.0918172299861908,
+        "left_upper_to_down_deg": 28.94891357421875,
+        "right_upper_to_down_deg": 32.28700637817383,
+        "left_elbow_deg": 21.11962890625,
+        "right_elbow_deg": 26.855308532714844,
+        "left_upper_forearm_ratio": 1.071089506149292,
+        "right_upper_forearm_ratio": 0.9996863603591919
+      },
+      {
+        "state": "Live",
+        "file": "render_1.png",
+        "time_s": 12.1268599,
+        "left_sole_mm": -0.186234712600708,
+        "right_sole_mm": 0.0393502414226532,
+        "left_upper_to_down_deg": 29.318567276000977,
+        "right_upper_to_down_deg": 33.25786209106445,
+        "left_elbow_deg": 22.608806610107422,
+        "right_elbow_deg": 28.152101516723633,
+        "left_upper_forearm_ratio": 1.071089744567871,
+        "right_upper_forearm_ratio": 0.9996868371963501
+      },
+      {
+        "state": "Live",
+        "file": "render_2.png",
+        "time_s": 13.4541685,
+        "left_sole_mm": 2.5670435428619385,
+        "right_sole_mm": 0.8485838770866394,
+        "left_upper_to_down_deg": 32.643089294433594,
+        "right_upper_to_down_deg": 36.12028884887695,
+        "left_elbow_deg": 20.233928680419922,
+        "right_elbow_deg": 24.885601043701172,
+        "left_upper_forearm_ratio": 1.0710891485214233,
+        "right_upper_forearm_ratio": 0.9996850490570068
+      },
+      {
+        "state": "FallbackLocal",
+        "file": "render_3.png",
+        "time_s": 16.5553437,
+        "left_sole_mm": -0.21741166710853577,
+        "right_sole_mm": 0.22041797637939453,
+        "left_upper_to_down_deg": 30.387351989746094,
+        "right_upper_to_down_deg": 32.090118408203125,
+        "left_elbow_deg": 21.543153762817383,
+        "right_elbow_deg": 28.156450271606445,
+        "left_upper_forearm_ratio": 1.071090817451477,
+        "right_upper_forearm_ratio": 0.9996870756149292
+      },
+      {
+        "state": "Live",
+        "file": "render_4.png",
+        "time_s": 20.2030034,
+        "left_sole_mm": -0.18023140728473663,
+        "right_sole_mm": 0.6427001357078552,
+        "left_upper_to_down_deg": 34.39131546020508,
+        "right_upper_to_down_deg": 35.932559967041016,
+        "left_elbow_deg": 17.12699317932129,
+        "right_elbow_deg": 23.115341186523438,
+        "left_upper_forearm_ratio": 1.0710906982421875,
+        "right_upper_forearm_ratio": 0.9996861815452576
+      },
+      {
+        "state": "Live",
+        "file": "render_5.png",
+        "time_s": 26.1272445,
+        "left_sole_mm": -0.34985506534576416,
+        "right_sole_mm": 1.6404986381530762,
+        "left_upper_to_down_deg": 34.03688430786133,
+        "right_upper_to_down_deg": 35.641056060791016,
+        "left_elbow_deg": 21.697845458984375,
+        "right_elbow_deg": 37.42156219482422,
+        "left_upper_forearm_ratio": 1.071089267730713,
+        "right_upper_forearm_ratio": 0.9996849298477173
+      },
+      {
+        "state": "Live",
+        "file": "render_6.png",
+        "time_s": 27.550123,
+        "left_sole_mm": -0.6048176288604736,
+        "right_sole_mm": 1.1329631805419922,
+        "left_upper_to_down_deg": 39.62137985229492,
+        "right_upper_to_down_deg": 43.0289306640625,
+        "left_elbow_deg": 2.206643581390381,
+        "right_elbow_deg": 31.499401092529297,
+        "left_upper_forearm_ratio": 1.0710903406143188,
+        "right_upper_forearm_ratio": 0.9996858239173889
+      },
+      {
+        "state": "Live",
+        "file": "render_7.png",
+        "time_s": 29.054498,
+        "left_sole_mm": -1.3603399991989136,
+        "right_sole_mm": -1.0731313228607178,
+        "left_upper_to_down_deg": 31.215850830078125,
+        "right_upper_to_down_deg": 33.0428352355957,
+        "left_elbow_deg": 20.802581787109375,
+        "right_elbow_deg": 30.529706954956055,
+        "left_upper_forearm_ratio": 1.0710906982421875,
+        "right_upper_forearm_ratio": 0.9996868968009949
+      }
+    ]
+  },
+  "pose_drop_pct": 0.0,
+  "pose_frames": 2340,
+  "backend_processes_gone": true,
+  "publishers": [
+    {
+      "case": "feet_only",
+      "crashed_at_s": 16.0,
+      "frames": 8000,
+      "published_frames": 960,
+      "action_dim": 41,
+      "peak_tau_nm": 51.273237937844826,
+      "min_foot_n": 113.19245205760784,
+      "peak_foot_slip_mm_s": 9.923929968492544,
+      "qp_failures": 0
+    },
+    {
+      "case": "feet_only",
+      "map_name": "Local\\FuXuanDesktop_bee7bb64e1254ecfb7e627b1390b6a19_2",
+      "epoch_initial": 2,
+      "epoch_final": 2,
+      "realtime_paced": true,
+      "desktop_phase_s": 16.588,
+      "pub_hz_target": 60.0,
+      "wall_s": 23.0000878,
+      "elapsed_s": 23.0000894,
+      "cpu_s": 9.609375,
+      "physics_steps": 11500,
+      "policy_steps": 1150,
+      "published_frames": 1381,
+      "action_dim": 41,
+      "pub_interval_mean_ms": 16.66253992753623,
+      "pub_interval_p99_ms": 16.717678000000003,
+      "qp_failures": 0,
+      "tail_pass": 501,
+      "peak_tau_nm": 45.16720464389954,
+      "min_foot_n": 123.7227500732032,
+      "peak_foot_slip_mm_s": 7.283744613051614,
+      "passed": true
+    }
+  ],
+  "crossfade": {
+    "12": {
+      "switch_frame_deg_before": 1.6259315058933663,
+      "switch_frame_deg_after": 0.27893501017274835,
+      "crossfade_window_peak_deg": 1.8824040104167963
+    },
+    "24": {
+      "switch_frame_deg_before": 0.15966055152386752,
+      "switch_frame_deg_after": 0.15966055152386752,
+      "crossfade_window_peak_deg": 3.995201410443679
+    }
+  },
+  "fast_rtf": [
+    0.38469590000000004,
+    0.35464463333333335,
+    0.3814341666666667
+  ],
+  "compositor": [
+    {
+      "fixture_corners": 4,
+      "model_samples": 492,
+      "captured": true,
+      "frame": 0,
+      "visual_bottom_gap_px": 8
+    },
+    {
+      "fixture_corners": 4,
+      "model_samples": 444,
+      "captured": true,
+      "frame": 1,
+      "visual_bottom_gap_px": 9
+    },
+    {
+      "fixture_corners": 4,
+      "model_samples": 459,
+      "captured": true,
+      "frame": 2,
+      "visual_bottom_gap_px": 9
+    },
+    {
+      "fixture_corners": 4,
+      "model_samples": 444,
+      "captured": true,
+      "frame": 3,
+      "visual_bottom_gap_px": 8
+    },
+    {
+      "fixture_corners": 4,
+      "model_samples": 501,
+      "captured": true,
+      "frame": 4,
+      "visual_bottom_gap_px": 9
+    },
+    {
+      "fixture_corners": 4,
+      "model_samples": 473,
+      "captured": true,
+      "frame": 5,
+      "visual_bottom_gap_px": 9
+    },
+    {
+      "fixture_corners": 4,
+      "model_samples": 449,
+      "captured": true,
+      "frame": 6,
+      "visual_bottom_gap_px": 9
+    },
+    {
+      "fixture_corners": 4,
+      "model_samples": 468,
+      "captured": true,
+      "frame": 7,
+      "visual_bottom_gap_px": 8
+    }
+  ],
+  "weight_sha256": "d35a935f74baeebb6cf37c4b84eb2602d96f97cb8ac08f252094180e5a7544f2",
+  "plant_sha256": "5876184a2a9d3266d50587e5ed2f043d4395e18ef0b81c026edc5c640c6edfc3",
+  "native_input": {
+    "down": 2,
+    "up": 2,
+    "drag_max_px": 96,
+    "requested_drag_px": 96,
+    "transparent_click": true
+  },
+  "native_placement": {
+    "display_count": 1,
+    "window_edge_ok": true,
+    "movement_px": -132,
+    "first": {
+      "window": {
+        "left": 1430,
+        "top": 576,
+        "right": 2390,
+        "bottom": 1296
+      },
+      "work": {
+        "left": 0,
+        "top": 0,
+        "right": 2560,
+        "bottom": 1528
+      },
+      "monitor": {
+        "left": 0,
+        "top": 0,
+        "right": 2560,
+        "bottom": 1600
+      },
+      "anchor": {
+        "left": 1550,
+        "top": 1296,
+        "right": 2390,
+        "bottom": 1408
+      },
+      "window_anchor": true,
+      "taskbar_edge": false,
+      "monitor_count": 1
+    },
+    "moved": {
+      "window": {
+        "left": 1298,
+        "top": 576,
+        "right": 2258,
+        "bottom": 1296
+      },
+      "work": {
+        "left": 0,
+        "top": 0,
+        "right": 2560,
+        "bottom": 1528
+      },
+      "monitor": {
+        "left": 0,
+        "top": 0,
+        "right": 2560,
+        "bottom": 1600
+      },
+      "anchor": {
+        "left": 1418,
+        "top": 1296,
+        "right": 2258,
+        "bottom": 1408
+      },
+      "window_anchor": true,
+      "taskbar_edge": false,
+      "monitor_count": 1
+    },
+    "second_monitor": null,
+    "physical_monitor_switch": null
+  },
+  "taskbar_placement": {
+    "window": {
+      "left": 1588,
+      "top": 808,
+      "right": 2548,
+      "bottom": 1528
+    },
+    "work": {
+      "left": 0,
+      "top": 0,
+      "right": 2560,
+      "bottom": 1528
+    },
+    "monitor": {
+      "left": 0,
+      "top": 0,
+      "right": 2560,
+      "bottom": 1600
+    },
+    "anchor": {
+      "left": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0
+    },
+    "window_anchor": false,
+    "taskbar_edge": true,
+    "monitor_count": 1
+  }
+}
