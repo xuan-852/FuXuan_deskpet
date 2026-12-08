@@ -392,6 +392,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             _motionSynergy = _modelRoot.AddComponent<MotionSynergyLayer>();
             _motionSynergy.Initialize(_modelRoot.transform, _proceduralMotion.LocalCharacterForward, _motion, _lookBackBenchmark);
             _bodyPoseCommit.RegisterLayer(_motionSynergy);
+            InitializeL2Realtime();
         }
         _loaded = true;
         ApplyVisualProfile(FuXuanVisualProfile.LoadOrDefault(out bool loadedProfile, out _), rebuildRt: false);
@@ -543,6 +544,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             (_motionDirector?.IsPlayingAction ?? false);
         bool vigorous = _pet.isDragging || !_pet.onGround || _m1LandingDemo != null;
         bool bodyBusy = vigorous || walking || interacting || RuleTravel || (_brainActive && !_brain.Source.Settled) || _debugYawOffsetDeg.HasValue ||
+            IsL2RealtimeDrivingBody ||
             (_m12Locomotion != null && !_m12Locomotion.Finished) ||
             (_proceduralMotion != null && _proceduralMotion.enabled && _proceduralMotion.HasMicroLifeBodyMotion);
         MicroLifeOccupancy occupancy = MicroLifeOccupancy.Free;
@@ -679,7 +681,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
                 FinishM1LandingProbe();
             }
         }
-        else if (_brainActive)
+        else if (_brainActive || IsL2RealtimeDrivingBody)
         {
             _modelRoot.transform.SetPositionAndRotation(isolatedWorldOrigin + Vector3.up * _motion.GroundOffset,
                 Quaternion.Euler(0f, _smoothYaw, 0f));
@@ -689,6 +691,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             _modelRoot.transform.position = isolatedWorldOrigin + worldRootXZ + Vector3.up * bounceM;
             _modelRoot.transform.rotation = Quaternion.Euler(0f, _smoothYaw, 0f);
         }
+        UpdateL2Realtime(isWalking);
         _modelRoot.transform.localScale = Vector3.one;
 
         // 局部叠加相机尺寸：舞蹈/动作期间适当放宽左右边距，防止宽展挥手、踢腿与长飘带被 RT 裁切
@@ -1094,6 +1097,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         CancelNeuralLoad();
         _neuralSource?.Dispose();
         if (_desktopGrab) EndDesktopGrab();
+        DisposeL2Realtime();
         _motion?.Dispose();
         _desktopActions?.Dispose();
         _m0GrabProbe?.Dispose();
