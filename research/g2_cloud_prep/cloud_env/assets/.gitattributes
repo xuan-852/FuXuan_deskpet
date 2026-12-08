@@ -1,0 +1,2 @@
+# Preserve the frozen Plant's original bytes on every platform.
+smpl_humanoid.xml -text !eol whitespace=cr-at-eol
