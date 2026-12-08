@@ -93,6 +93,9 @@ def main():
     data_count=first["published_frames"]+second["published_frames"]-1
     loss=100.*(data_count-player["live_new_frames"])/data_count
     compositor=read(out/"compositor.json")
+    native_input=read(out/"native-input.json")
+    native_placement=read(out/"native-placement.json")
+    taskbar=read(out/"placement.json")
     assert sha256(weights.read_bytes()).hexdigest()==expected
     assert sha256(plant.read_bytes()).hexdigest()==plant_sha
     crossfade=transition_report(policy)
@@ -108,10 +111,19 @@ def main():
             and first["min_foot_n"]>=25. and first["peak_foot_slip_mm_s"]<=50.,
         crossfade=all(r["switch_frame_deg_after"]<=r["switch_frame_deg_before"]+.15 for r in crossfade.values()),
         live_shutdown=shutdown,
+        hand_layer=player["finger_bones"]>=20 and player["wrist_limited_max_deg"]<=42.,
+        real_mouse=native_input["transparent_click"] and native_input["down"]==native_input["up"]==2
+            and native_input["drag_max_px"]>=90,
+        taskbar_edge=taskbar["taskbar_edge"] and taskbar["window"]["bottom"]==taskbar["work"]["bottom"],
+        visual_edge=all(0 < shot["visual_bottom_gap_px"] <= 24 for shot in compositor),
+        window_edge=native_placement["window_edge_ok"],
+        geometry=player["negative_monitor_geometry"],
+        shared_memory_intact=player["torn_reads"]==0,
     )
     report=dict(checks=checks,player=player,pose_drop_pct=loss,pose_frames=data_count,
                 backend_processes_gone=gone,publishers=[first,second],crossfade=crossfade,
-                fast_rtf=[r["rtf"] for r in timings],compositor=compositor,weight_sha256=expected,plant_sha256=plant_sha)
+                fast_rtf=[r["rtf"] for r in timings],compositor=compositor,weight_sha256=expected,plant_sha256=plant_sha,
+                native_input=native_input,native_placement=native_placement,taskbar_placement=taskbar)
     (out/"desktop_report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
     print(checks,flush=True)
     if not all(checks.values()):

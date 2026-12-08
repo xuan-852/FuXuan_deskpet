@@ -21,8 +21,14 @@ public sealed class RenderedBridgePlayer : MonoBehaviour
     private Poc.SharedMemoryPoseSource _source;
     private FrozenStandingFallback _fallback;
     private OfficialRetarget _retarget;
+    private RelaxedHandLayer _hands;
     private DesktopPoseBackend _backend;
     private bool _desktop,_windowReady,_awaitingBackend,_firstPose;
+    private bool _taskbarEdge;
+    private IntPtr _anchorWindow;
+    private double _nextPlacement;
+    private DesktopOverlayWindow.Placement _placement;
+    private int _windowWidth,_windowHeight;
     private double _nextBackendPoll;
     private DesktopOverlayWindow.Rect _window;
     private Process _process;
@@ -71,6 +77,10 @@ public sealed class RenderedBridgePlayer : MonoBehaviour
         _duration = double.Parse(Arg("--duration-s"), CultureInfo.InvariantCulture);
         var args=Environment.GetCommandLineArgs();
         _desktop=Array.IndexOf(args,"--desktop")>=0;
+        _taskbarEdge=Array.IndexOf(args,"--taskbar-edge")>=0;
+        if(long.TryParse(Arg("--anchor-hwnd"),out long anchor)) _anchorWindow=new IntPtr(anchor);
+        _windowWidth=Screen.width;
+        _windowHeight=Screen.height;
         int capture=Array.IndexOf(args,"--capture-times");
         if (capture>=0 && capture+1<args.Length)
             _captures=Array.ConvertAll(args[capture+1].Split(','),
@@ -98,6 +108,11 @@ public sealed class RenderedBridgePlayer : MonoBehaviour
             StaleTimeoutMs=80, BlendOutDurationMs=350, UseExactJointAxes=true,
         };
         Commit.Initialize(Animator);
+        if (_desktop && Array.IndexOf(args,"--raw-hands")<0)
+        {
+            _hands=new RelaxedHandLayer(Animator);
+            Commit.RegisterLayer(_hands);
+        }
         Commit.enabled=false;
         Animator.enabled=false;
         Spring.GroundHeight=Floor.position.y;
@@ -127,6 +142,17 @@ public sealed class RenderedBridgePlayer : MonoBehaviour
             _windowReady=true;
             File.WriteAllText(Path.Combine(_evidence,"window.json"),JsonUtility.ToJson(_window));
         }
+        if (_windowReady && time>=_nextPlacement)
+        {
+            _nextPlacement=time+.25;
+            if (DesktopOverlayWindow.Place(_windowWidth,_windowHeight,_anchorWindow,_taskbarEdge,out var placement)
+                && (_placement.monitor_count==0 || !DesktopOverlayWindow.Same(_placement.window,placement.window)))
+            {
+                _placement=placement;
+                File.WriteAllText(Path.Combine(_evidence,"window.json"),JsonUtility.ToJson(placement.window));
+                File.WriteAllText(Path.Combine(_evidence,"placement.json"),JsonUtility.ToJson(placement));
+            }
+        }
         if (_backend==null || time<_nextBackendPoll) return;
         _nextBackendPoll=time+.10;
         if (_backend.Poll(time,_source.State==Poc.BridgeConsumerState.FallbackLocal))
@@ -152,6 +178,14 @@ public sealed class RenderedBridgePlayer : MonoBehaviour
         Vector3 center = new Vector3(bounds.center.x, Floor.position.y+size*.48f,bounds.center.z);
         ProbeCamera.transform.position=center+new Vector3(.40f,.17f,2.6f)*size;
         ProbeCamera.transform.LookAt(center);
+        if (_desktop && (_taskbarEdge || _anchorWindow!=IntPtr.Zero))
+        {
+            // Align the visible stage floor to the viewport edge without changing
+            // visual sole calibration, rigid-body coordinates, or the desktop plane.
+            var projected=ProbeCamera.WorldToViewportPoint(new Vector3(bounds.center.x,Floor.position.y,bounds.center.z));
+            float lift=(projected.y-.018f)*2f*ProbeCamera.orthographicSize;
+            ProbeCamera.transform.position+=lift*ProbeCamera.transform.up;
+        }
     }
 
     private void LateUpdate()
@@ -297,6 +331,12 @@ public sealed class RenderedBridgePlayer : MonoBehaviour
             transparent_borderless=_windowReady,
             backend_pids=_backend?.Pids.ToArray(),backend_exit_codes=_backend?.Exits.ToArray(),
             backend_error=_backend?.LastError,
+            finger_bones=_hands?.FingerBones ?? 0,
+            wrist_raw_max_deg=_hands?.MaxRawSwing ?? 0,
+            wrist_limited_max_deg=_hands?.MaxFinalSwing ?? 0,
+            forearm_shared_max_deg=_hands?.MaxSharedTwist ?? 0,
+            display_count=_placement.monitor_count,
+            negative_monitor_geometry=DesktopOverlayWindow.CheckNegativeMonitorGeometry(),
         };
         File.WriteAllText(_output,JsonUtility.ToJson(report,true));
         Application.Quit(0);
@@ -347,12 +387,14 @@ public sealed class RenderedBridgePlayer : MonoBehaviour
         public string asset,device,renderer,final_state;
         public string backend_error;
         public int[] backend_pids,backend_exit_codes;
+        public int finger_bones,display_count;
+        public float wrist_raw_max_deg,wrist_limited_max_deg,forearm_shared_max_deg;
         public double seconds,fps,poll_hz,cpu_core_pct,main_thread_core_pct,stale_detect_ms;
         public int width,height,core_count,frames,live_frames,verified_arm_writes,live_new_frames,safety_rejects,
             eof_transitions,stale_transitions,cloth_nodes,cloth_colliders,cloth_links;
         public long dropped_sequences,torn_reads,commit_gc_bytes,peak_commit_gc_bytes;
         public int rendered_frames;
-        public bool thread_gc_counter_verified,transparent_borderless;
+        public bool thread_gc_counter_verified,transparent_borderless,negative_monitor_geometry;
         public float root_vertical_offset_mm;
         public string[] events;
         public Distribution commit_ms,pose_latency_ms,frame_ms,gpu_frame_ms,cloth_ms,frame_gc_bytes;
