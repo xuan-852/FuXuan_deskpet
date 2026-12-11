@@ -97,3 +97,16 @@ Python 脚本 → 桥接端点（curl 验证）→ OpenClawBridge.cs 方法 → 
 > AI 铁则：写完代码必须更新直接受影响的 md 文档，且**必须等测试通过后再写**（文档只记录已验证的代码真相）。交付前按本次新增 `git diff --name-only` 识别受影响模块；只同步直接受影响且已验证的 truth/module 文档。`docs/README.md` 仅在路径、角色或导航变化时同步；根 README、冻结路线图和旧任务清单不再默认同步。测试/构建被阻断时只能标记“未验证”。
 
 > 新增模块时：在 `docs/modules/` 建文档（套用四要素模板，见 `docs/README.md` 第二节）→ 更新 `docs/README.md` 1.2 表 → 更新本文件模块表。
+
+## 防乱与省额度规约（2026-12-11 收拢后生效）
+1. 所有新开发必须基于主仓 `D:\Unity\projects\Desktop_per_pro` 开 Git 分支；禁止原地复制目录，禁止新建未清理的 worktree（用完立即 `git worktree remove` + `prune`）。
+2. 禁止扫描、遍历、索引 `E:\_FuXuan_Archive\`（纯历史归档，含 worktree 抢救数据）。
+3. 查日志/进度禁止读取全量文件，必须用 `tail -n 30`（PowerShell: `Get-Content -Tail 30`）或脚本提炼摘要。
+4. 提交前只暂存源码/配置/文档/.meta；禁止提交 >5MB 文件及 .jsonl/.pt/.npz/.mp4/.dll/Library/Temp/Logs。
+5. 训练进行中的 `E:\codex-formal-l2\FuXuan-MjWarp-Base\` 与 `D:\DesktopPetData\` 禁止触碰。
+## 产物落点与收尾（2026-12-11 起强制）
+1. 临时产物/证据/截图/日志只能写入 `E:\FuXuanLab\scratch\<YYYYMMDD>-<任务>\`，且目录内必须有 `MANIFEST.json`（owner/task/created/expires，默认 7 天）；禁止在其他位置新建目录。
+2. 需长期保留的大文件放 `E:\_FuXuan_Archive\`；代码只进主仓 Git 分支。
+3. 任务结束前必须：`git worktree remove` + `git worktree prune` 自己建的 worktree，删除自己建的临时目录，并在最终汇报中列出新增目录路径与大小。
+4. 移动/归档目录前先检查同名（Windows 大小写不敏感，`Fuxuan` 与 `FuXuan` 相同）冲突与占用进程；失败时禁止重试覆盖。
+5. `scripts/maintenance/scratch_cleanup.py` 每日自动清理过期 scratch；AI 只能提议删除其他目录，不得自行批量删除。
