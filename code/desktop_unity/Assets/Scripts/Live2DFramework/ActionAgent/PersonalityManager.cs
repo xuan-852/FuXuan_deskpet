@@ -72,7 +72,11 @@ public class PersonalityManager : MonoBehaviour
     private Queue<bool> _recentToolResults = new Queue<bool>();
     private const int TOOL_HISTORY_SIZE = 10;
 
-    private string FilePath => Path.Combine(DataPathConfig.DataRoot, "pet_personality.json");
+    private string _activeCharacterId = CharacterPackLoader.DefaultPackId;
+    private int _activeCharacterEpoch = 0;
+
+    private string FilePath => DataPathConfig.ResolveCharacterDataFile("pet_personality.json", _activeCharacterId, forWrite: false);
+    private string WriteFilePath => DataPathConfig.ResolveCharacterDataFile("pet_personality.json", _activeCharacterId, forWrite: true);
 
     void Awake()
     {
@@ -83,6 +87,31 @@ public class PersonalityManager : MonoBehaviour
         }
         Instance = this;
         DontDestroyOnLoad(gameObject);
+        _activeCharacterId = CharacterPackLoader.Shared.ActivePackId;
+        _activeCharacterEpoch = CharacterPackLoader.Shared.CharacterEpoch;
+        CharacterPackLoader.Shared.OnCharacterSwitched += HandleCharacterSwitched;
+        Load();
+    }
+
+    private void OnDestroy()
+    {
+        if (CharacterPackLoader.Shared != null)
+            CharacterPackLoader.Shared.OnCharacterSwitched -= HandleCharacterSwitched;
+    }
+
+    private void HandleCharacterSwitched(object sender, CharacterSwitchEventArgs e)
+    {
+        if (e == null) return;
+        ReloadForCharacter(e.ActivePackId, e.CharacterEpoch);
+    }
+
+    /// <summary>切换角色时隔离并重载当前角色的人格演化文件。</summary>
+    public void ReloadForCharacter(string packId, int characterEpoch)
+    {
+        _activeCharacterId = string.IsNullOrWhiteSpace(packId) ? CharacterPackLoader.DefaultPackId : packId;
+        _activeCharacterEpoch = characterEpoch;
+        _data = new PersonalityData();
+        _recentToolResults.Clear();
         Load();
     }
 
@@ -407,8 +436,11 @@ public class PersonalityManager : MonoBehaviour
     {
         try
         {
+            string targetPath = WriteFilePath;
+            string dir = Path.GetDirectoryName(targetPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             string json = JsonUtility.ToJson(_data, prettyPrint: true);
-            File.WriteAllText(FilePath, json);
+            File.WriteAllText(targetPath, json);
         }
         catch (Exception e)
         {

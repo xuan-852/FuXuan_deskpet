@@ -121,6 +121,8 @@ async function startBridge(mode) {
     fs.writeFileSync(path.join(bridgeDir, 'package.json'), JSON.stringify({ type: 'module' }));
     fs.copyFileSync(BRIDGE_SOURCE, bridgePath);
     fs.copyFileSync(path.join(path.dirname(BRIDGE_SOURCE), 'phase2-authority.mjs'), path.join(bridgeDir, 'phase2-authority.mjs'));
+    fs.copyFileSync(path.join(path.dirname(BRIDGE_SOURCE), 'bridge-storage.mjs'), path.join(bridgeDir, 'bridge-storage.mjs'));
+    fs.copyFileSync(path.join(path.dirname(BRIDGE_SOURCE), 'character-pack-registry.mjs'), path.join(bridgeDir, 'character-pack-registry.mjs'));
     const port = 19000 + Math.floor(Math.random() * 1000);
     const child = spawn(process.execPath, [bridgePath], {
         cwd: ROOT,

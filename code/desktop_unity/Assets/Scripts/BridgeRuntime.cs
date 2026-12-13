@@ -114,8 +114,28 @@ public sealed class BridgeRuntime : MonoBehaviour
         string instance = value.Value<string>("instanceId");
         JObject control = value["control"] as JObject;
         if (string.IsNullOrEmpty(instance) || control?.Value<long?>("epoch") == null) return false;
+
+        string bridgeCharId = value.Value<string>("activeCharacterId");
+        int bridgeCharEpoch = value.Value<int?>("characterEpoch") ?? 0;
+        bool charSwitched = false;
+        if (!string.IsNullOrWhiteSpace(bridgeCharId))
+        {
+            var loader = CharacterPackLoader.Shared;
+            bool charMismatch = !string.Equals(loader.ActivePackId, bridgeCharId, StringComparison.OrdinalIgnoreCase);
+            bool epochAhead = bridgeCharEpoch > loader.CharacterEpoch;
+            if (charMismatch || epochAhead)
+            {
+                InterruptTurn();
+                ToolConfirmManager.CancelPending();
+                loader.SyncFromBridge(bridgeCharId, bridgeCharEpoch);
+                _chat?.ResetSessionForCharacterSwitch(loader.ActivePackId, loader.CharacterEpoch);
+                FindObjectOfType<Model3DRenderer>()?.ApplyCharacterAdaptation(loader.ActiveEntry, loader.CharacterEpoch);
+                charSwitched = true;
+            }
+        }
+
         long epoch = control.Value<long>("epoch");
-        if (_instanceId == instance && epoch <= _epoch) return epoch == _epoch;
+        if (_instanceId == instance && epoch <= _epoch && !charSwitched) return epoch == _epoch;
 
         long previous = _epoch;
         _epoch = epoch;
@@ -124,10 +144,11 @@ public sealed class BridgeRuntime : MonoBehaviour
         InterruptTurn();
 
         string reason = control.Value<string>("reason");
-        if (control.Value<string>("origin") != "unity" || reason == "user_message")
+        if (reason == "character_switch" || (control.Value<string>("origin") != "unity" || reason == "user_message"))
         {
             var renderer = FindObjectOfType<Model3DRenderer>();
-            renderer?.ApplyBridgeInterruption(reason);
+            if (reason != "character_switch" || !charSwitched)
+                renderer?.ApplyBridgeInterruption(reason);
         }
         return true;
     }

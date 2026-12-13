@@ -15,6 +15,7 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 import validate_character_pack as vcp  # noqa: E402
+import package_mmd_pack as pmp  # noqa: E402
 
 
 class CharacterPackValidatorTests(unittest.TestCase):
@@ -112,6 +113,10 @@ class CharacterPackValidatorTests(unittest.TestCase):
     def test_cli_exit_code_on_templates(self) -> None:
         rc = vcp.main([str(REPO_ROOT / "characters/templates")])
         self.assertEqual(rc, 0)
+
+    def test_inspect_rejects_non_pmx_header(self) -> None:
+        with self.assertRaises(ValueError):
+            pmp.inspect_pmx_bytes(b"NOT_A_PMX_BINARY")
 
 
 if __name__ == "__main__":

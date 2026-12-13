@@ -23,7 +23,8 @@ async function run() {
     const bridgePath = path.join(temporary, 'openclaw_bridge.mjs');
     fs.copyFileSync(path.join(root, 'code/desktop_unity/openclaw_bridge.js'), bridgePath);
     fs.copyFileSync(path.join(root, 'code/desktop_unity/phase2-authority.mjs'), path.join(temporary, 'phase2-authority.mjs'));
-    fs.copyFileSync(path.join(root, 'code/desktop_unity/character-pack-store.mjs'), path.join(temporary, 'character-pack-store.mjs'));
+    fs.copyFileSync(path.join(root, 'code/desktop_unity/bridge-storage.mjs'), path.join(temporary, 'bridge-storage.mjs'));
+    fs.copyFileSync(path.join(root, 'code/desktop_unity/character-pack-registry.mjs'), path.join(temporary, 'character-pack-registry.mjs'));
     const dataRoot = path.join(temporary, 'data');
     const gateway = path.join(temporary, 'gateway');
     fs.mkdirSync(dataRoot);

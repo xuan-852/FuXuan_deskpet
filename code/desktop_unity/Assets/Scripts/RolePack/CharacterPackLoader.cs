@@ -155,7 +155,41 @@ public sealed class CharacterPackLoader
         return _discovered.Values.ToList();
     }
 
+    public void SyncFromBridge(string packId, int bridgeEpoch)
+    {
+        string target = string.IsNullOrWhiteSpace(packId) ? DefaultPackId : packId.Trim();
+        if (!_discovered.TryGetValue(target, out CharacterPackEntry candidate) || !candidate.IsValid)
+            DiscoverPacks();
+
+        if (string.Equals(ActivePackId, target, StringComparison.OrdinalIgnoreCase))
+        {
+            if (bridgeEpoch > CharacterEpoch)
+            {
+                string prevSame = ActivePackId;
+                CharacterEpoch = bridgeEpoch;
+                OnCharacterSwitched?.Invoke(this, new CharacterSwitchEventArgs
+                {
+                    PreviousPackId = prevSame,
+                    ActivePackId = ActivePackId,
+                    CharacterEpoch = CharacterEpoch,
+                    UsedFallback = ActiveEntry?.IsBuiltinFallback ?? false,
+                    Reason = "bridge_epoch_sync",
+                    ActiveEntry = ActiveEntry,
+                });
+            }
+            return;
+        }
+
+        if (!TrySwitchCharacterInternal(target, "bridge_sync", bridgeEpoch, out _, persist: false))
+            FallbackToBuiltin("bridge_sync_fallback");
+    }
+
     public bool TrySwitchCharacter(string packId, string reason, out CharacterPackEntry active, bool persist = true)
+    {
+        return TrySwitchCharacterInternal(packId, reason, null, out active, persist);
+    }
+
+    private bool TrySwitchCharacterInternal(string packId, string reason, int? minEpoch, out CharacterPackEntry active, bool persist)
     {
         active = ActiveEntry;
         if (string.IsNullOrWhiteSpace(packId) || !PackIdRegex.IsMatch(packId))
@@ -171,7 +205,7 @@ public sealed class CharacterPackLoader
         string prev = ActivePackId;
         ActivePackId = candidate.PackId;
         ActiveEntry = candidate;
-        CharacterEpoch++;
+        CharacterEpoch = minEpoch.HasValue && minEpoch.Value > CharacterEpoch ? minEpoch.Value : (CharacterEpoch + 1);
         active = candidate;
 
         if (persist) PersistActivePackId(ActivePackId);
@@ -186,6 +220,139 @@ public sealed class CharacterPackLoader
             ActiveEntry = candidate,
         });
         return true;
+    }
+
+    public CharacterPackEntry ImportPackFromDirectory(
+        string sourceDir,
+        bool strictAssets,
+        out List<string> errors,
+        bool simulateFailAfterBackup = false)
+    {
+        errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(sourceDir) || !Directory.Exists(sourceDir))
+        {
+            errors.Add("import: source directory not found");
+            return null;
+        }
+
+        string srcManifestPath = Path.Combine(sourceDir, "character.json");
+        CharacterPackEntry validated = ValidateManifestFile(srcManifestPath, strictAssets);
+        if (!validated.IsValid || validated.Manifest == null)
+        {
+            errors.AddRange(validated.Errors);
+            return null;
+        }
+
+        string packId = validated.PackId;
+        string charactersRoot = Path.Combine(_dataRoot, "Characters");
+        Directory.CreateDirectory(charactersRoot);
+        string destDir = Path.Combine(charactersRoot, packId);
+        string stagingDir = Path.Combine(charactersRoot, packId + ".staging_" + Guid.NewGuid().ToString("N"));
+        string backupDir = Path.Combine(charactersRoot, packId + ".bak_" + Guid.NewGuid().ToString("N"));
+        bool backedUp = false;
+
+        try
+        {
+            Directory.CreateDirectory(stagingDir);
+            string dstManifest = Path.Combine(stagingDir, "character.json");
+            File.Copy(srcManifestPath, dstManifest, true);
+            VerifyFileHash(srcManifestPath, dstManifest, "character.json");
+
+            var assetRelPaths = new List<string>();
+            if (!string.IsNullOrWhiteSpace(validated.Manifest.Model?.RelativePath))
+            {
+                string srcModel = Path.Combine(sourceDir, validated.Manifest.Model.RelativePath);
+                if (!validated.Manifest.Model.AssetlessTemplate || strictAssets || File.Exists(srcModel))
+                    assetRelPaths.Add(validated.Manifest.Model.RelativePath);
+            }
+            if (!string.IsNullOrWhiteSpace(validated.Manifest.Model?.PhysicsSpecPath))
+                assetRelPaths.Add(validated.Manifest.Model.PhysicsSpecPath);
+            if (!string.IsNullOrWhiteSpace(validated.Manifest.Visual?.Theme?.AvatarPath))
+                assetRelPaths.Add(validated.Manifest.Visual.Theme.AvatarPath);
+
+            foreach (string relPath in assetRelPaths.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                string srcFile = Path.GetFullPath(Path.Combine(sourceDir, relPath));
+                string srcRootFull = Path.GetFullPath(sourceDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    + Path.DirectorySeparatorChar;
+                if (!srcFile.StartsWith(srcRootFull, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Asset escapes source pack root: " + relPath);
+                if ((File.GetAttributes(srcFile) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException("Symlink/reparse asset is forbidden: " + relPath);
+                string dstFile = Path.GetFullPath(Path.Combine(stagingDir, relPath));
+                string parent = Path.GetDirectoryName(dstFile);
+                if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                File.Copy(srcFile, dstFile, true);
+                VerifyFileHash(srcFile, dstFile, relPath);
+            }
+
+            // Copy safe texture siblings under model/ (e.g. PMX PNG/TGA/SPH textures)
+            string srcModelDir = Path.Combine(sourceDir, "model");
+            if (Directory.Exists(srcModelDir))
+            {
+                string[] texExts = { ".png", ".jpg", ".jpeg", ".tga", ".bmp", ".sph", ".spa" };
+                foreach (string srcTex in Directory.GetFiles(srcModelDir))
+                {
+                    string ext = Path.GetExtension(srcTex);
+                    if (!texExts.Any(t => string.Equals(t, ext, StringComparison.OrdinalIgnoreCase))) continue;
+                    if ((File.GetAttributes(srcTex) & FileAttributes.ReparsePoint) != 0) continue;
+                    string texName = Path.GetFileName(srcTex);
+                    string dstTex = Path.Combine(stagingDir, "model", texName);
+                    Directory.CreateDirectory(Path.Combine(stagingDir, "model"));
+                    File.Copy(srcTex, dstTex, true);
+                    VerifyFileHash(srcTex, dstTex, "model/" + texName);
+                }
+            }
+
+            if (Directory.Exists(destDir))
+            {
+                Directory.Move(destDir, backupDir);
+                backedUp = true;
+            }
+
+            if (simulateFailAfterBackup)
+                throw new IOException("simulated_import_failure_after_backup");
+
+            Directory.Move(stagingDir, destDir);
+
+            CharacterPackEntry installed = ValidateManifestFile(Path.Combine(destDir, "character.json"), strictAssets);
+            if (!installed.IsValid)
+                throw new InvalidOperationException("Post-install verification failed: " + string.Join("; ", installed.Errors));
+
+            if (backedUp && Directory.Exists(backupDir))
+                Directory.Delete(backupDir, true);
+
+            DiscoverPacks(false);
+            return _discovered.TryGetValue(packId, out CharacterPackEntry refreshed) ? refreshed : installed;
+        }
+        catch (Exception ex)
+        {
+            errors.Add("import_failed: " + ex.Message);
+            try
+            {
+                if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, true);
+            }
+            catch (Exception) { }
+            if (backedUp)
+            {
+                try
+                {
+                    if (Directory.Exists(destDir)) Directory.Delete(destDir, true);
+                    if (Directory.Exists(backupDir)) Directory.Move(backupDir, destDir);
+                }
+                catch (Exception restoreEx)
+                {
+                    errors.Add("rollback_failed: " + restoreEx.Message);
+                }
+            }
+            return null;
+        }
+    }
+
+    private static void VerifyFileHash(string srcFile, string dstFile, string label)
+    {
+        if (!string.Equals(ComputeSha256Hex(srcFile), ComputeSha256Hex(dstFile), StringComparison.Ordinal))
+            throw new IOException("Copied file SHA-256 verification failed: " + label);
     }
 
     public CharacterPackEntry SwitchOrFallback(string packId, string reason = "switch")
@@ -504,6 +671,11 @@ public sealed class CharacterPackLoader
             errors.Add($"{field}: required asset file missing ({relPath})");
             return;
         }
+        if ((File.GetAttributes(fullTarget) & FileAttributes.ReparsePoint) != 0)
+        {
+            errors.Add($"{field}: symlink/reparse asset is forbidden ({relPath})");
+            return;
+        }
         double sizeMb = new FileInfo(fullTarget).Length / (1024.0 * 1024.0);
         if (maxSizeMb > 0f && sizeMb > maxSizeMb)
         {
@@ -514,6 +686,42 @@ public sealed class CharacterPackLoader
             string actual = ComputeSha256Hex(fullTarget);
             if (!string.Equals(actual, expectedSha256, StringComparison.Ordinal))
                 errors.Add($"{field}: sha256 mismatch (expected {expectedSha256.Substring(0, 12)}..., got {actual.Substring(0, 12)}...)");
+        }
+        if (field == "model.relativePath" &&
+            (relPath.EndsWith(".vrm", StringComparison.OrdinalIgnoreCase) || relPath.EndsWith(".glb", StringComparison.OrdinalIgnoreCase)))
+        {
+            using (var fs = File.OpenRead(fullTarget))
+            using (var br = new BinaryReader(fs))
+            {
+                if (fs.Length < 12)
+                {
+                    errors.Add($"{field}: GLB/VRM header truncated (<12 bytes)");
+                }
+                else
+                {
+                    uint magic = br.ReadUInt32();
+                    uint version = br.ReadUInt32();
+                    if (magic != 0x46546C67 || version != 2)
+                        errors.Add($"{field}: invalid GLB/VRM header (magic=0x{magic:X8}, version={version})");
+                }
+            }
+        }
+        if (field == "model.relativePath" && relPath.EndsWith(".pmx", StringComparison.OrdinalIgnoreCase))
+        {
+            using (var fs = File.OpenRead(fullTarget))
+            using (var br = new BinaryReader(fs))
+            {
+                if (fs.Length < 8)
+                {
+                    errors.Add($"{field}: PMX header truncated (<8 bytes)");
+                }
+                else
+                {
+                    uint magic = br.ReadUInt32();
+                    if (magic != 0x20584D50)
+                        errors.Add($"{field}: invalid PMX header (magic=0x{magic:X8}, expected 'PMX ')");
+                }
+            }
         }
     }
 
@@ -679,6 +887,12 @@ public sealed class CharacterPackLoader
 
     private static IEnumerable<string> ResolveDefaultTemplateRoots()
     {
+        string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+        if (!string.IsNullOrWhiteSpace(baseDir))
+        {
+            yield return Path.Combine(baseDir, "characters", "templates");
+            yield return Path.Combine(baseDir, "..", "characters", "templates");
+        }
         string cwd = Environment.CurrentDirectory;
         yield return Path.Combine(cwd, "characters", "templates");
         yield return Path.Combine(cwd, "..", "..", "characters", "templates");

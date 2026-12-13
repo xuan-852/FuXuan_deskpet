@@ -15,48 +15,127 @@ internal sealed class BridgeMemorySync
     private readonly Action<JObject> _apply;
     private JObject _baseline;
     private bool _written;
+    private string _characterId;
+    private int _characterEpoch;
+
+    internal string CharacterId => _characterId;
+    internal int CharacterEpoch => _characterEpoch;
 
     internal BridgeMemorySync(OpenClawBridge.Phase2Connection connection, JObject baseline,
-        Func<JObject> capture, Action<JObject> apply)
+        Func<JObject> capture, Action<JObject> apply,
+        string characterId = CharacterPackLoader.DefaultPackId, int characterEpoch = 0)
     {
         _connection = connection;
         _baseline = baseline;
         _capture = capture;
         _apply = apply;
+        _characterId = string.IsNullOrWhiteSpace(characterId) ? CharacterPackLoader.DefaultPackId : characterId;
+        _characterEpoch = characterEpoch;
     }
 
     internal void MarkChanged() => _written = true;
+
+    internal void UpdateCharacterContext(string characterId, int characterEpoch, JObject baseline)
+    {
+        _characterId = string.IsNullOrWhiteSpace(characterId) ? CharacterPackLoader.DefaultPackId : characterId;
+        _characterEpoch = characterEpoch;
+        _baseline = baseline != null ? (JObject)baseline.DeepClone() : new JObject();
+        _written = false;
+    }
+
+    internal static bool IsResponseForContext(string expectedCharacterId, int expectedEpoch, JObject response)
+    {
+        if (response == null) return false;
+        string respCharId = response.Value<string>("characterId");
+        if (!string.IsNullOrEmpty(respCharId) &&
+            !string.Equals(respCharId, expectedCharacterId, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        int? respEpoch = response.Value<int?>("characterEpoch");
+        if (respEpoch.HasValue && respEpoch.Value != expectedEpoch)
+            return false;
+
+        return true;
+    }
+
+    internal static JObject BuildPutPayload(string characterId, int characterEpoch, string revision, JObject data)
+    {
+        return new JObject
+        {
+            ["characterId"] = characterId,
+            ["characterEpoch"] = characterEpoch,
+            ["revision"] = revision,
+            ["data"] = data,
+        };
+    }
 
     internal IEnumerator Run()
     {
         while (true)
         {
+            string reqCharacterId = _characterId;
+            int reqEpoch = _characterEpoch;
             JObject remote = null;
             string revision = null;
             yield return _connection.Request("GET", "/v1/runtime/memory", null, (status, value) =>
             {
                 if (status != 200) return;
+                if (_characterEpoch != reqEpoch ||
+                    !string.Equals(_characterId, reqCharacterId, StringComparison.OrdinalIgnoreCase))
+                    return;
+                if (!IsResponseForContext(reqCharacterId, reqEpoch, value))
+                    return;
                 remote = value?["data"] as JObject;
                 revision = value?.Value<string>("revision");
             });
 
-            if (remote != null && revision != null)
+            if (remote != null && revision != null &&
+                _characterEpoch == reqEpoch &&
+                string.Equals(_characterId, reqCharacterId, StringComparison.OrdinalIgnoreCase))
             {
                 JObject sent = _capture();
                 JObject merged = _written ? Merge(_baseline, sent, remote) : remote;
                 if (!JToken.DeepEquals(remote, merged))
                 {
-                    string request = new JObject { ["revision"] = revision, ["data"] = merged }.ToString(Formatting.None);
+                    string request = BuildPutPayload(reqCharacterId, reqEpoch, revision, merged).ToString(Formatting.None);
                     JObject saved = null;
                     yield return _connection.Request("PUT", "/v1/runtime/memory", request,
-                        (status, value) => { if (status == 200) saved = value?["data"] as JObject; });
-                    if (saved != null) ApplyKeepingInFlightChanges(sent, saved);
+                        (status, value) =>
+                        {
+                            if (status != 200) return;
+                            if (_characterEpoch != reqEpoch ||
+                                !string.Equals(_characterId, reqCharacterId, StringComparison.OrdinalIgnoreCase))
+                                return;
+                            if (!IsResponseForContext(reqCharacterId, reqEpoch, value))
+                                return;
+                            saved = value?["data"] as JObject;
+                        });
+                    if (saved != null &&
+                        _characterEpoch == reqEpoch &&
+                        string.Equals(_characterId, reqCharacterId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ApplyKeepingInFlightChanges(sent, saved);
+                    }
                 }
                 else ApplyKeepingInFlightChanges(sent, remote);
             }
 
             yield return new WaitForSecondsRealtime(1f);
         }
+    }
+
+    internal bool TryApplyRemoteSnapshot(string requestCharacterId, int requestEpoch, JObject value)
+    {
+        if (_characterEpoch != requestEpoch ||
+            !string.Equals(_characterId, requestCharacterId, StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (!IsResponseForContext(requestCharacterId, requestEpoch, value))
+            return false;
+        JObject remote = value?["data"] as JObject;
+        if (remote == null) return false;
+        JObject sent = _capture();
+        ApplyKeepingInFlightChanges(sent, remote);
+        return true;
     }
 
     private void ApplyKeepingInFlightChanges(JObject before, JObject accepted)
@@ -117,8 +196,10 @@ internal sealed class BridgeMemorySync
         var byId = new Dictionary<string, JToken>();
         foreach (JToken entry in entries)
         {
-            if (!(entry is JObject item) || string.IsNullOrEmpty(item.Value<string>("id")) ||
-                !byId.TryAdd(item.Value<string>("id"), item)) return null;
+            if (!(entry is JObject item)) return null;
+            string id = item.Value<string>("id");
+            if (string.IsNullOrEmpty(id) || byId.ContainsKey(id)) return null;
+            byId.Add(id, item);
         }
         return byId;
     }

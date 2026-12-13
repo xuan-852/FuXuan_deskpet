@@ -9,7 +9,46 @@ public partial class ChatManager
     /// <summary>构建最终 SystemPrompt（相关记忆 + 能力说明）</summary>
     private string BuildSystemPrompt()
     {
-        string prompt = _systemPromptTemplate;
+        string userQueryForCard = "";
+        for (int i = _history.Count - 1; i >= 0; i--)
+        {
+            if (_history[i].role == "user")
+            {
+                userQueryForCard = _history[i].content ?? "";
+                break;
+            }
+        }
+
+        string prompt;
+        if (string.Equals(CharacterCardLoader.ActivePackId, CharacterPackLoader.DefaultPackId, StringComparison.OrdinalIgnoreCase))
+        {
+            prompt = _systemPromptTemplate ?? _defaultFuXuanSystemPrompt;
+        }
+        else
+        {
+            var sb = new System.Text.StringBuilder(1024);
+            sb.AppendLine(CharacterCardLoader.CorePrompt);
+            sb.AppendLine();
+            sb.AppendLine(CharacterCardLoader.BuildLocalOutputContract());
+            string examples = CharacterCardLoader.BuildExamples(userQueryForCard);
+            if (!string.IsNullOrEmpty(examples))
+            {
+                sb.AppendLine();
+                sb.AppendLine(examples);
+            }
+            string lore = CharacterCardLoader.BuildTriggeredLore(userQueryForCard, _historySummary);
+            if (!string.IsNullOrEmpty(lore))
+            {
+                sb.AppendLine();
+                sb.AppendLine(lore);
+            }
+            if (!string.IsNullOrWhiteSpace(CharacterCardLoader.PostHistoryPrompt))
+            {
+                sb.AppendLine();
+                sb.AppendLine(CharacterCardLoader.PostHistoryPrompt);
+            }
+            prompt = sb.ToString();
+        }
 
         // 记忆治理：当前用户问题已在 BuildRequestBody 前写入历史，作为检索 query。
         // 这样长期记忆按问题相关性选择，而不是每轮固定注入同一批 Top-N。

@@ -24,6 +24,9 @@ public partial class ChatManager : MonoBehaviour
     //  角色设定 — 符玄 + 法阵能力（从 Resources/SystemPrompt.txt 加载）
     // ==================================================================
     private string _systemPromptTemplate;
+    private string _defaultFuXuanSystemPrompt;
+    private string _lastSwitchedPackId = CharacterPackLoader.DefaultPackId;
+    private int _lastSwitchedEpoch = -1;
     /// <summary>法眼 — 行为追踪器</summary>
     public ActivityTracker activityTracker;
     /// <summary>最近一次对话涉及的话题（用于知识库搜索）</summary>
@@ -36,6 +39,12 @@ public partial class ChatManager : MonoBehaviour
     //  防止自动化测试消息污染符玄的忆境与人格演化。
     //  开启方式：在 DataPathConfig.DataRoot 下创建空文件 .test_mode
     // ==================================================================
+    private void OnDestroy()
+    {
+        if (CharacterPackLoader.Shared != null)
+            CharacterPackLoader.Shared.OnCharacterSwitched -= HandleCharacterSwitched;
+    }
+
     public static bool IsTestMode => System.IO.File.Exists(DataPathConfig.TestModeFile);
 
     void Awake()
@@ -45,12 +54,14 @@ public partial class ChatManager : MonoBehaviour
         // ——— 加载 SystemPrompt ———
         var asset = Resources.Load<TextAsset>("SystemPrompt");
         if (asset != null)
-            _systemPromptTemplate = asset.text;
+            _defaultFuXuanSystemPrompt = asset.text;
         else
-            _systemPromptTemplate = "你是符玄，仙舟「罗浮」太卜司之首。";
+            _defaultFuXuanSystemPrompt = "你是符玄，仙舟「罗浮」太卜司之首。";
+        _systemPromptTemplate = _defaultFuXuanSystemPrompt;
 
         activityTracker = ActivityTracker.Instance;
         BridgeRuntime.Attach(this);
+        CharacterPackLoader.Shared.OnCharacterSwitched += HandleCharacterSwitched;
 
         // 反思机制已接线：SendRequestCoroutine 每次对话结束后调用
         // PetMemory.CheckReflection() → DoReflection()（DeepSeek 提炼）→ CommitReflection()。
@@ -261,13 +272,35 @@ public partial class ChatManager : MonoBehaviour
         }
         _messageQueue.Clear();
         _history.RemoveAll(e => e.role != "system");
+        _historySummary = "";
+        _cachedKnowledgeContext = "";
         _isSentenceAnimating = false;
         _sentenceList.Clear();
         _sentenceIdx = 0;
         _lastReply = "";
         _lastError = "";
+        RefreshSystemPromptTemplateForActiveCharacter();
         SetRequestStatus("已切换角色: " + (string.IsNullOrWhiteSpace(newPackId) ? CharacterPackLoader.DefaultPackId : newPackId), RequestStage.Idle);
         _onUpdate?.Invoke();
+    }
+
+    private void HandleCharacterSwitched(object sender, CharacterSwitchEventArgs e)
+    {
+        if (e == null) return;
+        if (_lastSwitchedEpoch == e.CharacterEpoch &&
+            string.Equals(_lastSwitchedPackId, e.ActivePackId, StringComparison.OrdinalIgnoreCase))
+            return;
+        _lastSwitchedPackId = e.ActivePackId;
+        _lastSwitchedEpoch = e.CharacterEpoch;
+        ResetSessionForCharacterSwitch(e.ActivePackId, e.CharacterEpoch);
+    }
+
+    private void RefreshSystemPromptTemplateForActiveCharacter()
+    {
+        if (string.Equals(CharacterCardLoader.ActivePackId, CharacterPackLoader.DefaultPackId, StringComparison.OrdinalIgnoreCase))
+            _systemPromptTemplate = _defaultFuXuanSystemPrompt;
+        else
+            _systemPromptTemplate = CharacterCardLoader.CorePrompt;
     }
 
     // ==================================================================

@@ -130,6 +130,8 @@ public class PetMemory : MonoBehaviour
         }
         Instance = this;
         DontDestroyOnLoad(gameObject);
+        _activeCharacterId = CharacterPackLoader.Shared.ActivePackId;
+        _activeCharacterEpoch = CharacterPackLoader.Shared.CharacterEpoch;
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
         if (!ChatManager.IsTestMode && OpenClawBridge.TryGetPhase2Connection(out var connection))
         {
@@ -139,11 +141,11 @@ public class PetMemory : MonoBehaviour
                 try { baseline = JObject.Parse(File.ReadAllText(FilePath)); }
                 catch (Exception e) when (e is IOException || e is JsonException) { }
             }
-            _bridgeMemory = new BridgeMemorySync(connection, baseline, CaptureBridgeMemory, AcceptBridgeMemory);
+            _bridgeMemory = new BridgeMemorySync(
+                connection, baseline, CaptureBridgeMemory, AcceptBridgeMemory,
+                _activeCharacterId, _activeCharacterEpoch);
         }
 #endif
-        _activeCharacterId = CharacterPackLoader.Shared.ActivePackId;
-        _activeCharacterEpoch = CharacterPackLoader.Shared.CharacterEpoch;
         CharacterPackLoader.Shared.OnCharacterSwitched += HandleCharacterSwitched;
         Load();
         // 启动时根据 lastReflectionIndex 重建积分
@@ -172,6 +174,7 @@ public class PetMemory : MonoBehaviour
         _topicCooldowns.Clear();
         Load();
         RebuildReflectionAccum();
+        _bridgeMemory?.UpdateCharacterContext(_activeCharacterId, _activeCharacterEpoch, CaptureBridgeMemory());
     }
 
     /// <summary>校验异步记忆写回是否仍属于当前激活角色代际。</summary>
@@ -511,7 +514,7 @@ public class PetMemory : MonoBehaviour
     public string BuildReflectionPrompt(List<MemoryEntry> candidates)
     {
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine("你是符玄，仙舟「罗浮」太卜司之首。");
+        sb.AppendLine($"你是「{CharacterCardLoader.DisplayName}」。{CharacterCardLoader.CorePrompt}");
         sb.AppendLine("以下是你的忆境中最近积累的一些观察和记忆碎片：");
         sb.AppendLine();
 

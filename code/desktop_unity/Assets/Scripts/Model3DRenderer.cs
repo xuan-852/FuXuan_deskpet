@@ -864,6 +864,44 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         }
     }
 
+    private CharacterRigAdaptation _characterAdaptation;
+    private ExternalModelLoadResult _lastExternalModelProbe;
+
+    internal CharacterRigAdaptation CurrentAdaptation => _characterAdaptation;
+    internal ExternalModelLoadResult LastExternalModelProbe => _lastExternalModelProbe;
+
+    internal void ApplyCharacterAdaptation(CharacterPackEntry entry, int characterEpoch)
+    {
+        CharacterPackEntry effective = entry ?? CharacterPackLoader.Shared?.ActiveEntry ?? CharacterPackLoader.CreateBuiltinFuXuanEntry();
+        CharacterRigAdaptation adapt = CharacterRigAdaptation.FromEntry(effective);
+        _characterAdaptation = adapt;
+        _lastExternalModelProbe = new ExternalCharacterModelRegistry().ResolveModel(effective);
+
+        FuXuanVisualProfile profile = _visualProfile != null
+            ? JsonUtility.FromJson<FuXuanVisualProfile>(JsonUtility.ToJson(_visualProfile))
+            : FuXuanVisualProfile.LoadOrDefault(out _, out _);
+        if (profile != null)
+        {
+            profile.modelScale = adapt.ModelScale;
+            profile.verticalOffset = adapt.VerticalOffset;
+            profile.cameraFov = adapt.CameraFov;
+            profile.msaaLevel = adapt.MsaaLevel;
+            profile.outlineWidthScale = adapt.OutlineWidthScale;
+            profile.cameraLightBlend = adapt.CameraLightBlend;
+            if (adapt.HeadScale != null && adapt.HeadScale.Length == 3)
+            {
+                profile.headScaleX = adapt.HeadScale[0];
+                profile.headScaleY = adapt.HeadScale[1];
+                profile.headScaleZ = adapt.HeadScale[2];
+            }
+            profile.legHeightScale = adapt.LegHeightScale;
+            ApplyVisualProfile(profile, rebuildRt: IsReady);
+        }
+
+        ApplyBridgeInterruption("character_switch");
+        Debug.Log($"[Model3DRenderer] 已应用角色适配 {adapt.PackId} (epoch={characterEpoch}, height={adapt.HeightMeters:F2}m, probe={_lastExternalModelProbe?.Status})");
+    }
+
     public void ReloadVisualProfile()
     {
         FuXuanVisualProfile loaded = FuXuanVisualProfile.LoadOrDefault(out bool fromDisk, out string path);

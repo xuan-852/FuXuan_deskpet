@@ -48,6 +48,8 @@ public partial class ChatManager
     /// <summary>反思协程：将候选记忆发给 DeepSeek 做高层提炼</summary>
     private IEnumerator DoReflection(List<PetMemory.MemoryEntry> candidates)
     {
+        string expectedCharacterId = CharacterPackLoader.Shared.ActivePackId;
+        int expectedEpoch = CharacterPackLoader.Shared.CharacterEpoch;
         string prompt = PetMemory.Instance.BuildReflectionPrompt(candidates);
         string reply = null;
 
@@ -74,6 +76,11 @@ public partial class ChatManager
                 "reflect"));
 
         if (string.IsNullOrEmpty(reply)) yield break;
+        if (PetMemory.Instance == null || !PetMemory.Instance.IsWritebackCurrent(expectedCharacterId, expectedEpoch))
+        {
+            Debug.Log("[ChatManager] 角色已切换，丢弃过期反思写回");
+            yield break;
+        }
 
         // 从响应 JSON 中提取 content
         string reflectionContent = ApiClient.ExtractContent(reply);

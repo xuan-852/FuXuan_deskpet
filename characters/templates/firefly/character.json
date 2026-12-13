@@ -20,7 +20,7 @@
     "sha256": null,
     "maxSizeMb": 80,
     "physicsSpecPath": null,
-    "heightMeters": 1.62,
+    "heightMeters": 1.65,
     "soleLiftMeters": 0.0,
     "skeleton": {
       "standard": "humanoid-21-core",
@@ -32,7 +32,29 @@
         "RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes"
       ],
       "optionalFingerBones": true,
-      "boneAliases": {}
+      "boneAliases": {
+        "Hips": "腰",
+        "Spine": "上半身",
+        "Chest": "上半身2",
+        "Neck": "首",
+        "Head": "頭",
+        "LeftShoulder": "左肩",
+        "LeftUpperArm": "左腕",
+        "LeftLowerArm": "左ひじ",
+        "LeftHand": "左手首",
+        "LeftUpperLeg": "左足D",
+        "LeftLowerLeg": "左ひざD",
+        "LeftFoot": "左足首D",
+        "LeftToes": "左足先EX",
+        "RightShoulder": "右肩",
+        "RightUpperArm": "右腕",
+        "RightLowerArm": "右ひじ",
+        "RightHand": "右手首",
+        "RightUpperLeg": "右足D",
+        "RightLowerLeg": "右ひざD",
+        "RightFoot": "右足首D",
+        "RightToes": "右足先EX"
+      }
     }
   },
   "visual": {

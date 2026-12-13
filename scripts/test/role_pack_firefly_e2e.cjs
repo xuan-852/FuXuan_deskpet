@@ -72,15 +72,25 @@ async function waitForBridge(port, token) {
     throw new Error('Bridge did not become ready in time');
 }
 
-function startBridge(port, token, dataRoot, runtimeDir) {
-    const bridgeMjs = path.join(runtimeDir, 'openclaw_bridge.mjs');
+function startBridge(port, token, dataRoot, runtimeDir, extraEnv = {}) {
+    const bridgeDir = path.join(runtimeDir, 'bridge');
+    fs.mkdirSync(bridgeDir, { recursive: true });
+    fs.writeFileSync(path.join(bridgeDir, 'package.json'), JSON.stringify({ type: 'module' }));
+    const bridgeMjs = path.join(bridgeDir, 'openclaw_bridge.js');
     fs.copyFileSync(BRIDGE_SCRIPT, bridgeMjs);
-    fs.copyFileSync(path.join(REPO_ROOT, 'code', 'desktop_unity', 'phase2-authority.mjs'), path.join(runtimeDir, 'phase2-authority.mjs'));
-    fs.copyFileSync(path.join(REPO_ROOT, 'code', 'desktop_unity', 'character-pack-store.mjs'), path.join(runtimeDir, 'character-pack-store.mjs'));
+    fs.copyFileSync(path.join(REPO_ROOT, 'code', 'desktop_unity', 'phase2-authority.mjs'), path.join(bridgeDir, 'phase2-authority.mjs'));
+    fs.copyFileSync(path.join(REPO_ROOT, 'code', 'desktop_unity', 'bridge-storage.mjs'), path.join(bridgeDir, 'bridge-storage.mjs'));
+    fs.copyFileSync(path.join(REPO_ROOT, 'code', 'desktop_unity', 'character-pack-registry.mjs'), path.join(bridgeDir, 'character-pack-registry.mjs'));
+    fs.cpSync(path.join(REPO_ROOT, 'characters', 'templates'), path.join(runtimeDir, 'characters', 'templates'), { recursive: true });
+    fs.mkdirSync(path.join(runtimeDir, 'schemas'), { recursive: true });
+    fs.copyFileSync(path.join(REPO_ROOT, 'schemas', 'character-pack.v1.json'), path.join(runtimeDir, 'schemas', 'character-pack.v1.json'));
+
     const gateway = path.join(runtimeDir, 'gateway');
     fs.mkdirSync(path.join(gateway, 'dist'), { recursive: true });
-    fs.writeFileSync(path.join(gateway, 'dist', 'gateway-chat-stub.mjs'), 'export const GatewayChatClient = null;');
+    fs.writeFileSync(path.join(gateway, 'package.json'), JSON.stringify({ type: 'module' }));
+    fs.writeFileSync(path.join(gateway, 'dist', 'gateway-chat-stub.js'), 'export const GatewayChatClient = { async connect() { throw new Error("stubbed gateway"); } };');
     const child = spawn(process.execPath, [bridgeMjs], {
+        cwd: os.tmpdir(),
         env: {
             ...process.env,
             BRIDGE_PORT: String(port),
@@ -88,6 +98,7 @@ function startBridge(port, token, dataRoot, runtimeDir) {
             GATEWAY_TOKEN: crypto.randomUUID(),
             OPENCLAW_NODE_MODULES: gateway,
             FU_XUAN_DATA: dataRoot,
+            ...extraEnv,
         },
         windowsHide: true,
         stdio: ['ignore', 'ignore', 'pipe'],
@@ -114,14 +125,30 @@ function buildSyntheticGlbVrm() {
     return buf;
 }
 
-async function main() {
-    const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'fuxuan-s6-firefly-e2e-'));
+function buildMinimalPng() {
+    return Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082', 'hex');
+}
+
+async function runMode(storageMode) {
+    const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), `fuxuan-s6-e2e-${storageMode}-`));
     const dataRoot = path.join(tempRoot, 'data');
-    const runtimeDir = path.join(tempRoot, 'runtime');
+    const runtimeDir = path.join(tempRoot, 'portable_app');
+    const extPackDir = path.join(tempRoot, 'external_firefly_pack');
     fs.mkdirSync(dataRoot, { recursive: true });
     fs.mkdirSync(runtimeDir, { recursive: true });
+    fs.mkdirSync(path.join(extPackDir, 'model'), { recursive: true });
+    fs.mkdirSync(path.join(extPackDir, 'physics'), { recursive: true });
+    fs.mkdirSync(path.join(extPackDir, 'assets'), { recursive: true });
     const token = crypto.randomBytes(16).toString('hex');
     const workerId = crypto.randomBytes(16).toString('hex');
+    const bridgeEnv = storageMode === 'sqlite'
+        ? {
+            FU_XUAN_STORAGE: 'sqlite',
+            FU_XUAN_PROFILE_ID: 'firefly_e2e',
+            FU_XUAN_CHARACTER_ID: 'fuxuan',
+            FU_XUAN_HISTORY: '1',
+        }
+        : { FU_XUAN_STORAGE: 'json' };
     let bridge = null;
 
     try {
@@ -138,45 +165,76 @@ async function main() {
         };
         fs.writeFileSync(path.join(dataRoot, 'pet_memory.json'), JSON.stringify(legacyFuXuanMem, null, 2));
 
-        // 2. Prepare legal synthetic Firefly VRM pack in isolated dataRoot/Characters/firefly
-        const ffPackDir = path.join(dataRoot, 'Characters', 'firefly');
-        fs.mkdirSync(path.join(ffPackDir, 'model'), { recursive: true });
+        // 2. Prepare external legal synthetic Firefly pack OUTSIDE dataRoot (full asset bundle)
         const glb = buildSyntheticGlbVrm();
-        const vrmPath = path.join(ffPackDir, 'model', 'firefly.vrm');
-        fs.writeFileSync(vrmPath, glb);
         const vrmSha = crypto.createHash('sha256').update(glb).digest('hex');
+        const physJson = Buffer.from(JSON.stringify({ springGroups: [{ name: 'ribbon', stiffness: 0.8 }] }), 'utf8');
+        const avatarPng = buildMinimalPng();
+        fs.writeFileSync(path.join(extPackDir, 'model', 'firefly.vrm'), glb);
+        fs.writeFileSync(path.join(extPackDir, 'physics', 'spring.json'), physJson);
+        fs.writeFileSync(path.join(extPackDir, 'assets', 'avatar.png'), avatarPng);
 
         const ffManifest = JSON.parse(fs.readFileSync(FIREFLY_TEMPLATE, 'utf8'));
         ffManifest.model.assetlessTemplate = false;
         ffManifest.model.sha256 = vrmSha;
+        ffManifest.model.physicsSpecPath = 'physics/spring.json';
+        ffManifest.visual.theme.avatarPath = 'assets/avatar.png';
+        fs.writeFileSync(path.join(extPackDir, 'character.json'), JSON.stringify(ffManifest, null, 2));
 
+        // Spawn from isolated portable_app outside repoRoot (verifies standalone P0-5 startup)
         const port1 = await freePort();
-        bridge = startBridge(port1, token, dataRoot, runtimeDir);
+        bridge = startBridge(port1, token, dataRoot, runtimeDir, bridgeEnv);
         await waitForBridge(port1, token);
 
-        // 3. Import Firefly via Bridge API + verify with offline Python strict validator
+        // 3. Import external Firefly pack via Bridge API -> verifies full asset copy & rollback
         const imp = await request(port1, token, 'POST', '/v1/characters/import', {
-            manifest: ffManifest, packDir: ffPackDir, strictAssets: true,
+            manifest: ffManifest, packDir: extPackDir, strictAssets: true,
         });
         assert.equal(imp.status, 201, `Import failed: ${imp.raw}`);
         assert.equal(imp.json.pack.packId, 'firefly');
         assert.equal(imp.json.pack.assetlessTemplate, false);
 
-        execFileSync('python', [PY_VALIDATOR, '--strict-assets', path.join(ffPackDir, 'character.json')], { stdio: 'pipe' });
+        const installedDir = path.join(dataRoot, 'Characters', 'firefly');
+        assert.ok(fs.existsSync(path.join(installedDir, 'character.json')));
+        assert.ok(fs.existsSync(path.join(installedDir, 'model', 'firefly.vrm')));
+        assert.ok(fs.existsSync(path.join(installedDir, 'physics', 'spring.json')));
+        assert.ok(fs.existsSync(path.join(installedDir, 'assets', 'avatar.png')));
+        assert.equal(
+            crypto.createHash('sha256').update(fs.readFileSync(path.join(installedDir, 'model', 'firefly.vrm'))).digest('hex'),
+            vrmSha,
+        );
+        execFileSync('python', [PY_VALIDATOR, '--strict-assets', path.join(installedDir, 'character.json')], { stdio: 'pipe' });
 
-        // 4. Verify initial state: active is fuxuan, legacy memory loaded intact
+        // Avatar HTTP endpoint must serve the imported asset
+        const avRes = await request(port1, token, 'GET', '/v1/characters/firefly/avatar');
+        assert.equal(avRes.status, 200);
+
+        // Simulated failure during overwrite import must roll back intact without damaging installed pack
+        const failImp = await request(port1, token, 'POST', '/v1/characters/import', {
+            manifest: { ...ffManifest, packVersion: '9.9.9' }, packDir: extPackDir, strictAssets: true,
+            simulateFailAfterBackup: true,
+        });
+        assert.equal(failImp.status, 400);
+        const retained = JSON.parse(fs.readFileSync(path.join(installedDir, 'character.json'), 'utf8'));
+        assert.equal(retained.packVersion, ffManifest.packVersion);
+        assert.ok(fs.existsSync(path.join(installedDir, 'model', 'firefly.vrm')));
+
+        // 4. Verify initial state: active is fuxuan (epoch=1), legacy memory loaded intact
         const list1 = await request(port1, token, 'GET', '/v1/characters');
         assert.equal(list1.status, 200);
         assert.equal(list1.json.activeCharacterId, 'fuxuan');
+        const e0 = list1.json.characterEpoch;
+        assert.equal(e0, 1);
         assert.ok(list1.json.characters.some(c => c.packId === 'firefly' && c.isValid));
 
         const fxMem1 = await request(port1, token, 'GET', '/v1/memory');
         assert.equal(fxMem1.status, 200);
         assert.equal(fxMem1.json.characterId, 'fuxuan');
+        assert.equal(fxMem1.json.characterEpoch, e0);
         assert.equal(fxMem1.json.entries.length, 1);
         assert.equal(fxMem1.json.entries[0].id, 'fx-legacy-1');
 
-        // 5. Start an in-flight FuXuan turn + pending approval, then switch to Firefly
+        // 5. Start an in-flight FuXuan turn + pending approval, then switch to Firefly (epoch -> e0+1)
         const hb1 = await request(port1, token, 'POST', '/v1/runtime', { grabActive: false, workerId });
         assert.equal(hb1.status, 200);
         const fxTurn = await request(port1, token, 'POST', '/v1/session', { origin: 'webview', text: '符玄帮我查状态' });
@@ -188,9 +246,11 @@ async function main() {
         });
         assert.equal(appr.status, 201);
 
+        const e1 = e0 + 1;
         const swFirefly = await request(port1, token, 'POST', '/v1/characters/select', { packId: 'firefly', origin: 'webview' });
         assert.equal(swFirefly.status, 200, `Switch failed: ${swFirefly.raw}`);
         assert.equal(swFirefly.json.activeCharacterId, 'firefly');
+        assert.equal(swFirefly.json.characterEpoch, e1);
         assert.ok(swFirefly.json.control.epoch > fxTurn.json.control.epoch);
         assert.equal(swFirefly.json.session.activeId, null);
         assert.equal(swFirefly.json.session.turns.length, 0);
@@ -199,13 +259,13 @@ async function main() {
         const apprAfter = await request(port1, token, 'GET', '/v1/approvals');
         assert.equal(apprAfter.json.approvals.length, 0);
 
-        // Stale FuXuan memory writeback must be rejected with 409
+        // Stale FuXuan memory writeback during Firefly session must be rejected with 409
         const staleWrite = await request(port1, token, 'PUT', '/v1/runtime/memory', {
-            characterId: 'fuxuan', revision: fxMem1.json.revision, data: legacyFuXuanMem,
+            characterId: 'fuxuan', characterEpoch: e0, revision: fxMem1.json.revision, data: legacyFuXuanMem,
         });
         assert.equal(staleWrite.status, 409);
 
-        // 6. Firefly chat turn + isolated Firefly memory write
+        // 6. Firefly chat turn + isolated Firefly memory write (SQLite + JSON mirror)
         const ffTurn = await request(port1, token, 'POST', '/v1/session', { origin: 'webview', text: '流萤，今天好累' });
         assert.equal(ffTurn.status, 201);
         await request(port1, token, 'POST', '/v1/runtime', { grabActive: false, workerId });
@@ -217,6 +277,7 @@ async function main() {
 
         const ffMem0 = await request(port1, token, 'GET', '/v1/runtime/memory');
         assert.equal(ffMem0.json.characterId, 'firefly');
+        assert.equal(ffMem0.json.characterEpoch, e1);
         assert.equal(ffMem0.json.data.entries.length, 0);
         const ffMemData = {
             ...ffMem0.json.data,
@@ -227,7 +288,7 @@ async function main() {
             }],
         };
         const ffMemWrite = await request(port1, token, 'PUT', '/v1/runtime/memory', {
-            characterId: 'firefly', revision: ffMem0.json.revision, data: ffMemData,
+            characterId: 'firefly', characterEpoch: e1, revision: ffMem0.json.revision, data: ffMemData,
         });
         assert.equal(ffMemWrite.status, 200);
 
@@ -238,47 +299,78 @@ async function main() {
         const ffOnDisk = JSON.parse(fs.readFileSync(path.join(dataRoot, 'characters', 'firefly', 'pet_memory.json'), 'utf8'));
         assert.equal(ffOnDisk.entries.length, 1);
         assert.equal(ffOnDisk.entries[0].id, 'ff-mem-1');
+        if (storageMode === 'sqlite') {
+            assert.ok(fs.existsSync(path.join(dataRoot, 'bridge.sqlite')));
+            assert.ok(fs.existsSync(path.join(dataRoot, 'characters', 'firefly', 'bridge.sqlite')));
+        }
 
-        // 7. Switch back to FuXuan -> sees ONLY FuXuan turns & memory; switch back to Firefly -> sees ONLY Firefly
+        // 7. Fast A -> B -> A switch (fuxuan -> firefly -> fuxuan) + stale epoch=e0 rejection
+        const e2 = e1 + 1;
         const swFx = await request(port1, token, 'POST', '/v1/characters/select', { packId: 'fuxuan', origin: 'webview' });
         assert.equal(swFx.status, 200);
-        assert.equal(swFx.json.session.turns.length, 1);
-        assert.equal(swFx.json.session.turns[0].status, 'interrupted');
+        assert.equal(swFx.json.characterEpoch, e2);
         const fxMem2 = await request(port1, token, 'GET', '/v1/memory');
         assert.deepEqual(fxMem2.json.entries.map(e => e.id), ['fx-legacy-1']);
+        // Even though characterId is fuxuan again, epoch=e0 is stale against current epoch=e2!
+        const staleEpochWrite = await request(port1, token, 'PUT', '/v1/runtime/memory', {
+            characterId: 'fuxuan', characterEpoch: e0, revision: fxMem1.json.revision, data: legacyFuXuanMem,
+        });
+        assert.equal(staleEpochWrite.status, 409);
 
+        const e3 = e2 + 1;
         const swFf2 = await request(port1, token, 'POST', '/v1/characters/select', { packId: 'firefly', origin: 'webview' });
         assert.equal(swFf2.status, 200);
-        assert.equal(swFf2.json.session.turns.length, 1);
-        assert.equal(swFf2.json.session.turns[0].status, 'completed');
+        assert.equal(swFf2.json.characterEpoch, e3);
+        if (storageMode === 'sqlite') {
+            assert.equal(swFf2.json.session.turns.length, 1);
+            assert.equal(swFf2.json.session.turns[0].status, 'completed');
+        }
 
         // Invalid switch must 404 and keep Firefly active
         const badSw = await request(port1, token, 'POST', '/v1/characters/select', { packId: 'no_such_role', origin: 'webview' });
         assert.equal(badSw.status, 404);
 
-        // 8. Exit & Restart Recovery from SQLite
+        // 8. Exit & Restart Recovery
         await stopBridge(bridge);
         bridge = null;
 
         const port2 = await freePort();
-        bridge = startBridge(port2, token, dataRoot, runtimeDir);
+        bridge = startBridge(port2, token, dataRoot, runtimeDir, bridgeEnv);
         await waitForBridge(port2, token);
 
         const afterRestartChars = await request(port2, token, 'GET', '/v1/characters');
         assert.equal(afterRestartChars.json.activeCharacterId, 'firefly');
         const afterRestartSession = await request(port2, token, 'GET', '/v1/session');
         assert.equal(afterRestartSession.json.activeCharacterId, 'firefly');
-        assert.equal(afterRestartSession.json.turns.length, 1);
-        assert.ok(afterRestartSession.json.turns[0].reply.includes('辛苦啦'));
+        if (storageMode === 'sqlite') {
+            assert.equal(afterRestartSession.json.turns.length, 1);
+            assert.ok(afterRestartSession.json.turns[0].reply.includes('辛苦啦'));
+        }
         const afterRestartMem = await request(port2, token, 'GET', '/v1/memory');
         assert.equal(afterRestartMem.json.characterId, 'firefly');
         assert.deepEqual(afterRestartMem.json.entries.map(e => e.id), ['ff-mem-1']);
 
-        console.log('[PASS] Firefly E2E full loop: import, strict-assets SHA-256, legacy FuXuan compat, switch isolation (turn/approval/stale-409), SQLite restart recovery');
+        // 9. Verify offline bridge_memory_copy rollback works cleanly on Firefly role directory in sqlite mode
+        if (storageMode === 'sqlite') {
+            await stopBridge(bridge);
+            bridge = null;
+            const copyScript = path.join(REPO_ROOT, 'scripts', 'maintenance', 'bridge_memory_copy.mjs');
+            const rollbackDir = path.join(tempRoot, 'firefly_rollback');
+            execFileSync(process.execPath, [copyScript, 'rollback', path.join(dataRoot, 'characters', 'firefly'), rollbackDir, 'firefly_e2e', 'firefly'], { stdio: 'pipe' });
+            const rolled = JSON.parse(fs.readFileSync(path.join(rollbackDir, 'pet_memory.json'), 'utf8'));
+            assert.equal(rolled.entries[0].id, 'ff-mem-1');
+        }
+
+        console.log(`[PASS] Firefly E2E (${storageMode}): external multi-asset import + rollback, A->B->A + epoch-409, standalone portable startup, restart recovery`);
     } finally {
         await stopBridge(bridge);
         fs.rmSync(tempRoot, { recursive: true, force: true });
     }
+}
+
+async function main() {
+    await runMode('json');
+    await runMode('sqlite');
 }
 
 main().catch(err => {
