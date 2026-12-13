@@ -1,48 +1,49 @@
-# 系统 6：外置角色包与多角色交付准备（含流萤无资产模板）
+# 系统 6：外置角色包与多角色运行时（含系统 2/3 解耦与流萤闭环）
 
 ## 1. 作用
 
-落地春节北极星 **系统 6（平台瘦身与多角色生态）** 的底层契约与离线验收工具：
-- 将角色身份、四层人格卡、视觉/表情槽位、21 骨骼 Humanoid 骨架声明与分角色记忆命名空间解耦至外置 `Characters/<packId>/character.json`；
-- 在仓库内只保留**无资产模板**（零第三方 3D 模型/贴图/音频入库），为后续“流萤（Firefly）”及其他角色本地投放即用提供确定性校验与安全护栏。
+落地春节北极星 **系统 6（平台瘦身与多角色生态）** 及 **系统 2（前端）/ 系统 3（人格与分角色记忆）** 的多角色运行时解耦：
+- 新增角色原则上只需提供外置 `Characters/<packId>/character.json` 与本地合规模型，无需改动核心程序；
+- 角色切换原子隔离会话、在途异步请求、工具审批、后台任务与分角色 SQLite 长期记忆，同时 100% 兼容原符玄数据；
+- 预留 3D 模型加载、骨架/比例/表情/物理适配与动作基模风格条件接口，与 Codex 的 G3.1/L2 训练线完全解耦。
 
-## 2. 架构与交付物
+## 2. 架构与交付清单（`feat/spring-role-pack-s6`）
 
-| 路径 | 角色 | 说明 |
+### 第一优先级：多角色运行时
+| 模块 | 路径 | 职责 |
 |---|---|---|
-| [`schemas/character-pack.v1.json`](../../schemas/character-pack.v1.json) | 清单契约（Draft 2020-12） | 定义 `packId`、版权来源声明、21 骨骼标准、对齐 `FuXuanVisualProfile` 的视觉安全范围、4 层人格与分角色记忆隔离规则 |
-| [`characters/templates/character.template.json`](../../characters/templates/character.template.json) | 通用无资产模板 | 新角色空白起点（`assetlessTemplate: true`） |
-| [`characters/templates/fuxuan/character.json`](../../characters/templates/fuxuan/character.json) | 符玄参考清单 | 对齐现行 `FuXuanCharacterCard` 与 `FuXuanVisualProfile`，显式允许仅 `fuxuan` 迁移旧根目录记忆 |
-| [`characters/templates/firefly/character.json`](../../characters/templates/firefly/character.json) | 流萤交付准备模板 | 完整 4 层流萤人格卡、青金主题色、VRM 表情槽位与独立记忆命名空间 `characters/firefly/`（无任何模型二进制） |
-| [`scripts/role_pack/validate_character_pack.py`](../../scripts/role_pack/validate_character_pack.py) | 离线校验器 | 纯 Python 标准库（零 GPU / 零 Unity），检查契约字段、路径穿越、密钥泄露、分角色隔离及 `--strict-assets` 资产哈希/体积 |
-| [`scripts/role_pack/test_validate_character_pack.py`](../../scripts/role_pack/test_validate_character_pack.py) | 离线单元测试 | 覆盖模板校验、填充模型 SHA-256 校验、路径穿越拦截、跨角色记忆污染拦截、骨骼缺失与密钥泄露拦截 |
+| 清单契约 | [`schemas/character-pack.v1.json`](../../schemas/character-pack.v1.json) | Draft 2020-12 角色包 Schema（21 骨骼、视觉安全范围、4 层人格、记忆隔离） |
+| 通用加载器 | [`code/desktop_unity/Assets/Scripts/RolePack/CharacterPackModels.cs`](../../code/desktop_unity/Assets/Scripts/RolePack/CharacterPackModels.cs)<br>[`code/desktop_unity/Assets/Scripts/RolePack/CharacterPackLoader.cs`](../../code/desktop_unity/Assets/Scripts/RolePack/CharacterPackLoader.cs) | 角色包发现（`Characters/` 优先于模板）、契约与 SHA-256 校验、代际递增切换、持久化恢复与失败自动回退至内置 `fuxuan` |
+| 通用人格卡 | [`code/desktop_unity/Assets/Scripts/RolePack/CharacterCardLoader.cs`](../../code/desktop_unity/Assets/Scripts/RolePack/CharacterCardLoader.cs)<br>[`code/desktop_unity/Assets/Scripts/LocalRoleplayPromptBuilder.cs`](../../code/desktop_unity/Assets/Scripts/LocalRoleplayPromptBuilder.cs) | 解除 `LocalRoleplayPromptBuilder` 对 `FuXuanCharacterCard` 的硬编码，按激活角色动态编译 4 层提示词、意图示例与 Lorebook |
+| 分角色记忆与切换隔离（Unity） | [`code/desktop_unity/Assets/Scripts/DataPathConfig.cs`](../../code/desktop_unity/Assets/Scripts/DataPathConfig.cs)<br>[`code/desktop_unity/Assets/Scripts/PetMemory.cs`](../../code/desktop_unity/Assets/Scripts/PetMemory.cs)<br>[`code/desktop_unity/Assets/Scripts/ChatManager.cs`](../../code/desktop_unity/Assets/Scripts/ChatManager.cs) | `DataPathConfig.ResolveCharacterDataFile` 按 `characters/<packId>/` 隔离（仅 `fuxuan` 兼容读取旧根目录）；`PetMemory.ReloadForCharacter` + `IsWritebackCurrent` 防串台；`ChatManager.ResetSessionForCharacterSwitch` 作废在途请求与队列 |
+| Bridge SQLite 分角色存储 | [`code/desktop_unity/character-pack-store.mjs`](../../code/desktop_unity/character-pack-store.mjs)<br>[`code/desktop_unity/phase2-authority.mjs`](../../code/desktop_unity/phase2-authority.mjs)<br>[`code/desktop_unity/openclaw_bridge.js`](../../code/desktop_unity/openclaw_bridge.js) | 基于 Node 24 内置 `node:sqlite`（`role_store.sqlite`）持久化 `active_character_id`、分角色 CAS 记忆与分角色会话；新增鉴权端点 `GET /v1/characters`、`POST /v1/characters/select`、`POST /v1/characters/import`、`GET /v1/characters/:packId/avatar`；切角色自动取消在途回合/审批/任务，旧角色延迟写回返回 `409` |
+| 前端多角色同步 | [`frontend/index.html`](../../frontend/index.html)<br>[`frontend/app.js`](../../frontend/app.js)<br>[`frontend/styles/app.css`](../../frontend/styles/app.css) | 顶栏角色切换胶囊 + 偏好设置角色包卡片；切换后及 SSE 推送时自动同步名称、徽章、头像（无资产角色自动生成主题色 SVG 徽标）、主色、气泡称谓、空态文案与分角色记忆列表 |
 
-### 验证命令（纯离线，无需 Unity / GPU）
+### 第二优先级：3D 角色接入准备（零修改训练代码）
+| 模块 | 路径 | 职责 |
+|---|---|---|
+| 外置模型加载器 | [`code/desktop_unity/Assets/Scripts/Model3D/RoleAdapter/IExternalCharacterModelLoader.cs`](../../code/desktop_unity/Assets/Scripts/Model3D/RoleAdapter/IExternalCharacterModelLoader.cs) | 可插拔模型加载注册表（`VrmModelLoaderAdapter` 内置离线 GLB/VRM 魔数头校验 + `com.vrmc.univrm` 插件位；`HumanoidPrefabLoaderAdapter` 兼容现有 FBX/PMX 预制体） |
+| 骨架/比例/表情/物理适配 | [`code/desktop_unity/Assets/Scripts/Model3D/RoleAdapter/CharacterRigAdapter.cs`](../../code/desktop_unity/Assets/Scripts/Model3D/RoleAdapter/CharacterRigAdapter.cs) | 21 骨骼完整性检查、身高比例归一化（基准 `1.48 m`）、足底偏移、视觉安全限幅、表情槽位映射与外置 `physics_spec.json` 路径解析 |
+| 动作基模风格接口 | [`code/desktop_unity/Assets/Scripts/Model3D/RoleAdapter/IMotionFoundationAdapter.cs`](../../code/desktop_unity/Assets/Scripts/Model3D/RoleAdapter/IMotionFoundationAdapter.cs) | `MotionStyleCondition`（Froude 步频缩放等形态/风格条件）与 `MotionFoundationRouter`，与 Codex 的 G3.1/L2 训练线完全解耦 |
 
-```powershell
-python scripts/role_pack/validate_character_pack.py characters/templates
-python -m unittest discover -s scripts/role_pack -p "test_*.py" -v
-```
+### 第三优先级：流萤交付闭环与验证边界
+- **模板与离线校验**：[`characters/templates/firefly/character.json`](../../characters/templates/firefly/character.json)、[`scripts/role_pack/validate_character_pack.py`](../../scripts/role_pack/validate_character_pack.py)、[`scripts/role_pack/test_validate_character_pack.py`](../../scripts/role_pack/test_validate_character_pack.py)
+- **端到端闭环脚本**：[`scripts/test/role_pack_firefly_e2e.cjs`](../../scripts/test/role_pack_firefly_e2e.cjs)（使用隔离临时 `FU_XUAN_DATA` 与合法合成 GLB/VRM 测试夹具）
 
-当用户将合法取得的本地流萤模型放入外置目录 `Characters/firefly/model/firefly.vrm`，填写 `sha256` 并将 `assetlessTemplate` 置为 `false` 后，执行：
+## 3. 已验证 vs 未验收边界
 
-```powershell
-python scripts/role_pack/validate_character_pack.py --strict-assets <外置目录>/Characters/firefly/character.json
-```
-
-## 3. 系统 2 至 5 尚需配合项（流萤端到端交付缺口清单）
-
-本分支仅完成系统 6 契约、模板与离线校验，端到端切角色运行仍需以下跨系统配合（明确边界，未在本分支修改主线运行时代码）：
-
-| 协同系统 | 尚需配合项 | 涉及现有模块 | 优先级 |
-|---|---|---|---|
-| **系统 2（前端与视觉）** | 1. WebView2 前端读入当前激活 `character.json` 的 `visual.theme`（`accentHex` / `secondaryHex` / `avatarPath` / `bubbleBadgeText` / `displayName`），解除 `frontend/app.js` 中“符玄/太卜司”硬编码文案与头像；<br>2. 前端设置页增加角色包切换列表与状态回显（通过桥接端点同步当前 `packId`）。 | `frontend/app.js`、`frontend/index.html`、`code/desktop_unity/openclaw_bridge.js` | **P0** |
-| **系统 3（人格与分角色记忆）** | 1. `DataPathConfig` 新增 `ActiveCharacterId` 与 `ActiveCharacterDataRoot`（`Path.Combine(DataRoot, "characters", packId)`），并在 `PetMemory` / `PersonalityManager` / `MotionMemoryManager` / `BridgeMemorySync` 中按角色隔离读写，**仅对 `fuxuan` 兼容迁移旧根目录数据**；<br>2. 将 `FuXuanCharacterCard` 抽象为通用 `CharacterCardLoader`，直接从 `character.json` 的 `persona` 4 层字段编译提示词，不再硬编码符玄提示词。 | `DataPathConfig.cs`、`PetMemory.cs`、`PersonalityManager.cs`、`FuXuanCharacterCard.cs`、`LocalRoleplayPromptBuilder.cs`、`BridgeMemorySync.cs` | **P0** |
-| **系统 4（桌面感知与管家）** | 1. 感知提醒、工作复盘与气泡通知文案从当前激活角色卡获取称呼（`selfPronoun` / `userAddress`）与口吻风格，避免流萤模式下弹出“本座”或“太卜司”文案；<br>2. 感知白名单与隐私开关保持全局或按用户配置共享，但不把角色特定日记写入共享层。 | `DesktopPet.cs`、通知/气泡生成与 `IdleChatGenerator` | **P1** |
-| **系统 5（电脑操作与多代理协作）** | 1. 工具调用结果汇报与多代理任务进度卡文案解耦角色称谓；<br>2. 严格保留 62 工具审批护栏与安全边界，禁止外置 `character.json` 通过 `persona` 覆盖系统审批规则或注入危险工具免审批指令。 | `ToolEngine/`、`ChatManager.cs`、`openclaw_bridge.js` | **P1** |
-| **系统 1/6（运行时 VRM 导入桥接）** | 运行时接入 UniVRM（或预导入 Humanoid Prefab）加载 `model.relativePath`，按 `expressions.slots` 绑定 `FuXuanExpressionController`，按 `heightMeters / soleLiftMeters` 归一化脚底与动作小脑输入。 | `Model3DRenderer.cs`、`FuXuanExpressionController.cs`、`FuXuanVisualProfile.cs` | **P0（上桌必经）** |
+- **已实测通过（纯离线 / 隔离数据目录，零污染生产记忆）**：
+  1. 离线 Python 契约校验（3/3 模板）与 8 项单元测试；
+  2. Roslyn `csc.exe` 编译 6 个新增 C# 文件零告警并跑通全套多角色加载/切换/回退/重启恢复/GLB 头校验/动作路由断言；
+  3. Node Bridge 语法检查、既有 `bridge_phase2.cjs` 回归通过、`role_pack_firefly_e2e.cjs` 流萤全链路闭环（导入 → `--strict-assets` SHA-256 → 符玄旧数据兼容 → 切流萤原子打断在途回合与审批 → 旧角色记忆写回 `409` 拦截 → 流萤对话与独立 SQLite 记忆 → 反复互切零串台 → 退出重启自动恢复流萤与记忆）通过；
+  4. `frontend/app.js` 语法检查通过。
+- **明确标记未验收项（待后续具备条件后补验）**：
+  1. **Unity Editor 全量编译与 `build.ps1 -RunTests`**：本分支在独立 worktree 中推进，未触碰主仓 `main` 与生产 `Build/DesktopPet.exe`，合入主线前需在带 `Library/` 的主工程运行 `.\build.ps1 -RunTests`；
+  2. **真实流萤 VRM 模型的 3D 实机渲染与上桌录屏**：当前 `Packages/manifest.json` 尚未引入 `com.vrmc.univrm`，且仓库严禁入库第三方模型资产；待引入 UniVRM 并由用户本地放入合规流萤 `.vrm` 后，补验 3D 蒙皮、表情 BlendShape 与 SpringBone 实机画面；
+  3. **WebView2 真实窗口点击切角色视觉截图**：本次仅验证前端脚本语法与 Bridge HTTP/SQLite 闭环，原生 WebView2 实机交互截图待合并后与桌面端一并验收。
 
 ## 4. 注意事项
 
-- **版权红线**：仓库内严禁提交任何第三方角色模型（`.vrm`/`.fbx`/`.pmx`）、贴图或音频；`license.noEmbeddedThirdPartyModel` 必须恒为 `true`。
-- **路径与记忆隔离红线**：`character.json` 内所有路径必须为包内相对路径（禁 `..` / 盘符 / 逃逸符号链接）；除 `fuxuan` 外一律禁止读取旧根目录记忆，防跨角色记忆串台。
+- 严禁向仓库提交任何第三方 `.vrm`/`.fbx`/`.pmx`/贴图/音频文件；
+- 外置角色包 `persona` 仅影响对话风格，**严禁**覆盖 62 工具审批护栏与安全边界；
+- 除 `fuxuan` 外一律禁止读取旧根目录 `pet_memory.json`，杜绝跨角色记忆串台。

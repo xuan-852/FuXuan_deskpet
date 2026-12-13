@@ -1433,3 +1433,59 @@ body.window-maximized .resize-edge {
 
 .inline-status { color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
 .inline-status:empty { display: none; }
+
+/* System 6 Multi-Role Character Pack Switcher */
+.role-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--role-accent, var(--accent, #8b5cf6));
+  flex-shrink: 0;
+}
+.role-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.role-pack-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.25));
+  background: var(--surface-elevated, rgba(255, 255, 255, 0.55));
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+}
+.role-pack-card:hover:not(:disabled) {
+  border-color: var(--role-accent, var(--accent, #8b5cf6));
+  transform: translateY(-1px);
+}
+.role-pack-card.active {
+  border-color: var(--role-accent, var(--accent, #8b5cf6));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--role-accent, #8b5cf6) 22%, transparent);
+}
+.role-pack-card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.role-pack-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+.role-pack-meta {
+  font-size: 11px;
+  opacity: 0.72;
+}
+.card-desc {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  opacity: 0.75;
+}

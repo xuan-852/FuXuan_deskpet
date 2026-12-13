@@ -33,10 +33,10 @@
           </svg>
         </button>
         <div class="brand-crest" aria-hidden="true">
-          <img src="./assets/fuxuan_avatar.png" alt="符玄" />
+          <img id="brand-avatar-img" src="./assets/fuxuan_avatar.png" alt="符玄" />
         </div>
         <div class="brand-meta">
-          <span class="brand-title">符玄 · 太卜司</span>
+          <span id="brand-title-text" class="brand-title">符玄 · 太卜司</span>
           <span class="status-pill">
             <span id="bridge-dot" class="status-dot"></span>
             <span id="bridge-label">本地就绪</span>
@@ -45,6 +45,10 @@
       </div>
 
       <div class="titlebar-right">
+        <button id="btn-role-pill" class="theme-pill-btn role-pill-btn" title="切换外置角色包">
+          <span id="role-pill-dot" class="role-dot"></span>
+          <span id="role-pill-label">符玄</span>
+        </button>
         <button id="btn-theme-pill" class="theme-pill-btn" title="切换皮肤主题">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <circle cx="12" cy="12" r="4" />
@@ -75,7 +79,7 @@
       <!-- Sleek Collapsible Sidebar -->
       <aside id="sidebar" class="sidebar">
         <div>
-          <div class="nav-section-label">太卜司</div>
+          <div id="nav-role-section" class="nav-section-label">太卜司</div>
           <nav class="nav-list">
             <button class="nav-item active" data-view="chat">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -266,7 +270,7 @@
             <div class="subview-header-row">
               <div class="subview-header">
                 <h2>长期记忆</h2>
-                <p>符玄为你沉淀的偏好与重要事实，可随时润色修订或移除。</p>
+                <p id="memory-role-subtitle">符玄为你沉淀的偏好与重要事实，可随时润色修订或移除。</p>
               </div>
               <div class="header-actions">
                 <span id="memory-count" class="status-pill">0 条</span>
@@ -293,6 +297,15 @@
             <div class="subview-header">
               <h2>偏好设置</h2>
               <p>告别旧版调参面板，只保留真正有用的日常开关。</p>
+            </div>
+            <div class="card">
+              <div class="card-title">
+                <span>外置角色包（系统 6）</span>
+                <span id="role-pack-status" class="status-pill">已隔离</span>
+              </div>
+              <p class="card-desc">切换角色会自动隔离会话、异步请求与分角色长期记忆，不污染原角色数据。</p>
+              <div id="character-pack-list" class="role-pack-grid"></div>
+              <p id="role-pack-feedback" class="inline-status" role="status"></p>
             </div>
             <div class="card">
               <div class="card-title"><span>伴侣行为与显示</span></div>

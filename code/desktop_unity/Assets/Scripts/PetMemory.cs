@@ -115,7 +115,11 @@ public class PetMemory : MonoBehaviour
 
     public static PetMemory Instance { get; private set; }
 
-    private string FilePath => Path.Combine(DataPathConfig.DataRoot, "pet_memory.json");
+    private string _activeCharacterId = CharacterPackLoader.DefaultPackId;
+    private int _activeCharacterEpoch = 0;
+
+    private string FilePath => DataPathConfig.ResolveCharacterDataFile("pet_memory.json", _activeCharacterId, forWrite: false);
+    private string WriteFilePath => DataPathConfig.ResolveCharacterDataFile("pet_memory.json", _activeCharacterId, forWrite: true);
 
     void Awake()
     {
@@ -138,10 +142,43 @@ public class PetMemory : MonoBehaviour
             _bridgeMemory = new BridgeMemorySync(connection, baseline, CaptureBridgeMemory, AcceptBridgeMemory);
         }
 #endif
+        _activeCharacterId = CharacterPackLoader.Shared.ActivePackId;
+        _activeCharacterEpoch = CharacterPackLoader.Shared.CharacterEpoch;
+        CharacterPackLoader.Shared.OnCharacterSwitched += HandleCharacterSwitched;
         Load();
         // 启动时根据 lastReflectionIndex 重建积分
         RebuildReflectionAccum();
         if (_bridgeMemory != null) StartCoroutine(_bridgeMemory.Run());
+    }
+
+    private void OnDestroy()
+    {
+        if (CharacterPackLoader.Shared != null)
+            CharacterPackLoader.Shared.OnCharacterSwitched -= HandleCharacterSwitched;
+    }
+
+    private void HandleCharacterSwitched(object sender, CharacterSwitchEventArgs e)
+    {
+        if (e == null) return;
+        ReloadForCharacter(e.ActivePackId, e.CharacterEpoch);
+    }
+
+    /// <summary>切换角色时清空内存态并重新加载目标角色的隔离记忆，防止跨角色记忆写回污染。</summary>
+    public void ReloadForCharacter(string packId, int characterEpoch)
+    {
+        _activeCharacterId = string.IsNullOrWhiteSpace(packId) ? CharacterPackLoader.DefaultPackId : packId;
+        _activeCharacterEpoch = characterEpoch;
+        _data = new MemoryData();
+        _topicCooldowns.Clear();
+        Load();
+        RebuildReflectionAccum();
+    }
+
+    /// <summary>校验异步记忆写回是否仍属于当前激活角色代际。</summary>
+    public bool IsWritebackCurrent(string expectedCharacterId, int expectedEpoch)
+    {
+        return string.Equals(_activeCharacterId, expectedCharacterId, StringComparison.OrdinalIgnoreCase)
+            && _activeCharacterEpoch == expectedEpoch;
     }
 
     private JObject CaptureBridgeMemory() => JObject.Parse(JsonUtility.ToJson(_data));
@@ -670,7 +707,7 @@ public class PetMemory : MonoBehaviour
         try
         {
             string json = JsonUtility.ToJson(_data, prettyPrint: true);
-            AtomicFileWriter.WriteAllText(FilePath, json, new System.Text.UTF8Encoding(false));
+            AtomicFileWriter.WriteAllText(WriteFilePath, json, new System.Text.UTF8Encoding(false));
         }
         catch (Exception e)
         {

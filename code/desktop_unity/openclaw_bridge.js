@@ -1172,7 +1172,13 @@ function checkMissingExternalRefs(tex, baseDir) {
 
 // ─── HTTP Server ─────────────────────────────────────────────────────────────
 function startHttpServer() {
-    const phase2 = createAuthority({ dataRoot: resolveAuthorityDataRoot(), readBody: readRequestBody, taskStore, cancelTask });
+    const phase2 = createAuthority({
+        dataRoot: resolveAuthorityDataRoot(),
+        repoRoot: join(bridgeDirectory, '..', '..'),
+        readBody: readRequestBody,
+        taskStore,
+        cancelTask,
+    });
     const server = createServer(async (req, res) => {
         let u;
         try { u = new URL(req.url, `http://127.0.0.1:${BRIDGE_PORT}`); }

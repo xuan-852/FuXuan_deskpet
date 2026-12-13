@@ -132,6 +132,16 @@
     activeTurn: null,
     stream: null,
     approval: null,
+    activeCharacterId: "fuxuan",
+    characterEpoch: 0,
+    activeCharacter: {
+      packId: "fuxuan",
+      displayName: "符玄",
+      assetlessTemplate: true,
+      theme: { accentHex: "#8b5cf6", secondaryHex: "#f472b6", defaultSkinId: "starlight", avatarPath: null, bubbleBadgeText: "太卜司" },
+      persona: { cardVersion: "fu_card_v2", selfPronoun: "本座", userAddress: "你" },
+    },
+    characters: [],
   };
 
   // Accurate Gregorian date windows (MM-DD inclusive) for Chinese traditional lunar festivals (2025–2028)
@@ -362,6 +372,129 @@
     }
   }
 
+  function getRoleAvatarSrc(role) {
+    const r = role || state.activeCharacter;
+    if (r?.theme?.avatarPath && r.packId) {
+      return `/v1/characters/${encodeURIComponent(r.packId)}/avatar`;
+    }
+    if (!r || r.packId === "fuxuan") {
+      return "./assets/fuxuan_avatar.png";
+    }
+    const accent = (r.theme?.accentHex || "#14b8a6").replace(/[^#0-9a-fA-F]/g, "");
+    const secondary = (r.theme?.secondaryHex || "#f59e0b").replace(/[^#0-9a-fA-F]/g, "");
+    const initial = (r.displayName || r.packId || "?").slice(0, 1);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${accent}"/><stop offset="100%" stop-color="${secondary}"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#g)"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="28" font-weight="700">${initial}</text></svg>`;
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+
+  function applyActiveCharacter(role, { reloadMemory = false } = {}) {
+    if (!role || !role.packId) return;
+    state.activeCharacter = role;
+    state.activeCharacterId = role.packId;
+    const name = role.displayName || role.packId;
+    const badge = role.theme?.bubbleBadgeText || name;
+    const avatarSrc = getRoleAvatarSrc(role);
+
+    document.title = `${name} · ${badge}`;
+    const titleEl = document.getElementById("brand-title-text");
+    if (titleEl) titleEl.textContent = `${name} · ${badge}`;
+    const navSec = document.getElementById("nav-role-section");
+    if (navSec) navSec.textContent = badge;
+    const rolePillLabel = document.getElementById("role-pill-label");
+    if (rolePillLabel) rolePillLabel.textContent = name;
+    const rolePillDot = document.getElementById("role-pill-dot");
+    if (rolePillDot && role.theme?.accentHex) rolePillDot.style.background = role.theme.accentHex;
+    const brandImg = document.getElementById("brand-avatar-img");
+    if (brandImg) {
+      brandImg.src = avatarSrc;
+      brandImg.alt = name;
+    }
+    const memSub = document.getElementById("memory-role-subtitle");
+    if (memSub) memSub.textContent = `${name}为你沉淀的独立偏好与重要事实（命名空间: ${role.memoryNamespace || role.packId}），可随时修订或移除。`;
+
+    if (role.theme?.accentHex) {
+      document.documentElement.style.setProperty("--role-accent", role.theme.accentHex);
+      if (role.packId !== "fuxuan") {
+        document.documentElement.style.setProperty("--accent", role.theme.accentHex);
+      } else {
+        document.documentElement.style.removeProperty("--accent");
+      }
+    }
+    if (role.theme?.secondaryHex) {
+      document.documentElement.style.setProperty("--role-secondary", role.theme.secondaryHex);
+    }
+
+    renderCharacterPacks();
+    renderMessages();
+    if (reloadMemory) void refreshMemory();
+  }
+
+  function renderCharacterPacks() {
+    const grid = document.getElementById("character-pack-list");
+    if (!grid) return;
+    grid.replaceChildren();
+    const list = state.characters.length ? state.characters : [state.activeCharacter];
+    for (const role of list) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "role-pack-card" + (role.packId === state.activeCharacterId ? " active" : "");
+      card.disabled = role.isValid === false;
+      const dotColor = role.theme?.accentHex || "#8b5cf6";
+      const tag = role.assetlessTemplate ? "无资产模板" : (role.modelFormat || "vrm");
+      const nameSpan = document.createElement("strong");
+      nameSpan.textContent = role.displayName || role.packId;
+      const metaSpan = document.createElement("span");
+      metaSpan.className = "role-pack-meta";
+      metaSpan.textContent = role.isValid === false
+        ? `校验失败 (${(role.errors || []).length})`
+        : `${role.theme?.bubbleBadgeText || role.packId} · ${tag}`;
+      const dot = document.createElement("span");
+      dot.className = "role-dot";
+      dot.style.background = dotColor;
+      const head = document.createElement("div");
+      head.className = "role-pack-head";
+      head.append(dot, nameSpan);
+      card.append(head, metaSpan);
+      card.addEventListener("click", () => void selectCharacterPack(role.packId));
+      grid.appendChild(card);
+    }
+  }
+
+  async function refreshCharacters() {
+    try {
+      const res = await api("/v1/characters");
+      state.characters = Array.isArray(res.characters) ? res.characters : [];
+      state.characterEpoch = Number(res.characterEpoch || 0);
+      if (res.activeCharacter) {
+        applyActiveCharacter(res.activeCharacter, { reloadMemory: false });
+      } else {
+        renderCharacterPacks();
+      }
+    } catch {
+      renderCharacterPacks();
+    }
+  }
+
+  async function selectCharacterPack(packId) {
+    if (!packId || packId === state.activeCharacterId) return;
+    const fb = document.getElementById("role-pack-feedback");
+    try {
+      const res = await api("/v1/characters/select", {
+        method: "POST",
+        body: { packId, origin: "webview" },
+      });
+      state.sticker = null;
+      state.characterEpoch = Number(res.characterEpoch || state.characterEpoch + 1);
+      if (res.activeCharacter) {
+        applyActiveCharacter(res.activeCharacter, { reloadMemory: true });
+      }
+      if (res.session) applySession(res.session);
+      if (fb) fb.textContent = `已切换至「${res.activeCharacter?.displayName || packId}」，会话与记忆已自动隔离。`;
+    } catch (error) {
+      if (fb) fb.textContent = error.message;
+    }
+  }
+
   function renderMessages() {
     const container = document.getElementById("chat-messages");
     const atBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 80;
@@ -375,24 +508,31 @@
     const showThinking = Boolean(activeTurnObj && !activeTurnObj.reply);
 
     if (rows.length === 0 && !showThinking) {
+      const role = state.activeCharacter;
+      const roleName = role?.displayName || "符玄";
+      const roleBadge = role?.theme?.bubbleBadgeText || "太卜司";
+      const selfPronoun = role?.persona?.selfPronoun || "我";
       const empty = document.createElement("div");
       empty.className = "chat-empty";
       empty.innerHTML = `
-        <div class="chat-empty-crest"><img src="./assets/fuxuan_avatar.png" alt="符玄" /></div>
-        <h3>太卜司在侧</h3>
-        <p>有何事宜尽管道来。无论是整理今日要务、拆解工具任务，还是小憩片刻，本座都替你妥帖记着。</p>
+        <div class="chat-empty-crest"><img src="${getRoleAvatarSrc(role)}" alt="${escapeHtml(roleName)}" /></div>
+        <h3>${escapeHtml(roleName)} · ${escapeHtml(roleBadge)}</h3>
+        <p>有何事宜尽管道来。无论是整理今日要务、拆解工具任务，还是小憩片刻，${escapeHtml(selfPronoun)}都替你妥帖记着。</p>
       `;
       container.appendChild(empty);
       return;
     }
 
+    const activeRole = state.activeCharacter;
+    const activeRoleName = activeRole?.displayName || "符玄";
+    const activeAvatarSrc = getRoleAvatarSrc(activeRole);
     for (const msg of rows) {
       const row = document.createElement("div");
       row.className = `msg-row ${msg.role}`;
       const avatarHtml = msg.role === "assistant"
-        ? `<img src="./assets/fuxuan_avatar.png" alt="符玄" />`
+        ? `<img src="${activeAvatarSrc}" alt="${escapeHtml(activeRoleName)}" />`
         : "我";
-      const author = msg.role === "assistant" ? "符玄" : "你";
+      const author = msg.role === "assistant" ? escapeHtml(activeRoleName) : "你";
       const stickerHtml = msg.sticker
         ? `<div class="pixel-sticker-card" data-mood="${msg.sticker.mood}">
              <div class="pixel-stage">
@@ -532,6 +672,12 @@
   }
 
   function applySession(session) {
+    if (session.activeCharacter &&
+        (session.activeCharacterId !== state.activeCharacterId ||
+         Number(session.characterEpoch || 0) !== state.characterEpoch)) {
+      state.characterEpoch = Number(session.characterEpoch || state.characterEpoch);
+      applyActiveCharacter(session.activeCharacter, { reloadMemory: true });
+    }
     state.activeTurn = session.activeId;
     state.turns = Array.isArray(session.turns) ? session.turns : [];
     const statusText = { interrupted: "已打断", expired: "已超时", error: "生成失败" };
@@ -854,6 +1000,17 @@
       document.getElementById("sidebar").classList.toggle("collapsed");
     });
 
+    document.getElementById("btn-role-pill")?.addEventListener("click", () => {
+      const valid = state.characters.filter((c) => c.isValid !== false);
+      if (valid.length <= 1) {
+        switchView("settings");
+        return;
+      }
+      const idx = valid.findIndex((c) => c.packId === state.activeCharacterId);
+      const next = valid[(idx + 1) % valid.length];
+      void selectCharacterPack(next.packId);
+    });
+
     document.getElementById("btn-theme-pill").addEventListener("click", () => {
       const idx = THEMES.findIndex((t) => t.id === state.theme);
       const next = THEMES[(idx + 1) % THEMES.length];
@@ -967,7 +1124,9 @@
 
     renderSkinGrids();
     renderMessages();
+    renderCharacterPacks();
     bindEvents();
+    void refreshCharacters();
 
     const params = new URLSearchParams(window.location.search);
     const paramTheme = params.get("theme");

@@ -92,4 +92,51 @@ public static class DataPathConfig
     /// 此文件位于数据目录，安装程序更新只替换程序目录时不会覆盖它。
     /// </summary>
     public static string UserExperienceStateFile => System.IO.Path.Combine(DataRoot, "ui_experience_state.json");
+
+    /// <summary>外置角色包根目录（{DataRoot}/Characters）。</summary>
+    public static string CharactersRootDir => System.IO.Path.Combine(DataRoot, "Characters");
+
+    /// <summary>当前激活角色 ID（默认 fuxuan，与 CharacterPackLoader 保持一致）。</summary>
+    public static string ActiveCharacterId =>
+        CharacterPackLoader.Shared?.ActivePackId ?? CharacterPackLoader.DefaultPackId;
+
+    /// <summary>指定角色的隔离记忆目录（{DataRoot}/characters/{packId}）。</summary>
+    public static string GetCharacterMemoryDir(string packId = null)
+    {
+        string id = string.IsNullOrWhiteSpace(packId) ? ActiveCharacterId : packId.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(id)) id = CharacterPackLoader.DefaultPackId;
+        return System.IO.Path.Combine(DataRoot, "characters", id);
+    }
+
+    /// <summary>
+    /// 解析分角色持久化文件路径：
+    /// - 非 fuxuan 角色严格隔离在 {DataRoot}/characters/{packId}/{fileName}；
+    /// - fuxuan 优先使用隔离目录，若尚无隔离文件则兼容读取旧根目录 {DataRoot}/{fileName}。
+    /// </summary>
+    public static string ResolveCharacterDataFile(string fileName, string packId = null, bool forWrite = false)
+    {
+        string id = string.IsNullOrWhiteSpace(packId) ? ActiveCharacterId : packId.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(id)) id = CharacterPackLoader.DefaultPackId;
+        string isolatedDir = GetCharacterMemoryDir(id);
+        string isolatedPath = System.IO.Path.Combine(isolatedDir, fileName);
+
+        if (forWrite)
+        {
+            if (!System.IO.Directory.Exists(isolatedDir))
+                System.IO.Directory.CreateDirectory(isolatedDir);
+            return isolatedPath;
+        }
+
+        if (System.IO.File.Exists(isolatedPath))
+            return isolatedPath;
+
+        if (string.Equals(id, CharacterPackLoader.DefaultPackId, System.StringComparison.OrdinalIgnoreCase))
+        {
+            string legacyPath = System.IO.Path.Combine(DataRoot, fileName);
+            if (System.IO.File.Exists(legacyPath))
+                return legacyPath;
+        }
+
+        return isolatedPath;
+    }
 }

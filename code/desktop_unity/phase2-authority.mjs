@@ -1,6 +1,7 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import { createCharacterPackStore } from './character-pack-store.mjs';
 
 const snapshotFields = ['apertureMode', 'foregroundApp', 'visibleWindows', 'taskbarRect',
     'inputRhythm', 'radarHotspots', 'focusRoiSummary'];
@@ -10,7 +11,7 @@ const turnLimit = 60;
 const maxReply = 24000;
 const controlRequests = {
     grab: 0, grab_released: 0, emergency_stop: 0, privacy_revoked: 0,
-    recall: 1, stop: 1, user_message: 1,
+    recall: 1, stop: 1, user_message: 1, character_switch: 1,
 };
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isText = (value, limit) => typeof value === 'string' && [...value].length <= limit;
@@ -59,49 +60,16 @@ export function decodeSnapshot(raw) {
     return value;
 }
 
-function emptyMemory() {
-    return { entries: [], coreFacts: [], conversationSummary: '', conversationSummaryAt: '',
-        lastReflectionIndex: 0, lastReflectionAt: '', lastReflectionId: '' };
-}
-
-function memoryStore(dataRoot) {
-    const path = join(dataRoot, 'pet_memory.json');
-    function read() {
-        let source;
-        if (existsSync(path)) {
-            source = readFileSync(path, 'utf8');
-        } else {
-            source = JSON.stringify(emptyMemory());
-        }
-        const revision = createHash('sha256').update(source).digest('hex');
-        const data = JSON.parse(source.replace(/^\uFEFF/, ''));
-        demand(isObject(data) && Array.isArray(data.entries), 503, 'Memory store has an invalid format');
-        return { data, revision };
-    }
-    function write(data) {
-        mkdirSync(dataRoot, { recursive: true });
-        const temporary = path + '.' + randomUUID() + '.tmp';
-        try {
-            writeFileSync(temporary, JSON.stringify(data, null, 2), { flag: 'wx' });
-            renameSync(temporary, path);
-        } finally {
-            rmSync(temporary, { force: true });
-        }
-        return read();
-    }
-    return { read, write };
-}
-
 function send(res, status, value) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff' });
     res.end(JSON.stringify({ success: status < 400, ...value }));
 }
 
-export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now = Date.now }) {
+export function createAuthority({ dataRoot, repoRoot = null, readBody, taskStore, cancelTask, now = Date.now }) {
     const instanceId = randomUUID();
-    const memory = memoryStore(dataRoot);
-    const turns = [];
+    const roles = createCharacterPackStore({ dataRoot, repoRoot });
+    let turns = roles.loadSessionTurns(roles.activeCharacterId, turnLimit);
     const listeners = new Set();
     const nativeApprovals = new Map();
     let control = { epoch: 0, priority: 4, reason: 'ready', origin: 'bridge' };
@@ -112,7 +80,11 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
     let workerId = null;
     let grabUntil = 0;
 
-    const profile = () => ({ schemaVersion: 1, instanceId, control });
+    const profile = () => ({
+        schemaVersion: 1, instanceId, control,
+        activeCharacterId: roles.activeCharacterId,
+        characterEpoch: roles.characterEpoch,
+    });
     const publicTurn = turn => ({ id: turn.id, epoch: turn.epoch, status: turn.status,
         text: turn.text, reply: turn.reply, createdAt: turn.createdAt, origin: turn.origin });
 
@@ -126,8 +98,13 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
     }
 
     function session() {
-        return { ...profile(), unityReady: unityLeaseUntil > now(), activeId: active?.id ?? null,
-            turns: turns.map(publicTurn) };
+        return {
+            ...profile(),
+            activeCharacter: roles.getActiveCharacter(),
+            unityReady: unityLeaseUntil > now(),
+            activeId: active?.id ?? null,
+            turns: turns.map(publicTurn),
+        };
     }
 
     function audit(entry, outcome) {
@@ -149,6 +126,7 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
         const turn = active;
         active = null;
         turn.status = status;
+        roles.upsertSessionTurn(turn, roles.activeCharacterId);
         for (const approval of nativeApprovals.values()) {
             if (approval.turnId !== turn.id || approval.status !== 'pending') continue;
             approval.status = 'cancelled';
@@ -249,6 +227,7 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
                 origin: body.origin, createdAt: now(), deadline: now() + turnLifetime, reply: '' };
             turns.push(active);
             if (turns.length > turnLimit) turns.shift();
+            roles.upsertSessionTurn(active, roles.activeCharacterId);
             publish();
             return send(res, 201, { ...profile(), turn: publicTurn(active) });
         }
@@ -265,7 +244,10 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
             if (body.grabActive && grabUntil <= now()) advance('grab', 'unity', 0);
             if (body.grabActive) grabUntil = now() + 2500;
             else grabUntil = 0;
-            if (active?.status === 'queued') active.status = 'running';
+            if (active?.status === 'queued') {
+                active.status = 'running';
+                roles.upsertSessionTurn(active, roles.activeCharacterId);
+            }
             if (wasOffline || body.grabActive) publish();
             const approvals = active ? [...nativeApprovals.values()].filter(a => a.turnId === active.id) : [];
             return send(res, 200, { ...profile(), turn: active ? publicTurn(active) : null, approvals });
@@ -283,6 +265,7 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
             turn.reply = body.reply;
             turn.sensitive ||= body.sensitive;
             if (body.status !== 'running') retire(body.status);
+            else roles.upsertSessionTurn(turn, roles.activeCharacterId);
             publish();
             return send(res, 200, profile());
         }
@@ -334,37 +317,93 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
             return send(res, 200, { approval: entry });
         }
 
-        if (path === '/v1/memory' && method === 'GET') {
-            const { data, revision } = memory.read();
-            return send(res, 200, { revision, entries: data.entries.filter(entry => entry.tier === 'durable') });
+        if (path === '/v1/characters' && method === 'GET') {
+            return send(res, 200, roles.listCharacters());
         }
-        if (path === '/v1/runtime/memory' && method === 'GET') return send(res, 200, memory.read());
+        if (path === '/v1/characters/select' && method === 'POST') {
+            const body = await readJson(req, 1024);
+            demand(isObject(body) && typeof body.packId === 'string' && body.packId.trim() &&
+                ['unity', 'webview', 'bridge'].includes(body.origin || 'webview'),
+                400, 'Expected { packId, origin }');
+            demand(grabUntil <= now(), 409, 'P0 grab owns control');
+            // Atomically cancel in-flight turn/approvals/tasks before switching role
+            const targetPackId = body.packId.trim();
+            const origin = body.origin || 'webview';
+            const check = roles.listCharacters().characters.find(c => c.packId === targetPackId);
+            demand(check && check.isValid, 404, `Character pack not found or invalid: ${targetPackId}`);
+            advance('character_switch', origin, 1);
+            const switched = roles.selectCharacter(targetPackId);
+            demand(switched.ok, 400, (switched.errors || ['Switch failed']).join('; '));
+            turns = roles.loadSessionTurns(roles.activeCharacterId, turnLimit);
+            publish();
+            const mem = roles.readMemory(roles.activeCharacterId);
+            return send(res, 200, {
+                ...switched,
+                control,
+                session: session(),
+                memoryRevision: mem.revision,
+            });
+        }
+        if (path === '/v1/characters/import' && method === 'POST') {
+            const body = await readJson(req, 256 * 1024);
+            demand(isObject(body) && isObject(body.manifest), 400, 'Expected { manifest }');
+            const packDir = typeof body.packDir === 'string' ? body.packDir : null;
+            const strictAssets = Boolean(body.strictAssets);
+            const imported = roles.importCharacterPack(body.manifest, { packDir, strictAssets });
+            demand(imported.ok, 400, (imported.errors || ['Invalid manifest']).join('; '));
+            return send(res, 201, { pack: imported.pack, ...roles.listCharacters() });
+        }
+        const avatarPackId = /^\/v1\/characters\/([a-z0-9][a-z0-9_-]{1,31})\/avatar$/.exec(path)?.[1];
+        if (avatarPackId && method === 'GET') {
+            const avatarPath = roles.getAvatarPath(avatarPackId);
+            demand(Boolean(avatarPath), 404, 'Character avatar not available');
+            const ext = extname(avatarPath).toLowerCase();
+            const mime = ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg'
+                : ext === '.webp' ? 'image/webp'
+                : ext === '.svg' ? 'image/svg+xml' : 'image/png';
+            res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+            res.end(readFileSync(avatarPath));
+            return;
+        }
+
+        if (path === '/v1/memory' && method === 'GET') {
+            const { data, revision, characterId } = roles.readMemory();
+            return send(res, 200, { characterId, revision, entries: data.entries.filter(entry => entry.tier === 'durable') });
+        }
+        if (path === '/v1/runtime/memory' && method === 'GET') return send(res, 200, roles.readMemory());
         if (path === '/v1/runtime/memory' && method === 'PUT') {
             const body = await readJson(req, 128 * 1024);
-            const { revision } = memory.read();
+            if (body.characterId !== undefined && body.characterId !== null) {
+                demand(body.characterId === roles.activeCharacterId, 409, 'Stale character memory writeback');
+            }
+            const { revision } = roles.readMemory();
             demand(body.revision === revision, 409, 'Memory revision conflict');
             demand(isObject(body.data) && Array.isArray(body.data.entries) && body.data.entries.length <= 100 &&
                 Array.isArray(body.data.coreFacts), 400, 'Invalid memory data');
-            return send(res, 200, memory.write(body.data));
+            return send(res, 200, roles.writeMemory(body.data));
         }
 
         const memoryId = /^\/v1\/memory\/([a-zA-Z0-9_-]{1,80})$/.exec(path)?.[1];
         if (memoryId && ['PATCH', 'DELETE'].includes(method)) {
             const body = await readJson(req, 2048);
-            const { data, revision } = memory.read();
+            if (body.characterId !== undefined && body.characterId !== null) {
+                demand(body.characterId === roles.activeCharacterId, 409, 'Stale character memory writeback');
+            }
+            const { data, revision } = roles.readMemory();
             demand(body.revision === revision, 409, 'Memory revision conflict');
             const index = data.entries.findIndex(entry => entry.id === memoryId && entry.tier === 'durable');
             demand(index >= 0, 404, 'Long-term memory not found');
             if (method === 'DELETE') data.entries.splice(index, 1);
             else {
-                demand(exact(body, ['revision', 'summary']) && isText(body.summary, 180) && body.summary.trim(),
+                const allowedKeys = Object.hasOwn(body, 'characterId') ? ['revision', 'summary', 'characterId'] : ['revision', 'summary'];
+                demand(exact(body, allowedKeys) && isText(body.summary, 180) && body.summary.trim(),
                     400, 'Invalid memory summary');
                 data.entries[index].summary = body.summary.trim();
             }
-            return send(res, 200, { revision: memory.write(data).revision });
+            return send(res, 200, { characterId: roles.activeCharacterId, revision: roles.writeMemory(data).revision });
         }
 
-        return send(res, 404, { error: 'Unknown v1 route. Use /v1/world-state, /v1/control, /v1/session, /v1/runtime, /v1/events, /v1/tasks, /v1/memory or /v1/approvals.' });
+        return send(res, 404, { error: 'Unknown v1 route. Use /v1/world-state, /v1/control, /v1/session, /v1/runtime, /v1/events, /v1/tasks, /v1/memory, /v1/approvals or /v1/characters.' });
     }
 
     // Sweep leases even when both HTTP clients disappear. The timer does not keep the server alive.

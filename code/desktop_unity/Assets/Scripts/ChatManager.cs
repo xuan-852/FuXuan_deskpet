@@ -244,6 +244,32 @@ public partial class ChatManager : MonoBehaviour
         model = modelName;
     }
 
+    /// <summary>
+    /// 角色切换隔离：立即作废旧角色在途异步请求与队列，清空当前会话缓冲，
+    /// 防止旧角色的延迟回复、工具任务或记忆写回污染新角色。
+    /// </summary>
+    public void ResetSessionForCharacterSwitch(string newPackId, int characterEpoch)
+    {
+        _abortRequested = true;
+        _isWaiting = false;
+        _requestStartTime = 0f;
+        _requestGeneration++;
+        if (_activeRequestCoroutine != null)
+        {
+            StopCoroutine(_activeRequestCoroutine);
+            _activeRequestCoroutine = null;
+        }
+        _messageQueue.Clear();
+        _history.RemoveAll(e => e.role != "system");
+        _isSentenceAnimating = false;
+        _sentenceList.Clear();
+        _sentenceIdx = 0;
+        _lastReply = "";
+        _lastError = "";
+        SetRequestStatus("已切换角色: " + (string.IsNullOrWhiteSpace(newPackId) ? CharacterPackLoader.DefaultPackId : newPackId), RequestStage.Idle);
+        _onUpdate?.Invoke();
+    }
+
     // ==================================================================
     //  测试专用：表情注入（不走 LLM，直接触发左侧气泡 + 表情徽章）
     // ==================================================================
