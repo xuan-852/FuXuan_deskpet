@@ -1,6 +1,6 @@
 # 符玄 3D 生理启发式控制架构
 
-2026-12-05。3D 自治、感知、身体与手部训练的长期开发决策。现状以提交 `cf98d8c` 为核对基线，验收口径沿用[六大系统北极星](2026-12-02-six-systems-northstar-and-acceptance.md)与[统一生命控制闭环](../guides/approved/unified-life-control-loop.md)。本文明确[具身自治设计](2026-12-03-embodied-perception-autonomy-and-tri-tier-convergence.md)和[招牌动作语汇讨论稿](2026-12-03-fuxuan-signature-vocabulary-and-v3-architecture.md)的长期实现分工。已有姿态源和手型层可用作迁移期回退与对照。
+2026-12-05。3D 自治、感知、身体与手部训练的长期开发决策。现状以提交 `cf98d8c` 为核对基线，上位长期愿景见[具身桌面生命体长期愿景](2026-12-10-embodied-physical-life-vision.md)（含 500 Hz 物理小脑、机械做功体力/挫败稳态与昼采夜固演进），验收口径沿用[六大系统北极星](2026-12-02-six-systems-northstar-and-acceptance.md)与[统一生命控制闭环](../guides/approved/unified-life-control-loop.md)。本文明确[具身自治设计](2026-12-03-embodied-perception-autonomy-and-tri-tier-convergence.md)和[招牌动作语汇讨论稿](2026-12-03-fuxuan-signature-vocabulary-and-v3-architecture.md)的长期实现分工。已有姿态源和手型层可用作迁移期回退与对照。
 
 ## 1. 目标与职责分工
 

@@ -2,6 +2,8 @@
 
 > **文档定位**：本文件是 [`2026-09-24-product-experience-and-project-goals.md`](2026-09-24-product-experience-and-project-goals.md) 与 [`2026-09-15-product-direction-baseline.md`](2026-09-15-product-direction-baseline.md) 在 3D 动作生成与桌面管家演进阶段的顶层北极星补充。它明确项目六大系统的**一句话核心验收标准、终极梦想目标与春节前 v2.0 落地节奏**，不替代代码真相或具体任务包。
 >
+> **2026-12-10 愿景演进更新**：其中“系统 1（物理小脑与身体动力学）”及“系统 3/4/5 的拟生命稳态、任务具身联动与千人千面自主成长”已由 [`2026-12-10-embodied-physical-life-vision.md`](2026-12-10-embodied-physical-life-vision.md) 进一步更新为长期演进纲领（近期/中期允许 500 Hz 物理仿真与共享内存实时桥接路线，并受 [`AGENT_CONSTRAINTS.md`](../governance/AGENT_CONSTRAINTS.md) 双门禁约束）；其余系统（WebView2 前端/节日皮肤、62 工具、多代理与 VRM 生态）继续以本文件为准。
+>
 > **决策日期**：2026-12-02
 > **状态**：已确认顶层设计基线（方向与标准，不等同于已全部实现）
 

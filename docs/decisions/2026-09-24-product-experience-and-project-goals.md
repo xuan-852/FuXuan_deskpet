@@ -5,6 +5,8 @@
 > **适用范围**：桌面陪伴、生命表现、对话 UI、工具调用、记忆人格、环境感知、主动行为、可靠性与后续行为系统迭代。
 >
 > **关联文档**：
+> - [`2026-12-10-embodied-physical-life-vision.md`](2026-12-10-embodied-physical-life-vision.md)：3D 物理身体与自主成长长期愿景（2026-12-10 更新）
+> - [`2026-12-02-six-systems-northstar-and-acceptance.md`](2026-12-02-six-systems-northstar-and-acceptance.md)：六大系统顶层验收标准与 v2.0 北极星
 > - [`2026-09-15-product-direction-baseline.md`](2026-09-15-product-direction-baseline.md)：产品方向与具身能力边界
 > - [`2026-09-24-life-state-action-control-iteration-direction.md`](2026-09-24-life-state-action-control-iteration-direction.md)：生命状态与动作控制中枢的迭代方向
 > - [`../embodied-intelligence-guidance.md`](../embodied-intelligence-guidance.md)：具身智能能力边界与安全约束

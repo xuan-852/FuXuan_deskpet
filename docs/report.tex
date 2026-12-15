@@ -1,72 +1,68 @@
-\documentclass[12pt,a4paper]{ctexart}
+\documentclass[11pt,a4paper]{ctexart}
 
-% ── 编码与字体 ──
+% ── 编码与数学 ──
 \usepackage{amsmath,amssymb}
 
-% ── 页面设置 ──
-\usepackage[margin=2.5cm]{geometry}
+% ── 页面与排版 ──
+\usepackage[margin=2.2cm]{geometry}
 \usepackage{setspace}
 \onehalfspacing
+\setlength{\parskip}{0.35em}
 
-% ── 插图与表格 ──
+% ── 插图、矢量架构图与表格 ──
 \usepackage{graphicx}
 \usepackage{float}
 \usepackage{caption}
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\setlist{nosep, leftmargin=1.6em}
 
-% ── 颜色与链接 ──
-\usepackage[colorlinks=true,linkcolor=blue,urlcolor=blue]{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
 
-% ── 代码高亮 ──
-\usepackage{listings}
+% ── 颜色、索引与超链接 ──
 \usepackage{xcolor}
+\usepackage{imakeidx}
+\makeindex[title=主题与核心概念索引, intoc=true, columns=2]
 
-\lstset{
-    language=C++,
-    basicstyle=\small\ttfamily,
-    backgroundcolor=\color{gray!5},
-    frame=single,
-    breaklines=true,
-    numbers=left,
-    numberstyle=\tiny,
-    keywordstyle=\color{blue},
-    commentstyle=\color{green!50!black},
-    stringstyle=\color{red!50!orange},
-    tabsize=4,
-    captionpos=b
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{gray}符玄桌面生命体：系统架构设计、演进编年史与技术白皮书}
+\fancyhead[R]{\small\color{gray}2025 -- 2026.12.16}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=teal!60!black,urlcolor=blue!55!black,bookmarksnumbered=true]{hyperref}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash\hspace{0pt}}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash\hspace{0pt}}p{#1}}
+
+\definecolor{fxpurple}{RGB}{88,66,150}
+\definecolor{fxlight}{RGB}{244,241,252}
+\definecolor{fxblue}{RGB}{44,98,158}
+\definecolor{fxbluelight}{RGB}{238,245,252}
+\definecolor{fxteal}{RGB}{32,126,112}
+\definecolor{fxteallight}{RGB}{236,248,245}
+\definecolor{fxamber}{RGB}{176,108,28}
+\definecolor{fxamberlight}{RGB}{253,246,236}
+\definecolor{fxgray}{RGB}{90,94,108}
+
+\tikzset{
+    archbox/.style={draw=#1, fill=#1!8, rounded corners=3pt, thick, align=center, font=\small, inner sep=5pt, text width=3.3cm},
+    widebox/.style={draw=#1, fill=#1!8, rounded corners=3pt, thick, align=center, font=\small, inner sep=5pt, text width=11.6cm},
+    flowarrow/.style={->, >=Stealth, thick, draw=fxgray},
+    biarrow/.style={<->, >=Stealth, thick, draw=fxgray},
+    dasharrow/.style={->, >=Stealth, thick, dashed, draw=fxamber}
 }
 
-\lstdefinestyle{csharp}{
-    language=[Sharp]C,
-    basicstyle=\small\ttfamily,
-    backgroundcolor=\color{gray!5},
-    frame=single,
-    breaklines=true,
-    numbers=left,
-    numberstyle=\tiny,
-    keywordstyle=\color{blue},
-    commentstyle=\color{green!50!black},
-    stringstyle=\color{red!50!orange},
-    tabsize=4,
-    captionpos=b
-}
-
-\lstdefinestyle{json}{
-    language=TeX,
-    basicstyle=\small\ttfamily,
-    backgroundcolor=\color{gray!5},
-    frame=single,
-    breaklines=true,
-    numbers=none,
-    tabsize=2,
-    captionpos=b
-}
-
-\title{\vspace{-2cm}符玄桌面宠物 --- 技术文档}
-\author{符玄桌宠项目}
-\date{N40+ · 2026-08-29}
+\title{\vspace{-1.0cm}\textbf{\Large 符玄桌面生命体：系统架构设计、实现原理与演进编年史}\\
+\vspace{0.35em}{\normalsize\color{gray} FuXuan Embodied Desktop Companion: System Architecture, Design Principles, and Development Chronicle (2025 -- 2026.12)}}
+\author{符玄桌面伴侣项目组（\texttt{Desktop\_per\_pro}）}
+\date{基线日期：2026 年 12 月 16 日}
 
 \begin{document}
 
@@ -74,937 +70,674 @@
 \thispagestyle{empty}
 
 \begin{abstract}
-本文档为符玄桌面宠物项目的完整技术报告（N40+，2026-08-29 按代码真相审计修订）。项目基于 Tuanjie 2022.3.62t7（团结引擎）与 Live2D Cubism SDK 5-r.4，
-构建了一个运行于 Windows 桌面的 AI 驱动虚拟角色。系统深度集成 DeepSeek Chat API（含 Function Calling 65 个工具）、
-GLM-4V 多模态视觉模型、Ollama 本地 LLM 实时决策引擎、本地知识库（RAG）以及多层级感知与记忆系统。
-核心亮点是\textbf{具身智能闭环}——从感知、决策、执行到视觉验证与记忆学习的完整循环。
+本文旨在系统阐述「符玄桌面生命体」（\texttt{Desktop\_per\_pro}）自 2025 年初代桌面静态原型演进至 2026 年 12 月 16 日具备 3D 具身感知、生理启发式节律与物理运动控制闭环的完整系统架构、核心设计意图与技术编年史。项目源于对角色\textbf{符玄}的喜爱，旨在突破传统桌面宠物“预设动画播片 + 套壳聊天窗口”的提线木偶局限，在 Windows 桌面上构建一个具备真实物理身体、多时间尺度情绪与人格稳态、隐私受控全屏感知、可靠办公与系统执行能力以及自主持续学习潜力的数字伴侣。
 
-N39（2026-08-02）已修复全部 9 个审计 Bug（IsSleepTime 真实睡眠判断、ExecuteCombo 锁时序、农历月相、交互时间接线、
-DualModelValidator 清理、AutoMotionCollector 死代码删除、示例角度修正、反思机制接线、知识库缓存注入）。
-N40（2026-08-07）完成 T1--T8 Token 优化：工具集 52→55 全量核实、工具子集按意图注入（55→27）、
-历史 15000 字符预算 + Ollama 摘要、SystemPrompt -41\%、Speculative Multi-Action、usage 日志。
-2026-08-12 迭代：任务可视化（exec 审批 E2E / per-session 并行）、办公生成 P1、偏好 P4、任务模板与轨迹 P5，工具集 55→**65**（12 工具文件 + 7 基础设施 + 1 测试器）。
-工具回环为 10 轮（\texttt{MAX\_TOOL\_ROUNDS=10}），MotionTranslator 规则为 10 条 + 10 种 SPECIAL PATTERNS（9 姿势，捂脸重复），
-天气源默认 wttr.in（QWeather 可选）。详见第 13 章。
+全文以\textbf{“时间演进编年史 + 核心系统架构专论”}为主线，围绕设计目标、核心矛盾与方法论展开论述：一方面完整追溯第一纪元（2025--2026.09）中透明窗口合成技术迭代、Live2D 参数化具身与执行序隔离、视觉拼图自评闭环、本地优先对话路由与前缀缓存优化、65 工具插件反射生态、三层记忆治理与五维人格演化、17$\times$24 像素与传统节日主题适配以及独立安装分发工程；另一方面重点剖析第二纪元（2026.11--2026.12）向 3D 番剧级赛璐璐渲染跃迁后的关键架构设计，包括单一姿态提交与十级生理协同管线、四级实时调度（RTOS）生命节律、六路正交桌面感知与四道隐私硬阀门、基于拉班运动努力与基底核门控的效用动机模型、跨进程无锁共享内存实时桥接，以及从条件流匹配神经小脑向通用物理控制架构（\texttt{B + GPC + C}）转型的深层动因。文中亦如实记录了历次技术路线的试错、淘汰与双轨门禁收敛，供后续系统迭代与双角色交付（符玄个人主体与流萤春节前体验版）作为权威架构总纲。
+
+\vspace{0.6em}
+\noindent\textbf{关键词：}具身桌面智能体；符玄；系统架构；实时多时间尺度调度（RTOS）；分层姿态提交；物理运动控制；隐私熔断感知；开发编年史
 \end{abstract}
 
+\newpage
 \tableofcontents
+\listoffigures
+\listoftables
 \newpage
 
-% ═══════════════════════════════════════════
-\section{项目概述}
-% ═══════════════════════════════════════════
+% ═══════════════════════════════════════════════════════════════════════════
+\section{引言：项目初心、设计哲学与双纪元演进编年史}
+% ═══════════════════════════════════════════════════════════════════════════
 
-\subsection{项目背景}
+\subsection{立项原动力与“非木偶”体验的三重质量标准}
+\index{项目初心}\index{质量标准}
+本项目最初源于一个非常质朴的个人愿景：出于对《崩坏：星穹铁道》角色\textbf{符玄}的喜爱，希望打破她仅存于游戏客户端或静态壁纸中的“屏幕隔阂”，让她作为一位长期伙伴真实地生活在 Windows 桌面之上——工作时能安静在桌角推演、看一眼鼠标动作或提醒日程；需要帮助时能用自然语言调动电脑工具、查阅个人知识库、生成办公文稿或外包多步任务\cite{ProductGoals}。
 
-原桌面宠物程序基于 Windows GDI+ 分层窗口技术，使用静态 PNG 图片硬切换模拟动画。
-本项目将其迁移至 Unity 引擎，利用 Live2D Cubism SDK 实现参数化变形动画，
-获得更流畅的视觉效果和更丰富的交互能力，并引入 AI 对话、环境感知、具身动作生成等高级特性。
-最新版本 V2.4 在 V2.3+ 基础上新增了藏书阁本地知识库 RAG 系统（KnowledgeBaseManager），
-实现了语义检索、文件索引与对话关联搜索等能力。
+然而，大多数桌面宠物在工程实践中往往滑向两类退化形态：其一是“随机播片挂件”，角色站立一天只是机械重复少数预设动画，交互与状态彼此孤立；其二是“套壳对话脚本”，虽接入了大语言模型，却缺乏连续生命节律、物理因果与边界感，动辄越权弹屏或伪造执行结果。为此，本项目自演进初期即确立了一项核心产品承诺：在不监视、不欺骗、不越权、不打扰用户的前提下，让符玄以连续、可理解、可中断、可恢复的方式存在于桌面上，并能可靠地帮助用户完成现实工作。
 
-\subsection{技术栈}
-
-\begin{itemize}
-    \item \textbf{引擎}：Tuanjie 2022.3.62t7（团结引擎）
-    \item \textbf{角色渲染}：Live2D Cubism SDK 5-r.4（参数化变形 + 实时物理模拟）
-    \item \textbf{3D 渲染}：Unity Animator + FBX（预留混合渲染框架，3D 模型尚未接入）
-    \item \textbf{AI 对话}：DeepSeek Chat API + Function Calling（65 个法术工具，12 个工具文件 + 7 个基础设施 + 1 测试器 .cs）
-    \item \textbf{视觉模型}：GLM-4V（智谱）--- 截图分析 + 多帧拼图动作视觉验证（单模型）
-    \item \textbf{本地决策}：Ollama + qwen2.5:3b（MotionAgent 实时动作决策）
-    \item \textbf{本地知识库}：Ollama + nomic-embed-text（RAG 语义检索）
-    \item \textbf{JSON 序列化}：Newtonsoft.Json（统一替换手写解析）
-    \item \textbf{天气数据}：wttr.in 默认（cityCode=\"Nanjing\"） / QWeather 可选
-    \item \textbf{文件搜索}：Everything CLI (es.exe) / 递归回退
-    \item \textbf{推送通知}：Server酱³
-    \item \textbf{窗口管理}：Win32 API（DWM / Shell\_NotifyIcon / UIAutomation）
-    \item \textbf{构建脚本}：PowerShell + Unity Batchmode
-    \item \textbf{平台}：Windows 10/11 64位
-\end{itemize}
-
-\subsection{核心指标}
-
-\begin{itemize}
-    \item 渲染帧率：20--60\,fps（自适应三档降频）
-    \item AI 响应延迟：1--5\,s（取决于网络与工具调用轮次）
-    \item 内存管理：800\,MB 触发 GC，1200\,MB 强制 GC
-    \item 系统内存监控：85\% 预警 GC，93\% 紧急降质
-    \item 工具调用：65 注册工具（12 个工具文件，插件式自动发现），最多 10 轮回环（\texttt{MAX\_TOOL\_ROUNDS=10}）；按意图注入工具子集（65→27）
-    \item 空闲动作：9 种 JSON 配置驱动（7 参数化 + 2 硬编码特效）
-    \item 运动记忆：上限 30 条，负反馈 10 条，无望检测 5 次
-    \item 动作验证：GLM-4V 四帧拼图评分 + 三级测试验证
-    \item 长期记忆：核心事实 + Top-5 重要 + 近期琐事，JSON 持久化
-\end{itemize}
-
-% ═══════════════════════════════════════════
-\section{系统架构}
-% ═══════════════════════════════════════════
-
-\subsection{分层架构}
-
-系统采用分层架构设计，从底层到上层依次为：
-
-\begin{lstlisting}[frame=single,numbers=none,style=csharp]
-+----------------------------------------------------------+
-|                     UI 表示层                              |
-|   BallPanel(悬浮) | RightPanel(右侧) | ChatBubble          |
-|   DebugWindow                                              |
-+----------------------------------------------------------+
-|                     AI 核心层                              |
-|   ChatManager | ToolCallInvoker | IdleChatGenerator       |
-|   MotionTranslator | MotionAgent | MotionVerifier         |
-|   PersonalityManager                                         |
-|   MotionMemoryManager | VisionMotionVerifier                |
-+----------------------------------------------------------+
-|                     感知层                                 |
-|   KnowledgeBaseManager | ActivityTracker | BrowserTabReader |
-|   PetMemory | TimeWeatherController | PerformanceMonitor   |
-|   GpuMonitor                                                |
-+----------------------------------------------------------+
-|                     物理层                                 |
-|   DesktopPet (重力/碰撞/地面检测) | DragHandler           |
-+----------------------------------------------------------+
-|                     渲染层                                 |
-|   HybridRenderer -> Live2DRenderer / Model3DRenderer     |
-+----------------------------------------------------------+
-|                     系统层                                 |
-|   WindowOverlay (DWM) | SystemTrayManager | ServerPoll   |
-+----------------------------------------------------------+
-\end{lstlisting}
-
-\subsection{执行顺序}
-
-Unity 脚本执行顺序通过 \texttt{DefaultExecutionOrder} 属性严格控制：
-
+为避免“生命感”流于主观修辞，系统将其收敛为三条可独立检验的质量边界：
 \begin{enumerate}
-    \item \texttt{DesktopPet.Update()} (order=0) --- 物理更新、状态转换、行走相位
-    \item \texttt{CubismPhysicsController.LateUpdate()} (order=800) --- 衣服/头发/裙子物理模拟
-    \item \texttt{Live2DRenderer.LateUpdate()} (order=801) --- 覆盖被物理重置的参数、空闲动画、交互反馈
+    \item \textbf{事实诚实优先于戏剧性}：绝不伪造工具执行成功、文件生成或动作完成。当外部接口失败、权限被拒或动作被打断时，角色必须以符合其语气的方式如实陈述客观受阻事实，严禁以角色扮演掩盖工程故障。
+    \item \textbf{行为自然源自状态因果}：角色的外显动作必须出自“内部状态 $\to$ 行为意图 $\to$ 能力仲裁 $\to$ 统一姿态提交 $\to$ 物理/接触反馈”的连续因果链，具有起势、持续节奏、收势余韵与打断恢复能力。
+    \item \textbf{角色可信服从于用户主体性}：符玄的清雅克制、偶有太卜司式小骄傲的仪态锚点通过长期记忆、性格模型与动作语汇维持连贯性；但环境感知开关、云端 API 费用、危险操作审批与急停抢占权永远完全归属用户。
 \end{enumerate}
 
-顺序 801 确保所有 Live2D 参数在 Cubism Physics 运算后写入，避免物理覆盖关键参数。
-
-\subsection{依赖注入模式}
-
-组件间通过 Unity Inspector 序列化引用或单例模式连接。全局单例包括：
-\texttt{ChatConfig}（环境变量静态访问）、\texttt{PetMemory.Instance}（忆境）、
-\texttt{PetConfig.Instance}（天机簿）、\texttt{MotionAgent.Instance}、\texttt{MotionMemoryManager.Instance}、
-\texttt{GpuLoadMonitor.Instance}、\texttt{KnowledgeBaseManager.Instance}（藏书阁）。
-
-% ═══════════════════════════════════════════
-\section{渲染管道}
-% ═══════════════════════════════════════════
-
-\subsection{Live2D Cubism 渲染}
-
-\subsubsection{模型加载双保险}
-
-\texttt{Live2DRenderer} 使用两级加载策略：第一级加载 \texttt{AssetDatabase.LoadAssetAtPath}（Editor 模式），
-失败时第二级通过 \texttt{Resources.Load} 降级（构建模式）。
-
-\subsubsection{参数映射系统}
-
-\texttt{Live2DParameterMapper} 建立语义参数名到 Cubism 参数 ID 的双向映射，涵盖约 80+ 个参数：
-
-\begin{lstlisting}[style=csharp,caption={参数映射示例},label={lst:param-mapping}]
-mapper.RegisterParameter("ParamAngleX", "head_angle_x");
-mapper.RegisterParameter("ParamBodyAngleX", "body_angle_x");
-mapper.SetParameterValue("head_angle_x", 15f);  // 头左倾 15 度
-\end{lstlisting}
-
-参数按身体部位分组：头部（3 轴旋转）、身体（3 轴倾角）、眼睛（开合/微笑/眼球）、
-眉毛（上抬/集中）、嘴巴（形态/张合）、手臂（左右多段）、呼吸。
-
-\subsubsection{Perlin 噪声驱动空闲微动}
-
-空闲状态由 Perlin 噪声驱动 7 组微动参数，使用不同的种子值确保互不关联：
-
-\[
-\text{breath} = (\text{PerlinNoise}(t, 0) - 0.5) \times \text{Amplitude}
-\]
+\subsection{三阶段演进路线与双角色交付矩阵}
+\index{三阶段路线}\index{双角色定位}\index{流萤体验版}
+项目长期路线划分为三个递进发展阶段，\textbf{当前正处于第一阶段向第二阶段过渡的攻坚期}；同时，尽管底层架构已支持外置角色包与分角色数据隔离，项目在主体定位与交付策略上保持严格的主次分工（见表~\ref{tab:stages-roles}）：
 
 \begin{table}[H]
 \centering
-\caption{Perlin 噪声微动参数}
-\label{tab:perlin}
-\begin{tabular}{lcc}
+\caption{三阶段长期演进目标与双角色交付定位对照表}
+\label{tab:stages-roles}
+\begin{tabularx}{\textwidth}{P{2.4cm} Y P{3.3cm}}
 \toprule
-\textbf{参数} & \textbf{通道 (seed)} & \textbf{振幅} \\
+\textbf{演进阶段 / 角色} & \textbf{核心目标与工程定位} & \textbf{截至 2026-12-16 状态} \\
 \midrule
-ParamBreath & (t, 0) & BREATH\_AMPLITUDE \\
-ParamBodyAngleX & (t, 1) & BODY\_SWAY\_X \\
-ParamBodyAngleY & (t, 2) & BODY\_SWAY\_Y \\
-ParamBodyAngleZ & (t, 3) & BODY\_SWAY\_Z \\
-ParamAngleX & (t, 4) & HEAD\_X \\
-ParamAngleY & (t, 5) & HEAD\_Y \\
-ParamEyeBallX & (t+offset, 6) & EYE\_X \\
-ParamEyeBallY & (t+offset, 7) & EYE\_Y \\
+第一阶段 & 拥有稳定、自然、可控制的物理身体（双足平衡、目标移动、刹停与扰动恢复） & 主攻收口（转向 G4.2 控制闭环） \\
+第二阶段 & 能依据桌面上下文与上层意图自主使用身体，完成坐栏、倚靠与任务联动等现实交互 & 空间舞台、RTOS 与 6 路感知就绪 \\
+第三阶段 & 主动探索环境、通过离线仿真巩固学习新技能，随相处日久长出千人千面的个体差异 & 架构原则、隐私与回退闸门已锁定 \\
+\midrule
+\textbf{符玄个人版} & \textbf{项目核心主体、长期个人伴侣与实机研究平台}。所有前沿具身智能、物理坐姿探索与自主学习机制均优先在符玄本体与隔离版本中实验沉淀。 & 主线稳定运行；隔离端已接入 12/20 动作请求 \\
+\textbf{流萤体验版} & \textbf{春节前向朋友分发的阶段性里程碑（DDL）}。严格裁剪实验性物理控制，仅开放已验证成熟的对话、独立记忆、基础运动与稳定窗口能力，用于收集真实上手反馈。 & 已验证模型加载、独立记忆与窗口重开；待完整交付验收 \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{table}
 
-\subsubsection{天气表情联动}
+\subsection{双纪元演进编年史（2025 -- 2026.12.16）}
+从 2025 年初代 Windows GDI+ 静态切图原型出发，本项目在半年多时间内跨越了“传统 Live2D 桌宠 $\to$ 全能桌面 AI 助理 $\to$ 3D 番剧级物理生命体”三大形态跃迁。如图~\ref{fig:chronicle} 所示，整个演化并非线性堆砌功能，而是在多次实机遭遇瓶颈后通过“审计 $\to$ 推翻 $\to$ 收敛”完成的螺旋式升级；表~\ref{tab:chronicle} 详录了各阶段的关键里程碑、设计意图与历史转折。
 
-天气状态自动影响空闲表情基调：
-
-\begin{table}[H]
+\begin{figure}[H]
 \centering
-\caption{天气表情联动}
-\label{tab:weather-face}
-\begin{tabular}{ll}
+\begin{tikzpicture}[node distance=0.35cm and 0.34cm]
+    \node[archbox=fxgray, text width=2.25cm] (e0) {\textbf{2025 原型}\\GDI+ 静态帧\\$\downarrow$\\Unity + Live2D};
+    \node[archbox=fxpurple, text width=2.45cm, right=of e0] (e1) {\textbf{2026.06--08}\\第一纪元成形\\DWM 透明\\65 工具 · T1--T8};
+    \node[archbox=fxblue, text width=2.45cm, right=of e1] (e2) {\textbf{2026.08--11}\\生态与收敛\\节日皮肤 · ULW\\L3 认证 · 解耦};
+    \node[archbox=fxteal, text width=2.45cm, right=of e2] (e3) {\textbf{2026.11--12 初}\\3D 跃迁与感知\\NPR · XPBD\\RTOS · WebView2};
+    \node[archbox=fxamber, text width=2.45cm, right=of e3] (e4) {\textbf{2026.12 中旬}\\双轨物理攻坚\\废止假坐姿 · G0\\FXP1 桥 · G4.2};
+
+    \draw[flowarrow] (e0) -- (e1);
+    \draw[flowarrow] (e1) -- (e2);
+    \draw[flowarrow] (e2) -- (e3);
+    \draw[flowarrow] (e3) -- (e4);
+\end{tikzpicture}
+\caption{符玄桌面生命体双纪元技术演进时间轴（2025 -- 2026.12.16）}
+\label{fig:chronicle}
+\end{figure}
+
+\begin{longtable}{@{}P{2.0cm} P{2.4cm} >{\raggedright\arraybackslash\hspace{0pt}}p{11.2cm}@{}}
+\caption{符玄桌面生命体 2025--2026.12.16 全生命周期开发编年史}
+\label{tab:chronicle} \\
 \toprule
-\textbf{天气} & \textbf{表情效果} \\
-\midrule
-晴/多云 & ParamMouthForm 微笑 +0.2 \\
-雨/阴 & ParamBrowRY/LY 眉抬 +4，MouthForm 微嘟 +0.2 \\
-雷暴 & 同上 + ParamEyeLOpen 微睁 \\
-雪 & ParamMouthOpenY 微张 +0.4，EyeLOpen 微睁 +0.2 \\
-夜晚 (18--22点) & EyeLOpen 垂 +0.07 \\
-深夜 (22--5点) & EyeLOpen 垂 +0.15 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{DWM 透明窗口}
-
-窗口透明使用 Windows DWM API 实现：
-
-\begin{lstlisting}[style=csharp,caption={DWM 玻璃层扩展},label={lst:dwm}]
-// 1. 设置窗口样式
-SetWindowLong(hwnd, GWL_EXSTYLE, WS_EX_LAYERED | WS_EX_TRANSPARENT);
-
-// 2. 扩展玻璃框架（黑色区域 = 透明）
-MARGINS margins = new MARGINS { cxLeftWidth = -1 };
-DwmExtendFrameIntoClientArea(hwnd, ref margins);
-
-// 3. 设置背景纯黑透明
-Camera.backgroundColor = new Color(0, 0, 0, 0);
-\end{lstlisting}
-
-关键特性：
-\begin{itemize}
-    \item \textbf{无绿边}：DWM 玻璃层与纯黑背景配合，消除色键抠图的半透明边缘伪影
-    \item \textbf{分层渲染}：Live2D 渲染到 RenderTexture，通过 RawImage 显示在 Layer 31
-    \item \textbf{点击穿透}：每帧动态切换 \texttt{WS\_EX\_TRANSPARENT}
-    \item \textbf{DWM 崩溃保护}：连续 5 次重建失败则跳过 \texttt{DwmExtendFrameIntoClientArea}
-\end{itemize}
-
-% ═══════════════════════════════════════════
-\section{AI 对话系统}
-% ═══════════════════════════════════════════
-
-\subsection{DeepSeek Chat API 集成}
-
-\subsubsection{系统提示词注入}
-
-\texttt{ChatManager.BuildSystemPrompt()} 在每次对话前动态构建 System Prompt，
-注入内容包括：当前时间、法眼活动追踪摘要、浏览器标签页列表、
-长期记忆格式化文本、本地知识库（藏书阁）检索结果、Live2D 参数语义知识、具身动作生成能力描述。
-
-\subsubsection{Function Calling 架构}
-
-65 个注册工具（12 个工具文件）通过 JSON Schema 暴露给 DeepSeek，覆盖网页搜索、截图分析、
-系统控制、文件操作与搜索（Everything 毫秒级）、便签管理、课表查询、动作/表情播放、
-动作生成与视觉验证、本地知识库检索与索引、应用/文件夹启动、Pogget 集成、LaTeX 编译、办公文档生成、偏好与任务模板等。
-按意图注入工具子集：首轮有意图→27 个相关工具，回环轮→已用工具∪意图候选∪CoreToolSubset（6 个）。
-
-\subsubsection{多轮工具调用循环}
-
-最多 10 轮的工具调用回环（\texttt{MAX\_TOOL\_ROUNDS=10}，非旧文档所述 5 轮）：
-
-\begin{lstlisting}[style=csharp,caption={多轮工具调用循环},label={lst:tool-loop}]
-SendMessage()
-  └── SendRequestCoroutine()
-      ├── 1. 发送请求（含 system prompt + 历史）
-      ├── 2. 解析 response (Newtonsoft.Json)
-      ├── 3. 如果有 tool_calls:
-      │     ├── 检查 round < 10
-      │     ├── 遍历 tool_calls:
-      │     │     ├── IsCoroutineTool()? -> 协程异步执行
-      │     │     └── 同步工具 -> Execute()
-      │     ├── 收集结果，回到 1（下一轮）
-      └── 4. 无 tool_calls -> 处理回复文本
-\end{lstlisting}
-
-\subsubsection{异步工具执行}
-
-7 个可能耗时的工具通过协程异步执行，每帧检查 \texttt{task.IsCompleted}，不阻塞主线程：
-
-\begin{itemize}
-    \item \texttt{query\_exams} / \texttt{query\_scores} / \texttt{query\_schedule} / \texttt{query\_user\_status}
-          --- HTTP GET 请求课表小程序服务端
-    \item \texttt{search\_files} --- Everything CLI 全盘搜索（毫秒级）或递归回退
-    \item \texttt{knowledge\_search} --- 本地知识库语义检索（Ollama 嵌入 + 余弦相似度）
-    \item \texttt{knowledge\_index} --- 本地知识库文件/文件夹索引（Ollama 批量嵌入）
-\end{itemize}
-
-\subsection{工具索引}
-
-\begin{longtable}{lll}
-\caption{工具列表（65 个，12 个工具文件）\label{tab:tools}}\\\toprule
-\textbf{工具} & \textbf{功能} & \textbf{类型} \\
+\textbf{时期} & \textbf{版本 / 阶段} & \textbf{核心推进、设计意图与关键技术转折} \\
 \midrule
 \endfirsthead
-\multicolumn{3}{c}{\tablename\ \thetable\ 续前页} \\
 \toprule
-\textbf{工具} & \textbf{功能} & \textbf{类型} \\
+\textbf{时期} & \textbf{版本 / 阶段} & \textbf{核心推进、设计意图与关键技术转折} \\
 \midrule
 \endhead
-\bottomrule
-\endfoot
-\multicolumn{3}{l}{\textbf{WebSystemTools.cs（14）}} \\
-search\_web & 联网搜索（OpenClaw Bridge） & 同步 \\
-open\_url & 打开网页 & 同步 \\
-search & 本地搜索 & 同步 \\
-open\_app & 通过 PATH/StartMenu 启动应用 & 同步 \\
-open\_folder & 打开资源管理器 & 同步 \\
-get\_system\_info & 获取系统信息 & 同步 \\
-lock\_screen & 锁屏 & 同步 \\
-set\_volume / mute & 音量控制 & 同步 \\
-get\_mouse\_pos & 获取鼠标坐标 & 同步 \\
-list\_files & 列出目录文件 & 同步 \\
-notify & 推送通知 & 同步 \\
-run\_command & 执行 CMD & 同步 \\
-power & 关机/重启/睡眠 & 同步 \\
-\multicolumn{3}{l}{\textbf{ClipboardFileTools.cs（14）}} \\
-get\_clipboard / set\_clipboard & 剪贴板读写 & 同步 \\
-get\_weather & 查询天气 & 同步 \\
-file\_open / file\_move / file\_copy / file\_delete & 文件操作 & 同步 \\
-file\_rename / file\_info / file\_create / file\_read & 文件操作 & 同步 \\
-dir\_create & 创建目录 & 同步 \\
-search\_files / search\_file & 文件搜索（Everything） & 同步/异步 \\
-\multicolumn{3}{l}{\textbf{ReminderAcademicTools.cs（8）}} \\
-set\_reminder / query\_reminders / mark\_reminder\_done / delete\_reminder & 便签管理 & 同步 \\
-query\_exams / query\_scores / query\_schedule / query\_user\_status & 学业查询 & 协程异步 \\
-\multicolumn{3}{l}{\textbf{Live2DSyncTools.cs（7）}} \\
-set\_expression & 切换面部表情 & 同步 \\
-play\_action / stop\_action & 播放/停止动作 & 同步 \\
-inspect\_motion\_memory / inspect\_personality & 自省 & 同步 \\
-explore\_body / control\_body & 身体参数探索/控制 & 同步 \\
-\multicolumn{3}{l}{\textbf{VisionKnowledgeTools.cs（5）}} \\
-take\_screenshot & 截屏 + GLM-4V 分析 & 协程异步 \\
-knowledge\_search & 藏书阁语义检索（本地 RAG） & 协程异步 \\
-knowledge\_index & 索引文件/文件夹到藏书阁 & 协程异步 \\
-openclaw\_search & OpenClaw 搜索 & 同步 \\
-openclaw\_task & OpenClaw 任务外包（提交/轮询/审批/轨迹） & 协程异步 \\
-\multicolumn{3}{l}{\textbf{MotionCoroutineTools.cs（5）}} \\
-generate\_motion & LLM 生成自定义动作 & 协程异步 \\
-explore\_body\_vision / run\_verification / vis\_verify / self\_review & 视觉验证/自评 & 协程异步 \\
-\multicolumn{3}{l}{\textbf{OfficeTools.cs（3）}} \\
-generate\_ppt / generate\_docx / generate\_xlsx & 办公文档生成（经 Bridge /generate\_office） & 协程异步 \\
-\multicolumn{3}{l}{\textbf{PreferenceTools.cs（3）}} \\
-set\_preference / query\_preferences / remove\_preference & 用户偏好（PreferencesManager） & 同步 \\
-\multicolumn{3}{l}{\textbf{TaskTemplateTools.cs（3）}} \\
-query\_task\_templates / save\_task\_template / remove\_task\_template & 任务模板（TaskTemplateManager） & 同步 \\
-\multicolumn{3}{l}{\textbf{其他（3）}} \\
-launch\_pogget & 启动 Pogget & 同步 \\
-pogget\_agent & Pogget Agent IPC（8 子命令，含 quickpanel\_status） & 同步 \\
-compile\_latex & LaTeX 编译（经 OpenClawBridge） & 同步 \\
+2025 & v0.1 -- v0.5 & 放弃 GDI+ 静态切图，迁入 Unity 2022.3 LTS 与 Live2D Cubism SDK；搭建透明窗口、整数像素物理、五态地面巡逻状态机、侧身走路、10 种空闲动作、动作锁与淡入过渡。 \\
+2026-06 & v0.6 -- N21 & 确立 Live2D 执行序（晚于物理渲染）；色键抠图因残留绿边全面转向 DWM 玻璃层透明；上线天气/昼夜表情联动、极坐标云纹与 12 星点气泡、Everything 毫秒搜索、5 个协程异步工具、天机簿配置与忆境长期记忆、气泡尾巴边缘独立对齐与平滑转身。 \\
+2026-07 & N22 -- N37 & 环境变量隔离 API 密钥防反编译泄露；接入多窗口与反射式浏览器标签感知（后因隐私边界重构）；引入本地 Ollama 意图分类与后台自主决策引擎，并探索双视觉模型闭环验武。 \\
+2026-08 初 & N38 -- N40 & 完成全仓代码真相审计，修复 9 个深层缺陷（反思链路接线、知识库缓存注入、真实睡眠判断等）；淘汰持续返回 401 的 Qwen-VL-Plus，收口为 GLM-4V $2\times 2$ 拼图单模型验证；实施 T1--T8 Token 成本攻坚（缓存命中率达 98.6\%，System Prompt 精简 41\%，动态工具子集压至 27 个）。 \\
+2026-08 中 & P1 / P4 / P5 & 上线办公三件套生成链（PPT/Word/Excel）、Bridge 会话级并发锁与远程命令审批闭环、PDF 中文提取与藏书阁本地 RAG（159 页实测）、仿 QQ 两级窄条界面、四层配额记忆治理与原子持久化、以及 17$\times$24 像素符玄与五大中国传统节日主题皮肤（剔除万圣/圣诞/元旦）。 \\
+2026-09 & v1.0.13 与 L3 & 正式播放器升级逐像素 Alpha 分层叠加；发布带随包 Node v22.22.3 的独立安装器；针对 LLM 直写 Live2D 参数易冲突的隐患，果断禁用绕过仲裁的 4 个旧动作入口，建立单租约协调器与首个认证技能「轻颔首」，确立分层文档治理体系。 \\
+2026-11 上 & 工程解耦收敛 & 收拢基础组件装配所有权、审批等待与学业查询协程边界；普通点击改为纯本地轻回应，建立无记忆污染自动化隔离验证链，为 3D 大迁移清理地基。 \\
+2026-11 末 & 3D 番剧化跃迁 & 全面切换至 3D 赛璐璐符玄主线（HSR NPR 着色、4x MSAA + 2x 超采样锐化与全量 XPBD 衣发物理），保留 Live2D 热切换回退；建立统一姿态提交与桌面 M0--M5 接管骨架；训练条件流匹配本地 ONNX 动作小脑并确立六大系统北极星。 \\
+2026-12 初 & 感知、RTOS 与 WebView2 & 落地原生 WebView2 轻玻璃态前端与七套东方气韵主题；确立 Bridge 跨端权威与单调代次抢占协议；引入四级 RTOS 时间尺度节律、6 路正交感知与四道隐私阀门、基于拉班努力与基底核门控的协同层及效用内在动机引擎。 \\
+2026-12-06 & 双轨隔离红线 & 颁布仓库级强制红线：永久废止离线几何 IK 与假坐姿烘焙路线，严分日用主线与独立物理研究线，并落地纯净 2D$\to$3D 桌面空间映射。 \\
+2026-12-08 & 实时桥接合入 & 日用端合入基于无锁共享内存的双缓冲实时姿态桥与断连平滑回退机制；确立具备体力/挫败生理稳态的长期演进愿景。 \\
+2026-12-16 & G4.2 与双角色 & 研究线历经数代步态实验与原生 NVIDIA GPC 评估、冻结 GPC 的 PEFT 36 组配对评测后，确立上位控制（B）+ 冻结基模（GPC）+ 预测评价（C）+ 快速保护的 G4.2 闭环控制方案；同时分支推进分角色 SQLite 存储与流萤朋友体验版验证。 \\
 \bottomrule
 \end{longtable}
 
-\subsection{句子队列与优先级气泡}
+% ═══════════════════════════════════════════════════════════════════════════
+\section{总体系统架构、三端权威与双轨工程治理}
+% ═══════════════════════════════════════════════════════════════════════════
 
-长回复被拆分为单个句子，以打字机风格逐句显示。\texttt{ChatBubble} 实现了三级优先级抢占机制：
+\subsection{六大系统分层耦合与跨进程拓扑}
+\index{六大系统}\index{系统架构}
+随着功能复杂度从单一桌宠跃升至兼具图形渲染、多模型推理、桌面感知、外包代理与物理仿真的综合系统，采用单体进程或单一语言必然导致稳定性崩溃与算力抢占。为此，系统围绕“表现、认知、感知、执行、生态、研究”六大子系统构建了松耦合的跨进程拓扑（见图~\ref{fig:sys-arch}）：
 
-\begin{table}[H]
+\begin{figure}[H]
 \centering
-\caption{气泡优先级系统}
-\label{tab:priority}
-\begin{tabular}{lll}
-\toprule
-\textbf{优先级} & \textbf{用途} & \textbf{覆盖规则} \\
-\midrule
-Low & 闲话、定时问候、待机气泡 & 可被任何高优消息覆盖 \\
-Normal & 提醒、交互回应 & 不可被 Low 覆盖 \\
-High & AI 主动回复 & 不可被任何消息覆盖 \\
-\bottomrule
-\end{tabular}
-\end{table}
+\begin{tikzpicture}[scale=0.92, transform shape, node distance=0.55cm and 0.6cm]
+    % Top Layer: Unity Stage
+    \node[widebox=fxpurple, text width=13.2cm] (unity) {
+        \textbf{进程 1：Unity 3D 透明桌面舞台}（Tuanjie 2022.3.62t7 · 189 C\# 脚本）\\[2pt]
+        \footnotesize 番剧 NPR 渲染 \& ULW 透明叠加 $\cdot$ 分层姿态提交 \& XPBD $\cdot$ 4 环 RTOS \& 效用动机 $\cdot$ 离线程 6 路感知 $\cdot$ 本地 62 工具与 System 1 快路径
+    };
 
-\subsection{自动闲聊系统}
+    % Middle Left: Bridge
+    \node[archbox=fxblue, text width=6.1cm, below=0.85cm of unity.south west, anchor=north west] (bridge) {
+        \textbf{进程 2：本地权威桥接层}（Node.js \texttt{:19876}）\\[2pt]
+        \footnotesize Session / TaskStore / Memory / 快照唯一权威（SSOT）\\
+        跨端 \texttt{ControlEpoch} 仲裁 $\cdot$ 鉴权与并发锁\\
+        WebSocket $\to$ OpenClaw Gateway（\texttt{:18789}）\\
+        异步子进程 $\to$ Python 办公/LaTeX/PDF 引擎
+    };
 
-\texttt{IdleChatGenerator} 在无交互 60--120\,s 后触发，通过 DeepSeek API 批量预生成
-（每次 10 条），本地 JSON 缓存。按时间周期自动刷新缓存，API 不可用时回退硬编码问候语。
+    % Middle Right: Research Track
+    \node[archbox=fxamber, text width=5.9cm, below=0.85cm of unity.south east, anchor=north east] (research) {
+        \textbf{独立研究轨：\texttt{research/*} 物理控制线}\\[2pt]
+        \footnotesize 脱离 Unity 的 Python 物理仿真（MuJoCo / IsaacLab）\\
+        通用运动基模（GPC）与 \texttt{G4.2 (B+GPC+C)} 闭环\\
+        经 \texttt{FXP1} 共享内存双缓冲实时桥驱动桌面身体\\
+        受门禁一（动力学闭环）与门禁二（反事实泛化）约束
+    };
 
-% ═══════════════════════════════════════════
-\section{具身动作系统}
-% ═══════════════════════════════════════════
+    % Bottom: WebView2
+    \node[archbox=fxteal, text width=6.1cm, below=0.75cm of bridge] (webview) {
+        \textbf{进程 3：原生 WebView2 轻玻璃态前端}\\[2pt]
+        \footnotesize 无边框交互窗 $\cdot$ Markdown 排版 $\cdot$ 任务玉兆进度卡\\
+        记忆浏览/清理与七套东方气韵/传统节日皮肤
+    };
 
-\subsection{架构演进}
+    \draw[biarrow] (unity.south -| bridge.north) -- node[right, font=\scriptsize, align=left]{HTTP JSON\\Token + Epoch} (bridge.north);
+    \draw[biarrow] (bridge.south) -- node[right, font=\scriptsize]{SSE / 状态同步} (webview.north);
+    \draw[dasharrow] (research.north) -- node[left, font=\scriptsize, align=right]{\texttt{--l2-realtime} 显式桥\\（$>80\text{ms}$ 超时自动回退）} (unity.south -| research.north);
+    \draw[flowarrow, dotted] (webview.east) -- node[above, font=\scriptsize]{共享 Schema} (webview.east -| research.west);
+\end{tikzpicture}
+\caption{符玄桌面生命体三进程运行时拓扑与双轨研究隔离架构}
+\label{fig:sys-arch}
+\end{figure}
 
-动作系统经过持续演化：
+该架构将整个项目明确划分为六大协同子系统\cite{SixSystemsNorthstar}：（1）\textbf{身体与动作小脑}，追求番剧级表现力与真实物理因果；（2）\textbf{前端与视觉}，以原生 WebView2 轻玻璃态主窗取代早期臃肿调试面板；（3）\textbf{人格与长期记忆}，以解耦角色卡与三层记忆沉淀长期相处默契；（4）\textbf{桌面感知与管家}，在严守隐私与心流让位下实现贴身察言观色；（5）\textbf{电脑操作与多代理调度}，经 62 工具与 OpenClaw 真正替用户办完事；（6）\textbf{平台瘦身与多角色底座}，以符玄为主体沉淀规范，同时支撑流萤等角色包的隔离分发。
 
-\begin{itemize}
-    \item \textbf{Phase 1--5}：硬编码空闲动作（直接写在 Live2DRenderer 中）
-    \item \textbf{Phase 6--7}：JSON 配置驱动 + \texttt{IdleActionScheduler}
-    \item \textbf{Phase 8}：\texttt{MotionTranslator} --- LLM 翻译自然语言到关键帧
-    \item \textbf{Phase 9}：闭环自评 --- GLM-4V 视觉验证 + \texttt{MotionMemoryManager}
-    \item \textbf{Phase 10 (V2.1)}：\texttt{MotionAgent} --- 自主动作决策（4 级密度），动作系统重构到 \texttt{Live2DFramework/ActionAgent/}
-    \item \textbf{Phase 11 (V2.3+)}：移除 Qwen-VL，多帧拼图评分；Newtonsoft.Json；GpuLoadMonitor；SafetyValidator
-\end{itemize}
-
-\subsection{空闲动作系统}
-
-\subsubsection{JSON 配置驱动}
-
-空闲动作定义在 \texttt{idle\_actions.json} 中，每个动作包含多阶段参数目标和插值曲线：
-
-\begin{lstlisting}[style=json,caption={空闲动作 JSON 配置},label={lst:idle-json}]
-{
-  "formatVersion": "v2",
-  "actions": [{
-    "id": 1,
-    "name": "head_tilt",
-    "displayName": "歪头",
-    "weight": 10,
-    "cooldown": 8.0,
-    "phases": [
-      { "duration": 0.5, "curve": "smooth",
-        "targets": { "ParamAngleZ": 5 } },
-      { "duration": 0.5, "curve": "smooth",
-        "targets": { "ParamAngleZ": 0 } }
-    ]
-  }]
-}
-\end{lstlisting}
-
-\subsubsection{动作列表}
-
-\begin{table}[H]
-\centering
-\caption{空闲动作列表}
-\label{tab:idle-actions}
-\begin{tabular}{cllc}
-\toprule
-\textbf{ID} & \textbf{名称} & \textbf{权重} & \textbf{类型} \\
-\midrule
-1 & 歪头 & 10 & JSON \\
-2 & 微笑 & 10 & JSON \\
-3 & 挑眉 & 8 & JSON \\
-4 & 星辉缠绕 & 5 & 硬编码 \\
-5 & 伸懒腰 & 8 & JSON \\
-6 & 委屈 & 6 & JSON \\
-7 & 法阵展开 & 4 & 硬编码 \\
-8 & 害羞 & 6 & JSON \\
-9 & 困惑 & 0 & JSON（AI 仅用） \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-> N40 修正：空闲动作为 9 种（id 1--9）。旧文档所称爱心/哭/心跳（id 10--12）不在 \texttt{idle\_actions.json} 中；\texttt{ActionPresets/} 另有 11 个动作预设 JSON（blush/brow/confuse/cry/heart\_eyes/magic\_circle/money/smile/star\_spin/stretch/tilt）供工具与硬编码动作调用。
-
-\subsubsection{插值曲线}
-
-\texttt{MotionGenerator} 支持 6 种插值曲线：
-
-\[
-\begin{array}{ll}
-\text{linear:} & f(t) = t \\
-\text{smooth:} & f(t) = 3t^{2} - 2t^{3} \\
-\text{easeOut:} & f(t) = 1 - (1-t)^{2} \\
-\text{easeIn:} & f(t) = t^{2} \\
-\text{hold:} & f(t) = 0 \\
-\text{bounce:} & \text{分段弹性曲线}
-\end{array}
-\]
-
-\subsection{LLM 动作翻译 (MotionTranslator)}
-
-\subsubsection{核心流程}
-
+\subsection{跨三端单一权威（SSOT）与 \texttt{ControlEpoch} 抢占仲裁}
+\index{SSOT 单一权威}\index{ControlEpoch}
+当用户交互（Unity 抓放与热键）、长对话（WebView2 前端）与异步工具/大模型推理（Bridge）同时存在时，系统最易发生\textbf{“跨端状态撕裂”与“迟到异步回包覆盖当下现实”}两类恶性错误。为从根源消除此类竞态，系统锁定两项架构级规则\cite{PerceptionADR}：
 \begin{enumerate}
-    \item 构建 Body Schema --- 所有可用参数名、范围、语义描述
-    \item 排除 BODY\_MICRO 和 CLOTHES（截图不可见参数）
-    \item 注入运动记忆 --- \texttt{MotionMemoryManager} 提供历史成功模板 + 负反馈
-    \item 调用 DeepSeek API（\texttt{temperature=0.3}，超时 30\,s）
-    \item 参数富化：纯头面参数自动注入肢体参数
-    \item 解析 JSON 响应 → \texttt{MotionPlan}（关键帧序列）
-    \item \texttt{MotionGenerator} 协程逐帧插值播放
+    \item \textbf{单一事实来源（Single Source of Truth）}：\texttt{:19876} Bridge 唯一持有会话历史、任务状态表、持久记忆与当前桌面世界快照的权威写权限；Unity 本体与 WebView2 前端退化为纯净的视图渲染端、传感器采集端与物理执行端。
+    \item \textbf{全局单调代次（\texttt{ControlEpoch}）与五级优先抢占}：系统内部与跨端边界共享单调递增代次与五级硬优先级：
+    \begin{equation}
+        \text{P0（抓取/急停/熔断）} > \text{P1（呼唤/点击/消息）} > \text{P2（审批）} > \text{P3（汇报）} > \text{P4（陪伴）}
+        \label{eq:priority}
+    \end{equation}
+    Unity 本地快路径（System 1）在 $<100\text{ ms}$ 内乐观给出眼动、回眸或被抓起反应以保证零卡顿手感；任何跨端抢占或权威切换均原子递增 \texttt{ControlEpoch}，同步掐断过期流、收束气泡并重置局部动作。
+    \item \textbf{身体边界五道准入检查}：任何由认知或感知层生成的高层提案进入身体执行边界时，必须依次通过\textbf{代次一致性（\texttt{StaleEpoch}）、控制权归属（\texttt{WrongAuthority}）、有效期（\texttt{Expired}）、桌面舞台版本（\texttt{StaleStage}）与单调序号（\texttt{OutOfOrder}）}五道校验，任何携带过期代次的迟到指令均在边界处静默作废，绝不产生滞后跳变。
 \end{enumerate}
 
-\subsubsection{SPECIAL PATTERNS}
+\subsection{双轨隔离铁律、永久废止假坐姿与证据分级体系}
+\index{双轨隔离}\index{研究线双门禁}\index{证据分级}
+高自由度物理仿真研究极易在早期出现失衡摔倒、关节抖动或算力飙升。2026 年 12 月 6 日建立的仓库级强制约束确立了\textbf{日用稳定与前沿攻关彻底隔离}的工程治理体系\cite{AgentConstraints}：
+\begin{itemize}
+    \item \textbf{双轨开发隔离}：日用主线只保留稳定可运行的产品能力；真物理控制器训练与实验 100\% 归口脱离 Unity 的独立研究分支与独立工作树，未过门禁绝不合入日用主线。
+    \item \textbf{永久废止假坐姿路线}：经过早期反思，项目永久废止离线几何 IK 坐姿求解、静态坐姿烘焙、单点固定高度夹具凑姿以及复用静态衣形修穿模的“视觉魔术”。在物理控制器通过真实验证之前，日用版在任务栏旁仅保持干净站立观察，绝不播放假坐姿。
+    \item \textbf{研究线双门禁}：物理控制器进入主线前必须依次通过：（1）\textbf{门禁一（动力学与观测闭环）}——在无强化学习的固定控制下证明执行器撑手/蹬腿能持续传力并推动质心，且观测必须显式包含本体感觉、足掌接触反馈与局部座沿几何；（2）\textbf{门禁二（泛化与反事实应变）}——在未见座高与未见起点下测试，且同一起点在测试中\textbf{撤掉可撑边缘}时必须自主换重心、改支撑或安全撤退，严禁按高度查表或偷挪地面。
+    \item \textbf{五类验证证据不可混同}：工程验收严格区分\texttt{已提交代码}、\texttt{隔离 Player}、\texttt{正式桌面客户端}、\texttt{离线仿真}与\texttt{原生 Win32 键鼠实机}。编译检查不等于单元测试；测试脚本注入不能替代原生鼠标消息投递；普通浏览器打开前端页面不能替代原生 WebView2 宿主验收。
+\end{itemize}
 
-内嵌在 System Prompt 中的姿势模板，帮助 DeepSeek 准确生成常见姿势（N40 代码实测：10 条，9 个独特姿势 + 捂脸重复）：
+% ═══════════════════════════════════════════════════════════════════════════
+\section{第一纪元（2025 -- 2026.09）：Live2D 桌面存在感与参数化具身探索}
+% ═══════════════════════════════════════════════════════════════════════════
+
+项目前十个月围绕 Live2D 符玄展开了极其深入的工程探索。虽然 2D 模型存在本质的立体形态局限，但正是在这一时期积累的透明窗口合成、时序对抗、情绪微动、闭环视觉验证与安全租约理念，构成了后来 3D 具身架构的直接思想来源。
+
+\subsection{透明桌面窗口的三代演进与动态点击穿透}
+\index{透明窗口}\index{DWM 玻璃层}\index{ULW\_ALPHA}
+实现一个无矩形背景边框、半透明头发丝边缘干净、又能随时把鼠标点击交还给桌面其他软件的 Windows 窗口，经历了三代技术演化\cite{TransparentWindow}：
+\begin{enumerate}
+    \item \textbf{第一代（色键抠图，v0.8 前淘汰）}：以纯绿色为透明色键。然而 Live2D 与文字渲染边缘均存在抗锯齿混合像素，半透明像素与绿色混合后不再精确等于色键，导致角色周围始终残留顽固绿边且无法支持柔和半透明。
+    \item \textbf{第二代（DWM 玻璃层扩展，v0.9 起）}：关闭 DXGI Flip Model 并将相机背景色设为纯黑透明，扩展全窗口玻璃层。由于 Live2D 抗锯齿边缘主要混合黑色底色，DWM 合成完全消除了绿边，并内置连续五次窗口句柄重建失败的崩溃保护机制。
+    \item \textbf{第三代（分层相机局部纹理 + 逐像素合成，2026-09 起）}：为消除 DWM 对即时界面回贴及多显示器高分屏的兼容风险，正式播放器转为由独立相机渲染角色到局部纹理，再经 Win32 \texttt{UpdateLayeredWindow} 逐像素预乘 Alpha 输出独立叠加层，彻底实现视觉零干扰。
+\end{enumerate}
+
+在输入交互上，系统每帧依据上下文菜单开关状态与光标坐标动态翻转窗口的穿透属性：当光标落入角色或交互面板有效边界内时实时撤销穿透接收点击拖拽，光标离开后即刻恢复穿透，确保绝不阻挡用户的正常桌面操作。
+
+\subsection{Live2D 执行序对抗、80+ 参数驱动与自然微动机制}
+\index{Live2D 渲染}\index{Perlin 噪声}\index{天气情绪联动}
+Live2D 渲染最大的技术陷阱在于\textbf{程序化动画与 Cubism 物理系统的参数写覆盖冲突}。若直接按默认脚本顺序写入手臂或表情参数，后续执行的 Cubism 物理模拟模块会基于旧体态重算并覆盖输出，导致手臂动作莫名消失或衣服在行走时保持静止垂挂。
+
+为此，系统在主循环中设计了精确的三段式时序协作（表~\ref{tab:live2d-order}）：在标准物理阶段之前提前写入身体转体与前倾体态，让物理引擎读入正确的行走姿态以驱动衣发飘动；在物理运算完成后的更晚执行序阶段，再覆盖写入四肢摆动与交互锁定参数并强制网格重算。
 
 \begin{table}[H]
 \centering
-\caption{SPECIAL PATTERNS（10 条）}
-\label{tab:special-patterns}
-\begin{tabular}{ll}
+\caption{Live2D 帧内执行序协作机制与常见故障根因}
+\label{tab:live2d-order}
+\begin{tabularx}{\textwidth}{P{3.6cm} P{1.8cm} Y}
 \toprule
-\textbf{模式} & \textbf{关键参数} \\
+\textbf{渲染阶段} & \textbf{执行序} & \textbf{核心设计意图与故障防护} \\
 \midrule
-叉腰 & arm\_upper=15~25（双臂），arm\_lower=-15~-25（肘弯） \\
-行礼 & body\_angle\_y=-15~-25（前倾），arm\_lower=-15~-25（手下垂） \\
-歪头思考 & head\_angle\_z=15~25（大角度），eye\_ball\_y=-0.5~-0.7 \\
-捂脸(1) & arm\_upper=20~30，arm\_rotation=20~30，arm\_reach=0.5~0.8，低头 \\
-惊讶捂嘴 & head\_angle\_y=8~15，eye\_open=0.9~1.0，mouth\_open\_y=0.5~0.8 \\
-缩团 & head\_angle\_y=-15~-25（低头），臂夹紧，body\_angle\_y=15~25 \\
-指 & sword\_finger\_switch=1，finger\_index=1.0，其余 0 \\
-招手 & arm\_upper=20~28，finger\_normal\_1~2=0.6~1.0，每 0.4s 交替 \\
-捂脸(2) & 同捂脸(1) + hand\_layer\_100=1，hand\_layer\_120=0.8 \\
-合十祈祷 & arm\_upper=10~20，arm\_lower=15~25，hand\_layer\_100=1，低头 \\
+像素物理与状态机 & 0 & 在整数像素坐标系下推进重力、边界碰撞与五态加权巡逻，消除浮点误差累积。 \\
+体态预写入与相位计算 & 0 & 提前写入躯干转体与前倾参数，并按步频相位计算垂直颠簸，供物理系统读取。 \\
+Cubism 物理模拟 & 800 & 基于当前走路体态解算裙摆、发丝与法盘的二阶惯性飘动。 \\
+四肢覆写与网格重算 & \textbf{801} & 晚于物理阶段写入交叉摆臂与交互锁参数并强制刷新网格，确保手臂不被物理置零且不丢衣摆飘动。 \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{table}
 
-\subsection{动作锁定机制}
-
-AI 生成动作播放期间，通过 \texttt{\_aiControlLocked} 和 \texttt{\_actionLocked} 双锁防止被空闲动作或走路覆盖：
-前者阻止 Perlin 噪声和天气表情更新，后者阻止空闲动作调度器和拖拽动画。
-
-\subsection{MotionAgent --- 自主动作决策引擎}
-
-\texttt{MotionAgent} 是 V2.1 引入的常驻后台决策 Agent，在 ChatManager 不活动时自主决策动作：
-
+在此基础上，参数映射层对 80 余项底层 ID 进行了语义封装（保留眼睛保护等安全清零参数不外迁），并引入三层自然微生命驱动：
 \begin{itemize}
-    \item \textbf{决策循环}：等待间隔 $\rightarrow$ \texttt{ShouldDecide()} $\rightarrow$ \texttt{GatherContext()} $\rightarrow$ \texttt{DecideWithLLM()} / \texttt{FallbackDecide()} $\rightarrow$ \texttt{ExecuteDecision()}
-    \item \textbf{4 级密度}：High (4s) / Med (8s) / Low (15s) / Sleep (30s)
-    \item \textbf{本地 LLM}：Ollama \texttt{qwen2.5:3b}（\texttt{LocalLLMClient}，OpenAI-compatible API）$\rightarrow$ 连续失败 3 次后回退到概率模式
-    \item \textbf{情绪状态机}（\texttt{EmotionState}）：四维模型 Valence(-1~1)、Arousal(0~1)、Warmth(-1~1)、Energy(0~1)，指数衰减回归基线，半衰期 120s
-    \item \textbf{自适应密度}：基于空闲时长、睡眠时间、用户专注进程自动调节
-    \item \textbf{动作锁}：\texttt{\_aiControlLocked} + \texttt{\_actionLocked} 双锁防止被覆盖
-    \item \textbf{全链路报告}：\texttt{GetPipelineReport()} 输出密度级别、回退模式、总动作尝试、成功/失败统计、Top-8 失败动作
+    \item \textbf{七通道互不相关 Perlin 微动}：以独立随机相位的 7 组 Perlin 噪声分别驱动呼吸深度、身体三轴微晃、头部双轴与眼球双轴漂移，配合 2--5 秒随机快速眨眼（0.15s 闭合脉冲）与 0.15s 平滑转身插值（静止后维持最终朝向而不自动回正），消除静态立绘的“纸片感”。
+    \item \textbf{昼夜节律与天气情绪耦合}：定时获取当地气象并结合系统时钟，在空闲表情基调中叠加状态调制——晴天微扬嘴角，阴雨天微微抬眉嘟嘴并提高“委屈”动作权重，傍晚与深夜（22 时至次日 5 时）逐渐加重眼睑微垂幅度，同时配合 50\% 概率的时段与天气特化气泡台词。
+    \item \textbf{直接速度物理驱动的拖拽挣扎}：左键拖动超越 5px 阈值进入悬吊态时，跳过物理系统默认的 0.8s 延迟，直接把平滑后的帧间移动速度映射至裙摆、法盘与 20 个头发输出参数以形成即时拖尾，同时触发双臂划水、双腿蹬踢与慌张神情；释放时按末端滑动平均速度赋予抛掷初速度。
 \end{itemize}
 
-\subsection{MotionPlanner --- 动作规划器}
+\subsection{自主动作引擎（Phase 1--11）、GLM-4V 拼图闭环与 L3 认证转折}
+\index{GLM-4V 拼图闭环}\index{MotionAgent}\index{认证技能}
+早期动作生成系统经历了 11 个阶段的高速迭代：从最早的硬编码关键帧（Phase 1--5），逐步抽象为配置驱动的 9 种空闲动作与 6 种缓动曲线（Phase 6--7），进而引入由大模型结合人体语义表与 10 种常见姿势模板实时生成关键帧的翻译器、具备 4 级自适应决策密度的后台动作代理、基于冲突互斥/对称对校验的参数安全门（拦截如“闭眼与笑眼同时置位”的异常输出），以及游戏侦测自动暂停保护（Phase 8--10）。
 
-\begin{itemize}
-    \item \textbf{10 种硬编码模板}：挥手（8 帧摆动）、点头（5 帧）、摇头（5 帧交替）、鞠躬（3 帧）、伸懒腰（4 帧）、叉腰（3 帧）、捂脸（3 帧）、指（3 帧）、招手（9 帧摆动）、合十（3 帧）
-    \item \textbf{6 个表情模板}：happy/sad/angry/surprised/sleepy/blush
-    \item \textbf{3 阶段计划}：从默认 $\rightarrow$ 淡入 $\rightarrow$ 保持 $\rightarrow$ 回到默认
-    \item \textbf{回退机制}：\texttt{GenerateGenericMotion()} 4 种变体（纯头/抬臂/歪头+左手/微耸肩）
-\end{itemize}
+最具代表性的工程创新是 \textbf{Phase 9--11 的闭环视觉自评体系}：为了验证大模型临时生成的动作是否真的自然美观而非关节扭曲，系统在动作播放的 20\%、40\%、60\%、80\% 进度节点抓拍四帧，合成为一张 $2\times 2$ 时序拼图送交多模态视觉模型评分，并将高分范例与失败教训存入运动记忆库用于后续动作生成。最初设计了双视觉裁判方案，但实测另一模型通道持续返回未授权错误且评分恒为零；在 N39 深度审计中团队果断剥离无效冗余通道，收敛为单视觉模型拼图裁决，既保留完整动态时序信息又缩短了约 50\% 的外部接口耗时。
 
-\subsection{安全与 GPU 监控}
+\paragraph{2026 年 9 月的战略反思与 L3 转折}
+尽管视觉自评闭环验证了想法的可行性，两个月的真实交互也彻底暴露了“允许大模型直接读写几十个原始 Live2D 参数”的弊端：自由参数修改极易与拖拽、走路及物理重置抢占冲突，造成手部图层参数残留等故障；更根本的是，2D 网格形变无法支撑 360 度转身、真实双足步态与桌面物理支撑。因此 2026 年 9 月完成了关键收敛：禁用四个绕过统一仲裁的旧动作工具，建立单租约输入协调机制，并上线首个带密码学哈希校验的认证技能「轻颔首」，打通“自然语言确定性意图 $\to$ 认证执行 $\to$ 安全复位”闭环，同时正式筹备向 3D 物理身体跃迁\cite{EmbodiedGuidance}。
 
-\subsubsection{SafetyValidator --- 参数安全校验}
+% ═══════════════════════════════════════════════════════════════════════════
+\section{认知大脑、65 工具插件生态与桌面管家基础设施（N16 -- v1.0.13）}
+% ═══════════════════════════════════════════════════════════════════════════
 
-\begin{itemize}
-    \item \textbf{互斥组}：\texttt{eye\_l\_open} $\leftrightarrow$ \texttt{eye\_l\_smile} 等不能同时设置
-    \item \textbf{对称对}：5 对（眼睛/眉毛），检测单边设置不合理
-    \item \textbf{极端值保护}：6 个参数（眼闭合/嘴张大/头过度倾斜）
-    \item \texttt{Validate()} 范围钳制 + 极端警告，\texttt{ValidateBulk()} 逐参数校验
-\end{itemize}
+如果说形象与动作决定了“符玄是否像活的”，那么在 2026 年 7 月至 10 月间反复打磨的对话系统、省 Token 机制、65 工具插件体系、Bridge 通信与记忆人格架构，则构成了她真正能够理解用户并可靠完成工作的“认知大脑与双手”。
 
-\subsubsection{GpuLoadMonitor --- 游戏检测}
+\subsection{分层对话架构、本地优先路由与 T1--T8 Token 成本攻坚}
+\index{对话架构}\index{Token 优化}\index{本地优先路由}
+为消除单文件数千行耦合带来的回归风险，对话管理中枢被拆分为请求生命周期、上下文组装、工具执行循环、回复定稿、请求体构造、记忆反思以及内嵌动作解析七个正交边界。系统同时固化了严格的可靠性参数：云端多步工具回环上限设为 10 轮以应对复杂复合任务，对话历史限制在 60 条与 15,000 字符预算内（裁剪时强制向前对齐到最近的用户消息边界，避免切断工具调用与结果消息的配对引发云端协议 400 错误），超时看门狗设为 600 秒，回复则按每句 2.5 秒的队列节奏同步驱动气泡与口型。
 
-通过 \texttt{ActivityTracker.CurrentCategory == "gaming"} 检测游戏：
-\begin{itemize}
-    \item 进入游戏 $\rightarrow$ \texttt{LocalLLMClient.Paused = true}（暂停本地 LLM 决策）
-    \item 退出游戏 $\rightarrow$ 30s 冷却后自动恢复
-    \item 可选暂停 MotionAgent 本身（\texttt{alsoPauseMotionAgent}）
-\end{itemize}
+\paragraph{本地优先与信息保真保护}
+系统坚持默认优先使用本机 Ollama，将云端大模型作为可选的高质量增强通道，避免后台静默产生账单。本地路径采用双模型职责分离设计：轻量模型（3B 级别）负责意图分类、旧史摘要、记忆提取与普通工具规划；质量模型（8B 级别）专责最终角色语言组织以及 PDF、办公、多步外包等信息密集型规划（缺失时自动降级）。针对小模型容易在转述用户需求时丢失关键细节或选错文件操作工具的问题，系统确立“高置信度规则先行 + 原始需求参数硬回填”机制，对复杂生成任务直接绕过小模型转述，保留完整原文需求。
 
-% ═══════════════════════════════════════════
-\section{闭环具身智能验证}
-% ═══════════════════════════════════════════
+\paragraph{N40 阶段 T1--T8 Token 成本攻坚（2026-08）}
+早期的全量工具注入与无序上下文拼接曾导致云端开销畸高。通过系统的成本优化工程\cite{ChatSystemDoc}：
+\begin{enumerate}
+    \item \textbf{12 段提示词严格顺序与动态时间置尾}：将基础人格、相关长期记忆、五维人格、主人偏好、藏书阁检索缓存、演武经验与任务轨迹等稳定前缀严格前置，而将每分钟变化的【当前时刻】强制放在提示词最末尾。这一看似微小的顺序调整保护了前缀的字节级稳定性，使云端前缀缓存命中率实测达到 \textbf{98.6\%}，并结合提示词精简压降了 \textbf{41\%} 的固定长度。
+    \item \textbf{意图驱动动态工具子集与准入门禁}：纯闲聊与情绪轮次首轮零工具下发；明确带意图请求仅注入约 27 个相关工具子集，多轮回环中动态并入已用工具与 6 个核心保底工具，并设标志位防止上一轮命令意图跨消息残留。云端回环执行前进一步核验本轮实际下发过的工具名集合，杜绝模型幻觉调用未授权工具；针对推理模型显式关闭隐式思考链以防耗尽输出额度导致空回复。
+\end{enumerate}
 
-\subsection{架构演进}
-
-V2.3+ 对验证系统进行了重要精简：
-
-\begin{itemize}
-    \item 移除 Qwen-VL-Plus（实测 401 Unauthorized 始终不可用）
-    \item 引入 \texttt{ComposeCollage()} 多帧拼图：在动作播放的 20\%/40\%/60\%/80\% 进度截图，合成 2×2 拼图
-    \item 单模型 GLM-4V 即可裁决，节省约 50\% API 调用时间
-\end{itemize}
-
-\subsection{验证流程}
-
-完整的"生成$\rightarrow$执行$\rightarrow$观察$\rightarrow$评估$\rightarrow$学习"闭环：
-
-\[
-\text{DeepSeek(生成)} \rightarrow \text{Live2D(执行)} \rightarrow \text{拼图(四帧截图)} \rightarrow \text{GLM-4V(评估)} \rightarrow \text{记忆(学习)}
-\]
-
-\subsection{VisionMotionVerifier --- GLM-4V 多帧拼图评分}
-
-> \textbf{N40 修正}：旧文档称 \texttt{DualModelValidator}（双模型），实测该类 Qwen-VL 已删除、qwenScore 恒 0；N39 已简化回调签名（4 参）并删除恒 0 的 qwenScore 参数。实际为\textbf{单模型} \texttt{VisionMotionVerifier}（GLM-4V 付费模型，180s 超时，55\% 截图采样）。
-
-\begin{lstlisting}[style=csharp,caption={多帧拼图验证核心},label={lst:collage}]
-// 1. 动作播放期间在 20%/40%/60%/80% 进度截图
-// 2. 合成 2x2 拼图
-Texture2D collage = ComposeCollage(frames);
-// 3. 发送给 GLM-4V 评分
-// 4. 评分 >= passThreshold(3) -> 写入正反馈记忆
-// 5. 评分 < 3 -> 触发负反馈
-\end{lstlisting}
-
-GLM-4V 评分标准：
-
-\[
-\text{Score} =
-\begin{cases}
-5, & \text{非常像，动作精准传达意图} \\
-4, & \text{比较像，主要特征符合} \\
-3, & \text{一般，部分特征符合} \\
-2, & \text{不太像，很多特征缺失} \\
-1, & \text{完全不像}
-\end{cases}
-\]
-
-\subsection{MotionMemoryManager --- 运动记忆引擎（闭环学习核心）}
-
-\begin{itemize}
-    \item \textbf{上限 30 条}：按动作名索引，每个动作仅保留一个最佳参数模板
-    \item \textbf{高分覆盖低分}：GLM-4V 评分 $\geq$ 当前最佳时替换
-    \item \textbf{负反馈系统}：评分 $\leq 2$ 记入反例列表（上限 10 条），自动淘汰引用最少 + 最旧
-    \item \textbf{无望检测}：同一动作尝试 $\geq 5$ 次且最高分 $\leq 2$，标记为「无望动作」优先淘汰
-    \item \textbf{失败降权}：\texttt{GetFailurePenalty()} 持续低分降权（0.3/0.4/0.7/1.0）
-    \item \textbf{冷却机制}：动作执行后 120s 内不注入 prompt，防止复读
-    \item \texttt{PhysicallyImpossibleActions}：2 个已标记（跳跃、转身背对）
-    \item 独立 JSON 持久化（Newtonsoft.Json），不挤占 PetMemory 忆境
-\end{itemize}
-
-\subsection{具身验证工具集}
-
-\begin{itemize}
-    \item \textbf{VisionMotionVerifier}：10 个视觉测试 T1-T10（害羞捂脸/挺胸叉腰/惊讶捂嘴/忧郁远望/俏皮眨眼/行礼/吓到缩团/骄傲抬头/歪头思考/合十祈祷）
-    \item \textbf{MotionVerifier}：三级测试 --- Level 1 对照组（C1-C5 挥手/点头/摇头/鞠躬/伸懒腰）、Level 2 测试组（T1-T10）、Level 3 边界测试（B1-B4 空描述/乱码/复杂/不可能）
-    \item \textbf{ActionReferenceManager}：持久化动作标准截图供 self-review
-    \item \textbf{SelfTrainingManager}：状态机驱动，训练 7 个动作，最多 3 次迭代
-\end{itemize}
-
-% ═══════════════════════════════════════════
-\section{交互系统}
-% ═══════════════════════════════════════════
-
-\subsection{拖拽系统 (DragHandler)}
-
-\texttt{DragHandler} 管理所有交互与点击穿透的协调。每帧根据鼠标位置和面板状态动态设置
-\texttt{WS\_EX\_TRANSPARENT} 或清除该标记：
-
-\begin{itemize}
-    \item 鼠标在 \texttt{BallPanel} 交互区域 → 关闭穿透（允许点击面板）
-    \item 鼠标在 \texttt{RightPanel} 交互区域 → 关闭穿透（允许点击按钮/输入）
-    \item 面板关闭时 → 强制重置穿透状态
-    \item 拖拽释放时计算速度向量传递给 DesktopPet 物理引擎
-\end{itemize}
-
-拖拽释放时的抛掷物理：
-\[
-\mathbf{v}_{\text{throw}} = \frac{\sum_{i=1}^{n} (\mathbf{p}_{i} - \mathbf{p}_{i-1})}{n \cdot \Delta t},\quad
-|\mathbf{v}_{\text{throw}}| \leq \text{maxThrowSpeed}=12
-\]
-
-抛掷速度经多帧缓冲平均后限幅，防止瞬间抖动的异常高速。
-
-\subsection{悬浮球辐射菜单 (BallPanel)}
-
-V2.1 全新引入的交互方式。桌面右下角粉色 ✦ 悬浮球，单击展开辐射菜单：
-
-\begin{itemize}
-    \item \textbf{⚙ 设置面板}：任务权重滑块调节 + 保存/清空，420×580px 浮动窗口
-    \item \textbf{📊 报告面板}：MotionMemoryManager 演武心经学习报告展示
-    \item \textbf{📋 便签面板}：待办/已完成管理，增删改查操作
-\end{itemize}
-
-面板通过 \texttt{OnGUI} 渲染，使用自定义 \texttt{GUIStyle}。标题栏可拖拽移动，右键关闭面板。
-\texttt{PanelType} 枚举管理三种面板状态（None/Settings/Report/Reminders）。
-
-\subsection{右侧 Widgets 面板 (RightPanel)}
-
-Windows 11 Widgets 风格右侧滑出面板：
-
-\begin{itemize}
-    \item \texttt{\textasciitilde} 键切换展开/收起，鼠标划过右边缘自动展开
-    \item 1 秒自动隐藏延迟（鼠标离开后计时）
-    \item 展开宽度 220px，收起宽度 8px，滑动速度 10f/s
-    \item 4 个工具按钮：聊（聊天聚焦）/ 设（打开设置）/ 签（打开便签）/ 告（打开报告）
-    \item 底部集成输入栏
-\end{itemize}
-
-\texttt{IsPointInInteractiveArea(Vector2)} 供 DragHandler 判断点击穿透状态。
-
-\subsection{分区点击反馈}
-
-通过 \texttt{CubismRaycaster} 实现分区检测：
-
-\begin{itemize}
-    \item \textbf{Head} (高度 > 0.6)：摸头眯眼锁定动画
-    \item \textbf{Body} (0.3~0.6)：捂胸惊讶
-    \item \textbf{Leg} (< 0.3)：害羞踢腿
-\end{itemize}
-
-\subsection{拖拽挣扎动画}
-
-拖拽过程中触发挣扎动画：双臂交替划水 + 双腿交替 + 身体扭动 + 慌张表情。
-帧间速度经平滑滤波后直接写入 Cubism 参数，绕过物理系统的 0.8\,s 延迟，实现即时响应。
-
-拖拽时 20+ 头发输出参数由帧间速度直接驱动，裙子（Param82/87/84）、
-法盘（Param49/51/57/60）同步跟随，实现物理惯性拖尾效果。
-
-% ═══════════════════════════════════════════
-\section{感知与记忆系统}
-% ═══════════════════════════════════════════
-
-\subsection{法眼活动追踪 (ActivityTracker)}
-
-每 2 秒通过 \texttt{GetForegroundWindow()} 获取前台窗口标题，按关键词分类为编程、
-设计、游戏、学习、浏览、办公、通讯、音乐等。\texttt{BrowserTabReader} 通过
-UI Automation API 读取主流浏览器标签页标题（Chrome/Edge/Firefox/Opera/Brave/Vivaldi）。
-
-\subsection{长期记忆系统 (PetMemory)}
-
-三层分层结构：核心事实（永久保留）、重要记忆（Top-5，按重要性排序）、
-近期琐事（时间衰减自动淘汰）。上限 30 条。反思反射：累积重要性 $\geq 30$
-时触发 LLM 提炼高层次洞察。同话题 120s 冷却。
-
-\subsection{人格演化系统 (PersonalityManager)}
-
-五维人格特质（勤勉/亲和/活泼/自信/求知）和三维关系模型（信任/亲密/熟悉度）
-随每轮交互动态微调。人格特质影响 EmotionState 的基线值、注入 SystemPrompt
-引导 AI 语气和态度。长期无交互时缓慢回归中性。每 20 次交互触发人格里程碑
-记录。持久化至 \texttt{pet\_personality.json}。
-
-\subsection{时间与天气系统 (TimeWeatherController)}
-
-天气源：\textbf{wttr.in 默认}（cityCode=\"Nanjing\"），QWeather 可选（需 Key）。（N40 修正：非旧文档所述"QWeather 优先"。）
-AI 天气语录：DeepSeek 批量生成符玄风格天气台词，按天气类型缓存。
-
-\subsubsection{AI 天气语录}
-
-由 DeepSeek 批量生成符玄风格的天气台词，
-按天气类型缓存，随天气变化自动刷新。
-
-\subsection{本地知识库（藏书阁）(KnowledgeBaseManager)}
-
-V2.4 引入的本地 RAG 系统，允许符玄语义检索本地文件内容。基于 Ollama 的
-\texttt{nomic-embed-text} 嵌入模型（也可选 \texttt{bge-m3}），对指定文件夹进行自动分块索引。
-
-\begin{itemize}
-    \item \textbf{分块策略}：以空行为段落分隔符，合并小段落至 800 字符上限，保留语义边界
-    \item \textbf{嵌入计算}：调用 Ollama \texttt{/api/embed} 端点，批量化获取段落向量
-    \item \textbf{语义搜索}：查询文本同样经 Ollama 嵌入后，与所有段落计算余弦相似度，返回 Top-5
-    \item \textbf{支持格式}：\texttt{.cs/.py/.js/.ts/.md/.txt/.json/.xml/.yaml/.html/.css/.tex/.lua}
-          等 25+ 文件类型
-    \item \textbf{自动注入}：每次对话后自动提取关键词后台检索，结果缓存至下一轮 System Prompt
-    \item \textbf{工具集成}：\texttt{knowledge\_search}（语义检索）和 \texttt{knowledge\_index}（索引文件/文件夹）
-    \item \textbf{持久化}：索引数据（含原始文本和嵌入向量）保存至 \texttt{knowledge\_base.json}
-    \item \textbf{依赖}：需安装 Ollama 并 \texttt{ollama pull nomic-embed-text}
-\end{itemize}
-
-\subsection{核心物理模型}
-
-简化的 2D 像素物理引擎：
-
-\[
-\begin{aligned}
-v_y &= v_y + g \cdot \Delta t \\
-y &= y + v_y \cdot \Delta t \\
-\mathbf{v} &= \mathbf{v} \cdot \text{AIR\_RESISTANCE}
-\end{aligned}
-\]
-
-\subsection{地面任务状态机}
-
-5 种地面行为通过加权随机切换：MoveLeftEdge（权重 1）/ MoveRightEdge（权重 1）/
-MoveLeftTime（权重 1）/ MoveRightTime（权重 1）/ StopTime（权重 6）。
-
-\subsection{多显示器支持}
-
-> ⚠️ N40 注记：\texttt{WindowOverlay.isMultiMonitor} 已通过 \texttt{SM\_CXVIRTUALSCREEN}/虚拟桌面范围检测多显示器环境；
-> 当前主屏窗口定位与跨屏行走策略仍未完成，不能把“检测到多屏”表述为“支持跨屏行走”（见 roadmap Phase 4.4）。
-
-\subsection{睡眠唤醒检测}
-
-帧间时间间隙检测：$\Delta t_{\text{gap}} > \text{THRESHOLD} \Rightarrow \text{RebuildDWM() + ResetPhysics()}$
-
-% ═══════════════════════════════════════════
-\section{窗口与系统集成}
-
-包含 DWM 透明窗口、系统托盘（\texttt{Shell\_NotifyIcon}）、开机自启（注册表）、
-崩溃日志捕获（\texttt{Application.logMessageReceived}，自动截断 > 2MB）、
-进程互斥（Mutex \texttt{DesktopPet\_Unity\_SingleInstance}）。
-
-\subsection{崩溃日志系统}
-
-通过 \texttt{Application.logMessageReceived} 捕获异常和错误，追加到本地日志文件。
-日志长度超限时自动截断（保留后半部分），防日志爆炸。
-
-\subsection{进程互斥}
-
-使用 Mutex（\texttt{DesktopPet\_Unity\_SingleInstance}）防止多实例。
-
-% ═══════════════════════════════════════════
-\section{性能优化}
-
-\subsection{三级性能档位}
+\subsection{65 工具插件反射架构与 Bridge 跨进程排雷}
+\index{ToolEngine}\index{Bridge 通信}\index{OpenClaw 审批}
+工具系统采用接口抽象、异步协程基类与程序集反射自动发现架构，保证本地路由与云端函数调用经过完全同一的安全与执行管道，所有网络及全盘检索均包装为非阻塞协程以免卡死桌面渲染。全仓 13 个工具源码文件共声明 \textbf{65 个工具}，扣除已按 L3 规范停用的 3 个旧动作绕过入口后，运行时实际注册 \textbf{62 个工具}（按核心域分布如表~\ref{tab:tool-domains}）。
 
 \begin{table}[H]
 \centering
-\caption{性能档位}
-\label{tab:perf}
-\begin{tabular}{lccc}
+\caption{ToolEngine 65 声明 / 62 注册工具分类概览与权限分级}
+\label{tab:tool-domains}
+\begin{tabularx}{\textwidth}{P{3.4cm} P{1.4cm} Y}
 \toprule
-\textbf{档位} & \textbf{目标帧率} & \textbf{RT 缩放} & \textbf{触发条件} \\
+\textbf{能力域} & \textbf{数量} & \textbf{核心能力、技术链路与权限约束} \\
 \midrule
-High & 60\,fps & 100\% & FPS > 45 且 CPU/GPU < 80\% \\
-Normal & 40\,fps & 75\% & FPS 30--45 或 CPU/GPU < 85\% \\
-Low & 20\,fps & 50\% & FPS < 30 或 CPU/GPU > 92\% \\
+系统、网页与进程控制 & 14 & 应用/目录/网址启动、系统状态查询、音量与电源管理、Shell 命令执行；其中锁屏、电源、音量调节与命令行属高危强审批项。 \\
+文件操作与多层检索 & 14 & 文件读写、移动/复制/删除、剪贴板与天气；检索采用 Everything \texttt{es.exe} $\to$ Windows 系统索引 $\to$ 跳过缓存目录的安全递归三层后备。 \\
+提醒记事与学业查询 & 8 & 重复定时提醒管理，以及对接微信课表服务端的成绩、考试、课表与学业概览只读查询（统一底层传输与协程错误边界）。 \\
+视觉、藏书阁与外包 & 5 & 屏幕截图、本地知识库检索与 PDF 文本索引、OpenClaw 搜索及长耗时多步任务外包（太卜神行法）。 \\
+办公与学术排版 & 4 & 一句话自动生成 PPT / Word / Excel 三件套，以及支持长文档分块生成的 LaTeX 编译（问天录，实测 31 页 PDF 一次成稿）。 \\
+人格、偏好、模板与整理 & 9 & 结构化主人偏好增删改查、任务模板库（太卜阵法图）、桌面容器整理 IPC 及运动记忆/人格状态自检。 \\
+具身动作与表情控制 & 11 & 含表情切换、认证身体技能唯一合法入口（\texttt{request\_body\_skill}）与停步；其中 3 个旧自由动作工具已从注册与 Schema 禁用。 \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{table}
 
-\subsection{CPU/GPU/内存监控}
+在权限控制上，自主陪伴与好奇通道在代码层彻底剥离工具调用权（\textbf{零工具权}）；仅用户显式对话轮次严格按“只读静默”、“可逆本地”与“强审批”三档执行，对读写剪贴板、文件删除、截图、锁屏、调音、系统电源、运行命令及外部智能体任务等 10 项高危能力强制弹出带 60 秒倒计时的确认界面由用户拍板。
 
+\paragraph{本地桥接中枢（\texttt{:19876}）与四大工程排雷}
+连接 Unity 客户端、OpenClaw 外部智能体网关与 Python 脚本的 Node.js 本地桥接服务（由 PM2 守护），在实战演进中攻克了四类典型系统级故障：
+\begin{enumerate}
+    \item \textbf{会话级并发锁}：从早期的全局串行锁升级为按会话键分桶的并发链——同会话严格串行防止响应错位，而多个外包任务使用独立会话键实现真正并行（实测多任务启动延迟差仅 $88\text{ ms}$）。
+    \item \textbf{双通道远程审批打通}：打通系统级命令行审批与插件级审批两条分辨率接口，修正早期将命令行审批 ID 误发往插件通道导致的“未知或过期 ID”故障，实现从桌宠弹窗批准后命令继续执行的全链路闭环。
+    \item \textbf{异步拒绝防崩与错误熔断}：修复任务取消时因同步拒绝尚未挂载的异步回调而引发的 Node 进程反复崩溃，并补充断线自动退避重连及不可重试错误标记（阻断大模型反复换词重调浪费令牌）。
+    \item \textbf{BOM 与跨分片乱码防护}：针对 Windows PowerShell 自动写入 UTF-8 BOM 导致脚本解析崩溃的顽疾，全仓约定脚本读取剥离 BOM；网络请求体先汇集原始字节缓冲再统一 UTF-8 解码，防止多字节中文跨 TCP 分片截断。
+\end{enumerate}
+
+在办公与自学习链路上，桥接端还串起了“大模型生成严格结构化 JSON $\to$ 临时文件传参防转义 $\to$ Python 渲染并自动打开文档”的办公三件套流水线；外包任务完成后将成败、耗时与步数沉淀入「太卜手札」轨迹库（上限 30 条），供后续同类任务提取成功经验与失败教训。
+
+\subsection{三层记忆治理、五维人格、本地 RAG 与像素节日/分发工程}
+\index{记忆治理}\index{五维人格}\index{藏书阁 RAG}\index{节日皮肤}
 \begin{itemize}
-    \item \textbf{CPU}：Win32 \texttt{GetSystemTimes} 获取总占用率
-    \item \textbf{GPU}：NVML（NVIDIA Management Library）
-    \item \textbf{系统内存}：\texttt{GlobalMemoryStatusEx}，85\% 预警 GC，93\% 紧急降质
-    \item \textbf{应用内存}：\texttt{Profiler.GetTotalAllocatedMemoryLong}，800MB 触发 GC，1.2GB 强制 GC
+    \item \textbf{记忆治理与原子持久化}：从早期简单队列进化为逻辑治理与存储分离的四层配额体系——稳定事实（12）、短期事件（8）、工具轨迹（4）与反思洞察（6），总上限 30 条（核心事实另限 12 条）。普通寒暄与一次性查询绝不入库，只有命中明确记忆信号、重要度 $\ge 7$、置信度 $\ge 0.72$ 且与原话有词元交集方可准入，同类记忆合并累加证据计数；检索时按当前问题的中文词元相关性动态注入（云端上限 1400 字符，本地 700 字符）。全部关键状态经临时文件落盘后原子替换并保留灾备副本，近期分支更进一步验证了支持多角色隔离的分角色 SQLite 存储与回滚底座。
+    \item \textbf{五维人格演化与藏书阁本地 RAG}：追踪勤勉、温暖、活泼、自信、求知五维性格特质与信任、亲密、熟悉度三维关系，配合对数增长与对话后异步反思提炼；本地 RAG 基于嵌入向量实现 25 类以上文档余弦检索，并引入中文 CMap 优先的双引擎 PDF 解析器，实测可将 159 页中文控制理论教材完整切片入库，对无文本层扫描件亦能如实识别提示。
+    \item \textbf{界面演进与传统节日皮肤}：早期桌面端坚持零重型 UI 框架的手绘像素美学——程序化绘制极坐标云纹、12 颗独立脉冲高斯星点、17$\times$24 像素小符玄及仿 QQ 两级窄条窗口，并为新春、元宵、端午、七夕、中秋五大传统节日重建主题配色、配饰与动态粒子场（主动剔除万圣节等不合东方气韵的主题）。12 月进一步将复杂对话、Markdown 排版与任务进度玉兆迁往 Windows 原生 WebView2 轻玻璃态前端，与 3D 本体解耦。
+    \item \textbf{独立分发工程（v1.0.10 -- v1.0.13）}：面向外部用户构建了基于 Inno Setup 的双包（EXE / 备用 ZIP）与 SHA-256 校验分发体系，固定随包携带 Node 运行时而不依赖宿主环境 PATH，实现了跨磁盘可用数据目录三级探测回退，并为本地模型下载增加了多源回退与分步诊断日志——这一系列基础设施直接支撑了春节前流萤体验版的干净分发。
 \end{itemize}
 
-% ═══════════════════════════════════════════
-\section{便签与提醒系统}
+% ═══════════════════════════════════════════════════════════════════════════
+\section{第二纪元核心设计（一）：3D 番剧级视觉与分层动作小脑架构}
+% ═══════════════════════════════════════════════════════════════════════════
 
-支持一次性/每日/工作日/每周四种重复规则。三级推送链路：气泡 $\rightarrow$ Windows Toast $\rightarrow$ Server酱³。
-去重机制：通过 \texttt{HasPendingReminderContaining()} 关键词检查，防止 AI 设置与服务器推送重复。
-已完成任务独立视图（N18 引入）。
+2026 年 11 月底以来，项目完成了最具决定性的架构跨越：全面上线 3D 番剧级符玄渲染主线（保留 Live2D 按键热切回退），并针对“3D 身体如何既有真物理质感、又不穿模抽搐、还能融合人格与实时外部控制”重构了一整套分层的身体动作小脑。
 
-% ═══════════════════════════════════════════
-\section{构建与部署}
+\subsection{3D 番剧级 NPR 渲染与 2x 超采样清晰度管线}
+\index{3D 渲染管线}\index{NPR 着色}
+桌面宠物不同于全屏游戏，它直接悬浮在办公软件和高分辨率壁纸上方，任何低模锯齿或高光失真都会被瞬间放大。3D 渲染器将官方模型置于隔离世界原点（远离常规相机近裁面避免碰撞），从主相机剔除该渲染层并切断场景原有平行光影响（防止强俯射光将白色织物压成暗灰），转而架设前上方柔和平补主光与 52 套独立保留基准的暖调赛璐璐材质：融合 1D 阶调阴影、视角球面脸光（避免鼻颊阴影碎裂）、方向轮廓光、瞳孔高光与 UV7 平滑法线描边。成像端采用 $18^\circ$ 长焦视角消除透视畸变，先以 4x 硬件 MSAA 在 2 倍超采样缓冲中完成绘制（等效 16x 抗锯齿覆盖率），再通过自定义预乘安全解析着色器下采样送往逐像素透明叠加窗口，实现发饰细线与描边无黑边锐利呈现。
 
-标准构建使用 \texttt{build.ps1}（PowerShell + Unity Batchmode），
-支持 \texttt{-Quick} 参数仅验证编译。构建后验证检查关键文件与日志关键字。
+\subsection{核心 3D 动作架构：单一姿态提交与十级生理协同管线}
+\index{3D 动作架构}\index{BodyPoseCommit}\index{MotionCerebellum}\index{MotionSynergyLayer}
+\subsubsection{核心设计目标与“禁止直写骨骼”铁律}
+在复杂的桌面伴侣中，同一瞬间可能同时存在基础待机呼吸、贴边防掉倾身、鼠标视线追踪、说话口型与局部微表情、外部物理动作回放或用户鼠标拖拽。如果允许各个脚本独立在生命周期中修改骨骼旋转，不仅会产生不可预测的写覆盖、帧间抖动与退场残留，更无法让次级衣发物理基于“完整最终骨骼”正确解算。
 
-% ═══════════════════════════════════════════
-\section{已知问题与 Bug（N38 审计 · N39 已全部修复）}
+因此，3D 动作系统确立了一条架构级铁律：\textbf{全身骨骼姿态实行严格的单向分层流水线与单一帧末提交}。如图~\ref{fig:pose-pipeline} 所示，每帧首先将身体骨架复位至静态基准（或特殊接续时的当前可见姿态），由唯一持有控制权的动作小脑（\texttt{MotionCerebellum}）仲裁写入唯一的基础全身姿态源；随后依次流经严格按序排列的若干局部修正与生理协同叠加层；最后在帧末（Order 19）统一提交至场景骨骼，并立即紧接执行次级衣发物理求解（Order 20）。
 
-N38（2026-08-02）代码真相审计确认 9 个已核实 Bug，\textbf{N39（同日）已全部修复}；另有三项结构性偏差中两项已接线修复：
-
-\begin{table}[H]
+\begin{figure}[H]
 \centering
-\caption{已知 Bug 与修复状态}
-\label{tab:bugs}
-\begin{tabular}{lllp{7cm}}
-\toprule
-\textbf{编号} & \textbf{优先级} & \textbf{状态} & \textbf{问题} \\
-\midrule
-BUG-1 & P0 & ✅ 已修复 & \texttt{MotionAgent.IsSleepTime()} 恒返回 false（硬编码），睡眠检测失效 \\
-BUG-2 & P0 & ✅ 已修复 & \texttt{ExecuteCombo} 在动作播放后才加 AI 锁（锁时序错误） \\
-BUG-3 & P1 & ✅ 已修复 & \texttt{GatherContext()} 注释称农历月相，实际用公历 \texttt{now.Day} \\
-BUG-4 & P1 & ✅ 已修复 & \texttt{ActivityTracker.UpdateInteractionTime()} 空实现 \\
-BUG-5 & P1 & ✅ 已修复 & DualModelValidator 名不副实（Qwen-VL 已删，qwenScore 恒 0） \\
-BUG-6 & P2 & ✅ 已删除 & AutoMotionCollector 死代码（[Obsolete] 331 行） \\
-BUG-7 & P2 & ✅ 已修复 & MotionTranslator 示例 \texttt{arm\_right\_upper: 0.8} 与规则 15--25° 矛盾 \\
-BUG-8 & P2 & ✅ 已澄清 & 文档称 11 规则 + 12 特殊，实际 10 规则 + 10 特殊 \\
-BUG-9 & P2 & ✅ 已澄清 & 文档称 BounceEaseOut，实际曲线名为 Bounce \\
-\bottomrule
-\end{tabular}
-\end{table}
+\begin{tikzpicture}[node distance=0.42cm and 0.45cm]
+    \node[widebox=fxgray] (base) {\textbf{阶段 0：基准帧复位}（捕获 Rest Pose 或接续可见种子帧）};
+    \node[widebox=fxpurple, below=of base] (source) {
+        \textbf{阶段 1：单一基础姿态源仲裁（\texttt{MotionCerebellum}）}\\[2pt]
+        \footnotesize 优先级：物理抓放悬吊 $>$ 诊断测试 $>$ 栖息/推演/陪看 $>$ 落地屈膝缓冲 $>$ L2 共享内存实时桥 $>$ 步态块/运动匹配 $>$ 程序化待机站姿
+    };
+    \node[widebox=fxblue, below=of source] (layers) {
+        \textbf{阶段 2：按序递增的局部叠加与生理协同层（\texttt{IPoseLayer}）}\\[2pt]
+        \footnotesize Order 7 双足观察支撑 $\to$ Order 8 微生命呼吸 $\to$ Order 9 边缘平衡微倾 $\to$ \textbf{Order 10 生理协同与基底核门控} \\
+        $\to$ Order 12 头眼三段注视 $\to$ Order 13 眼先身留回眸标杆 $\to$ Order 14 对话口型微表情 $\to$ Order 18 注意力转体观察
+    };
+    \node[widebox=fxteal, below=of layers] (commit) {
+        \textbf{阶段 3：统一姿态帧末提交（\texttt{BodyPoseCommit}, Order 19）} $\to$ 一次性写入全身骨骼局部旋转与根位姿
+    };
+    \node[widebox=fxamber, below=of commit] (spring) {
+        \textbf{阶段 4：次级物理与后置手层（Order 20 / 90）}\\[2pt]
+        \footnotesize XPBD 求解 52 碰撞体 + $\sim$440 节发丝/衣袖/裙摆刚体链（含切换瞬态二次阻尼） $\cdot$ 外部实时流启用放松手部协同层
+    };
 
-另有三项结构性偏差：
+    \draw[flowarrow] (base) -- (source);
+    \draw[flowarrow] (source) -- (layers);
+    \draw[flowarrow] (layers) -- (commit);
+    \draw[flowarrow] (commit) -- (spring);
+\end{tikzpicture}
+\caption{3D 身体统一姿态提交与十级生理协同执行管道}
+\label{fig:pose-pipeline}
+\end{figure}
 
+\subsubsection{三大关键子模块的设计原理与协同分工}
+\begin{enumerate}
+    \item \textbf{动作小脑调度与无缝抓放交接}：小脑模块独占管理物理抓取、落地缓冲、步态匹配、栖息态与外部实时桥之间的控制权转移。被用户鼠标抓起瞬间，小脑锁存当前可见骨骼与站立参照作为过渡种子，以平滑阶跃曲线在 $0.24\text{ s}$ 内从可见姿态过渡至物理悬吊姿态；松手落地后先由落地缓冲源吸能屈膝，缓冲结束瞬间立即采样物理代理的左右脚实际触地掩码与当前朝向，将其直接注入步态源作为下一帧起步种子，实现抓起、滞空、落地与步行的零跳变衔接。
+    \item \textbf{栖息母态与生理错峰起势（\texttt{PerchPoseSource}）}：为摆脱无人操作时的呆板立正或机械踱步，系统实现了坐栏小憩（原型保留）、独处推演与托腮陪看三套可持续栖息态。其核心机制包括：
+    \begin{itemize}
+        \item \emph{分部错峰激活}：进入与退出时，头 $[0.00, 0.55]$、躯干 $[0.10, 0.72]$、上臂 $[0.20, 0.85]$ 与手腕 $[0.32, 1.00]$ 按生理神经传导时间窗依次起势与收势，自然流露留拍感；
+        \item \emph{双无理频呼吸与站姿几何腿 IK}：采用双无理频叠加配合停顿包络打破正弦机械节拍器感；当站姿向单侧转移重心时，几何腿部求解器精确计算横向骨盆偏移引起的双腿伸展弦长差并同步下沉骨盆，锁定鞋底贴地旋转，杜绝悬空或穿地；
+        \item \emph{随机微变状态机}：在驻留期受精力与好奇心加权随机触发侧望、抬手推演、重换重心脚与晃脚微动作，同时对刚播放过的同类微变施加 $0.23$ 降权防重复。
+    \end{itemize}
+    \item \textbf{拉班努力调制、基底核门控与防 T-Pose 护栏（\texttt{MotionSynergyLayer}, Order 10）}：这是连接“内在性格/心理”与“外在肢体质感”的桥梁。系统引入舞蹈学中的\textbf{拉班动作努力四维模型}（轻重 \texttt{Weight}、缓急 \texttt{Sustain}、直迂 \texttt{Directness}、收放 \texttt{Boundness}），将符玄基线锚定在“轻盈、从容、专注、收束”的仪态区间，随当前活动与内驱力动态微调肩腕呼吸与跟随幅度；同时构建\textbf{基底核自由度门控}，根据当前是否被抓取、是否行走、是否对话，动态缩放站姿 Contrapposto S 形重心曲线、上肢摆动自由度、五种低维手部协同（自然微曲、拢袖、剑指、托颌、护体收拢）及对应面容微表情。尤为精巧的是，一旦侦测到鼠标悬吊抓取，基底核立即开启抗 T-Pose 护栏，自动收拢双臂并微屈双膝，配合微蹙眉眼展现自然的失重防备感。
+\end{enumerate}
+
+\subsection{步态锚定、XPBD 次级衣发物理与纯净 G0 空间映射}
+\index{SupportFoot 脚锁}\index{XPBD 衣发物理}\index{纯净 G0 映射}
 \begin{itemize}
-    \item 反思回调 \texttt{ChatManager.OnReflectRequest} 恒为 null（反思未接线）\textbf{→ N39 已修复}：\texttt{CheckReflection → DoReflection（DeepSeek 提炼）→ CommitReflection} 接线，死回调已删除
-    \item \texttt{KnowledgeBaseManager.GetFormattedContext()} 为 STUB，恒返回空字符串\textbf{→ N39 已修复}：返回 \texttt{LastFormattedContext} 缓存（\texttt{SearchAndFormat} 协程填充）
-    \item 天气源默认 wttr.in（QWeather 为可选，非优先）\textbf{→ 文档已修正}
+    \item \textbf{双足锚定脚锁护栏}：无论是传统动画匹配还是神经网络生成步态，极易产生轻微滑步或踝关节外翻。脚锁机制首先在初始化时校准鞋底法向与前向矢量，一旦足底触地信号激活，立即锁定脚踝水平世界坐标锚点，仅在水平平面内小幅消弭滑移而完整保留抬脚与骨盆起伏，并对鞋底侧翻与过度倾角施以物理限幅。
+    \item \textbf{XPBD 全量衣发求解与交接阻尼}：次级物理层读取官方拓扑图谱（52 个碰撞体胶囊、约 440 节动态骨骼链及裙袖横向结构约束），逐子步推进位置动力学约束并按碰撞掩码推离躯干与双腿；渲染层还将平滑后的屏幕投影移动差分转化为世界惯性冲量，使衣发真实响应桌面拖拽。当姿态源在本地与实时外部桥接间切换时，启用时长 $0.70\text{ s}$ 的二次衰减瞬态阻尼：
+    \begin{equation}
+        \begin{aligned}
+        d(t) &= \left(\operatorname{clamp}_{[0,1]}\!\left(\frac{t_{\text{rem}}}{T}\right)\right)^2, &
+        s_{\text{inertia}} &= \operatorname{lerp}(1.0,\,0.10,\,d), \\
+        \gamma_{\text{extra}} &= 22.0\,d, &
+        v_{\max} &= \operatorname{lerp}(6.0,\,0.25,\,d)
+        \end{aligned}
+        \label{eq:spring-damp}
+    \end{equation}
+    起始帧强制截断节点线速度至 $0.08\text{ m/s}$ 并瞬时施加额外粘滞阻尼，彻底消除切态瞬间的双马尾水平甩飞。
+    \item \textbf{纯净 G0 2D$\to$3D 空间映射}：作为日用稳定线与研究线唯一共享的几何地基，G0 仅输出显示器物理底边、任务栏座沿与渲染裁切线三线解耦坐标及时间戳，严禁硬编码单机桌面高度、严禁混入语义化坐姿布尔值；配合显式跨边令牌（\texttt{PeekIntent}），彻底根除了早先巡航莫名走出屏幕的漏洞。
 \end{itemize}
 
-N40（2026-08-07）Token 优化 T1--T8 全部完成：时间戳尾部缓存（命中率 98.6\%）、body schema 精简（2543--5435 字符）、\texttt{max\_tokens: 1200} + thinking disabled、工具子集 55→27、历史 15000 字符预算 + Ollama 摘要、SystemPrompt 5012→2972 字符（-41\%）、Speculative Multi-Action、usage 日志。
+% ═══════════════════════════════════════════════════════════════════════════
+\section{第二纪元核心设计（二）：RTOS 四级节律、6 路感知与内在动机}
+% ═══════════════════════════════════════════════════════════════════════════
 
-% ═══════════════════════════════════════════
-\section{版本路线图}
+\subsection{为什么桌面生命体需要多时间尺度 RTOS 调度架构？}
+\index{RTOS 四级循环}\index{情绪稳态}\index{人格衰减}
+“真人感”并非来自某一瞬间的精美动画，而是来自\textbf{横跨多天、数小时、秒级与毫秒级的连续时间结构}\cite{PhysiologyArch}。如果只有瞬时反应，角色就会陷入“刚开心完五秒后彻底忘却”的记忆断层；如果所有环境信号都直接拉起渲染主线程或高频请求大模型，不仅会造成界面卡顿与费用失控，更会导致角色对屏幕上的每一次鼠标抖动做出神经过敏式的抽搐回应。
+
+为此，系统在应用层构建了严格解耦的\textbf{四级实时调度（RTOS）闭环}（如图~\ref{fig:rtos-loop} 与表~\ref{tab:rtos-loops} 所示）：慢尺度状态提供持久性格与心境底色，中频消费窗口将后台采集的脱敏环境变化转化为克制的唤醒脉冲，快环则保证用户直接互动的 $<100\text{ ms}$ 零等待手感与帧级连续表达。
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.45cm and 0.6cm]
+    \node[archbox=fxpurple, text width=3.5cm] (l1) {\textbf{L1 · 多天尺度}\\人格基线 5 天半衰期回归\\亲密度与里程碑长留};
+    \node[archbox=fxblue, text width=3.5cm, right=of l1] (l2) {\textbf{L2 · 小时尺度}\\四维心绪 7200s 半衰期\\动态汇入动机偏置};
+    \node[archbox=fxteal, text width=3.6cm, right=of l2] (l3) {\textbf{L3 · 4 Hz 中环消费}\\每 0.25s 读无锁快照\\心流过滤与刺激脉冲};
+    \node[widebox=fxamber, text width=11.8cm, below=0.75cm of l2] (l4) {
+        \textbf{L4 · 逐帧 / 物理步快环（$60\text{ Hz}$+）}：显式呼唤/抓取 $<100\text{ms}$ System 1 强抢占 $\cdot$ 效用动机引擎 \texttt{CompanionUtility} 选态 $\cdot$ 帧末 \texttt{BodyPoseCommit} 提交全身姿态与口型表情
+    };
+    \node[archbox=fxgray, text width=11.8cm, below=0.55cm of l4] (sensor) {
+        \textbf{独立后台采集线程（125ms 休眠，与渲染完全异步）}：6 路正交感知 $\to$ 4 道隐私/习惯化硬阀门 $\to$ 单份覆写 500B \texttt{WorldStateSnapshot}
+    };
+
+    \draw[flowarrow] (l1) -- (l2);
+    \draw[flowarrow] (l2) -- (l3);
+    \draw[flowarrow] (l1.south) |- ([yshift=2pt]l4.west);
+    \draw[flowarrow] (l2.south) -- (l4.north);
+    \draw[flowarrow] (l3.south) |- ([yshift=2pt]l4.east);
+    \draw[flowarrow] (sensor.north) -- node[right, font=\scriptsize]{无锁双缓冲原子发布} (l4.south);
+\end{tikzpicture}
+\caption{生理启发式四级 RTOS 时间尺度调度与离主线程感知闭环}
+\label{fig:rtos-loop}
+\end{figure}
 
 \begin{table}[H]
 \centering
-\caption{版本演进}
-\label{tab:versions}
-\begin{tabular}{llp{7cm}}
+\caption{四级 RTOS 时间尺度状态动力学与防重入边界}
+\label{tab:rtos-loops}
+\begin{tabularx}{\textwidth}{P{2.2cm} P{2.3cm} Y}
 \toprule
-\textbf{版本} & \textbf{日期} & \textbf{主要变更} \\
+\textbf{调度环级别} & \textbf{时间尺度} & \textbf{数学机制、状态作用与工程防错边界} \\
 \midrule
-v0.2 & 2026-05 & PNG 渲染初步 + API Key 环境变量 \\
-v0.3--v0.9 & 2026-06 & 空闲动作 / 右键菜单 / 物理 / DWM / 输入栏 \\
-N10--N18 & 2026-06 & 多轮工具 / 气泡 / 性能 / 推送 / 课表 / 文件搜索 / 去重 / 内存 \\
-\textbf{V2.1} & \textbf{2026-07-09} & \textbf{悬浮球+辐射菜单；动作系统重构到 ActionAgent/} \\
-V2.2 & 2026-07 & 悬浮球辐射菜单 + BallPanel 面板系统 \\
-V2.3 & 2026-07 & 报告面板复制按钮；MotionAgent 自主动作决策 \\
-\textbf{V2.3+} & \textbf{2026-07-13} & \textbf{移除 Qwen-VL + 多帧拼图评分；Newtonsoft.Json 迁移；GpuLoadMonitor 游戏检测；SafetyValidator 安全校验；闭环学习 P0 修复；MotionAgent 架构清理} \\
-\textbf{V2.4} & \textbf{2026-07-14} & \textbf{藏书阁 — 本地知识库 RAG 系统（KnowledgeBaseManager）；Ollama nomic-embed-text 语义检索；knowledge\_search / knowledge\_index 工具} \\
-\textbf{N38} & \textbf{2026-08-02} & \textbf{代码真相审计：52 工具 / 10 轮回环 / 10+10 规则 / Bounce 曲线 / wttr.in 默认 / 单 GLM 模型；确认 9 个 Bug（IsSleepTime 恒 false、ExecuteCombo 锁时序、GetFormattedContext STUB、OnReflectRequest 恒 null 等）} \\
-\textbf{N39} & \textbf{2026-08-02} & \textbf{修复全部 9 个 Bug：真实睡眠判断 / ExecuteCombo 锁时序 / 农历月相 / 交互时间接线 / DualModelValidator 清理 / AutoMotionCollector 删除 / 示例角度 / 反思接线 / 知识库缓存注入} \\
-\textbf{N40} & \textbf{2026-08-07} & \textbf{Token 优化 T1--T8 全部完成：工具集 52→55 全量核实 / 工具子集按意图注入 55→27 / 历史 15000 字符预算 + Ollama 摘要 / SystemPrompt -41\% / Speculative Multi-Action / usage 日志；补充 BRIDGE\_TOKEN 鉴权与 quickpanel\_status 子命令} \\
+L1 人格基线 & 多天（半衰期 5 天） & 启动载入时按离线天数令五维人格温和回落向初始值，保留长期亲密度；记录上次衰减日期戳，防止同天多次重启重复扣减。 \\
+L2 心绪稳态 & 小时（半衰期 7200s） & 效价、激活度、温暖度、精力按单调时钟遵循 $v(t)=v_0+(v-v_0)\cdot 0.5^{\Delta t/7200}$ 回归中性；通过限幅偏置（$\pm 0.15$）潜移默化调节好奇与休息倾向。 \\
+L3 快照消费 & 约 4 Hz（0.25s） & 渲染主线程仅每隔 $0.25\text{ s}$ 打开消费窗口，读取后台已脱敏发布的快照并驱动环境注视；非心流期遇光标大幅移动或切窗才抬升刺激脉冲（0.55 / 0.85）并随帧衰减。 \\
+L4 自治与提交 & 每帧 / 物理步 & 推进效用栈、协同层与姿态提交；值得注意的是 \textbf{4 Hz 仅是消费节拍}，后台感知线程独立按 125ms 循环且窗口/雷达各自 0.5s 节流，彻底杜绝掉帧。 \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{table}
 
-% ═══════════════════════════════════════════
-\section{附录}
-
-\subsection{环境变量清单}
+\subsection{6 路全屏正交桌面感知与四道隐私硬阀门}
+\index{桌面感知}\index{WorldStateSnapshot}\index{隐私熔断}
+针对早期感知仅盯鼠标静止导致“睁眼瞎”、而盲目全屏截图又耗费算力侵犯隐私的矛盾，系统将全部桌面感知剥离出 Unity 主渲染循环，在后台线程建立\textbf{6 路正交感知 + 4 道不可绕过硬阀门}的漏斗架构\cite{PerceptionADR}（表~\ref{tab:sensors}）：
 
 \begin{table}[H]
 \centering
-\caption{环境变量}
-\label{tab:env}
-\begin{tabular}{lll}
+\caption{6 路全屏正交桌面感知通道与带宽安全上限}
+\label{tab:sensors}
+\begin{tabularx}{\textwidth}{P{1.9cm} P{2.6cm} P{1.8cm} Y P{2.4cm}}
 \toprule
-\textbf{变量名} & \textbf{必需} & \textbf{用途} \\
+\textbf{层级} & \textbf{感知通道} & \textbf{触发节律} & \textbf{采集边界与设计意图} & \textbf{硬上限} \\
 \midrule
-DEEPSEEK\_API\_KEY & 是 & DeepSeek Chat API + MotionTranslator \\
-GLM\_API\_KEY & 是 & GLM-4V 截图分析与多帧动作验证 \\
-QWEATHER\_API\_KEY & 否 & 和风天气数据源 \\
-SERVERCHAN\_SENDKEY & 否 & Server酱³ 推送 \\
-BRIDGE\_TOKEN & 否 & OpenClaw Bridge 鉴权（64 字符；fallback 自动读 GATEWAY\_TOKEN） \\
+全局语义 & 1. 窗口与舞台几何 & 切窗 / 2 Hz & 进程名、DWM 真实窗口矩形与任务栏矩形 & $<500\text{ B}$，Top 5 \\
+全局语义 & 2. UIA 焦点弹窗 & 焦点事件 & 仅读焦点控件周边及报错框（树深限 $\le 3$） & $\le 500$ 字符 \\
+全局语义 & 3. 键鼠节律与心流 & 5--10 Hz & 光标驻留与输入密度（\textbf{严禁录按键键码}） & $<100\text{ B}$ 数值 \\
+全局余光 & 4. 全屏变化雷达 & 1--2 Hz CPU & DXGI 优先回退 GDI 缩采 $160\times 100$ 灰度帧差（$<1\text{ ms}$） & $16\text{ KB}$，\textbf{不进 LLM} \\
+动态聚焦 & 5. 可移动视线 ROI & 好奇触发 & 切局部小图由本地 WinRT OCR 转文字（低频 VLM 冻结） & $\le 512^2$ / 300 字 \\
+显式助手 & 6. 显式任务载荷 & 100\% 召唤 & 仅用户主动热键/提问/拖文件触发，用完即焚 & 长边 $\le 1280\text{ px}$ \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{table}
 
-\subsection{相关文件路径}
+四道硬阀门严格保障“懂分寸、不偷窥、不膨胀”：
+\begin{enumerate}
+    \item \textbf{模式光圈门控}：90\% 的日常陪伴态仅允许 1--4 号运行；好奇脉冲命中仅开启 $0.3\text{ s}$ 局部聚焦随即自动合拢。
+    \item \textbf{时间降噪与习惯化}：同一热区连续变动超过 3--5 秒（如看视频、动画壁纸）自动判为动态背景并静音；微小面积变动（$<1\%$）死区过滤，只响应从静到动的状态跃迁。
+    \item \textbf{无键码心流识别}：基于 Windows 最后输入时间戳（不含任何按键字符）推导打字频次下界，仅在持续高密键盘输入或混合爆发期进入 $1.25\text{ s}$ 延长心流态并自动移开视线不打扰，避免误杀用户正常凑近互动。
+    \item \textbf{隐私黑名单熔断与 500 字节死预算}：遇到密码管理器、社交私聊（微信/QQ/Telegram 等）、网银支付与无痕窗口，立即熔断 2/4/5/6 号通道并输出极简隐私保护标记（且严禁借 GDI 绕过安全桌面）；正常序列化严格控制在 \textbf{500 UTF-8 字节}内，超限按“截短标题 $\to$ 删次要热区 $\to$ 删窗口列表 $\to$ 截断摘要”逐级降级，所有局部像素纯内存消费、绝不落盘。
+\end{enumerate}
+
+\subsection{效用内在动机（\texttt{CompanionUtility}）与 90 / 9 / 1 表达漏斗}
+\index{Utility AI}\index{90/9/1 漏斗}
+系统放弃规则表乱跳状态，采用\textbf{四维连续内驱力 + 滞回效用竞争 + 表达漏斗}自然涌现“80\% 静雅栖息、20\% 有目的走动”的桌面节律。专注（\texttt{Absorption}, $\tau=165\text{ s}$）、好奇（\texttt{Curiosity}, $\tau=230\text{ s}$）、社交（\texttt{SocialDrive}, $\tau=340\text{ s}$）与休息（\texttt{RestDrive}, $\tau=180\text{ s}$）四个正交驱动按公式连续漂移：
+\begin{equation}
+    d_i(t + \Delta t) = d_i(t) + \bigl(d_i^*(\text{context}) - d_i(t)\bigr)\left(1 - e^{-\Delta t / \tau_i}\right)
+    \label{eq:drive-drift}
+\end{equation}
+其中用户心流直接抬高专注，观察到新鲜屏幕热点立即将好奇衰减至四分之一防止死盯，用户互动即刻将社交需求清零。各驻留活动的竞争得分叠加随机个体微偏置与当前活动 $+0.12$ 承诺惯性加分，并锁定 36--68 秒最小时长彻底消除边缘抽搐；移动决策还受限于 25\% 累计行走时间预算与单次 9 秒上限。即便状态发生切换，\textbf{90 / 9 / 1 表达漏斗}仍强力约束外显方式：90\% 仅表现为静默呼吸与仪态流转，9\% 转为轻动作回应，仅 1\% 在非心流期且满足 \textbf{15--25 分钟随机主动开口硬冷却}时才允许发声提示。
+
+% ═══════════════════════════════════════════════════════════════════════════
+\section{物理运动控制演进：从 CFM 神经小脑到 G4.2 闭环控制}
+% ═══════════════════════════════════════════════════════════════════════════
+
+\subsection{第一阶段神经小脑：\texttt{FuXuan-CFM} 与符玄招牌语汇设计}
+\index{FuXuan-CFM}\index{招牌动作语汇}
+在迈向真物理动力学仿真前，团队构建了基于条件流匹配（CFM）的本地神经网络动作小脑，目标是在低端无独显设备上也能用纯 CPU 生成自然且不重样的日常动作：
+\begin{itemize}
+    \item \textbf{134 维通用骨骼契约}：以 21 个人体核心骨骼的连续 6D 旋转（126 维，经 Gram-Schmidt 正交化免疫四元数双覆盖跳变）、骨盆局部位置（3 维）、根线/角速度（3 维）与双脚接触标签（2 维）构成 134 维状态，在 $30\text{ FPS}$ 下以过去 8 帧（$0.267\text{ s}$）历史预测未来 16 帧（$0.533\text{ s}$）动作块并采用 8 帧后退式执行。
+    \item \textbf{18 维日常特征条件与 CPU 实时性}：在 12 维局部轨迹基础上扩充至 18 维日常风格特征（骨盆高度比、上身角速度、双臂开合、头部俯仰/偏航偏置及优雅度），并将归一化参数内嵌进单文件 ONNX；异步线程池推理仅需 $4.5\text{--}9.6\text{ ms}$（设 $250\text{ ms}$ 截止期），一旦异常无缝回退运动匹配基线。
+    \item \textbf{基于 PV 的四大招牌语汇锚点}：为避免纯通用动捕磨灭角色个性，从符玄官方 PV 提炼出「托颌算定」「垂眸留拍」「眼先身留回眸」「立稳与余势」四大母题\cite{SignatureVocab}，将“必须守住的几何与节奏锚点”与“允许小脑自由发挥的站姿/手势变化”解耦——例如同样被用户呼唤，推演中被打断会先顿指停半拍再从容回身，而早已察觉用户时仅以一瞥眼神和极轻挑眉得意回应，绝不播死板标准动画。
+\end{itemize}
+
+\subsection{跨进程共享内存实时桥（\texttt{FXP1} 协议）与时钟对齐}
+\index{FXP1 实时桥}\index{Seqlock 无锁通信}
+为支持外部 Python 物理引擎（MuJoCo / IsaacLab）以高刷新率驱动桌面 3D 符玄，而不向轻量化桌面端引入重型仿真依赖，系统实现了基于 Windows 内存映射文件的跨进程实时桥：
+\begin{itemize}
+    \item \textbf{896 字节零分配双缓冲 Seqlock}：共享内存由 64 字节协议头（魔数 \texttt{FXP1} 与规范架构哈希）和两块 416 字节交替槽位组成，支持 69 个规范关节位置、根节点、质心以及左右足与左手掌的真实法向接触载荷（牛顿）。读取端以零休眠、最多两次重试的 Seqlock 验证彻底避免读写撕裂。
+    \item \textbf{Win32 QPC 单调时钟统一}：实测发现 Unity Mono 内置计时器与外部 Python 即使同频也可能使用不同启动纪元，因此双端统一调用底层 \texttt{QueryPerformanceCounter} 精确测量端到端帧龄。
+    \item \textbf{安全接管与断连回退}：默认不启用的实时桥仅通过显式启动参数激活；一旦外部发布端崩溃或延迟超过 $80\text{ ms}$，客户端在 $0.45\text{ s}$ 内平滑退回本地安全站姿；在连接、重连与交接的 $0.70\text{ s}$ 过渡窗内严格把关节角速度限幅在 $160^\circ/\text{s}$（稳态 $320^\circ/\text{s}$）、根移速限幅在 $0.25\text{ m/s}$ 并触发前述发丝二次阻尼。
+\end{itemize}
+
+\subsection{物理基模六代演进与 \texttt{G4.2（B + GPC + C）} 闭环控制确立}
+\index{NVIDIA GPC}\index{G4.2 控制架构}\index{机械做功体力}
+纯运动学模型无法在推搡、踩空和任务栏支撑切换时保证真实受力与平衡。2026 年 12 月中旬，研究线以高密度迭代验证了从自研步态到引入 NVIDIA 通用控制基模的六代演化（表~\ref{tab:g3-g4}），并基于 12 月 16 日凌晨的定量诊断正式锁定 \texttt{G4.2} 控制架构（图~\ref{fig:g42-control}）：
 
 \begin{table}[H]
 \centering
-\caption{文件路径}
-\label{tab:paths}
-\begin{tabular}{ll}
+\caption{物理运动基模 G3.3 -- G4.2 演进与定量复盘}
+\label{tab:g3-g4}
+\begin{tabularx}{\textwidth}{P{1.9cm} Y P{2.7cm}}
 \toprule
-\textbf{用途} & \textbf{路径} \\
+\textbf{代际版本} & \textbf{核心研究进展与关键定量事实} & \textbf{当前定位} \\
 \midrule
-长期记忆 & \texttt{D:/DesktopPetData/pet\_memory.json} \\
-天机簿配置 & \texttt{D:/DesktopPetData/pet\_config.json} \\
-人格状态 & \texttt{D:/DesktopPetData/pet\_personality.json} \\
-提醒数据 & \texttt{D:/DesktopPetData/reminders.json} \\
-运动记忆 & \texttt{D:/DesktopPetData/motion\_memory.json} \\
-验证日志 & （不存在 --- 旧文档误称 validation\_log.json，实际报告经 Debug.Log 输出） \\
-活动记录 & \texttt{D:/DesktopPetData/activity\_log.json} \\
-动作截图 & \texttt{D:/DesktopPetData/ActionRefs/} \\
-GLM-4V 拼图 & \texttt{D:/DesktopPetData/glm\_collages/} \\
-本地知识库 & \texttt{D:/DesktopPetData/knowledge\_base.json} \\
-LaTeX 输出 & \texttt{D:/DesktopPetData/Documents/} \\
-系统提示词 & \texttt{Assets/Resources/SystemPrompt.txt} \\
-空闲动作配置 & \texttt{Assets/Resources/Live2D/IdleActions/idle\_actions.json} \\
-参数映射 & \texttt{Assets/Scripts/Live2DFramework/ParamMaps/fuxuan\_map.json} \\
+G3.3 -- G3.4 & 跑通桌面空间出屏返回、定点走停与双角色映射（12/15 符玄隔离端 20 项动作请求已接 12 项），建立双视角连续录像与真人步态评价基准。 & 实机基础与对照 \\
+G3.5 & 尝试改善慢走换重、手脚协同与承重伸展，但步态自然度仍未通过实机盲评要求。 & 已冻结 \\
+G4.0 & 引入 \textbf{NVIDIA GPC} 通用运动基模，在 IsaacLab GPU PhysX 下复核两套原生连续动作策略。 & 新物理能力底座 \\
+G4.1 & 冻结原始 GPC 执行 46,080 步 PEFT 目标训练与 36 组配对评测：\textbf{仅 1/36 组进入目标、0/36 组成功停稳}（3 组跑动平均接近 $2.642\text{ m}$，其余 33 组仅 $2.9\text{ cm}$），并出现无关挥臂与类似拳击的扭动。 & 保留研究检查点（HOLD） \\
+\textbf{G4.2} & \textbf{冻结原始 GPC 权重，确立独立上位控制（B）+ 基模（GPC）+ 运动预测评价（C）+ 快速保护闭环}，集中突破消除无关动作、主动起步与持续目标控制。 & \textbf{当前主攻方向} \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{table}
 
-\subsection{关键设计决策}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[widebox=fxgray, text width=9.2cm] (brain) {\textbf{认知大脑与意图管理}（人格 · 记忆 · 主观意志 $\to$ 稀疏目标、稳定性约束与取消）};
+    \node[widebox=fxblue, text width=7.6cm, below=of brain] (b) {\textbf{B · 上位运动控制模型}\\选择、调控、维持运动意图（起步 / 转向 / 变速 / 刹停）};
+    \node[widebox=fxpurple, text width=7.6cm, below=of b] (gpc) {\textbf{GPC · 通用运动基模（冻结基础全身协调能力）}\\多关节动力学全身协调与连续动作生成};
+    \node[widebox=fxteal, text width=7.6cm, below=of gpc] (body) {\textbf{物理身体 \& 全身轻量传感器}\\实时重力、摩擦锥、真实接触反馈与快速保护反射};
+    \node[widebox=fxamber, text width=7.6cm, below=of body] (c) {\textbf{C · 运动预测与评价}\\计算预期偏差、失衡风险与目标进度，反馈上游并写入经验};
+
+    \draw[flowarrow] (brain) -- (b);
+    \draw[flowarrow] (b) -- (gpc);
+    \draw[flowarrow] (gpc) -- (body);
+    \draw[flowarrow] (body) -- (c);
+    \draw[flowarrow] (c.west) -- ++(-0.85,0) |- node[pos=0.25, left, font=\scriptsize, align=right]{预期偏差\\纠偏控制} (b.west);
+    \draw[dasharrow] (body.east) -- ++(0.85,0) |- node[pos=0.25, right, font=\scriptsize, align=left]{ms 级\\快速保护} (gpc.east);
+\end{tikzpicture}
+\caption{G4.2 通用物理运动控制系统（B + GPC + C + 快速保护）闭环架构}
+\label{fig:g42-control}
+\end{figure}
+
+G4.1 实验清楚表明：我们已拥有动作自由度充沛的物理身体基模，当前核心短板是如何驾驭它。因此 G4.2 锁定五项控制原则\cite{EmbodiedVision}：（1）大脑仅规定目标与局部约束，不直写关节；（2）身体自主选择步态与减速策略；（3）快速保护反射拥有毫秒级本地介入权，绝不等待大模型回包；（4）传感器经 C 模块形成持续预期纠偏，恢复后复核原目标有效性；（5）持续学习严格按\textbf{毫秒至秒（即时纠偏）}、\textbf{分钟至小时（环境接触适应）}与\textbf{天至月（白天脱敏行车记录 $\to$ 夜间空闲影子仿真百倍速巩固 $\to$ 双门禁独立验收 $\to$ 可回滚版本更新）}三时间尺度推进，且长期体力直接挂钩机械做功 $\sum_i |\tau_i \cdot \dot{q}_i|$，让疲惫与挫败从真实动力学中涌现。
+
+% ═══════════════════════════════════════════════════════════════════════════
+\section{决策转折复盘、春节前交付矩阵与工程治理纲领}
+% ═══════════════════════════════════════════════════════════════════════════
+
+\subsection{半年来主动推翻与收敛的重大路线总结}
+\index{决策转折}\index{排雷复盘}
+一个长周期工程项目的含金量，不仅体现在做成了什么，更体现在团队敢于在实机证据面前推翻哪些“看似省事却暗藏隐患”的旧方案（表~\ref{tab:pivots}）：
 
 \begin{table}[H]
 \centering
-\caption{设计决策}
-\label{tab:decisions}
-\begin{tabular}{lp{8cm}}
+\caption{半年来主动推翻、停用或重构的重大技术路线总览}
+\label{tab:pivots}
+\begin{tabularx}{\textwidth}{P{3.6cm} P{1.5cm} Y}
 \toprule
-\textbf{决策} & \textbf{理由} \\
+\textbf{被淘汰 / 调整项} & \textbf{时期} & \textbf{实证暴露的隐患与最终替代设计} \\
 \midrule
-DWM 玻璃层而非色键 & 彻底解决半透明绿边问题 \\
-DeepSeek Chat（非本地） & 高质量对话 + Function Calling 原生支持 \\
-GLM-4V 单模型（移除 Qwen-VL） & 401 不可用 + 多帧拼图提升评分准确度 \\
-Newtonsoft.Json 统一序列化 & 替换手写 JSON 解析，提升可靠性 \\
-Ollama 本地 LLM 决策 & 低延迟实时动作决策，无需互联网 \\
-LLM 翻译关键帧 & 无限动作多样性 vs 硬编码有限集 \\
-JSON 配置驱动空闲动作 & 扩展性，无需改代码即可添加新动作 \\
-闭环具身验证 & AI 动作能力持续自我优化 \\
-GpuLoadMonitor 游戏检测 & 避免 LLM 决策影响游戏性能 \\
-SafetyValidator 参数保护 & 防止 LLM 生成到物理极限值损坏模型 \\
-Ollama nomic-embed-text 嵌入 & 轻量级本地语义搜索，隐私数据不外传 \\
+色键绿幕抠图 & 2026-06 & 抗锯齿半透明边缘无法净除绿边 $\to$ 升级 DWM 玻璃层，最终统一为逐像素预乘透明叠加。 \\
+Qwen-VL-Plus 双裁判 & 2026-08 & 长期接口报错 401 且零分 $\to$ 剥离冗余通道，收敛为 GLM-4V $2\times 2$ 拼图单模型验证。 \\
+万圣/圣诞/元旦皮肤 & 2026-08 & 与符玄东方太卜气质及诗词驱动体系冲突 $\to$ 聚焦五大中国传统节日主题与东方气韵。 \\
+无门槛全窗口/剪贴板注入 & 2026-09 & 消耗大量 Token 且存在严重隐私与注入风险 $\to$ 改为 500B 覆写快照、敏感黑名单熔断与显式授权。 \\
+4 个绕过仲裁旧动作口 & 2026-09 & 导致动作锁与拖拽参数污染 $\to$ 从工具表禁用，统一收口于认证技能与分层提交管线。 \\
+纯 IMGUI 堆砌主面板 & 2026-12 & 无法优雅承载 Markdown 与复杂进度卡 $\to$ 迁往原生 WebView2 轻玻璃态前端，Unity 专注本体与轻气泡。 \\
+\path{kinematic_seat_fallback} & 2026-12 & 离线 IK/烘焙假坐姿破坏物理因果并造成严重穿模 $\to$ 永久废止，真物理坐栏归口研究线双门禁。 \\
+G3.5 步态与 G4.1 PEFT & 2026-12 & G3.5 自然度未达标冻结；G4.1 停稳 0/36 置 HOLD $\to$ 冻结原始 GPC 转向 G4.2 上位控制与预测闭环。 \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{table}
+
+\subsection{春节前双角色交付矩阵与工程验证底线}
+围绕 2026 年底至 2027 年春节前的交付节奏，项目继续保持清晰的双角色能力边界（表~\ref{tab:delivery}）：让朋友能在干净环境下顺畅体验成熟的流萤版，同时让符玄主体毫无包袱地向真物理自主生命体深水区推进。
+
+\begin{table}[H]
+\centering
+\caption{符玄个人主体与流萤春节前体验版交付范围矩阵}
+\label{tab:delivery}
+\begin{tabularx}{\textwidth}{P{3.6cm} Y Y}
+\toprule
+\textbf{能力维度} & \textbf{符玄个人版（主体与研究平台）} & \textbf{流萤朋友版（春节前体验交付）} \\
+\midrule
+对话、分角色记忆与人格 & 完整持续演化与三时间尺度结合 & \textbf{必须可用}（独立 SQLite 记忆隔离） \\
+基础运动与自主活动 & 优先实测（G4.2 攻关控制与回退） & \textbf{必须可用}（稳定成熟步态与待机） \\
+桌面空间与鼠标互动 & 持续迭代（屏外/注视/拖拽/接触） & 仅开放已通过验收的成熟交互 \\
+衣发物理表现 & 持续精调与切换二次阻尼 & 基础稳定物理效果 \\
+坐栏、倚靠、跌倒起身 & 优先研究实验（严守门禁一与二） & 明确延期，绝不投放假坐姿 \\
+长期自主持续学习 & 隔离研究（白天采样、夜间巩固） & 暂不默认开放 \\
+独立安装与重启恢复 & 保持随时回退安全站姿 & \textbf{必须通过干净电脑安装与退出恢复验收} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent\textbf{全仓开发与验证铁律摘要}：（1）测试与调试必须以环境变量指定隔离数据目录（附带生产记忆零污染断言），绝不触碰真实日常数据；（2）UI 状态测试采用数据目录终端指令驱动（不依赖脆弱鼠标坐标）；（3）严禁对有副作用的系统工具执行空参全量遍历测试；（4）脚本与配置严格遵循全仓 UTF-8 编码规范与双端 Token 隔离原则；（5）所有第三方角色模型资产均不作为仓库公开分发内容，动作训练严守数据清权许可边界\cite{AgentConstraints}。
+
+% ═══════════════════════════════════════════════════════════════════════════
+\appendix
+\section{核心术语、子系统与仓库文档索引总表}
+% ═══════════════════════════════════════════════════════════════════════════
+
+为便于跨章节检索工程概念与对应仓库权威文档位置，附录~\ref{tab:doc-index} 汇总了全项目最关键的概念模块、设计定位与源文件入口（完整主题页码检索见文末自动索引）：
+
+\begin{table}[H]
+\centering
+\caption{核心模块、设计意图与仓库文档映射索引表}
+\label{tab:doc-index}
+\begin{tabularx}{\textwidth}{P{2.8cm} P{5.6cm} Y}
+\toprule
+\textbf{核心模块 / 概念} & \textbf{仓库权威入口} & \textbf{核心职责与设计定位} \\
+\midrule
+仓库级最高硬约束 & \path{docs/governance/AGENT_CONSTRAINTS.md} & 双轨隔离、永久废止假坐姿、研究线双门禁、隐私与五类证据硬口径 \\
+长期愿景与六大系统 & \path{docs/decisions/2026-12-10-*.md}\newline \path{docs/decisions/2026-12-02-*.md} & 具身生命体三阶段长期愿景、六大系统北极星与春节前 v2.0 路线 \\
+3D 生理控制与 RTOS & \path{docs/decisions/2026-12-05-*.md} & 四级 RTOS 时间尺度闭环、本体/接触反馈与全身手协同设计 \\
+感知与三端权威 ADR & \path{docs/decisions/2026-12-03-*.md} & 6 路正交感知、四道硬阀门、效用动机与 \texttt{ControlEpoch} SSOT \\
+3D 动作与渲染架构 & \path{code/desktop_unity/.../Model3D/} & 统一姿态提交、动作小脑、栖息源、协同门控、XPBD 与 \texttt{FXP1} 实时桥 \\
+对话与 65 工具引擎 & \path{docs/modules/ai-chat-system.md}\newline \path{docs/modules/tool-engine.md} & 分层对话路由、T1--T8 Token 攻坚、插件反射工具与三级审批体系 \\
+本地桥接与办公链路 & \path{docs/modules/bridge-communication.md}\newline \path{docs/modules/office-tools.md} & \texttt{:19876} 并发与审批决议、PPT/Word/Excel、LaTeX 与 PDF 解析 \\
+记忆人格与 UI 演化 & \path{docs/modules/memory-personality.md}\newline \path{frontend/} & 四层配额治理、原子持久化、五维人格、像素节日主题与 WebView2 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ═══════════════════════════════════════════════════════════════════════════
+\begin{thebibliography}{99}
+% ═══════════════════════════════════════════════════════════════════════════
+
+\bibitem{ProductGoals}
+符玄桌宠项目组. \textit{符玄桌宠项目产品体验与顶层设计目标}.
+仓库路径：\path{docs/decisions/2026-09-24-product-experience-and-project-goals.md}, 2026-09-24.
+
+\bibitem{SixSystemsNorthstar}
+符玄桌宠项目组. \textit{符玄桌面伴侣：六大系统顶层验收标准与春节前 v2.0 演进北极星}.
+仓库路径：\path{docs/decisions/2026-12-02-six-systems-northstar-and-acceptance.md}, 2026-12-02.
+
+\bibitem{PerceptionADR}
+符玄桌宠项目组. \textit{ADR：符玄 3D 桌面伴侣与助手——感知、自主栖息与三端治理顶层架构收敛}.
+仓库路径：\path{docs/decisions/2026-12-03-embodied-perception-autonomy-and-tri-tier-convergence.md}, 2026-12-03.
+
+\bibitem{SignatureVocab}
+符玄桌宠项目组. \textit{符玄招牌动作语汇、小脑开放变体与 V3 垂直证伪架构讨论稿}.
+仓库路径：\path{docs/decisions/2026-12-03-fuxuan-signature-vocabulary-and-v3-architecture.md}, 2026-12-03.
+
+\bibitem{PhysiologyArch}
+符玄桌宠项目组. \textit{符玄 3D 生理启发式控制架构与四级 RTOS 循环}.
+仓库路径：\path{docs/decisions/2026-12-05-physiology-inspired-motion-architecture.md}, 2026-12-05.
+
+\bibitem{AgentConstraints}
+符玄桌宠项目组. \textit{符玄 3D 桌面伴侣项目｜Agent 工程与架构硬约束}.
+仓库路径：\path{docs/governance/AGENT_CONSTRAINTS.md}, 2026-12-06.
+
+\bibitem{EmbodiedVision}
+符玄桌宠项目组. \textit{长期与最终愿景：具备物理身体与自主成长能力的具身桌面生命体}.
+仓库路径：\path{docs/decisions/2026-12-10-embodied-physical-life-vision.md}, 2026-12-10.
+
+\bibitem{EmbodiedGuidance}
+符玄桌宠项目组. \textit{符玄具身智能指导文档与统一生命控制闭环}.
+仓库路径：\path{docs/embodied-intelligence-guidance.md} 与 \path{docs/guides/approved/unified-life-control-loop.md}, 2026-09-18.
+
+\bibitem{ChatSystemDoc}
+符玄桌宠项目组. \textit{AI 对话系统、工具系统与桥接通信模块真相文档}.
+仓库路径：\path{docs/modules/ai-chat-system.md}、\path{docs/modules/tool-engine.md} 与 \path{docs/modules/bridge-communication.md}, 2026-08--11.
+
+\bibitem{Miall2007}
+Miall R. C., Christensen L. O. D., Cain O., Stanley J.
+\textit{Disruption of state estimation in the human lateral cerebellum}.
+PLOS Biology, 2007.
+
+\bibitem{Johansson1984}
+Johansson R. S., Westling G.
+\textit{Roles of glabrous skin receptors and sensorimotor memory in automatic control of precision grip}.
+Experimental Brain Research, 1984.
+
+\bibitem{Santello1998}
+Santello M., Flanders M., Soechting J. F.
+\textit{Postural hand synergies for tool use}.
+Journal of Neuroscience, 1998.
+
+\bibitem{TransparentWindow}
+XJINE. \textit{Unity\_TransparentWindowManager --- Make Unity's window transparent and overlay on desktop}.
+\url{https://github.com/XJINE/Unity_TransparentWindowManager}, 2018. MIT License.
+
+\end{thebibliography}
+
+\printindex
 
 \end{document}

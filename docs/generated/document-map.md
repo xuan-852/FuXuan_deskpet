@@ -12,6 +12,7 @@
 - [ADR: 符玄 3D 桌面伴侣与助手——感知、自主栖息与三端治理顶层架构收敛](../../docs/decisions/2026-12-03-embodied-perception-autonomy-and-tri-tier-convergence.md) — `docs/decisions/2026-12-03-embodied-perception-autonomy-and-tri-tier-convergence.md`
 - [符玄招牌动作语汇、小脑开放变体与 V3 垂直证伪架构讨论稿](../../docs/decisions/2026-12-03-fuxuan-signature-vocabulary-and-v3-architecture.md) — `docs/decisions/2026-12-03-fuxuan-signature-vocabulary-and-v3-architecture.md`
 - [符玄 3D 生理启发式控制架构](../../docs/decisions/2026-12-05-physiology-inspired-motion-architecture.md) — `docs/decisions/2026-12-05-physiology-inspired-motion-architecture.md`
+- [长期与最终愿景：具备物理身体与自主成长能力的具身桌面生命体](../../docs/decisions/2026-12-10-embodied-physical-life-vision.md) — `docs/decisions/2026-12-10-embodied-physical-life-vision.md`
 - [首版默认运行阈值](../../docs/decisions/default-operational-thresholds.md) — `docs/decisions/default-operational-thresholds.md`
 - [文档治理与任务分发规范](../../docs/decisions/documentation-governance.md) — `docs/decisions/documentation-governance.md`
 - [旧文档迁移与归档计划](../../docs/decisions/legacy-document-migration-plan.md) — `docs/decisions/legacy-document-migration-plan.md`
@@ -86,7 +87,36 @@
 
 ## 历史归档
 
+- [编译流程与 harness 差异核对问答](../../docs/archive/build-harness-questions.md) — `docs/archive/build-harness-questions.md`
+- [修改说明 — 构建负载保护 / 测试门禁修复（2026-08-31）](../../docs/archive/build-test-pipeline-fixes-2026-08-31.md) — `docs/archive/build-test-pipeline-fixes-2026-08-31.md`
+- [用户数据目录整理清单（2026-08-21）](../../docs/archive/data-directory-cleanup-manifest-2026-08-21.md) — `docs/archive/data-directory-cleanup-manifest-2026-08-21.md`
+- [桌宠任务执行可视化 — 项目方案](../../docs/archive/desktop-agent-task-progress-plan.md) — `docs/archive/desktop-agent-task-progress-plan.md`
+- [符玄桌宠 → 桌面助手：开源调研与演进路线图](../../docs/archive/desktop-assistant-roadmap.md) — `docs/archive/desktop-assistant-roadmap.md`
+- [具身 AI 优化架构设计](../../docs/archive/embodied-ai-optimization-architecture.md) — `docs/archive/embodied-ai-optimization-architecture.md`
+- [具身智能验证协议 — Embodied AI Verification Protocol](../../docs/archive/embodied-ai-verification.md) — `docs/archive/embodied-ai-verification.md`
+- [项目编码模式地图（encoding-map）](../../docs/archive/encoding-map.md) — `docs/archive/encoding-map.md`
 - [符玄二创 Live2D 模型生产计划（归档案例）](../../docs/archive/fuxuan-private-fixture-case-study.md) — `docs/archive/fuxuan-private-fixture-case-study.md`
+- [节日皮肤编写指南](../../docs/archive/holiday-skin-development-guide.md) — `docs/archive/holiday-skin-development-guide.md`
+- [节日皮肤逐主题评价报告（对照审核标准，2026-08-31）](../../docs/archive/holiday-skin-evaluation-2026-08-31.md) — `docs/archive/holiday-skin-evaluation-2026-08-31.md`
+- [节日皮肤审核标准](../../docs/archive/holiday-skin-review-standard.md) — `docs/archive/holiday-skin-review-standard.md`
+- [Motion and performance fix record (2026-08-20)](../../docs/archive/motion-performance-fix-2026-08-20.md) — `docs/archive/motion-performance-fix-2026-08-20.md`
+- [项目优化路线图](../../docs/archive/optimization.md) — `docs/archive/optimization.md`
+- [17×24 像素符玄 × 对话界面优化 —— 开源方案可移植汇总](../../docs/archive/pixel-dialogue-optimization.md) — `docs/archive/pixel-dialogue-optimization.md`
+- [项目已知 Bug 与验收点（AI 开工前必读）](../../docs/archive/project-bugs-and-acceptance.md) — `docs/archive/project-bugs-and-acceptance.md`
+- [符玄桌宠项目评价报告（2026-08-31）](../../docs/archive/project-evaluation-2026-08-31.md) — `docs/archive/project-evaluation-2026-08-31.md`
+- [项目测评报告（2026-09-06）](../../docs/archive/project-evaluation-2026-09-06.md) — `docs/archive/project-evaluation-2026-09-06.md`
+- [符玄项目差距评估报告（2026-09-26）](../../docs/archive/project-evaluation-2026-09-26.md) — `docs/archive/project-evaluation-2026-09-26.md`
+- [本地 / 云端质量对照测试报告（2026-08-18）](../../docs/archive/quality-comparison-report-2026-08-18.md) — `docs/archive/quality-comparison-report-2026-08-18.md`
+- [符玄本地 / 云端质量对照测试说明](../../docs/archive/quality-comparison-test-guide.md) — `docs/archive/quality-comparison-test-guide.md`
+- [符玄编译与本地质量采样测试说明](../../docs/archive/quality-measurement-test-guide.md) — `docs/archive/quality-measurement-test-guide.md`
+- [回复内容质量测评方案（Reply Content Quality Evaluation）](../../docs/archive/reply-quality-evaluation-plan.md) — `docs/archive/reply-quality-evaluation-plan.md`
+- [项目任务清单](../../docs/archive/task-inventory.md) — `docs/archive/task-inventory.md`
+- [桌宠 AI 工具全量稳定性与快速性测试报告](../../docs/archive/tool-benchmark-report-2026-08-08.md) — `docs/archive/tool-benchmark-report-2026-08-08.md`
+- [UI 验收清单（考评师版）— 含多模态验证项](../../docs/archive/ui-acceptance-checklist.md) — `docs/archive/ui-acceptance-checklist.md`
+- [符玄桌宠独立 PC 对话窗口验收报告](../../docs/archive/ui-acceptance-report-2026-08-17.md) — `docs/archive/ui-acceptance-report-2026-08-17.md`
+- [外置独立面板专项测评方案（codex 第三轮）](../../docs/archive/ui-external-window-test-plan-2026-08-17.md) — `docs/archive/ui-external-window-test-plan-2026-08-17.md`
+- [👁️ 视觉具身验证报告 — GLM-4V 审评 (v1)](../../docs/archive/verification_report_2026-07-07.md) — `docs/archive/verification_report_2026-07-07.md`
+- [2D 侧面行走循环动画研究](../../docs/archive/walk_cycle_research.md) — `docs/archive/walk_cycle_research.md`
 - [2026-09-18 工作区变更审计与留档分层](../../docs/archive/workspace-change-audit-2026-09-18.md) — `docs/archive/workspace-change-audit-2026-09-18.md`
 
 ## 任务包
