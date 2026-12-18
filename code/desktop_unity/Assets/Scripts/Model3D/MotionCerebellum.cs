@@ -5,6 +5,11 @@ using FuXuanPet.Core.M1;
 using FuXuanPet.Core.M4;
 using UnityEngine;
 
+public enum PoseSourceId
+{
+    None, Physical, Diagnostic, Posture, DesktopChunk, L2Realtime, Locomotion, Fallback
+}
+
 // The body keeps one action source. This executor owns transitions between motion providers
 // and prioritizes the physical body over authored or generated motion while it has control.
 public sealed class MotionCerebellum : IPoseSource, IDisposable
@@ -40,6 +45,8 @@ public sealed class MotionCerebellum : IPoseSource, IDisposable
     }
 
     public bool UsesLocomotion { get; private set; }
+    // Last completed WritePose. Physical and L2 retain ownership while composing local poses.
+    public PoseSourceId ActivePoseSourceId { get; private set; }
     public bool MaintainsPosture => _posture?.Active ?? false;
     public bool SeatSupport => _posture?.Seated ?? false;
     public PerchPhase PosturePhase => _posture?.Phase ?? PerchPhase.Inactive;
@@ -204,17 +211,44 @@ public sealed class MotionCerebellum : IPoseSource, IDisposable
     private byte PhysicsContacts => (byte)((_grab?.Current?.LeftFoot.HasContact == true ? 1 : 0) |
         (_grab?.Current?.RightFoot.HasContact == true ? 2 : 0));
 
+    private PoseSourceId LocalSource => UsesLocomotion ? PoseSourceId.Locomotion :
+        _fallback != null ? PoseSourceId.Fallback : PoseSourceId.None;
+
+    private PoseSourceId SelectCandidate()
+    {
+        if (HasPhysicalControl) return PoseSourceId.Physical;
+        if (_diagnostic != null) return PoseSourceId.Diagnostic;
+        if (MaintainsPosture) return PoseSourceId.Posture;
+        if (_chunks?.HasPose == true) return PoseSourceId.DesktopChunk;
+        return L2RealtimeWriter != null ? PoseSourceId.L2Realtime : LocalSource;
+    }
+
     public void WritePose(PoseFrame frame)
     {
-        if (HasPhysicalControl) { WritePhysicalPose(frame); return; }
-        if (_diagnostic != null) { _diagnostic.WritePose(frame); return; }
-        if (MaintainsPosture) { _posture.WritePose(frame); return; }
-        if (_chunks?.HasPose == true) { _chunks.WritePose(frame); return; }
-        Action<PoseFrame> localWriter = UsesLocomotion
-            ? (Action<PoseFrame>)_locomotion.WritePose
-            : (f => _fallback?.WritePose(f));
-        if (L2RealtimeWriter != null && L2RealtimeWriter(frame, localWriter)) return;
-        localWriter(frame);
+        var source = SelectCandidate();
+        switch (source)
+        {
+            case PoseSourceId.Physical: WritePhysicalPose(frame); break;
+            case PoseSourceId.Diagnostic: _diagnostic.WritePose(frame); break;
+            case PoseSourceId.Posture: _posture.WritePose(frame); break;
+            case PoseSourceId.DesktopChunk: _chunks.WritePose(frame); break;
+            case PoseSourceId.L2Realtime:
+                // Capture the local choice before the callback. It may blend it, or decline the frame.
+                var local = LocalSource;
+                Action<PoseFrame> writer = local == PoseSourceId.Locomotion
+                    ? (Action<PoseFrame>)_locomotion.WritePose
+                    : (f => _fallback?.WritePose(f));
+                if (!L2RealtimeWriter(frame, writer))
+                {
+                    writer(frame);
+                    source = local;
+                }
+                break;
+            case PoseSourceId.Locomotion: _locomotion.WritePose(frame); break;
+            case PoseSourceId.Fallback: _fallback.WritePose(frame); break;
+            case PoseSourceId.None: break;
+        }
+        ActivePoseSourceId = source;
     }
 
     private void WritePhysicalPose(PoseFrame frame)

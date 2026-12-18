@@ -8,6 +8,112 @@ using UnityEngine;
 
 public sealed class MotionCerebellumTests
 {
+    private const System.Reflection.BindingFlags InternalInstance =
+        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+
+    private sealed class CountingSource : IPoseSource
+    {
+        public int Writes;
+        public void WritePose(PoseFrame frame) => ++Writes;
+    }
+
+    [UnityEngine.TestTools.UnityTest]
+    public System.Collections.IEnumerator ActualWriterTracksOwnershipAcrossGrabDiagnosticPostureTravelAndRealtime()
+    {
+        // Grab allocates a separate physics scene. Run it under the real play-mode lifecycle.
+        yield return new UnityEngine.TestTools.EnterPlayMode();
+        WithMotion((body, motion, _) =>
+        {
+            void Expect(PoseSourceId id)
+            {
+                body.CommitPreparedFrame();
+                Assert.That(body.Source, Is.SameAs(motion));
+                Assert.That(motion.ActivePoseSourceId, Is.EqualTo(id));
+            }
+            void Call(string method, params object[] args) =>
+                typeof(MotionCerebellum).GetMethod(method, InternalInstance).Invoke(motion, args);
+
+            var diagnostic = new CountingSource();
+            int attempts = 0;
+            bool accept = true;
+            Func<PoseFrame, Action<PoseFrame>, bool> realtime = (frame, local) =>
+            {
+                attempts++;
+                if (accept) local(frame);
+                return accept;
+            };
+            typeof(MotionCerebellum).GetProperty("L2RealtimeWriter", InternalInstance).SetValue(motion, realtime);
+
+            // Drive the real internal chunk/physics paths without adding runtime test switches.
+            var assembly = typeof(MotionCerebellum).Assembly;
+            var chunksType = assembly.GetType("FuXuanPet.Core.M1.DesktopActionChunks", true);
+            var demo = assembly.GetType("FuXuanPet.Core.M1.M1LocomotionDemo", true);
+            var landing = Resources.Load<M1LandingProfile>("M1/LandingProfile");
+            using var chunks = (IDisposable)Activator.CreateInstance(chunksType, body.Rig, landing);
+            Call("BindDesktopChunks", chunks);
+            var feet = demo.GetMethod("CaptureRestFeet").Invoke(null, new object[] { body.transform, body.Rig });
+            chunksType.GetMethod("BeginTravel").Invoke(chunks, new object[] { body.transform,
+                Resources.Load<LocomotionProfile>("M1/LocomotionProfile"), Vector3.forward, feet, .5f, false });
+            Call("SetDiagnosticPose", diagnostic);
+            var anchor = body.Rig.GetBoneTransform(HumanBodyBones.Chest).position;
+            Call("BeginGrab", anchor, 0d, (Action<string>)(_ => { }), .55f, 38f);
+            try
+            {
+                Expect(PoseSourceId.Physical);
+                Assert.That(diagnostic.Writes, Is.Zero);
+            }
+            finally { Call("EndGrab", false, 0f); }
+
+            motion.SetPostureGoal(CompanionActivity.PerchRest, false, true, false, 0);
+            Assert.That(motion.MaintainsPosture, Is.True);
+            Expect(PoseSourceId.Diagnostic);
+            Assert.That(diagnostic.Writes, Is.EqualTo(1));
+            Call("SetDiagnosticPose", (object)null);
+            Expect(PoseSourceId.Posture);
+            motion.ClearPosture();
+            Expect(PoseSourceId.DesktopChunk);
+            Assert.That(attempts, Is.Zero);
+            chunksType.GetMethod("EndTravel").Invoke(chunks, null);
+            Expect(PoseSourceId.L2Realtime);
+            accept = false;
+            Expect(PoseSourceId.Locomotion);
+            Call("SuspendLocomotion");
+            Expect(PoseSourceId.Fallback);
+            Assert.That(attempts, Is.EqualTo(3));
+        });
+        yield return new UnityEngine.TestTools.ExitPlayMode();
+    }
+
+    [Test]
+    public void RealtimeBlendsOrDeclinesWithoutDoubleWritingTheFallback()
+    {
+        WithMotion((body, original, _) =>
+        {
+            var fallback = new CountingSource();
+            using (var motion = new MotionCerebellum(body, fallback, null, Vector3.forward, 0))
+            {
+                Assert.That(motion.ActivePoseSourceId, Is.EqualTo(PoseSourceId.None));
+                bool blend = true;
+                Func<PoseFrame, Action<PoseFrame>, bool> realtime = (frame, local) =>
+                {
+                    if (blend) local(frame);
+                    return blend;
+                };
+                typeof(MotionCerebellum).GetProperty("L2RealtimeWriter", InternalInstance).SetValue(motion, realtime);
+                motion.WritePose(body.Frame);
+                Assert.That(motion.ActivePoseSourceId, Is.EqualTo(PoseSourceId.L2Realtime));
+                Assert.That(fallback.Writes, Is.EqualTo(1));
+                blend = false;
+                motion.WritePose(body.Frame);
+                Assert.That(motion.ActivePoseSourceId, Is.EqualTo(PoseSourceId.Fallback));
+                Assert.That(fallback.Writes, Is.EqualTo(2));
+            }
+            using var empty = new MotionCerebellum(body, null, null, Vector3.forward, 0);
+            empty.WritePose(body.Frame);
+            Assert.That(empty.ActivePoseSourceId, Is.EqualTo(PoseSourceId.None));
+        });
+    }
+
     [Test]
     public void RecallDuringDescentCompletesTheSameSeatAndKeepsOnePoseWriter()
     {
