@@ -90,6 +90,7 @@ namespace FuXuanPet.Core.M4
         public ActionChunk Current { get; }
         public float Facing => _facing;
         public Vector3 Velocity => _actualVelocity;
+        internal ControlToken Control => _control;
         public bool Settled => !_braking && _actualVelocity.sqrMagnitude < .0009f &&
                                Mathf.Abs(Mathf.DeltaAngle(_facing, _request.Facing)) < .6f;
         public long LastSearchTicks { get; private set; }
@@ -177,8 +178,9 @@ namespace FuXuanPet.Core.M4
 
         public void ObserveControl(ControlToken token)
         {
-            if (token.Epoch == _control.Epoch && token.Authority == _control.Authority)
-                return;
+            // One BodyControl instance increments its epoch for every transfer.
+            // A delayed observation must never re-authorize a rejected intent.
+            if (token.Epoch <= _control.Epoch) return;
             _control = token;
             _braking |= _wishVelocity.sqrMagnitude > .003f;
             _request = new LocomotionIntent(Vector3.zero, 0f, token.Epoch);
@@ -193,6 +195,9 @@ namespace FuXuanPet.Core.M4
                 (intent.IsStageReturn && _control.Authority == ControlAuthority.UserDirectCall);
             if (intent.Epoch != _control.Epoch || !authorized)
                 return false;
+            float speedSquared = intent.Velocity.sqrMagnitude;
+            if (float.IsNaN(speedSquared) || float.IsInfinity(speedSquared) ||
+                float.IsNaN(intent.Facing) || float.IsInfinity(intent.Facing)) return false;
             float settled = _profile.settledSpeed;
             bool starting = _request.Velocity.sqrMagnitude <= settled * settled &&
                             intent.Velocity.sqrMagnitude > settled * settled;
@@ -212,6 +217,7 @@ namespace FuXuanPet.Core.M4
             Current.Translation = Vector3.zero;
             Current.YawDelta = 0f;
             LastSearchTicks = 0;
+            if (!(deltaTime > 0f) || float.IsInfinity(deltaTime)) return;
             _remainder += Mathf.Clamp(deltaTime, 0, .10f);
             while (_remainder + 1e-6f >= Step)
             {

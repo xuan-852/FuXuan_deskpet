@@ -31,6 +31,38 @@ public class MotionMatchingProviderTests
     }
 
     [Test]
+    public void DelayedOwnershipSnapshotCannotRestoreAnOlderAutonomousEpoch()
+    {
+        var control = new BodyControl();
+        var source = new MotionMatchingProvider(Fixture(), _profile);
+        var old = control.Current;
+        Assert.IsTrue(control.TryTakeControl(ControlAuthority.UserGrab));
+        source.ObserveControl(control.Current);
+        source.ObserveControl(old);
+        Assert.IsFalse(source.Submit(new LocomotionIntent(Vector3.left, 30f, old.Epoch)));
+        Assert.AreEqual(control.Current.Epoch, source.Current.ControlEpoch);
+        Assert.IsTrue(control.TryRelease(control.Current));
+        source.ObserveControl(control.Current);
+        var recovering = control.Current;
+        Assert.IsTrue(control.TryCompleteRecovery(recovering));
+        source.ObserveControl(control.Current);
+        source.ObserveControl(recovering);
+        Assert.IsTrue(source.Submit(new LocomotionIntent(Vector3.right, -30f, control.Current.Epoch)));
+    }
+
+    [Test]
+    public void InvalidLocomotionSamplesCannotPoisonTheFollowingFrame()
+    {
+        var source = new MotionMatchingProvider(Fixture(), _profile);
+        Assert.IsFalse(source.Submit(new LocomotionIntent(new Vector3(float.NaN, 0, .1f), 0, 0)));
+        Assert.IsFalse(source.Submit(new LocomotionIntent(Vector3.zero, float.PositiveInfinity, 0)));
+        source.Advance(float.NaN);
+        Assert.IsTrue(source.Submit(new LocomotionIntent(Vector3.forward * .3f, 0, 0)));
+        for (int i = 0; i < 90; i++) source.Advance(Step);
+        Assert.Greater(source.Velocity.z, .1f);
+    }
+
+    [Test]
     public void UserControlRejectsStaleIntentAndSettlesFacingFront()
     {
         var body = new BodyControl();

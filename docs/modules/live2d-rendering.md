@@ -381,6 +381,8 @@ Set-Content "$env:TEMP\fuxuan_smoke_test\inbox.txt" '@@sim:drag:offset:120,20,12
 
 ### 3D 动作小脑统一执行（2026-12-03）
 
+2026-12-18 更新。运动匹配器拒绝旧控制代次和非有限运动输入，神经后端共用已采纳的控制状态。见[控制交接复核](../evidence/motion-authority-audit.md)。
+
 - `MotionCerebellum` 是 3D 主入口持续绑定到 `BodyPoseCommit` 的动作源。自治层提交栖息目标，舞台提交移动意图，注意力提交眼头目标。现有神经步态、栖息采样、落地动画和抓取物理由执行层按当前约束调度，诊断片段走独立注入入口。
 - 坐下中途被呼唤时，座姿继续进入，上身接入回应。抓取从实际可见姿态过渡到 M0 的持握姿态，站姿参考通过 `PoseFrame` 读给物理代理。落地收稳后，步态种子取最后提交的可见姿态及真实双脚接触，接着处理下一条移动意图。
 - 独立 Windows Player 在启用现有 ONNX 的情况下复测 `@@sim:perch:PerchRest → recall → lift → stand → walk:right`，包括进入坐姿时的呼唤、抓取、释放、双脚支撑与后续走停。EditMode 共 526 项，522 通过、0 失败、4 跳过。

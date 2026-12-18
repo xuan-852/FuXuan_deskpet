@@ -79,6 +79,7 @@ namespace FuXuanPet.Core.M4
             float[] dailyDefaults)
         {
             _fallback = fallback;
+            _control = fallback.Control;
             _model = model;
             _headingFeedback = headingFeedback;
             _dailyDefaults = dailyDefaults;
@@ -150,8 +151,10 @@ namespace FuXuanPet.Core.M4
         public void ObserveControl(ControlToken token)
         {
             _fallback.ObserveControl(token);
-            if (token.Epoch == _control.Epoch && token.Authority == _control.Authority) return;
+            token = _fallback.Control;
+            if (token.Epoch == _control.Epoch) return;
             _control = token;
+            Current.ControlEpoch = token.Epoch;
             _intent = new LocomotionIntent(Vector3.zero, 0f, token.Epoch);
             Invalidate();
         }
@@ -159,6 +162,12 @@ namespace FuXuanPet.Core.M4
         public void Advance(float deltaTime)
         {
             _fallback.Advance(deltaTime);
+            if (!(deltaTime > 0f) || float.IsInfinity(deltaTime))
+            {
+                Current.Translation = Vector3.zero;
+                Current.YawDelta = 0f;
+                return;
+            }
             if (_job != null && _job.IsCompleted)
             {
                 var result = _job.GetAwaiter().GetResult();
