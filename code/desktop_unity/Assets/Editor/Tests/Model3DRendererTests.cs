@@ -161,6 +161,44 @@ public class Model3DRendererTests
     }
 
     [Test]
+    public void SleeveContactPreservesAnimatedRootsAndBodyDuringStartAndStop()
+    {
+        _instance = UnityEngine.Object.Instantiate(LoadOfficialPrefabOrIgnore());
+        var animator = _instance.GetComponentInChildren<Animator>(true);
+        var commit = _instance.AddComponent<BodyPoseCommit>();
+        commit.Initialize(animator);
+        var motion = _instance.AddComponent<FuXuanProceduralMotion>();
+        motion.Initialize(_instance);
+        commit.Source = motion;
+        var spring = _instance.AddComponent<FuXuanSpringBone>();
+        var bones = _instance.GetComponentsInChildren<Transform>(true);
+        var roots = Array.FindAll(bones, b => b.name == "袖_0_1.L" || b.name == "袖_0_1.R");
+        Assert.AreEqual(2, roots.Length);
+        var elbow = animator.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+        var tip = Array.Find(bones, b => b.name == "袖_5_1.L");
+        float length = Vector3.Distance(tip.position, tip.parent.position);
+        spring.Initialize(_instance);
+        for (int i = 0; i < 75; ++i)
+        {
+            bool walking = i >= 10 && i < 50;
+            float dt = i < 40 ? 1f / 60f : 1f / 30f;
+            motion.UpdateState(walking, true, false, 0f);
+            motion.Step(dt);
+            commit.CommitPreparedFrame();
+            var left = roots[0].rotation;
+            var right = roots[1].rotation;
+            var arm = elbow.localToWorldMatrix;
+            spring.IsWalking = walking;
+            if (i == 10 || i == 50) spring.AddExternalImpulse(Vector3.right * (walking ? .2f : -.2f));
+            spring.Step(dt);
+            Assert.AreEqual(arm, elbow.localToWorldMatrix);
+            Assert.AreEqual(left, roots[0].rotation);
+            Assert.AreEqual(right, roots[1].rotation);
+            Assert.AreEqual(length, Vector3.Distance(tip.position, tip.parent.position), .0001f);
+        }
+    }
+
+    [Test]
     public void SleeveRootsKeepTheProceduralPoseDuringWalkingAndDrag()
     {
         _instance = UnityEngine.Object.Instantiate(LoadOfficialPrefabOrIgnore());

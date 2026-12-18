@@ -78,6 +78,7 @@ public class FuXuanSpringBone : MonoBehaviour
         public bool IsBody;
         public bool IsLeg;
         public bool IsUpperArm;
+        public bool IsLowerArm;
     }
 
     private class ChainNode
@@ -272,6 +273,8 @@ public class FuXuanSpringBone : MonoBehaviour
                           || col.bone == "下半身" || col.bone == "M-下半身",
                     IsLeg = col.name == "左足" || col.name == "右足" || col.name == "左ひざ" || col.name == "右ひざ",
                     IsUpperArm = col.bone == "腕.L" || col.bone == "腕.R",
+                    IsLowerArm = col.bone == "ひじ.L" || col.bone == "ひじ.R" ||
+                                 col.bone == "手首.L" || col.bone == "手首.R",
                 });
             }
         }
@@ -445,9 +448,14 @@ public class FuXuanSpringBone : MonoBehaviour
                 foreach (ColliderNode col in _colliders)
                 {
                     bool authored = (node.CollisionMask & col.GroupBit) != 0;
-                    if (!authored && !NeedsBodyGuard(node.Category, col)) continue;
+                    bool sleeveSurface = node.Category == "sleeve" && (col.IsBody || col.IsLowerArm);
+                    if (!authored && !sleeveSurface && !NeedsBodyGuard(node.Category, col)) continue;
 
-                    float radius = authored
+                    // A sleeve segment has an authored cross section. Separate the
+                    // surfaces of both shapes, constrained by the dressed clearance below.
+                    float radius = sleeveSurface
+                        ? col.Radius + node.Radius
+                        : authored
                         ? col.Radius + node.Radius * (node.Category == "skirt" ? 0.65f : 0.35f)
                         : (node.Category == "twintail" && (col.IsBody || col.IsUpperArm || col.IsLeg)
                             ? col.Radius + node.Radius * 0.45f
