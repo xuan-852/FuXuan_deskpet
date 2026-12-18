@@ -235,3 +235,25 @@ export function openStorage(dataRoot, legacy, env = process.env) {
         throw new Error('Cannot open Bridge storage: check profile, schema, memory mirror and exclusive access');
     }
 }
+
+// The original root has one fixed identity. Other roles use sibling storage under characters/.
+export function openRoleStorage(dataRoot, characterId, env = process.env) {
+    const primary = env.FU_XUAN_CHARACTER_ID || 'fuxuan';
+    if (characterId === primary)
+        return openStorage(dataRoot, memoryStore(dataRoot), env);
+    if (!/^[a-z0-9][a-z0-9_-]{1,31}$/.test(characterId))
+        throw new Error('Invalid character ID');
+    const parent = join(dataRoot, 'characters');
+    const roleRoot = join(parent, characterId);
+    for (const dir of [parent, roleRoot]) {
+        if (existsSync(dir) && !lstatSync(dir).isDirectory()) throw new Error('Invalid role directory');
+    }
+    if (env.FU_XUAN_STORAGE === 'sqlite') {
+        if (!env.FU_XUAN_DATA || !isAbsolute(env.FU_XUAN_DATA) ||
+            resolve(env.FU_XUAN_DATA) !== resolve(dataRoot) || !lstatSync(dataRoot).isDirectory())
+            throw new Error('SQLite requires an existing dedicated FU_XUAN_DATA directory');
+        mkdirSync(roleRoot, { recursive: true });
+    }
+    return openStorage(roleRoot, memoryStore(roleRoot),
+        { ...env, FU_XUAN_DATA: roleRoot, FU_XUAN_CHARACTER_ID: characterId });
+}

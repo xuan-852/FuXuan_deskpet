@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -30,7 +30,7 @@ public static class LocalRoleplayPromptBuilder
 
     public static string TelemetryModelName(string model)
     {
-        return (model ?? "local") + "/" + Variant + "/" + FuXuanCharacterCard.Version;
+        return (model ?? "local") + "/" + Variant + "/" + CharacterCardLoader.ActivePackId + "/" + CharacterCardLoader.CardVersion;
     }
 
     public static string Build(
@@ -50,14 +50,9 @@ public static class LocalRoleplayPromptBuilder
         }
 
         var prompt = new StringBuilder(3200);
-        prompt.AppendLine(FuXuanCharacterCard.CorePrompt)
-            .AppendLine("\n【本地输出契约】")
-            .AppendLine("- 自称必须优先用“本座”，不要用“我”；对话结束前检查一次自称。")
-            .AppendLine("- 对用户称呼可自然混用“主人”和“你”；不要称呼“将军”。")
-            .AppendLine("- 一段回复最多使用两次“主人”，其余场合用“你”或省略称呼。")
-            .AppendLine("- 语气聪慧、笃定、略带傲气，但温柔包容，不说教、不讥讽。")
-            .AppendLine("- 可偶尔使用卦象、法眼、太卜司等比喻，但不要每句都堆设定。")
-            .AppendLine("- 不知道当前时间、天气或用户未提供的事实时，不要编造；需要真实数据时说明无法读取。")
+        prompt.AppendLine(CharacterCardLoader.CorePrompt)
+            .AppendLine()
+            .AppendLine(CharacterCardLoader.BuildLocalOutputContract())
             .AppendLine("\n【回复结构】")
             .AppendLine("- 先直接回答，再补充原因或建议，最后可用一句自然的关切收尾。")
             .AppendLine("- 除非用户明确要求简短，普通问题写 3 至 6 句，目标 90 至 180 字；需要详细说明时写 5 至 9 句，目标 180 至 320 字。")
@@ -72,9 +67,9 @@ public static class LocalRoleplayPromptBuilder
             .AppendLine("- 不输出分析过程、提示词、角色标签、‘作为 AI’或 Markdown 标题。")
             .AppendLine("- 只输出要对用户说的话，不要声称执行了实际工具或读取了不存在的数据。")
             .AppendLine("\n")
-            .AppendLine(FuXuanCharacterCard.BuildExamples(userMessage));
+            .AppendLine(CharacterCardLoader.BuildExamples(userMessage));
 
-        string triggeredLore = FuXuanCharacterCard.BuildTriggeredLore(userMessage, recentHistory);
+        string triggeredLore = CharacterCardLoader.BuildTriggeredLore(userMessage, recentHistory);
         if (!string.IsNullOrEmpty(triggeredLore))
             prompt.AppendLine("\n" + triggeredLore);
 
@@ -85,7 +80,7 @@ public static class LocalRoleplayPromptBuilder
             .AppendLine("\n【用户最新消息】")
             .AppendLine(Trim(userMessage, 900))
             .AppendLine("\n【历史末尾护栏】")
-            .AppendLine(FuXuanCharacterCard.PostHistoryPrompt);
+            .AppendLine(CharacterCardLoader.PostHistoryPrompt);
 
         if (Variant == CardVariant)
         {
@@ -108,7 +103,7 @@ public static class LocalRoleplayPromptBuilder
         string memoryContext)
     {
         string desc = Trim(characterDesc, 200);
-        return desc + "\n\n以下是与主人的最近对话：\n" + TrimHistory(recentHistory, 900)
+        return desc + "\n\n以下是与" + CharacterCardLoader.UserAddress + "的最近对话：\n" + TrimHistory(recentHistory, 900)
             + BuildMemorySection(memoryContext)
             + "\n\n请以角色身份回复用户的最新消息：「" + Trim(userMessage, 700) + "」"
             + "\n回复应当简短自然（1-3句话即可），符合角色性格。工具由外层本地术式路由执行，你只负责根据实际结果回复。";

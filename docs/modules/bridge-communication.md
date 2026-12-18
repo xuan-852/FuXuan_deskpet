@@ -205,6 +205,8 @@ node scripts/test/bridge_phase2_desktop.cjs Build/DesktopPet.exe $hostExe "$run\
 
 在配置了 MANIFEST.json 的 scratch 目录内设置 TEMP、TMP 和独立数据目录。使用随包 Node 运行 `scripts/test/bridge_storage.cjs`（`--test`）、`scripts/test/bridge_phase2.cjs` 与 `scripts/test/bridge_approval_recovery.cjs`。后两项分别在 JSON 与 SQLite 环境下执行。原生三端使用上节的独立发布包命令，追加 `--sqlite`，并给每次运行独立验收目录。
 
+角色切换由 [S6 多角色运行时](character-pack-system6.md) 管理。读取 `/v1/memory` 或 `/v1/runtime/memory` 后，写回需带原响应的角色 ID、角色代次与版本。首次切换后缺少身份字段及过期写回均返回 409。资产目录与持久化数据目录分离。
+
 2026-12-19 00:23:02–00:23:35 第 8B 单集成复验。随包签名 Node 22.22.3 通过语法检查、8 组存储测试及 JSON、SQLite 两种模式的 Phase 2 和审批恢复回归。传入错误 JSON 返回 400，运行时本地记忆文件损坏时读写均返回 503 且原文件不变。启动前破坏 SQLite 元数据会阻止启动，数据库原记录和 JSON 镜像均保留。此次未切换生产存储，未复跑 WebView2。
 
 2026-12-13 本机签名有效的随包 Node 22.22.3（内置 SQLite 3.51.3，node:sqlite 提示实验性）通过 7 组存储测试和两模式通信、审批回归。两套独立数据目录的角色实例并行写入并反序重开后，长期条目和问答各自隔离。系统 Node 24.16.0 也通过 7 组存储测试。原生 WebView2 独立发布包（03:44:34 构建）与 Build/DesktopPet.exe（12 月 7 日 01:45:55）在隔离目录使用合成 Gateway 与推理，SQLite 03:51:09、JSON 03:51:33 分别通过。待审批时强制重启 Bridge，SQLite 模式显示任务结果未知、旧审批消失，恢复已完成对话并可发起新对话。两种模式均保留草稿、不会自动重发。

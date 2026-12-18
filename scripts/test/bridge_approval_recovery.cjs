@@ -125,6 +125,7 @@ async function startBridge(mode) {
     fs.copyFileSync(BRIDGE_SOURCE, bridgePath);
     fs.copyFileSync(path.join(path.dirname(BRIDGE_SOURCE), 'phase2-authority.mjs'), path.join(bridgeDir, 'phase2-authority.mjs'));
     fs.copyFileSync(path.join(path.dirname(BRIDGE_SOURCE), 'bridge-storage.mjs'), path.join(bridgeDir, 'bridge-storage.mjs'));
+    fs.copyFileSync(path.join(path.dirname(BRIDGE_SOURCE), 'character-pack-registry.mjs'), path.join(bridgeDir, 'character-pack-registry.mjs'));
     const probe = net.createServer();
     probe.listen(0, '127.0.0.1');
     await once(probe, 'listening');

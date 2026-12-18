@@ -509,7 +509,8 @@ function startTask(taskText, mode, timeoutMs, maxSteps, epoch, recordTask) {
         } finally {
             // ★ 任务终止（done/error/cancelled）时清理挂起审批，防止悬挂
             entry.pendingApproval = null;
-            recordTask(entry);
+            // A role switch retires old entries before replacing the history writer.
+            if (taskStore.get(id) === entry) recordTask(entry);
         }
     })();
 
@@ -1177,7 +1178,17 @@ function startHttpServer() {
     // Never probe or fall back to a production directory for an explicitly isolated SQLite root.
     const dataRoot = process.env.FU_XUAN_STORAGE === 'sqlite'
         ? (process.env.FU_XUAN_DATA || '') : resolveAuthorityDataRoot();
-    const phase2 = createAuthority({ dataRoot, readBody: readRequestBody, taskStore, cancelTask });
+    const templatesRoot = [
+        resolve(bridgeDirectory, '..', '..', 'characters', 'templates'),
+        resolve(bridgeDirectory, '..', 'characters', 'templates'),
+    ].find(root => existsSync(root)) || null;
+    const phase2 = createAuthority({
+        dataRoot,
+        templatesRoot,
+        readBody: readRequestBody,
+        taskStore,
+        cancelTask,
+    });
     const server = createServer(async (req, res) => {
         let u;
         try { u = new URL(req.url, `http://127.0.0.1:${BRIDGE_PORT}`); }

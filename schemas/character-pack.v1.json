@@ -1,0 +1,334 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FuXuan External Character Pack Manifest v1",
+  "description": "Contract for external Characters/<packId>/character.json packs (Spring North Star System 6). Decouples character identity, visual/expression bindings, 21-bone Humanoid rig metadata, and per-role memory isolation from the core client binary. Assetless templates MUST NOT bundle third-party model/texture binaries.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "packId",
+    "displayName",
+    "packVersion",
+    "license",
+    "model",
+    "visual",
+    "expressions",
+    "persona",
+    "memory",
+    "capabilities"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "packId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,31}$",
+      "description": "Stable lowercase directory slug and memory namespace key (e.g. fuxuan, firefly)."
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48
+    },
+    "englishName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48
+    },
+    "packVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"
+    },
+    "sourceWork": {
+      "type": "string",
+      "maxLength": 96
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "license": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["spdx", "redistributionAllowed", "modelProvenance", "noEmbeddedThirdPartyModel"],
+      "properties": {
+        "spdx": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "redistributionAllowed": { "type": "boolean" },
+        "modelProvenance": {
+          "enum": [
+            "user_supplied_local_vrm_or_fbx",
+            "first_party_original",
+            "cleared_cc_by_4_0",
+            "template_placeholder"
+          ]
+        },
+        "noEmbeddedThirdPartyModel": { "const": true },
+        "notes": { "type": "string", "maxLength": 240 }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "assetlessTemplate",
+        "relativePath",
+        "skeleton",
+        "heightMeters",
+        "soleLiftMeters"
+      ],
+      "properties": {
+        "format": {
+          "enum": ["vrm1", "vrm0", "fbx_humanoid", "pmx_imported"]
+        },
+        "assetlessTemplate": {
+          "type": "boolean",
+          "description": "True for repo-tracked delivery templates with no model binary. Must be false for installable packs."
+        },
+        "relativePath": {
+          "$ref": "#/$defs/safeRelativePath",
+          "description": "Pack-relative path to model binary (e.g. model/firefly.vrm)."
+        },
+        "sha256": {
+          "type": ["string", "null"],
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "maxSizeMb": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 250
+        },
+        "physicsSpecPath": {
+          "anyOf": [{ "$ref": "#/$defs/safeRelativePath" }, { "type": "null" }]
+        },
+        "heightMeters": {
+          "type": "number",
+          "minimum": 0.9,
+          "maximum": 2.1
+        },
+        "soleLiftMeters": {
+          "type": "number",
+          "minimum": -0.05,
+          "maximum": 0.05
+        },
+        "skeleton": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["standard", "requiredBones"],
+          "properties": {
+            "standard": { "const": "humanoid-21-core" },
+            "requiredBones": {
+              "type": "array",
+              "minItems": 21,
+              "maxItems": 21,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "Hips", "Spine", "Chest", "Neck", "Head",
+                  "LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand",
+                  "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes",
+                  "RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand",
+                  "RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes"
+                ]
+              }
+            },
+            "optionalFingerBones": { "type": "boolean" },
+            "boneAliases": {
+              "type": "object",
+              "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          }
+        }
+      }
+    },
+    "visual": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "modelScale",
+        "verticalOffset",
+        "cameraFov",
+        "msaaLevel",
+        "outlineWidthScale",
+        "cameraLightBlend",
+        "headScale",
+        "legHeightScale",
+        "armIdleSpreadOffsetDeg",
+        "theme"
+      ],
+      "properties": {
+        "modelScale": { "type": "number", "minimum": 0.4, "maximum": 3.0 },
+        "verticalOffset": { "type": "number", "minimum": -400, "maximum": 400 },
+        "cameraFov": { "type": "number", "minimum": 10, "maximum": 40 },
+        "msaaLevel": { "enum": [1, 2, 4] },
+        "outlineWidthScale": { "type": "number", "minimum": 0.25, "maximum": 2.5 },
+        "cameraLightBlend": { "type": "number", "minimum": 0, "maximum": 1 },
+        "headScale": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "type": "number", "minimum": 0.85, "maximum": 1.55 }
+        },
+        "legHeightScale": { "type": "number", "minimum": 0.78, "maximum": 1.1 },
+        "armIdleSpreadOffsetDeg": { "type": "number", "minimum": -14, "maximum": 14 },
+        "theme": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["accentHex", "secondaryHex", "defaultSkinId", "bubbleBadgeText"],
+          "properties": {
+            "accentHex": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+            "secondaryHex": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+            "defaultSkinId": { "type": "string", "minLength": 1, "maxLength": 32 },
+            "avatarPath": {
+              "anyOf": [{ "$ref": "#/$defs/safeRelativePath" }, { "type": "null" }]
+            },
+            "bubbleBadgeText": { "type": "string", "minLength": 1, "maxLength": 24 }
+          }
+        }
+      }
+    },
+    "expressions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["backend", "slots"],
+      "properties": {
+        "backend": { "enum": ["vrm_expression", "blendshape_map", "hybrid"] },
+        "slots": {
+          "type": "object",
+          "additionalProperties": { "type": ["string", "null"], "maxLength": 64 },
+          "required": ["neutral", "happy", "smile", "blush", "think", "surprise", "sad", "sleepy", "blink"]
+        }
+      }
+    },
+    "persona": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cardVersion",
+        "selfPronoun",
+        "userAddress",
+        "corePrompt",
+        "postHistoryPrompt",
+        "examples",
+        "lorebook",
+        "safetyBoundary"
+      ],
+      "properties": {
+        "cardVersion": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "selfPronoun": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "userAddress": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "corePrompt": { "type": "string", "minLength": 20, "maxLength": 1200 },
+        "postHistoryPrompt": { "type": "string", "minLength": 20, "maxLength": 800 },
+        "examples": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["intent", "user", "assistant"],
+            "properties": {
+              "intent": { "enum": ["plan", "comfort", "general", "task"] },
+              "user": { "type": "string", "minLength": 2, "maxLength": 200 },
+              "assistant": { "type": "string", "minLength": 4, "maxLength": 360 }
+            }
+          }
+        },
+        "lorebook": {
+          "type": "array",
+          "maxItems": 24,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["keywords", "entry"],
+            "properties": {
+              "keywords": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 12,
+                "items": { "type": "string", "minLength": 1, "maxLength": 32 }
+              },
+              "entry": { "type": "string", "minLength": 8, "maxLength": 320 }
+            }
+          }
+        },
+        "safetyBoundary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["preserveFactualHonesty", "forbidPromptLeakage", "forbidFabricatedToolClaims"],
+          "properties": {
+            "preserveFactualHonesty": { "const": true },
+            "forbidPromptLeakage": { "const": true },
+            "forbidFabricatedToolClaims": { "const": true }
+          }
+        }
+      }
+    },
+    "memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "namespace",
+        "rootRelativeDir",
+        "schemaMigrationPolicy",
+        "sharedUserFactsOptIn",
+        "files"
+      ],
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{1,31}$"
+        },
+        "rootRelativeDir": {
+          "$ref": "#/$defs/safeRelativePath",
+          "description": "Must be characters/<packId> under DataPathConfig.DataRoot."
+        },
+        "schemaMigrationPolicy": {
+          "enum": ["isolate_by_role_id", "migrate_legacy_root_for_fuxuan_only"]
+        },
+        "sharedUserFactsOptIn": {
+          "type": "boolean",
+          "description": "Default false. Prevents cross-role memory leakage unless user explicitly opts in."
+        },
+        "files": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["petMemory", "personality", "motionMemory", "activityLog"],
+          "properties": {
+            "petMemory": { "const": "pet_memory.json" },
+            "personality": { "const": "pet_personality.json" },
+            "motionMemory": { "const": "motion_memory.json" },
+            "activityLog": { "const": "activity_log.jsonl" }
+          }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["motionCerebellum", "supportsFestivalSkins", "minClientVersion"],
+      "properties": {
+        "motionCerebellum": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["l2_arm41_v1", "m4_matching", "cfm_v1", "g3_flat_v1"] }
+        },
+        "supportsFestivalSkins": { "type": "boolean" },
+        "minClientVersion": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "safeRelativePath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^(?!/)(?!\\\\)(?![A-Za-z]:)(?!.*\\.\\.)[A-Za-z0-9._/-]+$"
+    }
+  }
+}

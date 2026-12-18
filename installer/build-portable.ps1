@@ -110,6 +110,22 @@ Write-Host "`n── 桥接层 ──"
 Copy-Tree (Join-Path $ProjectDir "openclaw_bridge.js") (Join-Path $OutDir "bridge")
 Copy-Tree (Join-Path $ProjectDir "phase2-authority.mjs") (Join-Path $OutDir "bridge")
 Copy-Tree (Join-Path $ProjectDir "bridge-storage.mjs") (Join-Path $OutDir "bridge")
+Copy-Tree (Join-Path $ProjectDir "character-pack-registry.mjs") (Join-Path $OutDir "bridge")
+if (Test-Path (Join-Path $RootDir "schemas\character-pack.v1.json")) {
+    Copy-Tree (Join-Path $RootDir "schemas\character-pack.v1.json") (Join-Path $OutDir "schemas")
+}
+if (Test-Path (Join-Path $RootDir "characters\templates")) {
+    Copy-Tree (Join-Path $RootDir "characters\templates") (Join-Path $OutDir "characters\templates")
+}
+if (Test-Path (Join-Path $RootDir "scripts\maintenance\bridge_memory_copy.mjs")) {
+    Copy-Tree (Join-Path $RootDir "scripts\maintenance\bridge_memory_copy.mjs") (Join-Path $OutDir "scripts\maintenance")
+}
+if (Test-Path (Join-Path $RootDir "scripts\role_pack\validate_character_pack.py")) {
+    Copy-Tree (Join-Path $RootDir "scripts\role_pack\validate_character_pack.py") (Join-Path $OutDir "scripts\role_pack")
+}
+if (Test-Path (Join-Path $RootDir "scripts\role_pack\package_mmd_pack.py")) {
+    Copy-Tree (Join-Path $RootDir "scripts\role_pack\package_mmd_pack.py") (Join-Path $OutDir "scripts\role_pack")
+}
 foreach ($asset in @("index.html", "app.js", "ambient.js", "launch_app.ps1", "assets", "styles")) {
     Copy-Tree (Join-Path $RootDir "frontend\$asset") (Join-Path $OutDir "frontend")
 }

@@ -1,7 +1,8 @@
-import { openStorage, memoryStore, turnLimit } from './bridge-storage.mjs';
+import { openRoleStorage, turnLimit } from './bridge-storage.mjs';
+import { createCharacterPackRegistry } from './character-pack-registry.mjs';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { extname, join } from 'node:path';
 
 const snapshotFields = ['apertureMode', 'foregroundApp', 'visibleWindows', 'taskbarRect',
     'inputRhythm', 'radarHotspots', 'focusRoiSummary'];
@@ -10,7 +11,7 @@ const turnLifetime = 180_000;
 const maxReply = 24000;
 const controlRequests = {
     grab: 0, grab_released: 0, emergency_stop: 0, privacy_revoked: 0,
-    recall: 1, stop: 1, user_message: 1,
+    recall: 1, stop: 1, user_message: 1, character_switch: 1,
 };
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isText = (value, limit) => typeof value === 'string' && [...value].length <= limit;
@@ -65,12 +66,17 @@ function send(res, status, value) {
     res.end(JSON.stringify({ success: status < 400, ...value }));
 }
 
-export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now = Date.now, storageEnv = process.env }) {
+export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = null, readBody, taskStore, cancelTask, now = Date.now, storageEnv = process.env }) {
     const instanceId = randomUUID();
-    const store = openStorage(dataRoot, memoryStore(dataRoot), storageEnv);
-    const memory = store.memory;
-    const turns = store.history?.turns ?? [];
-    const previousTasks = store.history?.tasks ?? [];
+    const resolvedTemplatesRoot = templatesRoot || (repoRoot ? join(repoRoot, 'characters', 'templates') : null);
+    const registry = createCharacterPackRegistry({
+        dataRoot,
+        templatesRoot: resolvedTemplatesRoot,
+        defaultCharacterId: storageEnv.FU_XUAN_CHARACTER_ID || 'fuxuan',
+    });
+    let store = openRoleStorage(dataRoot, registry.activeCharacterId, storageEnv);
+    let turns = store.history?.turns ? [...store.history.turns] : [];
+    let previousTasks = store.history?.tasks ? [...store.history.tasks] : [];
     const listeners = new Set();
     const nativeApprovals = new Map();
     let control = { epoch: 0, priority: 4, reason: 'ready', origin: 'bridge' };
@@ -81,7 +87,11 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
     let workerId = null;
     let grabUntil = 0;
 
-    const profile = () => ({ schemaVersion: 1, instanceId, control });
+    const profile = () => ({
+        schemaVersion: 1, instanceId, control,
+        activeCharacterId: registry.activeCharacterId,
+        characterEpoch: registry.characterEpoch,
+    });
     const publicTurn = turn => ({ id: turn.id, epoch: turn.epoch, status: turn.status,
         text: turn.text, reply: turn.reply, createdAt: turn.createdAt, origin: turn.origin });
 
@@ -95,8 +105,13 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
     }
 
     function session() {
-        return { ...profile(), unityReady: unityLeaseUntil > now(), activeId: active?.id ?? null,
-            turns: turns.map(publicTurn) };
+        return {
+            ...profile(),
+            activeCharacter: registry.getActiveCharacter(),
+            unityReady: unityLeaseUntil > now(),
+            activeId: active?.id ?? null,
+            turns: turns.map(publicTurn),
+        };
     }
 
     function audit(entry, outcome) {
@@ -139,6 +154,14 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
         for (const task of taskStore.values()) {
             if (activeTask(task)) cancelTask(task.id);
         }
+    }
+
+    function checkMemoryOwner(body) {
+        demand(isObject(body), 400, 'Invalid memory request');
+        // Legacy clients can omit role identity only before the first role change.
+        if (!registry.hasSwitchedRole && body.characterId == null && body.characterEpoch == null) return;
+        demand(body.characterId === registry.activeCharacterId && body.characterEpoch === registry.characterEpoch,
+            409, 'Stale character memory writeback');
     }
 
     function expire() {
@@ -243,7 +266,9 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
             if (body.grabActive && grabUntil <= now()) advance('grab', 'unity', 0);
             if (body.grabActive) grabUntil = now() + 2500;
             else grabUntil = 0;
-            if (active?.status === 'queued') active.status = 'running';
+            if (active?.status === 'queued') {
+                active.status = 'running';
+            }
             if (wasOffline || body.grabActive) publish();
             const approvals = active ? [...nativeApprovals.values()].filter(a => a.turnId === active.id) : [];
             return send(res, 200, { ...profile(), turn: active ? publicTurn(active) : null, approvals });
@@ -314,51 +339,159 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
             return send(res, 200, { approval: entry });
         }
 
-        if (path === '/v1/memory' && method === 'GET') {
-            const { data, revision } = memory.read();
-            return send(res, 200, { revision, entries: data.entries.filter(entry => entry.tier === 'durable') });
+        if (path === '/v1/characters' && method === 'GET') {
+            return send(res, 200, registry.listCharacters());
         }
-        if (path === '/v1/runtime/memory' && method === 'GET') return send(res, 200, memory.read());
+        if (path === '/v1/characters/select' && method === 'POST') {
+            const body = await readJson(req, 1024);
+            demand(isObject(body) && typeof body.packId === 'string' && body.packId.trim() &&
+                ['unity', 'webview', 'bridge'].includes(body.origin || 'webview'),
+                400, 'Expected { packId, origin }');
+            demand(grabUntil <= now(), 409, 'P0 grab owns control');
+            // Atomically cancel in-flight turn/approvals/tasks before switching role
+            const targetPackId = body.packId.trim();
+            const origin = body.origin || 'webview';
+            const check = registry.listCharacters().characters.find(c => c.packId === targetPackId);
+            demand(check && check.isValid, 404, `Character pack not found or invalid: ${targetPackId}`);
+            // Keep the active writer, epoch and pending work intact if the target cannot open.
+            if (targetPackId === registry.activeCharacterId) {
+                return send(res, 200, { ok: true, ...profile(), characterId: targetPackId,
+                    activeCharacter: registry.getActiveCharacter(), session: session(),
+                    memoryRevision: store.memory.read().revision });
+            }
+            const next = openRoleStorage(dataRoot, targetPackId, storageEnv);
+            let switched, mem;
+            try {
+                mem = next.memory.read();
+                switched = registry.selectCharacter(targetPackId);
+                demand(switched.ok, 400, (switched.errors || ['Switch failed']).join('; '));
+            } catch (error) {
+                next.close?.();
+                throw error;
+            }
+            advance('character_switch', origin, 1);
+            for (const task of taskStore.values()) {
+                if (task.status === 'cancelled') recordTask(task);
+            }
+            taskStore.clear();
+            nativeApprovals.clear();
+            store.close?.();
+            store = next;
+            turns = store.history?.turns ? [...store.history.turns] : [];
+            previousTasks = store.history?.tasks ? [...store.history.tasks] : [];
+            publish();
+            return send(res, 200, {
+                ...switched,
+                characterId: registry.activeCharacterId,
+                characterEpoch: registry.characterEpoch,
+                control,
+                session: session(),
+                memoryRevision: mem.revision,
+            });
+        }
+        if (path === '/v1/characters/import' && method === 'POST') {
+            const body = await readJson(req, 256 * 1024);
+            demand(isObject(body) && isObject(body.manifest), 400, 'Expected { manifest }');
+            const packDir = typeof body.packDir === 'string' ? body.packDir : null;
+            const strictAssets = Boolean(body.strictAssets);
+            const simulateFailAfterBackup = Boolean(body.simulateFailAfterBackup);
+            const imported = registry.importCharacterPack({
+                manifest: body.manifest,
+                packDir,
+                strictAssets,
+                simulateFailAfterBackup,
+            });
+            demand(imported.ok, 400, (imported.errors || ['Invalid manifest']).join('; '));
+            return send(res, 201, { pack: imported.pack, ...registry.listCharacters() });
+        }
+        const avatarPackId = /^\/v1\/characters\/([a-z0-9][a-z0-9_-]{1,31})\/avatar$/.exec(path)?.[1];
+        if (avatarPackId && method === 'GET') {
+            const avatarPath = registry.getAvatarPath(avatarPackId);
+            demand(Boolean(avatarPath), 404, 'Character avatar not available');
+            const ext = extname(avatarPath).toLowerCase();
+            const mime = ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg'
+                : ext === '.webp' ? 'image/webp'
+                : ext === '.svg' ? 'image/svg+xml' : 'image/png';
+            res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+            res.end(readFileSync(avatarPath));
+            return;
+        }
+
+        if (path === '/v1/memory' && method === 'GET') {
+            const { data, revision } = store.memory.read();
+            return send(res, 200, {
+                characterId: registry.activeCharacterId,
+                characterEpoch: registry.characterEpoch,
+                revision,
+                entries: data.entries.filter(entry => entry.tier === 'durable'),
+            });
+        }
+        if (path === '/v1/runtime/memory' && method === 'GET') {
+            const { data, revision } = store.memory.read();
+            return send(res, 200, {
+                characterId: registry.activeCharacterId,
+                characterEpoch: registry.characterEpoch,
+                revision,
+                data,
+            });
+        }
         if (path === '/v1/runtime/memory' && method === 'PUT') {
             const body = await readJson(req, 128 * 1024);
-            const { revision } = memory.read();
+            checkMemoryOwner(body);
+            const { revision } = store.memory.read();
             demand(body.revision === revision, 409, 'Memory revision conflict');
             demand(isObject(body.data) && Array.isArray(body.data.entries) && body.data.entries.length <= 100 &&
                 body.data.entries.every(isObject) && Array.isArray(body.data.coreFacts), 400, 'Invalid memory data');
-            return send(res, 200, memory.write(body.data, revision));
+            const written = store.memory.write(body.data, revision);
+            return send(res, 200, {
+                characterId: registry.activeCharacterId,
+                characterEpoch: registry.characterEpoch,
+                ...written,
+            });
         }
 
         const memoryId = /^\/v1\/memory\/([a-zA-Z0-9_-]{1,80})$/.exec(path)?.[1];
         if (memoryId && ['PATCH', 'DELETE'].includes(method)) {
             const body = await readJson(req, 2048);
-            const { data, revision } = memory.read();
+            checkMemoryOwner(body);
+            const { data, revision } = store.memory.read();
             demand(body.revision === revision, 409, 'Memory revision conflict');
             const index = data.entries.findIndex(entry => entry.id === memoryId && entry.tier === 'durable');
             demand(index >= 0, 404, 'Long-term memory not found');
             if (method === 'DELETE') data.entries.splice(index, 1);
             else {
-                demand(exact(body, ['revision', 'summary']) && isText(body.summary, 180) && body.summary.trim(),
+                const allowedKeys = ['revision', 'summary'];
+                if (Object.hasOwn(body, 'characterId')) allowedKeys.push('characterId');
+                if (Object.hasOwn(body, 'characterEpoch')) allowedKeys.push('characterEpoch');
+                demand(exact(body, allowedKeys) && isText(body.summary, 180) && body.summary.trim(),
                     400, 'Invalid memory summary');
                 data.entries[index].summary = body.summary.trim();
             }
-            return send(res, 200, { revision: memory.write(data, revision).revision });
+            const written = store.memory.write(data, revision);
+            return send(res, 200, {
+                characterId: registry.activeCharacterId,
+                characterEpoch: registry.characterEpoch,
+                revision: written.revision,
+            });
         }
 
-        return send(res, 404, { error: 'Unknown v1 route. Use /v1/world-state, /v1/control, /v1/session, /v1/runtime, /v1/events, /v1/tasks, /v1/memory or /v1/approvals.' });
+        return send(res, 404, { error: 'Unknown v1 route. Use /v1/world-state, /v1/control, /v1/session, /v1/runtime, /v1/events, /v1/tasks, /v1/memory, /v1/approvals or /v1/characters.' });
     }
 
     // Sweep leases even when both HTTP clients disappear. The timer does not keep the server alive.
+    function recordTask(entry) {
+        try { store.history?.task(entry); }
+        catch { console.error('[Phase 2] Could not persist task status'); }
+    }
+
     const timer = setInterval(() => {
         try { expire(); } catch { console.error('[Phase 2] Could not record an expired approval'); }
     }, 1000);
     timer.unref();
 
     return {
-        close() { clearInterval(timer); store.close?.(); },
-        recordTask(entry) {
-            try { store.history?.task(entry); }
-            catch { console.error('[Phase 2] Could not persist task status'); }
-        },
+        close() { clearInterval(timer); store?.close?.(); },
+        recordTask,
         taskEpoch() { return grabUntil <= now() ? control.epoch : null; },
         async handle(req, res, url) {
             try { await route(req, res, url); }
