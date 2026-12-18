@@ -7,7 +7,10 @@ param(
     [string]$View = "chat",
     [ValidateRange(420,2200)][int]$Width = 940,
     [ValidateRange(350,1700)][int]$Height = 660,
-    [ValidateRange(1,65535)][int]$Port = 19876
+    [ValidateRange(1,65535)][int]$Port = 19876,
+    # Optional clean local release layout. The destination must not already exist.
+    [string]$StageDirectory,
+    [switch]$StageOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -38,5 +41,31 @@ if ($buildNeeded) {
     if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $exe)) { throw "WebView2 host build failed." }
 }
 
-Start-Process -FilePath $exe -ArgumentList @($Port, $Width, $Height, $Theme, $View)
-Write-Host "[OK] WebView2 started ($View, loopback port $Port)"
+if ($StageOnly -and !$StageDirectory) { throw "StageOnly requires StageDirectory." }
+if ($StageDirectory) {
+    $sourceBin = Split-Path -Parent $exe
+    $destination = [IO.Path]::GetFullPath($StageDirectory)
+    if ($destination.StartsWith('\\') -or !(Test-Path -LiteralPath (Split-Path -Parent $destination) -PathType Container)) {
+        throw "Choose a new directory under an existing local output folder."
+    }
+    $files = @('FuXuan.WebView.exe', 'Microsoft.Web.WebView2.Core.dll',
+               'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll')
+    foreach ($file in $files) {
+        if (!(Test-Path -LiteralPath (Join-Path $sourceBin $file) -PathType Leaf)) {
+            throw "Incomplete WebView2 build: $file"
+        }
+    }
+    New-Item -ItemType Directory -Path $destination -ErrorAction Stop | Out-Null
+    foreach ($file in $files) {
+        $from = Join-Path $sourceBin $file
+        $to = Join-Path $destination $file
+        [IO.File]::Copy($from, $to, $false)
+        if ((Get-FileHash -LiteralPath $from).Hash -ne (Get-FileHash -LiteralPath $to).Hash) {
+            throw "WebView2 package verification failed: $file"
+        }
+    }
+    $exe = Join-Path $destination 'FuXuan.WebView.exe'
+    if ($StageOnly) { Write-Output $exe; return }
+}
+$window = Start-Process -FilePath $exe -ArgumentList @($Port, $Width, $Height, $Theme, $View) -PassThru
+Write-Host "[Launch] WebView2 process $($window.Id) ($View, loopback port $Port); connection pending."

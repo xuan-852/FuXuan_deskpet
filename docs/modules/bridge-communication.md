@@ -160,4 +160,21 @@ C# (OpenClawBridge.cs) --HTTP JSON, x-bridge-token--> openclaw_bridge.js (:19876
 
 - `frontend/launch_app.ps1` 启动原生 WebView2 宿主，开发机缺少程序时由 Visual Studio MSBuild 构建。宿主只允许加载本机 `/app/`，并为明确列出的业务路由加鉴权头。Bridge 和宿主的本机通信绕开 Windows 系统代理，前端代码只读取业务数据。[WebView2 请求拦截文档](https://learn.microsoft.com/en-us/microsoft-edge/webview2/how-to/webresourcerequested)
 - Web 前端从流式会话更新消息，调用同一个停止入口，复用现有 Gateway 任务状态和审批回执，并通过带版本的接口编辑长期记忆。被拒绝的在途任务结束，口型与气泡随跨端打断收束。
-- `node scripts/test/bridge_phase2_desktop.cjs <Player.exe> <宿主或Edge.exe> <验收目录> [--edge]` 使用本机隔离账号数据和合成 Gateway 验证对话回包、打断、任务审批和记忆更新。Edge 模式用于核验页面及实际 Windows Player 闭环。原生宿主编译通过，当前自动验收会话中 WebView2 控制器初始化返回 `0x8000FFFF`。
+- `node scripts/test/bridge_phase2_desktop.cjs <Player.exe> <宿主或Edge.exe> <验收目录> [--edge]` 使用本机隔离账号数据和合成 Gateway 验证对话回包、打断、任务审批和记忆更新。Edge 模式用于核验页面及实际 Windows Player 闭环。原生宿主按下节区分开发目录与独立发布包。
+
+### 2026-12-13 原生三端回归
+
+2026-12-18 复测。空闲掉线回归在原主线等待超时，复用 24277602 后通过。21:01:32 隔离 Player 与 21:01:31 WebView2 本地宿主在随机端口、合成推理下完成两轮回归。21:03:41 的第二轮还验证了修改后的单条长期记忆在 Bridge 重启后保留且没有重复。未改生产服务。
+
+- Bridge 在空闲 Unity 租约到期时向 SSE 订阅者发布一次离线状态。重新收到心跳后恢复在线。隔离测试 `node scripts/test/bridge_phase2.cjs` 覆盖无活动对话的在线、离线、再上线。
+- 在已按项目规范创建的 scratch 任务目录中选择三个尚不存在的子目录。将 `TEMP`、`TMP` 设到该任务目录。以下命令从仓库根运行，`$run` 指向任务目录绝对路径。脚本使用隔离数据、随机端口、合成推理与 Gateway。仅在用户明确允许截图时传入 `--capture-views`。
+
+```powershell
+.\frontend\launch_app.ps1 -StageDirectory "$run\native" -StageOnly
+$hostExe = "$run\native\FuXuan.WebView.exe"
+node scripts/test/bridge_phase2_desktop.cjs Build/DesktopPet.exe $hostExe "$run\probe" --native-probe
+node scripts/test/bridge_phase2_desktop.cjs Build/DesktopPet.exe $hostExe "$run\desktop"
+```
+
+- 12 月 13 日 03:32:58 实测原生 WebView2 发布包与 Windows `Build/DesktopPet.exe`（文件时间 12 月 7 日 01:45:55，隔离数据）通过对话、打断、审批拒绝、记忆编辑、关窗重开、重启 Bridge、保留草稿且不重发、重新发起对话、空闲 Unity 离线和 Bridge 缺席时原生回退。03:33 单独验证未开调试端口时 SSE 返回 200。测试宿主 SHA256 为 `9987287b3d6466d820c4f0d010aa3b27ae5c4adf3f077cfd3c64a6cc5f0bb71b`。
+- 开发目录 `frontend/host/bin/Release` 直接启动仍出现 `0x8000FFFF`，同一二进制在 E 盘隔离发布目录通过。未确定具体权限或路径原因，未切换日用入口。未对在用 PM2 服务、真实模型回复或生产记忆做验收。

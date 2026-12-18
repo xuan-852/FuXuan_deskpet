@@ -124,9 +124,34 @@ async function run() {
         await call('DELETE', '/v1/memory/durable1', { revision: edited.revision });
         assert.equal((await call('GET', '/v1/memory')).entries.length, 0);
 
-        await pause(5100);
+        // No active turn: the open event stream must still report loss of the worker.
+        await call('POST', '/v1/runtime', { grabActive: false });
+        const watch = new AbortController();
+        const watchdog = setTimeout(() => watch.abort(), 9500);
+        try {
+            const res = await fetch(url + '/v1/events', {
+                signal: watch.signal, headers: { 'x-bridge-token': token },
+            });
+            const read = res.body.pipeThrough(new TextDecoderStream()).getReader();
+            let buffer = '';
+            async function nextReady() {
+                while (!buffer.includes('\n\n')) {
+                    const { done, value } = await read.read();
+                    assert(!done, 'unexpected SSE close');
+                    buffer += value;
+                }
+                const end = buffer.indexOf('\n\n');
+                const frame = buffer.slice(0, end);
+                buffer = buffer.slice(end + 2);
+                return JSON.parse(frame.slice(6)).unityReady;
+            }
+            assert.equal(await nextReady(), true);
+            assert.equal(await nextReady(), false);
+            assert.equal((await call('GET', '/v1/session')).unityReady, false);
+            await call('POST', '/v1/runtime', { grabActive: false });
+            assert.equal(await nextReady(), true);
+        } finally { clearTimeout(watchdog); watch.abort(); }
         assert.equal((await call('GET', '/v1/world-state')).snapshot, null);
-        assert.equal((await call('GET', '/v1/session')).unityReady, false);
         const audit = fs.readFileSync(path.join(dataRoot, 'phase2-approval-audit.jsonl'), 'utf8');
         assert.match(audit, /"outcome":"cancelled"/);
         assert(!audit.includes('合成测试') && !audit.includes('不可信窗标题'));

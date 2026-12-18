@@ -4,17 +4,17 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
-const os = require('node:os');
+const captureViews = process.argv.includes('--capture-views');
 const { once } = require('node:events');
 const { spawn } = require('node:child_process');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 
 const root = path.resolve(__dirname, '../..');
 const player = process.argv[2] && path.resolve(process.argv[2]);
 const host = process.argv[3] && path.resolve(process.argv[3]);
 const out = process.argv[4] && path.resolve(process.argv[4]);
-const verifyEngineInEdge = process.argv[5] === '--edge';
-const verifyNativeLaunchOnly = process.argv[5] === '--native-probe';
+const verifyEngineInEdge = process.argv.includes('--edge');
+const verifyNativeLaunchOnly = process.argv.includes('--native-probe');
 if (!player || !host || !out) throw new Error('Usage: node bridge_phase2_desktop.cjs <DesktopPet.exe> <FuXuan.WebView.exe> <new report dir>');
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -172,12 +172,15 @@ async function main() {
         localApiUrl: 'http://127.0.0.1:' + modelPort + '/v1', localModel: 'synthetic-local', chatLocalModel: 'synthetic-local',
     }));
     const baseEnv = { ...process.env, BRIDGE_TOKEN: bridgeToken, FU_XUAN_DATA: data };
+    delete baseEnv.WEBVIEW2_USER_DATA_FOLDER;
+    delete baseEnv.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS;
 
     function run(program, args, env, name) {
         const log = fs.openSync(path.join(out, name + '.log'), 'w');
         const child = spawn(program, args, { env, cwd: path.dirname(program), stdio: ['ignore', log, log] });
         fs.closeSync(log);
         children.push(child);
+        return child;
     }
     async function call(method, route, body) {
         const response = await fetch(bridgeUrl + route, {
@@ -188,32 +191,43 @@ async function main() {
         return response.json();
     }
 
-    try {
-        run(process.execPath, [bridgeEntry], {
+    async function stop(child) {
+        if (child.exitCode !== null || child.signalCode !== null) return;
+        const exited = once(child, 'exit');
+        child.kill();
+        await exited;
+    }
+    function startBridge(name) {
+        return run(process.execPath, [bridgeEntry], {
             ...baseEnv, BRIDGE_PORT: String(bridgePort), GATEWAY_TOKEN: randomUUID(), OPENCLAW_NODE_MODULES: gateway,
-        }, 'bridge');
+        }, name);
+    }
+    function startNative(name) {
+        return run(host, [String(bridgePort), '956', '690', 'moonpaper', 'chat'], {
+            ...baseEnv,
+            WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: verifyNativeLaunchOnly ? '' : '--remote-debugging-port=' + debugPort,
+        }, name);
+    }
+    try {
+        const bridge = startBridge('bridge');
         await until(async () => (await fetch(bridgeUrl + '/health')).ok, 'isolated Bridge');
         const noAuth = await fetch(bridgeUrl + '/v1/session');
         assert.equal(noAuth.status, 401);
 
-        run(player, ['--ollama', '--no-cloud', '-logFile', path.join(out, 'unity.log')], {
+        const unity = run(player, ['--ollama', '--no-cloud', '-logFile', path.join(out, 'unity.log')], {
             ...baseEnv, FU_XUAN_PHASE2_TEST_URL: bridgeUrl, FU_XUAN_NO_CLOUD: '1', FU_XUAN_VISUAL_CAPTURE: '0',
             FU_XUAN_LOCAL_MODEL: 'synthetic-local', FU_XUAN_LOCAL_CHAT_MODEL: 'synthetic-local', FU_XUAN_BENCHMARK: '0',
         }, 'player-start');
         await until(async () => (await call('GET', '/v1/session')).unityReady, 'Unity heartbeat');
         await until(() => fs.readFileSync(path.join(out, 'unity.log'), 'utf8').includes('[V1] desktop actions ready'), '3D ready');
+        let shell;
         if (verifyEngineInEdge) {
             run(host, ['--headless=new', '--no-proxy-server', '--disable-gpu', '--no-first-run',
                 '--window-size=956,690', '--remote-debugging-port=' + debugPort,
                 '--user-data-dir=' + path.join(data, 'CompanionWebView2-' + bridgePort), 'about:blank'],
             baseEnv, 'edge');
         } else {
-            const profileRoot = path.join(os.tmpdir(), 'fuxuan-webview-smoke-' + bridgePort);
-            fs.mkdirSync(path.join(profileRoot, 'CompanionWebView2-' + bridgePort), { recursive: true });
-            run(host, [String(bridgePort), '956', '690', 'moonpaper', 'chat'], {
-                ...baseEnv, FU_XUAN_DATA: profileRoot,
-                WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: verifyNativeLaunchOnly ? '' : '--remote-debugging-port=' + debugPort,
-            }, 'webview');
+            shell = startNative('webview');
         }
         if (verifyNativeLaunchOnly) {
             await until(() => fs.readFileSync(path.join(out, 'bridge.log'), 'utf8').includes('sse-response 200'),
@@ -222,7 +236,7 @@ async function main() {
             return;
         }
         debug = await connectDebug(debugPort, bridgeUrl, verifyEngineInEdge ? bridgeToken : null);
-        const js = debug.evaluate;
+        const js = expression => debug.evaluate(expression);
         await until(() => js('document.getElementById("bridge-label").textContent === "太卜司在线"'), 'authenticated SSE');
         const submit = text => js('document.getElementById("composer-input").value=' + JSON.stringify(text) +
             '; document.getElementById("btn-send").click(); true;');
@@ -261,22 +275,81 @@ async function main() {
             'document.querySelector("#memory-list button").click(); true');
         await until(async () => (await call('GET', '/v1/memory')).entries[0]?.summary === '仅修改合成长期记忆', 'memory edit');
         await pause(300);
-        fs.writeFileSync(path.join(out, 'webview-memory.png'), await debug.screenshot());
+        if (captureViews) fs.writeFileSync(path.join(out, 'webview-memory.png'), await debug.screenshot());
 
         await js('document.querySelector("[data-view=chat]").click(); true');
         await pause(300);
-        fs.writeFileSync(path.join(out, 'webview-chat.png'), await debug.screenshot());
+        if (captureViews) fs.writeFileSync(path.join(out, 'webview-chat.png'), await debug.screenshot());
+        const lifecycle = [];
+        if (!verifyEngineInEdge) {
+            const online = () => js('document.getElementById("bridge-label").textContent === "太卜司在线" && !document.getElementById("btn-send").disabled');
+            const draft = '只保留草稿，不自动发送';
+            await js('setTimeout(() => document.getElementById("btn-win-close").click(), 80); true');
+            debug.close();
+            debug = null;
+            await until(() => shell.exitCode === 0, 'native window close');
+            shell = startNative('reopened');
+            debug = await connectDebug(debugPort, bridgeUrl, null);
+            await until(online, 'reopened host authenticated');
+            await until(() => js('document.getElementById("chat-messages").textContent.includes("请点点头")'), 'session restored');
+            assert(countedInference > 0, 'expected synthetic inference before the cancellation check');
+            // Let the delayed synthetic reply arrive before checking the retired turn.
+            await pause(8200);
+            const state = await call('GET', '/v1/session');
+            assert.equal(state.turns.find(t => t.id === slow.id)?.status, 'interrupted');
+            lifecycle.push('native close/reopen with session restored');
+
+            await js('document.getElementById("composer-input").value=' + JSON.stringify(draft));
+            await stop(bridge);
+            await until(() => js('document.getElementById("bridge-label").textContent === "未连接" && document.getElementById("btn-send").disabled'), 'bridge offline');
+            await js('document.getElementById("composer-input").dispatchEvent(new KeyboardEvent("keydown", {key:"Enter"}))');
+            assert.equal(await js('document.getElementById("composer-input").value'), draft);
+            const restarted = startBridge('restarted');
+            await until(online, 'reconnected SSE with live Unity');
+            const restored = await call('GET', '/v1/session');
+            assert.notEqual(restored.instanceId, state.instanceId);
+            assert.equal(restored.turns.length, 0);
+            const saved = (await call('GET', '/v1/memory')).entries.filter(e => e.id === 'synthetic_memory');
+            assert.equal(saved.length, 1, 'restart must retain a single durable entry');
+            assert.equal(saved[0].summary, '仅修改合成长期记忆');
+            lifecycle.push('edited durable memory survives Bridge restart');
+            assert.equal(await js('document.getElementById("composer-input").value'), draft);
+            assert.equal(await js('document.getElementById("chat-messages").textContent.includes("请点点头")'), false);
+            await submit('请点点头');
+            await until(async () => (await call('GET', '/v1/session')).turns.some(t => t.status === 'completed' && t.text === '请点点头'), 'new turn after bridge restart');
+            lifecycle.push('Bridge restart, draft retained, no replay, new reply');
+
+            await stop(unity);
+            await until(() => js('document.getElementById("bridge-label").textContent === "等待桌宠" && document.getElementById("btn-send").disabled'), 'idle Unity lease expired');
+            await submit(draft);
+            assert.equal(await js('document.getElementById("composer-input").value'), draft);
+            assert.equal((await call('GET', '/v1/session')).turns.length, 1);
+            lifecycle.push('Unity offline, send suspended');
+
+            await stop(restarted);
+            debug.close();
+            debug = null;
+            await stop(shell);
+            // Cold launch with no Bridge must offer the native fallback instead of a blank page.
+            const cold = run(host, [String(bridgePort), '956', '690', 'moonpaper', 'chat'],
+                { ...baseEnv, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '' }, 'cold');
+            await until(() => /\[WebView2\] fallback \w+\/0/.test(
+                fs.readFileSync(path.join(out, 'cold.log'), 'utf8')), 'cold start fallback');
+            assert.equal(cold.exitCode, null);
+            lifecycle.push('cold launch without Bridge: native fallback');
+            console.log('[PASS] ' + lifecycle.join(' | '));
+        }
         fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify({
             verified: [verifyEngineInEdge ? 'Edge frontend engine' : 'real WebView2 shell',
                 'real DesktopPet runtime', 'authenticated SSE', 'completed user turn',
-                'cross-client interruption', 'synthetic task progress and approval', 'durable memory edit'],
+                'cross-client interruption', 'synthetic task progress and approval', 'durable memory edit', ...lifecycle],
+            hostSHA256: createHash('sha256').update(fs.readFileSync(host)).digest("hex"),
             completedTurn: complete.id, interruptedTurn: slow.id, task: task.task_id, syntheticInferenceRequests: countedInference,
         }, null, 2));
         console.log('[PASS] actual Windows Player and ' + (verifyEngineInEdge ? 'Edge' : 'WebView2') + ' through isolated Bridge');
     } finally {
         debug?.close();
-        for (const child of children.reverse())
-            if (child.exitCode === null) { child.kill(); await once(child, 'exit'); }
+        for (const child of children.reverse()) await stop(child);
         model.closeAllConnections();
         model.close();
     }

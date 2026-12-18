@@ -131,6 +131,7 @@
     memoriesCount: null,
     activeTurn: null,
     stream: null,
+    bridgeStatus: "offline",
     approval: null,
   };
 
@@ -521,6 +522,10 @@
   async function handleSend(rawText) {
     const text = (rawText || "").trim();
     if (!text) return;
+    if (state.bridgeStatus !== "ready") {
+      setChatStatus("尚未连接桌宠，消息未发送。");
+      return;
+    }
     try {
       await api("/v1/session", { method: "POST", body: { origin: "webview", text } });
       setChatStatus("");
@@ -613,10 +618,15 @@
   }
 
   function showBridgeStatus(status) {
+    state.bridgeStatus = status;
     const ready = status === "ready";
+    document.getElementById("btn-send").disabled = !ready;
+    document.getElementById("btn-stop").disabled = !ready;
+    for (const chip of document.querySelectorAll(".chip[data-prompt]")) chip.disabled = !ready;
+    if (status === "offline") presentApproval(null);
     const label = ready ? "太卜司在线" : status === "no-unity" ? "等待桌宠" : "未连接";
     const detail = ready ? "本地会话已连通。" : status === "no-unity" ? "Bridge 在线，等待 DesktopPet 启动。" :
-      "请在 WebView2 窗口使用本地 Bridge。";
+      "暂时无法连接本地 Bridge，恢复后请手动发送草稿。";
     document.getElementById("bridge-dot").classList.toggle("offline", !ready);
     document.getElementById("bridge-label").textContent = label;
     document.getElementById("report-bridge-detail").textContent = detail;
@@ -642,23 +652,26 @@
           while ((end = pending.indexOf("\n\n")) >= 0) {
             const row = pending.slice(0, end);
             pending = pending.slice(end + 2);
-            if (row.startsWith("data: ")) applySession(JSON.parse(row.slice(6)));
+            if (state.stream === controller && row.startsWith("data: ")) applySession(JSON.parse(row.slice(6)));
           }
         }
       } finally {
         reader.releaseLock();
       }
     } catch (_) {
-      if (!controller.signal.aborted) showBridgeStatus("offline");
+      // Treat connection errors and a clean end of the stream identically.
     } finally {
-      if (state.stream === controller) state.stream = null;
+      if (state.stream === controller) {
+        state.stream = null;
+        if (!controller.signal.aborted) showBridgeStatus("offline");
+      }
     }
   }
 
-  async function checkBridge() {
-    try { applySession(await api("/v1/session")); }
-    catch (_) { showBridgeStatus("offline"); }
-    void connectSession();
+  function checkBridge() {
+    // SSE always starts with an authoritative snapshot. A parallel GET could
+    // overwrite a newer control epoch after reconnect.
+    return connectSession();
   }
 
   const taskStatus = { queued: "排队中", running: "执行中", done: "完成", error: "失败", cancelled: "已取消" };
@@ -726,7 +739,7 @@
         if (emptyEl) emptyEl.hidden = state.tasks.length > 0;
         updateReportOverview();
       }
-      presentApproval(approvals[0] || null);
+      presentApproval(state.bridgeStatus === "offline" ? null : approvals[0] || null);
     } catch (_) {
       presentApproval(null);
     } finally {
@@ -910,6 +923,7 @@
 
     const input = document.getElementById("composer-input");
     const send = () => {
+      if (state.bridgeStatus !== "ready") return;
       const val = input.value;
       input.value = "";
       input.style.height = "auto";
@@ -995,6 +1009,7 @@
     if (paramView && ["chat", "skins", "reminders", "report", "memory", "settings"].includes(paramView)) {
       switchView(paramView);
     }
+    showBridgeStatus("offline");
     void checkBridge();
     void refreshTasksAndApprovals();
     setInterval(() => {
@@ -1002,7 +1017,10 @@
       void refreshTasksAndApprovals();
     }, 800);
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) state.stream?.abort();
+      if (document.hidden) {
+        state.stream?.abort();
+        state.stream = null;
+      }
       else {
         void checkBridge();
         void refreshTasksAndApprovals();

@@ -93,7 +93,7 @@ internal sealed class DesktopWindow : Form
         Shown += async (_, _) => await InitializeBrowser();
         Resize += (_, _) =>
         {
-            _view.Visible = WindowState != FormWindowState.Minimized;
+            _view.Visible = Controls.Count == 1 && WindowState != FormWindowState.Minimized;
             NotifyWindowState();
         };
     }
@@ -167,6 +167,46 @@ internal sealed class DesktopWindow : Form
 
     private bool IsLocal(Uri uri) => uri.Scheme == _origin.Scheme && uri.Host == _origin.Host && uri.Port == _origin.Port;
 
+    private void ShowFallback(string reason, bool canReload)
+    {
+        if (IsDisposed || Disposing) return;
+        // Never expose a browser error page or pass credentials to an external browser.
+        Text = "符玄 · 对话窗暂不可用";
+        Console.Error.WriteLine("[WebView2] fallback " + reason);
+        _view.Visible = false;
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 60));
+        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 40));
+        panel.Controls.Add(new Label {
+            Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.White,
+            Text = (canReload ? "暂时连不上本地 Bridge，请在服务恢复后重试。"
+                : "无法启动 WebView2，请检查运行时和数据目录的写入权限。")
+                + Environment.NewLine + "仍可使用桌宠原有对话入口。"
+        });
+        var actions = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.Top };
+        if (canReload)
+        {
+            var retry = new Button { Text = "重新连接", AutoSize = true, UseVisualStyleBackColor = true };
+            retry.Click += (_, _) =>
+            {
+                panel.Dispose();
+                _view.Visible = true;
+                Text = "符玄 · 太卜司";
+                try { _view.CoreWebView2.Navigate(_page.ToString()); }
+                catch (Exception ex) { ShowFallback(ex.GetType().Name, false); }
+            };
+            actions.Controls.Add(retry);
+            AcceptButton = retry;
+        }
+        var close = new Button { Text = "关闭窗口", AutoSize = true, UseVisualStyleBackColor = true };
+        close.Click += (_, _) => Close();
+        actions.Controls.Add(close);
+        CancelButton = close;
+        panel.Controls.Add(actions);
+        Controls.Add(panel);
+        panel.BringToFront();
+    }
+
     private async Task InitializeBrowser()
     {
         try
@@ -181,7 +221,12 @@ internal sealed class DesktopWindow : Form
             if (await Task.WhenAny(creating, Task.Delay(12000)) != creating)
                 throw new TimeoutException("WebView2 environment did not initialize");
             var environment = await creating;
-            await _view.EnsureCoreWebView2Async(environment);
+            if (IsDisposed || Disposing) return;
+            var controller = _view.EnsureCoreWebView2Async(environment);
+            if (await Task.WhenAny(controller, Task.Delay(12000)) != controller)
+                throw new TimeoutException("WebView2 controller did not initialize");
+            await controller;
+            if (IsDisposed || Disposing) return;
             var browser = _view.CoreWebView2;
             browser.Settings.AreDevToolsEnabled = false;
             browser.Settings.AreDefaultContextMenusEnabled = false;
@@ -229,8 +274,9 @@ internal sealed class DesktopWindow : Form
             };
             browser.NavigationCompleted += (_, args) =>
             {
-                if (!args.IsSuccess && args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
-                    Text = "符玄 · 本地 Bridge 未连接";
+                if (args.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
+                if (!args.IsSuccess || args.HttpStatusCode >= 400)
+                    ShowFallback(args.WebErrorStatus + "/" + args.HttpStatusCode, true);
                 else
                     NotifyWindowState();
             };
@@ -238,9 +284,7 @@ internal sealed class DesktopWindow : Form
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine("[WebView2] " + ex);
-            MessageBox.Show("无法打开 WebView2。请检查 WebView2 Runtime 和本地 Bridge。\n" + ex.GetType().Name, "符玄");
-            Close();
+            ShowFallback(ex.GetType().Name + " 0x" + ex.HResult.ToString("X8"), false);
         }
     }
 

@@ -170,9 +170,14 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
 
     function expire() {
         if (snapshot && snapshot.validUntil <= now()) snapshot = null;
+        const lostWorker = unityLeaseUntil > 0 && unityLeaseUntil <= now();
+        if (lostWorker) unityLeaseUntil = 0;
         if (active && (active.deadline <= now() || unityLeaseUntil <= now())) {
             retire('expired');
             for (const task of taskStore.values()) if (activeTask(task)) cancelTask(task.id);
+            publish();
+        } else if (lostWorker) {
+            // An idle player has no turn to retire. Notify SSE clients once per lease loss.
             publish();
         }
         for (const [id, approval] of nativeApprovals) {
