@@ -50,6 +50,7 @@ Shader "FuXuan/AnimeToon"
 
     sampler2D _MainTex;
     float4 _MainTex_ST;
+    float4 _MainTex_TexelSize;
     sampler2D _MatCapTex;
     float _MatCapStrength;
     sampler2D _ToonRampTex;
@@ -195,7 +196,19 @@ Shader "FuXuan/AnimeToon"
 
             fixed4 frag(v2f i, fixed facing : VFACE) : SV_Target
             {
-                fixed4 tex = tex2D(_MainTex, i.uv);
+                // These atlases have no mip chain. MSAA covers triangle edges,
+                // but does not integrate fine albedo lines inside a triangle.
+                // Rotate four taps within one shaded sample and collapse them
+                // to the centre when the texture is already magnified.
+                float2 dx = ddx(i.uv);
+                float2 dy = ddy(i.uv);
+                float2 tx = dx * _MainTex_TexelSize.zw;
+                float2 ty = dy * _MainTex_TexelSize.zw;
+                float scale = saturate(max(dot(tx, tx), dot(ty, ty)) - 1.0) * 0.125;
+                float2 u = (3.0 * dx + dy) * scale;
+                float2 vOffset = (dx - 3.0 * dy) * scale;
+                fixed4 tex = 0.25 * (tex2D(_MainTex, i.uv - u) + tex2D(_MainTex, i.uv + u)
+                                   + tex2D(_MainTex, i.uv - vOffset) + tex2D(_MainTex, i.uv + vOffset));
                 float baseAlpha = tex.a * _Color.a;
                 if (_Cutoff > 0.001)
                 {

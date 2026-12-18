@@ -371,6 +371,10 @@ Set-Content "$env:TEMP\fuxuan_smoke_test\inbox.txt" '@@sim:drag:offset:120,20,12
 - `FocusRoiAuthorization` 的一次性许可绑定当前前台窗口。`Ctrl+Alt+F10`、关闭余光、前台切换、显示变化或隐私熔断会丢弃在途结果，Windows 工作进程用匿名管道接收内存图像。WinRT 识别结果以最多 300 个字符的本地摘录进入 `WorldStateSnapshot.focusRoiSummary`，20 秒后过期，整个快照仍受 500 UTF-8 字节上限限制。识别依赖当前用户已安装的 Windows OCR 语言。参见 [Microsoft WinRT OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine?view=winrt-26100)。
 - 最终 EditMode 共 523 项，519 通过、0 失败、4 跳过。五个新增 OCR 用例覆盖单次许可、在途撤销、切窗、隐私与快照字节预算。Windows 的识别和取消路径用合成 BGRA 图验证，角色录像取自隔离 Player 的模型渲染目标。
 
+### 3D 桌面贴图缩小采样（2026-12-18）
+
+AnimeToon 基础颜色使用屏幕导数控制的四点采样，减少脸部、发饰和衣料细纹缩小时的跳变。RT 尺寸、MSAA 和预乘透明提交路径保持原样。见[全身采样核验](../evidence/m12-detail.md)。
+
 ### 3D 宽袖接触（2026-12-18）
 
 官方宽袖与躯干、腿部、前臂和手腕的接触距离包含袖子自身半径，并受初次穿衣间隙限制。袖根仍归动画所有。自由袖端逐轮避让运动中的裙片，只取最深接触，实际修正同步到速度历史。见[初次蒙皮复核](../evidence/m11-skin.md)与[分动作复核](../evidence/m11-visible.md)。隔离采样中腰腿、下裙相交减少，肘和腕手仍有交叠。
