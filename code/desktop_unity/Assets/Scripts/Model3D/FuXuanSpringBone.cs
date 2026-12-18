@@ -128,6 +128,7 @@ public class FuXuanSpringBone : MonoBehaviour
 
     private readonly List<ColliderNode> _colliders = new List<ColliderNode>();
     private readonly List<ChainNode> _nodes = new List<ChainNode>();
+    private readonly List<ChainNode> _skirtSegments = new List<ChainNode>();
     private readonly List<CrossConstraint> _crossConstraints = new List<CrossConstraint>();
 
     private Vector3 _externalScreenImpulse;
@@ -185,6 +186,7 @@ public class FuXuanSpringBone : MonoBehaviour
     {
         _colliders.Clear();
         _nodes.Clear();
+        _skirtSegments.Clear();
         _crossConstraints.Clear();
         _externalScreenImpulse = Vector3.zero;
         _windClock = _walkWeight = 0f;
@@ -354,6 +356,7 @@ public class FuXuanSpringBone : MonoBehaviour
                     effectiveCategory == "twintail" || effectiveCategory == "bangs",
                 Category = effectiveCategory,
             });
+            if (effectiveCategory == "skirt") _skirtSegments.Add(_nodes[nodeIdx]);
             if (!tipControllerByChildBone.ContainsKey(child.name))
                 tipControllerByChildBone[child.name] = nodeIdx;
         }
@@ -448,7 +451,7 @@ public class FuXuanSpringBone : MonoBehaviour
                 foreach (ColliderNode col in _colliders)
                 {
                     bool authored = (node.CollisionMask & col.GroupBit) != 0;
-                    bool sleeveSurface = node.Category == "sleeve" && (col.IsBody || col.IsLowerArm);
+                    bool sleeveSurface = node.Category == "sleeve" && (col.IsBody || col.IsLowerArm || col.IsLeg);
                     if (!authored && !sleeveSurface && !NeedsBodyGuard(node.Category, col)) continue;
 
                     // A sleeve segment has an authored cross section. Separate the
@@ -734,6 +737,19 @@ public class FuXuanSpringBone : MonoBehaviour
                     if (Vector3.Dot(coneCenter, direction) < minDot)
                         direction = Vector3.RotateTowards(coneCenter, direction, maxAim, 0f);
 
+                    if (node.Category == "sleeve")
+                    {
+                        Vector3 offset = direction * node.SegmentLength;
+                        Vector3 delta = SkirtSeparation(anchor + offset, node.Radius);
+                        if (delta.sqrMagnitude > 0f && (offset + delta).sqrMagnitude > 1e-9f)
+                        {
+                            direction = (offset + delta).normalized;
+                            if (Vector3.Dot(coneCenter, direction) < minDot)
+                                direction = Vector3.RotateTowards(coneCenter, direction, maxAim, 0f);
+                            node.StepStartTipWorld += direction * node.SegmentLength - offset;
+                        }
+                    }
+
                     if (node.ProjectsMidpoint)
                     {
                         Vector3 unconstrained = direction;
@@ -878,6 +894,29 @@ public class FuXuanSpringBone : MonoBehaviour
         Vector3 point = anchor + direction * length;
         Vector3 corrected = PushPointOutOfSegment(point, contact.Collider.WorldP0, contact.Collider.WorldP1, radius) - anchor;
         return corrected.sqrMagnitude > 1e-9f ? corrected.normalized : direction;
+    }
+
+    // Adjacent skirt capsules overlap. Resolve one deepest contact per iteration
+    // so that adding more panels does not multiply the displacement.
+    private Vector3 SkirtSeparation(Vector3 tip, float radius)
+    {
+        Vector3 best = Vector3.zero;
+        float maxSq = 0f;
+        foreach (ChainNode panel in _skirtSegments)
+        {
+            // Thin fabric panels have width along the garment. Keep each centre
+            // outside the other's envelope without stacking both as solid rods.
+            float clearance = Mathf.Max(radius, panel.Radius);
+            Vector3 a = panel.AnchorWorld, b = panel.CurTipWorld;
+            if (tip.y < Mathf.Min(a.y, b.y) - clearance || tip.y > Mathf.Max(a.y, b.y) + clearance ||
+                tip.x < Mathf.Min(a.x, b.x) - clearance || tip.x > Mathf.Max(a.x, b.x) + clearance) continue;
+            Vector3 delta = PushPointOutOfSegment(tip, a, b, clearance) - tip;
+            float sq = delta.sqrMagnitude;
+            if (sq <= maxSq) continue;
+            best = delta;
+            maxSq = sq;
+        }
+        return best;
     }
 
     private static Vector3 PushPointOutOfSegment(Vector3 p, Vector3 a, Vector3 b, float radius)

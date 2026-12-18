@@ -161,6 +161,37 @@ public class Model3DRendererTests
     }
 
     [Test]
+    public void SleeveSkirtContactUsesMovingPanelOnceAndClearsOnRebind()
+    {
+        _instance = UnityEngine.Object.Instantiate(LoadOfficialPrefabOrIgnore());
+        var spring = _instance.AddComponent<FuXuanSpringBone>();
+        spring.Initialize(_instance);
+        const System.Reflection.BindingFlags flags =
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var panels = (System.Collections.IList)typeof(FuXuanSpringBone)
+            .GetField("_skirtSegments", flags).GetValue(spring);
+        Assert.Greater(panels.Count, 0);
+        var panel = panels[0];
+        panels.Clear();
+        panels.Add(panel);
+        panels.Add(panel);
+        var type = panel.GetType();
+        type.GetField("Radius").SetValue(panel, .04f);
+        type.GetField("AnchorWorld").SetValue(panel, Vector3.zero);
+        type.GetField("CurTipWorld").SetValue(panel, Vector3.down);
+        var method = typeof(FuXuanSpringBone).GetMethod("SkirtSeparation", flags);
+        Vector3 Offset(float radius) => (Vector3)method.Invoke(spring,
+            new object[] { new Vector3(.02f, -.5f, 0f), radius });
+        Assert.Less(Vector3.Distance(Offset(.03f), Vector3.right * .02f), .00001f);
+        Assert.Less(Vector3.Distance(Offset(.05f), Vector3.right * .03f), .00001f);
+        type.GetField("AnchorWorld").SetValue(panel, Vector3.left);
+        type.GetField("CurTipWorld").SetValue(panel, Vector3.left + Vector3.down);
+        Assert.AreEqual(Vector3.zero, Offset(.05f));
+        spring.Initialize(null);
+        Assert.AreEqual(0, panels.Count);
+    }
+
+    [Test]
     public void SleeveContactPreservesAnimatedRootsAndBodyDuringStartAndStop()
     {
         _instance = UnityEngine.Object.Instantiate(LoadOfficialPrefabOrIgnore());
