@@ -23,6 +23,7 @@ public partial class Model3DRenderer
     private string _neuralAuditScenario;
     private string _neuralAuditPath;
     private MotionMatchingProvider _matchingSource;
+    private ClothStageMotion? _clothStageMotion;
     private NeuralActionChunkSource _neuralSource;
     private System.Threading.Tasks.Task<NeuralActionChunkSource> _neuralLoad;
     private bool _watchMotionModel;
@@ -72,6 +73,7 @@ public partial class Model3DRenderer
 
     private void StepDesktopActions()
     {
+        _clothStageMotion = null;
         if (!_overlayOwnerActive || _desktopActions == null) return;
         if (_desktopGrab)
         {
@@ -168,6 +170,7 @@ public partial class Model3DRenderer
 
     private void EndDesktopTravel()
     {
+        _clothStageMotion = null;
         if (_brainActive)
         {
             _motion.SuspendLocomotion();
@@ -274,7 +277,11 @@ public partial class Model3DRenderer
         _brainPixelRemainder -= delta;
         int center = StageCenter;
         int? goal = !audition && sign != 0 ? (int?)_brainGoal : null;
-        int x = StageSpace.LimitWalk(center, center + delta, goal, out bool arrived, HasPeekIntent, StageSafeClearance);
+        var stage = StageSpace;
+        int x = stage.LimitWalk(center, center + delta, goal, out bool arrived, HasPeekIntent, StageSafeClearance);
+        if (source is MotionMatchingProvider matching)
+            _clothStageMotion = new ClothStageMotion(stage, x, HasPeekIntent, StageSafeClearance,
+                matching.Velocity, _brainProfile.settledSpeed);
         // The overlay moves in camera space. Keep planted feet stationary by rebasing
         // against the desktop displacement we actually applied, including a boundary stop.
         _brain.RebaseSupports(Vector3.left * ((x - center) / ppm));

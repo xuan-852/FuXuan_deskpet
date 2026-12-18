@@ -443,7 +443,10 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     public void SetOverlayActive(bool active)
     {
         if (_overlayOwnerActive != active)
+        {
             _hasScreenAnchor = false;
+            _clothStageMotion = null;
+        }
         _overlayOwnerActive = active;
         if (!active)
         {
@@ -633,7 +636,10 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         float yawRateTilt = Mathf.Clamp(Mathf.DeltaAngle(prevYaw, _smoothYaw) * 0.45f, -10f, 10f);
 
         _proceduralMotion?.UpdateState(isWalking, _pet.onGround, _pet.isDragging, yawRateTilt);
-        if (_springBone != null) _springBone.IsWalking = isWalking;
+        if (!_brainActive || _pet.isDragging || !_pet.onGround || _desktopGrab ||
+            !(_clothStageMotion?.Matches(StageCenter) ?? false))
+            _clothStageMotion = null;
+        if (_springBone != null) _springBone.IsWalking = _clothStageMotion?.Walking ?? isWalking;
         if (_lookAtController != null)
         {
             float baseDamp = (_pet.isDragging || !_pet.onGround) ? 0.22f : (isWalking ? 0.45f : 1.0f);
@@ -730,6 +736,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         float footScreenX = RuleTravel
             ? DesktopTravelScreenX(_desktopActions.Travel.DesktopVisualX(FixedFrameRemainder()))
             : _pet.petX + _pet.petWidth * 0.5f;
+        // Only stage displacement drives inertia. Lean, inspection framing and
+        // vertical layout offsets below are visual corrections.
+        var stageAnchor = new Vector2(footScreenX, -(_pet.petY + _pet.petHeight));
         if (_brainActive && _stageSide != StageSide.Inside && _boundaryLean != null)
         {
             // Project the lean inward without moving the stage center across its boundary.
@@ -747,7 +756,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             footScreenX = Screen.width * (fullBodyInspection ? 0.5f : 0.68f);
             footScreenY = _pet.GetGroundFloor() - (fullBodyInspection ? targetHeightPx * 0.28f : 0f);
         }
-        UpdateSpringBoneScreenMotion(new Vector2(footScreenX, -footScreenY), pixelsPerMeter, dt);
+        UpdateSpringBoneScreenMotion(stageAnchor, pixelsPerMeter, dt);
         if (_m1LandingDemo != null && _springBone != null)
             _springBone.IsGrounded = _m1LandingDemo.Contact.IsGrounded;
 
@@ -841,7 +850,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
         // The overlay moves on screen while the model stays in its private world.
         // Feed the change in screen velocity once, including acceleration and braking.
-        Vector2 measuredVelocity = Vector2.ClampMagnitude(delta / dt, 4f);
+        Vector2 measuredVelocity = ClothStageMotion.Measure(delta, dt, _clothStageMotion);
         Vector2 smoothedVelocity = Vector2.Lerp(_screenVelocity, measuredVelocity, 1f - Mathf.Exp(-dt * 18f));
         _springBone.AddExternalImpulse(Vector2.ClampMagnitude(_screenVelocity - smoothedVelocity, 0.42f));
         _screenVelocity = smoothedVelocity;
