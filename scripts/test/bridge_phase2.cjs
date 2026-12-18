@@ -124,6 +124,21 @@ async function run() {
         await call('DELETE', '/v1/memory/durable1', { revision: edited.revision });
         assert.equal((await call('GET', '/v1/memory')).entries.length, 0);
 
+        // A corrupt local store is not malformed input from the caller. Do not overwrite it.
+        const memoryFile = path.join(dataRoot, 'pet_memory.json');
+        const saved = fs.readFileSync(memoryFile);
+        const corrupt = '{"entries":[{"summary":"synthetic-private-marker"';
+        fs.writeFileSync(memoryFile, corrupt);
+        try {
+            const unavailable = await call('GET', '/v1/memory', undefined, 503);
+            assert.equal(unavailable.error, 'Bridge state unavailable');
+            await call('PUT', '/v1/runtime/memory', { revision: edited.revision, data: memory.data }, 503);
+            assert.equal(fs.readFileSync(memoryFile, 'utf8'), corrupt);
+        } finally {
+            fs.writeFileSync(memoryFile, saved);
+        }
+        assert.equal((await call('GET', '/v1/memory')).entries.length, 0);
+
         // No active turn: the open event stream must still report loss of the worker.
         await call('POST', '/v1/runtime', { grabActive: false });
         const watch = new AbortController();

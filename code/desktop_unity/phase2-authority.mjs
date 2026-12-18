@@ -74,7 +74,13 @@ function memoryStore(dataRoot) {
             source = JSON.stringify(emptyMemory());
         }
         const revision = createHash('sha256').update(source).digest('hex');
-        const data = JSON.parse(source.replace(/^\uFEFF/, ''));
+        let data;
+        try {
+            data = JSON.parse(source.replace(/^\uFEFF/, ''));
+        } catch (error) {
+            if (!(error instanceof SyntaxError)) throw error;
+            throw new HttpError(503, 'Memory store has an invalid format');
+        }
         demand(isObject(data) && Array.isArray(data.entries), 503, 'Memory store has an invalid format');
         return { data, revision };
     }
