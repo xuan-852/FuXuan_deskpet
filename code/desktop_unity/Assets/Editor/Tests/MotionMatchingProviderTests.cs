@@ -19,6 +19,86 @@ public class MotionMatchingProviderTests
     public void TearDown() => Object.DestroyImmediate(_profile);
 
     [Test]
+    public void CancelAcknowledgesThenBrakesLocallyBeforeSettling()
+    {
+        var source = new MotionMatchingProvider(Fixture(), _profile);
+        source.Submit(new LocomotionIntent(Vector3.right * .36f, 36f, 0));
+        for (int i = 0; i < 150; i++) source.Advance(Step);
+        Assert.That(source.Phase, Is.EqualTo(LocomotionPhase.Moving));
+        var cancel = new LocomotionIntent(Vector3.zero, 0f, 0);
+        Assert.IsTrue(source.Submit(cancel));
+        Assert.That(source.Phase, Is.EqualTo(LocomotionPhase.StopRequested));
+        source.Advance(Step * .4f);
+        Assert.That(source.Phase, Is.EqualTo(LocomotionPhase.StopRequested));
+        source.Advance(Step * .6f);
+        Assert.That(source.Phase, Is.EqualTo(LocomotionPhase.Braking));
+        float x = source.Current.Translation.x;
+        bool aligned = false;
+        for (int i = 0; i < 240; i++)
+        {
+            source.Submit(cancel);
+            source.Advance(Step);
+            Assert.That(source.Current.Translation.x, Is.GreaterThanOrEqualTo(0f));
+            x += source.Current.Translation.x;
+            aligned |= source.Phase == LocomotionPhase.Aligning;
+            if (source.Settled)
+                Assert.That(Mathf.Abs(source.Current.YawDelta), Is.LessThan(.0011f));
+        }
+        Assert.IsTrue(aligned);
+        Assert.That(x, Is.InRange(.01f, .09f));
+        Assert.IsTrue(source.Settled);
+    }
+
+    [TestCase(1, 50, .75f)]
+    [TestCase(-1, 50, .75f)]
+    [TestCase(1, 60, .037f)]
+    [TestCase(-1, 30, .19f)]
+    [TestCase(1, 120, .52f)]
+    public void PreciseStopUsesRemainingDistanceWithoutReversing(int direction, int hz, float target)
+    {
+        var source = new MotionMatchingProvider(Fixture(), _profile);
+        float facing = direction * 36f;
+        var velocity = Quaternion.Euler(0f, facing, 0f) * Vector3.forward * .36f;
+        float x = 0f;
+        bool braked = false;
+        for (int i = 0; i < hz * 10; ++i)
+        {
+            float left = target - x;
+            var intent = left > 1e-6f || source.Velocity.magnitude > .0001f
+                ? new LocomotionIntent(velocity, facing, 0, left * direction)
+                : new LocomotionIntent(Vector3.zero, 0f, 0);
+            Assert.IsTrue(source.Submit(intent));
+            source.Advance(1f / hz);
+            float dx = direction * source.Current.Translation.x;
+            Assert.That(dx, Is.GreaterThanOrEqualTo(-1e-6f));
+            x += dx;
+            Assert.That(x, Is.LessThanOrEqualTo(target + 1e-5f));
+            braked |= source.Phase == LocomotionPhase.Braking && x < target;
+        }
+        Assert.IsTrue(braked);
+        Assert.That(x, Is.EqualTo(target).Within(1e-5f));
+        Assert.IsTrue(source.Settled);
+    }
+
+    [Test]
+    public void PreciseBrakeAcceptsNewGoalAndRejectsInvalidDistance()
+    {
+        var source = new MotionMatchingProvider(Fixture(), _profile);
+        var velocity = Vector3.right * .36f;
+        source.Submit(new LocomotionIntent(velocity, 0f, 0));
+        for (int i = 0; i < 90; i++) source.Advance(Step);
+        source.Submit(new LocomotionIntent(velocity, 0f, 0, .025f));
+        source.Advance(Step);
+        Assert.That(source.Phase, Is.EqualTo(LocomotionPhase.Braking));
+        Assert.IsFalse(source.Submit(new LocomotionIntent(velocity, 0f, 0, float.NaN)));
+        Assert.IsFalse(source.Submit(new LocomotionIntent(velocity, 0f, 1, 1f)));
+        Assert.IsTrue(source.Submit(new LocomotionIntent(velocity, 0f, 0, 1f)));
+        source.Advance(Step);
+        Assert.That(source.Phase, Is.EqualTo(LocomotionPhase.Moving));
+        Assert.That(source.Velocity.x, Is.GreaterThan(.2f));
+    }
+
+    [Test]
     public void SearchUsesDeterministicFrameOrderAndIntentMask()
     {
         MotionDatabase library = Fixture();

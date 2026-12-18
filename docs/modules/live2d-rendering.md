@@ -371,6 +371,10 @@ Set-Content "$env:TEMP\fuxuan_smoke_test\inbox.txt" '@@sim:drag:offset:120,20,12
 - `FocusRoiAuthorization` 的一次性许可绑定当前前台窗口。`Ctrl+Alt+F10`、关闭余光、前台切换、显示变化或隐私熔断会丢弃在途结果，Windows 工作进程用匿名管道接收内存图像。WinRT 识别结果以最多 300 个字符的本地摘录进入 `WorldStateSnapshot.focusRoiSummary`，20 秒后过期，整个快照仍受 500 UTF-8 字节上限限制。识别依赖当前用户已安装的 Windows OCR 语言。参见 [Microsoft WinRT OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine?view=winrt-26100)。
 - 最终 EditMode 共 523 项，519 通过、0 失败、4 跳过。五个新增 OCR 用例覆盖单次许可、在途撤销、切窗、隐私与快照字节预算。Windows 的识别和取消路径用合成 BGRA 图验证，角色录像取自隔离 Player 的模型渲染目标。
 
+### 3D 日用走停（2026-12-18）
+
+日用动作匹配器收到精确目的地时按水平剩余距离提前制动，取消时允许就近收步。走路标志按速度阈值提供给衣发，动作是否站稳另看匹配器的 Settled。见[取消与精确到达核验](../evidence/m5-stop.md)。
+
 ### 3D 桌面贴图缩小采样（2026-12-18）
 
 AnimeToon 基础颜色使用屏幕导数控制的四点采样，减少脸部、发饰和衣料细纹缩小时的跳变。RT 尺寸、MSAA 和预乘透明提交路径保持原样。见[全身采样核验](../evidence/m12-detail.md)。

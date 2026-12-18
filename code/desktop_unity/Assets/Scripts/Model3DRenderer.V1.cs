@@ -262,23 +262,38 @@ public partial class Model3DRenderer
             _neuralSource.UseExplicitTurnRate = audition;
             _neuralSource.LocalTurnRate = localTurnRate;
         }
-        ActionChunk motion = _motion.AdvanceLocomotion(new LocomotionIntent(velocity, yaw, token.Epoch, returningToStage), Time.fixedDeltaTime);
+        float ppm = FuXuan3DDefaults.BasePixelHeight * modelScale / _modelHeightMeters;
+        int center = StageCenter;
+        var stage = StageSpace;
+        int? goal = !audition && sign != 0 ? (int?)_brainGoal : null;
+        float? targetOffsetX = null;
+        if (goal.HasValue && source == _matchingSource)
+        {
+            int target = HasPeekIntent && stage.CrossDepth > 0 ? stage.CrossClamp(goal.Value)
+                : stage.InsideClamp(goal.Value, StageSafeClearance);
+            float offset = center - target + _brainPixelRemainder;
+            targetOffsetX = target == center && sign * offset >= 0f ? 0f : offset / ppm;
+        }
+        ActionChunk motion = _motion.AdvanceLocomotion(new LocomotionIntent(velocity, yaw, token.Epoch, returningToStage,
+            targetOffsetX), Time.fixedDeltaTime);
         if (motion == null) return;
         if (_neuralSource?.Fault != null)
         {
             UseMatchingMotion(_neuralSource.Fault);
             return;
         }
-        float ppm = FuXuan3DDefaults.BasePixelHeight * modelScale / _modelHeightMeters;
         // Motion faces camera by default, so the source's +X maps to desktop left.
         _brainPixelRemainder -= motion.Translation.x * ppm;
         _smoothYaw = Mathf.DeltaAngle(0f, _smoothYaw + motion.YawDelta);
         int delta = Mathf.RoundToInt(_brainPixelRemainder);
         _brainPixelRemainder -= delta;
-        int center = StageCenter;
-        int? goal = !audition && sign != 0 ? (int?)_brainGoal : null;
-        var stage = StageSpace;
         int x = stage.LimitWalk(center, center + delta, goal, out bool arrived, HasPeekIntent, StageSafeClearance);
+        if (arrived && targetOffsetX.HasValue)
+        {
+            // Rounding can touch the final pixel before the last deceleration sample.
+            arrived = _matchingSource.Velocity.sqrMagnitude <= 1e-8f;
+            if (arrived) _brainPixelRemainder = 0f;
+        }
         if (source is MotionMatchingProvider matching)
             _clothStageMotion = new ClothStageMotion(stage, x, HasPeekIntent, StageSafeClearance,
                 matching.Velocity, _brainProfile.settledSpeed);

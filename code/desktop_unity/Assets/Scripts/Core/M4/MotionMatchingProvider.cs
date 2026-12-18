@@ -11,16 +11,25 @@ namespace FuXuanPet.Core.M4
         public readonly float Facing;
         public readonly long Epoch;
         internal readonly bool IsStageReturn;
+        // Signed world-space horizontal distance. No destination means free braking.
+        internal readonly float? TargetOffsetX;
 
         public LocomotionIntent(Vector3 velocity, float facing, long epoch)
             : this(velocity, facing, epoch, false) { }
 
+        public LocomotionIntent(Vector3 velocity, float facing, long epoch, float targetOffsetX)
+            : this(velocity, facing, epoch, false, targetOffsetX) { }
+
         internal LocomotionIntent(Vector3 velocity, float facing, long epoch, bool isStageReturn)
+            : this(velocity, facing, epoch, isStageReturn, null) { }
+
+        internal LocomotionIntent(Vector3 velocity, float facing, long epoch, bool isStageReturn, float? targetOffsetX)
         {
             Velocity = new Vector3(velocity.x, 0, velocity.z);
             Facing = facing;
             Epoch = epoch;
             IsStageReturn = isStageReturn;
+            TargetOffsetX = targetOffsetX;
         }
     }
 
@@ -53,6 +62,8 @@ namespace FuXuanPet.Core.M4
         void Advance(float deltaTime);
     }
 
+    public enum LocomotionPhase { Moving, StopRequested, Braking, Aligning, Settled }
+
     public sealed class MotionMatchingProvider : IActionChunkSource
     {
         private const float Step = 1f / MotionDatabase.Fps;
@@ -84,6 +95,8 @@ namespace FuXuanPet.Core.M4
         private bool _forceSearch;
         private bool _recentStart;
         private bool _braking;
+        private bool _stopRequested;
+        private float? _brakeDistanceX;
         private byte _lastGroundedContact = 3;
         public int Row => _row;
         public MotionKind CurrentKind => _data.Kind[_row];
@@ -91,8 +104,13 @@ namespace FuXuanPet.Core.M4
         public float Facing => _facing;
         public Vector3 Velocity => _actualVelocity;
         internal ControlToken Control => _control;
-        public bool Settled => !_braking && _actualVelocity.sqrMagnitude < .0009f &&
-                               Mathf.Abs(Mathf.DeltaAngle(_facing, _request.Facing)) < .6f;
+        public LocomotionPhase Phase => _stopRequested ? LocomotionPhase.StopRequested :
+            _braking ? LocomotionPhase.Braking :
+            _request.Velocity.sqrMagnitude > _profile.settledSpeed * _profile.settledSpeed ? LocomotionPhase.Moving :
+            _actualVelocity.sqrMagnitude > 1e-8f || Current.Translation.sqrMagnitude > 1e-10f ||
+            Mathf.Abs(Current.YawDelta) > .001f || Mathf.Abs(Mathf.DeltaAngle(_facing, _request.Facing)) > .001f
+                ? LocomotionPhase.Aligning : LocomotionPhase.Settled;
+        public bool Settled => Phase == LocomotionPhase.Settled;
         public long LastSearchTicks { get; private set; }
         public int SearchCount { get; private set; }
 
@@ -159,7 +177,8 @@ namespace FuXuanPet.Core.M4
             _actualVelocity = _wishVelocity = Vector3.zero;
             _yawVelocity = _switchTime = _remainder = 0;
             _forceSearch = true;
-            _braking = _recentStart = false;
+            _stopRequested = _braking = _recentStart = false;
+            _brakeDistanceX = null;
             for (int i = 0; i < _previous.Length; i++)
             {
                 int source = outgoing == null ? -1 : Array.IndexOf(outgoing.Bones, Current.Bones[i]);
@@ -183,6 +202,8 @@ namespace FuXuanPet.Core.M4
             if (token.Epoch <= _control.Epoch) return;
             _control = token;
             _braking |= _wishVelocity.sqrMagnitude > .003f;
+            _stopRequested = _braking;
+            _brakeDistanceX = null;
             _request = new LocomotionIntent(Vector3.zero, 0f, token.Epoch);
             _forceSearch = true;
             _recentStart = false;
@@ -199,13 +220,30 @@ namespace FuXuanPet.Core.M4
             if (float.IsNaN(speedSquared) || float.IsInfinity(speedSquared) ||
                 float.IsNaN(intent.Facing) || float.IsInfinity(intent.Facing)) return false;
             float settled = _profile.settledSpeed;
+            if (intent.TargetOffsetX is float distance)
+            {
+                if (float.IsNaN(distance) || float.IsInfinity(distance)) return false;
+                // Start a stop before crossing the target. The host advances up to
+                // two 60 Hz samples per 50 Hz tick. Re-evaluate on retarget.
+                float vx = _actualVelocity.x;
+                float range = Mathf.Abs(vx) * (_actualVelocity.magnitude / (2f * _profile.speedBraking) + 2f * Step);
+                bool continuing = _brakeDistanceX.HasValue && Mathf.Abs(distance - _brakeDistanceX.Value) < .0001f;
+                if (distance == 0f || continuing || (distance * vx > 0f && Mathf.Abs(distance) <= range))
+                {
+                    _brakeDistanceX = distance;
+                    intent = new LocomotionIntent(Vector3.zero, 0f, intent.Epoch, intent.IsStageReturn);
+                }
+                else _brakeDistanceX = null;
+            }
+            else if (speedSquared > settled * settled || _brakeDistanceX != 0f || Settled)
+                _brakeDistanceX = null;
             bool starting = _request.Velocity.sqrMagnitude <= settled * settled &&
                             intent.Velocity.sqrMagnitude > settled * settled;
             _recentStart |= starting;
             if (intent.Velocity.sqrMagnitude > settled * settled)
-                _braking = false;
+                _stopRequested = _braking = false;
             else if (_request.Velocity.sqrMagnitude > settled * settled)
-                _braking = true;
+                _stopRequested = _braking = true;
             _forceSearch |= starting || (intent.Velocity - _request.Velocity).sqrMagnitude > .028f ||
                             Mathf.Abs(Mathf.DeltaAngle(_request.Facing, intent.Facing)) > 14f;
             _request = intent;
@@ -228,6 +266,7 @@ namespace FuXuanPet.Core.M4
 
         private void Tick()
         {
+            _stopRequested = false;
             _switchTime -= Step;
             _framesUntilSearch--;
             float facingError = Mathf.DeltaAngle(_facing, _request.Facing);
@@ -238,7 +277,8 @@ namespace FuXuanPet.Core.M4
             bool committedStop = _braking && (CurrentKind & MotionKind.Stop) != 0;
             bool lastStepInProgress = committedStop && next != _row &&
                 ((Current.FootContact & 3) != 3 || (_data.Contacts[next] & 3) != 3);
-            bool stopping = _braking && (speed > threshold || lastStepInProgress);
+            bool stopping = _braking && (speed > threshold || lastStepInProgress ||
+                (_brakeDistanceX.HasValue && _brakeDistanceX.Value != 0f));
             _braking = stopping;
             bool turning = Mathf.Abs(facingError) > _profile.settledAngle;
             bool preparing = _recentStart && targetSpeed > threshold && Mathf.Abs(facingError) > _profile.walkStartHeadingTolerance;
@@ -346,8 +386,19 @@ namespace FuXuanPet.Core.M4
             }
             if (turningInPlace && !preparing)
                 targetVelocity += authoredVelocity * _profile.turningTranslation;
-            _actualVelocity = Vector3.MoveTowards(_actualVelocity, targetVelocity,
-                Acceleration(targetVelocity.sqrMagnitude, _actualVelocity.sqrMagnitude) * Step);
+            if (_brakeDistanceX is float remaining)
+            {
+                // Linear deceleration in discrete steps. D = v * (N - 1) * dt / 2
+                // when velocity is integrated after deceleration. Keep the heading.
+                float dx = _actualVelocity.x * Step;
+                float intervals = remaining * dx > 0f ? remaining / dx : 0f;
+                bool last = intervals <= .5f;
+                _actualVelocity *= last ? intervals : 1f - 1f / (2f * intervals + 1f);
+                _brakeDistanceX = last ? 0f : remaining - _actualVelocity.x * Step;
+            }
+            else
+                _actualVelocity = Vector3.MoveTowards(_actualVelocity, targetVelocity,
+                    Acceleration(targetVelocity.sqrMagnitude, _actualVelocity.sqrMagnitude) * Step);
             Current.Translation += _actualVelocity * Step;
 
             float targetYaw = Mathf.Clamp(facingError * 4f, -_profile.turnSpeed, _profile.turnSpeed);
@@ -367,12 +418,13 @@ namespace FuXuanPet.Core.M4
                 }
                 targetYaw *= turnLimit;
             }
+            // Finish at the entry speed of the final alignment band, without
+            // bypassing angular acceleration to snap the remaining angle.
+            if (Mathf.Abs(facingError) < .55f)
+                targetYaw = facingError == 0f ? 0f : Mathf.Sign(facingError) * Mathf.Min(4f * .55f, _profile.turnSpeed);
             _yawVelocity = Mathf.MoveTowards(_yawVelocity, targetYaw, _profile.turnAcceleration * Step);
-            if (Mathf.Abs(facingError) < .55f && speedSqBelow(_actualVelocity, .04f))
-                targetYaw = facingError * 60f;
             float delta = Mathf.Sign(facingError) * Mathf.Min(Mathf.Abs(facingError),
                 Mathf.Max(0f, Mathf.Sign(facingError) * _yawVelocity) * Step);
-            if (Mathf.Abs(facingError) < .55f) delta = Mathf.Clamp(targetYaw * Step, -.55f, .55f);
             _facing = Mathf.DeltaAngle(0, _facing + delta);
             Current.YawDelta += delta;
             Current.Yaw = _facing;
