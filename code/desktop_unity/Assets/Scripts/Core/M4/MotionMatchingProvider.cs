@@ -64,7 +64,7 @@ namespace FuXuanPet.Core.M4
 
     public enum LocomotionPhase { Moving, StopRequested, Braking, Aligning, Settled }
 
-    public sealed class MotionMatchingProvider : IActionChunkSource
+    public sealed class MotionMatchingProvider : IMotionBackend
     {
         private const float Step = 1f / MotionDatabase.Fps;
         private readonly MotionDatabase _data;
@@ -103,6 +103,12 @@ namespace FuXuanPet.Core.M4
         public ActionChunk Current { get; }
         public float Facing => _facing;
         public Vector3 Velocity => _actualVelocity;
+        private long _sampleSequence;
+        public MotionBodyState BodyState { get; private set; }
+        public BackendStatus Status => BackendStatus.Ready;
+        public MotionCapabilities Capabilities => MotionCapabilities.LinearVelocity |
+            MotionCapabilities.AngularVelocity | MotionCapabilities.Support |
+            MotionCapabilities.Phase | MotionCapabilities.PreciseStop;
         internal ControlToken Control => _control;
         public LocomotionPhase Phase => _stopRequested ? LocomotionPhase.StopRequested :
             _braking ? LocomotionPhase.Braking :
@@ -171,6 +177,7 @@ namespace FuXuanPet.Core.M4
 
         public void Seed(ActionChunk outgoing, float facing)
         {
+            BodyState = default;
             _facing = facing;
             _request = new LocomotionIntent(Vector3.zero, facing, _control.Epoch);
             _row = 0;
@@ -201,6 +208,7 @@ namespace FuXuanPet.Core.M4
             // A delayed observation must never re-authorize a rejected intent.
             if (token.Epoch <= _control.Epoch) return;
             _control = token;
+            BodyState = default;
             _braking |= _wishVelocity.sqrMagnitude > .003f;
             _stopRequested = _braking;
             _brakeDistanceX = null;
@@ -255,13 +263,26 @@ namespace FuXuanPet.Core.M4
             Current.Translation = Vector3.zero;
             Current.YawDelta = 0f;
             LastSearchTicks = 0;
-            if (!(deltaTime > 0f) || float.IsInfinity(deltaTime)) return;
+            if (!(deltaTime > 0f) || float.IsInfinity(deltaTime))
+            {
+                BodyState = default;
+                return;
+            }
             _remainder += Mathf.Clamp(deltaTime, 0, .10f);
+            int samples = 0;
             while (_remainder + 1e-6f >= Step)
             {
                 _remainder -= Step;
                 Tick();
+                samples++;
             }
+            if (samples == 0) return;
+            // Publish executed motion, not the requested speed or the yaw limiter.
+            // The host applies the root. Clip contacts do not measure stability.
+            BodyState = new MotionBodyState(MotionBodyState.Now, ++_sampleSequence, MotionSpace.Locomotion,
+                linearVelocity: _actualVelocity,
+                angularVelocity: Vector3.up * (Current.YawDelta * Mathf.Deg2Rad / (samples * Step)),
+                support: (MotionSupport)Current.FootContact, phase: Phase);
         }
 
         private void Tick()

@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace FuXuanPet.Core.M4
 {
-    internal sealed class NeuralActionChunkSource : IActionChunkSource, IDisposable
+    internal sealed class NeuralActionChunkSource : IMotionBackend, IDisposable
     {
         private const int PoseSize = 134, HistoryFrames = 8, FutureFrames = 16;
         private const float FrameSeconds = 1f / 30f;
@@ -74,6 +74,15 @@ namespace FuXuanPet.Core.M4
         public string Fault { get; private set; }
         public ActionChunk Current { get; } = new ActionChunk(Bones);
         public bool Settled => _fallback.Settled;
+        // Neural pose layers leave root motion and support with the matching source.
+        // Precise target conditioning is not part of the neural input contract.
+        public MotionCapabilities Capabilities => _fallback.Capabilities & ~MotionCapabilities.PreciseStop;
+        public LocomotionPhase Phase => _fallback.Phase;
+        private bool _seeded, _disposed;
+        public BackendStatus Status => _disposed ? BackendStatus.Disposed : Fault != null ? BackendStatus.Faulted :
+            _seeded ? BackendStatus.Ready : BackendStatus.Unseeded;
+        private MotionBodyState _bodyState;
+        public MotionBodyState BodyState => Status == BackendStatus.Ready ? _bodyState : default;
 
         private NeuralActionChunkSource(MotionMatchingProvider fallback, IntPtr model, bool headingFeedback,
             float[] dailyDefaults)
@@ -123,6 +132,8 @@ namespace FuXuanPet.Core.M4
 
         public void Seed(ActionChunk outgoing, float facing)
         {
+            if (_disposed) throw new ObjectDisposedException(nameof(NeuralActionChunkSource));
+            _bodyState = default;
             _fallback.Seed(outgoing, facing);
             _intent = new LocomotionIntent(Vector3.zero, facing, _control.Epoch);
             Invalidate();
@@ -137,10 +148,12 @@ namespace FuXuanPet.Core.M4
                 Current.Hips = outgoing.Hips;
             }
             FillHistory();
+            _seeded = true;
         }
 
         public bool Submit(LocomotionIntent intent)
         {
+            if (_disposed) return false;
             if (!_fallback.Submit(intent)) return false;
             if ((intent.Velocity - _intent.Velocity).sqrMagnitude > .025f ||
                 Mathf.Abs(Mathf.DeltaAngle(_intent.Facing, intent.Facing)) > 12f) Invalidate();
@@ -150,9 +163,11 @@ namespace FuXuanPet.Core.M4
 
         public void ObserveControl(ControlToken token)
         {
+            if (_disposed) return;
             _fallback.ObserveControl(token);
             token = _fallback.Control;
             if (token.Epoch == _control.Epoch) return;
+            _bodyState = default;
             _control = token;
             Current.ControlEpoch = token.Epoch;
             _intent = new LocomotionIntent(Vector3.zero, 0f, token.Epoch);
@@ -161,7 +176,9 @@ namespace FuXuanPet.Core.M4
 
         public void Advance(float deltaTime)
         {
+            if (_disposed) return;
             _fallback.Advance(deltaTime);
+            _bodyState = _fallback.BodyState;
             if (!(deltaTime > 0f) || float.IsInfinity(deltaTime))
             {
                 Current.Translation = Vector3.zero;
@@ -463,6 +480,7 @@ namespace FuXuanPet.Core.M4
 
         public void Dispose()
         {
+            _disposed = true;
             IntPtr model = _model;
             _model = IntPtr.Zero;
             if (model == IntPtr.Zero) return;

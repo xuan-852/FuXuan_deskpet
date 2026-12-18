@@ -18,6 +18,138 @@ public class MotionMatchingProviderTests
     [TearDown]
     public void TearDown() => Object.DestroyImmediate(_profile);
 
+    private sealed class FixedState : IMotionStateSource
+    {
+        public MotionBodyState BodyState { get; set; }
+    }
+
+    [Test]
+    public void MotionStateKeepsUnknownSeparateFromStationaryAndUnsupported()
+    {
+        var provider = new FixedState();
+        Assert.IsFalse(provider.BodyState.IsValid);
+        provider.BodyState = new MotionBodyState(10, 1, MotionSpace.Locomotion);
+        Assert.IsTrue(provider.BodyState.IsValid);
+        Assert.IsNull(provider.BodyState.RootPosition);
+        Assert.IsNull(provider.BodyState.Support);
+        Assert.IsNull(provider.BodyState.Stable);
+        Assert.IsNull(provider.BodyState.AngularVelocity);
+        Assert.IsNull(provider.BodyState.Phase);
+        Assert.IsNull(MotionBodyState.ReadLocomotionVelocity(provider, 10));
+        provider.BodyState = new MotionBodyState(10, 2, MotionSpace.Locomotion,
+            linearVelocity: Vector3.zero, support: MotionSupport.None, stable: false);
+        Assert.AreEqual(Vector3.zero, MotionBodyState.ReadLocomotionVelocity(provider, 10.01));
+        Assert.AreEqual(MotionSupport.None, provider.BodyState.Support);
+        Assert.AreEqual(false, provider.BodyState.Stable);
+        Assert.IsNull(MotionBodyState.ReadLocomotionVelocity(provider, 10.081));
+        Assert.IsNull(MotionBodyState.ReadLocomotionVelocity(provider, 9.99));
+        Assert.IsNull(MotionBodyState.ReadLocomotionVelocity(provider, double.NaN));
+        Assert.IsNull(MotionBodyState.ReadLocomotionVelocity(null, 10));
+        provider.BodyState = new MotionBodyState(10, 3, MotionSpace.Stage, linearVelocity: Vector3.right);
+        Assert.IsNull(MotionBodyState.ReadLocomotionVelocity(provider, 10));
+    }
+
+    [Test]
+    public void MotionStateRejectsNonFiniteOrUnframedSamples()
+    {
+        var invalid = new Vector3(float.NaN, 0f, float.PositiveInfinity);
+        Assert.IsFalse(new MotionBodyState(double.NaN, 1, MotionSpace.Stage).IsValid);
+        Assert.IsFalse(new MotionBodyState(1, 0, MotionSpace.Stage).IsValid);
+        Assert.IsFalse(new MotionBodyState(1, 1, MotionSpace.Unknown).IsValid);
+        Assert.IsFalse(new MotionBodyState(1, 1, MotionSpace.Stage, rootPosition: invalid).IsValid);
+        Assert.IsFalse(new MotionBodyState(1, 1, MotionSpace.Stage, linearVelocity: invalid).IsValid);
+        Assert.IsFalse(new MotionBodyState(1, 1, MotionSpace.Stage, angularVelocity: invalid).IsValid);
+        Assert.IsFalse(new MotionBodyState(1, 1, MotionSpace.Stage, support: (MotionSupport)8).IsValid);
+    }
+
+    [Test]
+    public void MatchingPublishesOnlyExecutedSamplesAndInvalidatesOnHandoff()
+    {
+        var provider = new MotionMatchingProvider(Fixture(), _profile);
+        IMotionBackend source = provider;
+        Assert.IsFalse(source.BodyState.IsValid);
+        source.Submit(new LocomotionIntent(Vector3.right * .36f, 36f, 0));
+        source.Advance(2 * Step);
+        var first = source.BodyState;
+        Assert.IsTrue(first.IsValid);
+        Assert.AreEqual(source.Phase, first.Phase);
+        Assert.AreEqual(provider.Velocity, first.LinearVelocity);
+        Assert.AreEqual(Vector3.zero, first.LinearVelocity, "Still turning before the first step");
+        Assert.AreEqual(source.Current.YawDelta * Mathf.Deg2Rad / (2 * Step),
+            first.AngularVelocity.Value.y, 1e-5f);
+        Assert.AreEqual((MotionSupport)source.Current.FootContact, first.Support);
+        Assert.IsNull(first.RootPosition);
+        Assert.IsNull(first.Stable);
+        source.Advance(Step * .25f);
+        Assert.AreEqual(first.Sequence, source.BodyState.Sequence);
+        Assert.AreEqual(first.Timestamp, source.BodyState.Timestamp);
+        source.Advance(Step);
+        Assert.Greater(source.BodyState.Sequence, first.Sequence);
+        source.Advance(float.NaN);
+        Assert.IsFalse(source.BodyState.IsValid);
+        source.Advance(Step);
+        var control = new BodyControl();
+        Assert.IsTrue(control.TryTakeControl(ControlAuthority.UserDirectCall));
+        source.ObserveControl(control.Current);
+        Assert.IsFalse(source.BodyState.IsValid);
+        source.Advance(Step);
+        Assert.IsTrue(source.BodyState.IsValid);
+        source.Seed(null, 0f);
+        Assert.IsFalse(source.BodyState.IsValid);
+    }
+
+    [Test]
+    public void ClothVelocityFollowsActiveBackendAcrossNeuralHandoff()
+    {
+        var prefab = Resources.Load<GameObject>(Model3DRenderer.OfficialPrefabResourceName);
+        if (prefab == null)
+            prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(Model3DRenderer.OfficialPrefabEditorPath);
+        var model = Object.Instantiate(prefab);
+        var matching = new MotionMatchingProvider(Fixture(), _profile);
+        var type = typeof(MotionMatchingProvider).Assembly.GetType("FuXuanPet.Core.M4.NeuralActionChunkSource", true);
+        const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var neural = (IMotionBackend)Activator.CreateInstance(type, fields, null,
+            new object[] { matching, IntPtr.Zero, false, null }, null);
+        try
+        {
+            var bridge = new ActionChunkBridge(model.GetComponentInChildren<Animator>(true),
+                Resources.Load<FuXuanPet.Core.M1.CharacterRigProfile>("M1/CharacterRigProfile"), _profile);
+            var stage = new FuXuanPet.Core.M3.DesktopStageSpace(1000, 0f, 1f, 100, true);
+            Assert.AreEqual(BackendStatus.Unseeded, neural.Status);
+            Assert.IsTrue((matching.Capabilities & MotionCapabilities.PreciseStop) != 0);
+            Assert.AreEqual(MotionCapabilities.None, neural.Capabilities & MotionCapabilities.PreciseStop);
+            foreach (IMotionBackend next in new IMotionBackend[] { matching, neural, matching })
+            {
+                bridge.SwitchTo(next, 0f);
+                Assert.AreEqual(BackendStatus.Ready, next.Status);
+                Assert.IsFalse(next.BodyState.IsValid);
+                // Hold prediction pending. No native model is loaded by this EditMode test.
+                if (next == neural)
+                {
+                    var pending = new System.Threading.Tasks.TaskCompletionSource<(float[], float[], long)>();
+                    type.GetField("_job", fields).SetValue(neural, pending.Task);
+                    type.GetField("_started", fields).SetValue(neural, System.Diagnostics.Stopwatch.GetTimestamp());
+                }
+                var source = bridge.Source;
+                Assert.IsTrue(source.Submit(new LocomotionIntent(Vector3.left * .36f, 0f, 0)));
+                source.Advance(5 * Step);
+                var speed = MotionBodyState.ReadLocomotionVelocity(source as IMotionStateSource, MotionBodyState.Now);
+                Assert.AreEqual(matching.Velocity, speed);
+                var sample = new ClothStageMotion(stage, 500, false, 0, speed.Value, _profile.settledSpeed);
+                Assert.IsTrue(sample.Walking);
+                Assert.AreEqual(-matching.Velocity.x, ClothStageMotion.Measure(Vector2.zero, Step, sample).x);
+            }
+        }
+        finally
+        {
+            ((IDisposable)neural).Dispose();
+            Object.DestroyImmediate(model);
+        }
+        Assert.AreEqual(BackendStatus.Disposed, neural.Status);
+        Assert.IsFalse(neural.BodyState.IsValid);
+        Assert.IsFalse(neural.Submit(new LocomotionIntent(Vector3.zero, 0f, 0)));
+    }
+
     [Test]
     public void CancelAcknowledgesThenBrakesLocallyBeforeSettling()
     {

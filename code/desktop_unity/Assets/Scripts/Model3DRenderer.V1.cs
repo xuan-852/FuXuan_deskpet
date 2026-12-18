@@ -267,7 +267,9 @@ public partial class Model3DRenderer
         var stage = StageSpace;
         int? goal = !audition && sign != 0 ? (int?)_brainGoal : null;
         float? targetOffsetX = null;
-        if (goal.HasValue && source == _matchingSource)
+        var backend = source as IMotionBackend;
+        if (goal.HasValue && backend != null && backend.Status == BackendStatus.Ready &&
+            (backend.Capabilities & MotionCapabilities.PreciseStop) != 0)
         {
             int target = HasPeekIntent && stage.CrossDepth > 0 ? stage.CrossClamp(goal.Value)
                 : stage.InsideClamp(goal.Value, StageSafeClearance);
@@ -288,15 +290,16 @@ public partial class Model3DRenderer
         int delta = Mathf.RoundToInt(_brainPixelRemainder);
         _brainPixelRemainder -= delta;
         int x = stage.LimitWalk(center, center + delta, goal, out bool arrived, HasPeekIntent, StageSafeClearance);
+        var rootVelocity = MotionBodyState.ReadLocomotionVelocity(source as IMotionStateSource, MotionBodyState.Now);
+        if (rootVelocity.HasValue)
+            _clothStageMotion = new ClothStageMotion(stage, x, HasPeekIntent, StageSafeClearance,
+                rootVelocity.Value, _brainProfile.settledSpeed);
         if (arrived && targetOffsetX.HasValue)
         {
             // Rounding can touch the final pixel before the last deceleration sample.
-            arrived = _matchingSource.Velocity.sqrMagnitude <= 1e-8f;
+            arrived = rootVelocity.HasValue && rootVelocity.Value.sqrMagnitude <= 1e-8f;
             if (arrived) _brainPixelRemainder = 0f;
         }
-        if (source is MotionMatchingProvider matching)
-            _clothStageMotion = new ClothStageMotion(stage, x, HasPeekIntent, StageSafeClearance,
-                matching.Velocity, _brainProfile.settledSpeed);
         // The overlay moves in camera space. Keep planted feet stationary by rebasing
         // against the desktop displacement we actually applied, including a boundary stop.
         _brain.RebaseSupports(Vector3.left * ((x - center) / ppm));
