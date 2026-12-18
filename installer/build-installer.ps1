@@ -187,6 +187,8 @@ if ($Test) {
         @("DesktopPet.exe", "$testDir\DesktopPet.exe"),
         @("version.txt", "$testDir\version.txt"),
         @("bridge", "$testDir\bridge\openclaw_bridge.js"),
+        @("bridge authority", "$testDir\bridge\phase2-authority.mjs"),
+        @("bridge storage", "$testDir\bridge\bridge-storage.mjs"),
         @("bridge node", "$testDir\bridge\node\node.exe"),
         @("scripts\office", "$testDir\scripts\office\ppt_gen.py"),
         @("scripts\knowledge", "$testDir\scripts\knowledge\pdf_extract.py"),

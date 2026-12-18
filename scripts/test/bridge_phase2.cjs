@@ -23,6 +23,7 @@ async function run() {
     const bridgePath = path.join(temporary, 'openclaw_bridge.mjs');
     fs.copyFileSync(path.join(root, 'code/desktop_unity/openclaw_bridge.js'), bridgePath);
     fs.copyFileSync(path.join(root, 'code/desktop_unity/phase2-authority.mjs'), path.join(temporary, 'phase2-authority.mjs'));
+    fs.copyFileSync(path.join(root, 'code/desktop_unity/bridge-storage.mjs'), path.join(temporary, 'bridge-storage.mjs'));
     const dataRoot = path.join(temporary, 'data');
     const gateway = path.join(temporary, 'gateway');
     fs.mkdirSync(dataRoot);
@@ -127,6 +128,12 @@ async function run() {
         // A corrupt local store is not malformed input from the caller. Do not overwrite it.
         const memoryFile = path.join(dataRoot, 'pet_memory.json');
         const saved = fs.readFileSync(memoryFile);
+        const invalid = await fetch(url + '/v1/runtime/memory', {
+            method: 'PUT', headers: { 'content-type': 'application/json', 'x-bridge-token': token },
+            body: '{"revision":',
+        });
+        assert.equal(invalid.status, 400);
+        assert.deepEqual(fs.readFileSync(memoryFile), saved);
         const corrupt = '{"entries":[{"summary":"synthetic-private-marker"';
         fs.writeFileSync(memoryFile, corrupt);
         try {

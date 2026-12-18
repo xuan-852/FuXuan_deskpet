@@ -109,6 +109,7 @@ Copy-Tree $BuildDir $OutDir
 Write-Host "`n── 桥接层 ──"
 Copy-Tree (Join-Path $ProjectDir "openclaw_bridge.js") (Join-Path $OutDir "bridge")
 Copy-Tree (Join-Path $ProjectDir "phase2-authority.mjs") (Join-Path $OutDir "bridge")
+Copy-Tree (Join-Path $ProjectDir "bridge-storage.mjs") (Join-Path $OutDir "bridge")
 foreach ($asset in @("index.html", "app.js", "ambient.js", "launch_app.ps1", "assets", "styles")) {
     Copy-Tree (Join-Path $RootDir "frontend\$asset") (Join-Path $OutDir "frontend")
 }

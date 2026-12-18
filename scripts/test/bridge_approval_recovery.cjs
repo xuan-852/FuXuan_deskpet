@@ -13,14 +13,17 @@
 
 const assert = require('assert');
 const { spawn } = require('child_process');
+const { once } = require('node:events');
+const { randomUUID } = require('node:crypto');
+const net = require('node:net');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const BRIDGE_SOURCE = path.join(ROOT, 'code', 'desktop_unity', 'openclaw_bridge.js');
-const TOKEN = 'bridge-approval-test-token';
-const GATEWAY_TOKEN = 'gateway-approval-test-token';
+const TOKEN = randomUUID();
+const GATEWAY_TOKEN = randomUUID();
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -121,7 +124,12 @@ async function startBridge(mode) {
     fs.writeFileSync(path.join(bridgeDir, 'package.json'), JSON.stringify({ type: 'module' }));
     fs.copyFileSync(BRIDGE_SOURCE, bridgePath);
     fs.copyFileSync(path.join(path.dirname(BRIDGE_SOURCE), 'phase2-authority.mjs'), path.join(bridgeDir, 'phase2-authority.mjs'));
-    const port = 19000 + Math.floor(Math.random() * 1000);
+    fs.copyFileSync(path.join(path.dirname(BRIDGE_SOURCE), 'bridge-storage.mjs'), path.join(bridgeDir, 'bridge-storage.mjs'));
+    const probe = net.createServer();
+    probe.listen(0, '127.0.0.1');
+    await once(probe, 'listening');
+    const port = probe.address().port;
+    await new Promise(resolve => probe.close(resolve));
     const child = spawn(process.execPath, [bridgePath], {
         cwd: ROOT,
         env: {
@@ -148,9 +156,19 @@ async function startBridge(mode) {
         });
         return { child, port, tempRoot, getOutput: () => output };
     } catch (error) {
-        child.kill();
-        throw new Error(`${error.message}\n${output}`);
+        await stopBridge({ child, tempRoot });
+        throw error;
     }
+}
+
+async function stopBridge(bridge) {
+    const { child, tempRoot } = bridge;
+    if (child.exitCode === null && child.signalCode === null) {
+        const closed = once(child, 'close');
+        child.kill();
+        await closed;
+    }
+    fs.rmSync(tempRoot, { recursive: true, force: true, maxRetries: 3 });
 }
 
 async function waitForPending(port) {
@@ -181,8 +199,7 @@ async function runFailureAndRetryCase() {
             return !result.body.pendingApproval;
         });
     } finally {
-        bridge.child.kill();
-        fs.rmSync(bridge.tempRoot, { recursive: true, force: true });
+        await stopBridge(bridge);
     }
 }
 
@@ -201,8 +218,7 @@ async function runConcurrentCase() {
             return !result.body.pendingApproval;
         });
     } finally {
-        bridge.child.kill();
-        fs.rmSync(bridge.tempRoot, { recursive: true, force: true });
+        await stopBridge(bridge);
     }
 }
 

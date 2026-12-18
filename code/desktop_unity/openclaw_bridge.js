@@ -458,7 +458,7 @@ function buildTaskPrompt(taskText, mode, maxSteps) {
     return `【桌面助手·任务模式】请使用你拥有的工具（浏览器/搜索/定时/文件/命令等）完成以下任务。涉及系统命令、文件写操作、浏览器提交等敏感操作前先向用户说明。完成后用中文简洁总结结果：\n\n${budgetRule}\n\n${heartbeatRule}\n\n${taskText}`;
 }
 
-function startTask(taskText, mode, timeoutMs, maxSteps, epoch) {
+function startTask(taskText, mode, timeoutMs, maxSteps, epoch, recordTask) {
     const id = randomUUID();
     // ★ 并行化：每个任务使用独立 sessionKey（agent:main:task-<id>）。
     //   → 任务与任务、任务与 /search 主会话之间完全并行（Gateway 真并行已实测）；
@@ -484,6 +484,7 @@ function startTask(taskText, mode, timeoutMs, maxSteps, epoch) {
         createdAt: Date.now(),
     };
     taskStore.set(id, entry);
+    recordTask(entry);
 
     // 后台执行（per-session 锁：任务用自己的 sessionKey，与其他任务/主会话并行，
     // 同一任务内自动排队；取消后不再启动）
@@ -508,6 +509,7 @@ function startTask(taskText, mode, timeoutMs, maxSteps, epoch) {
         } finally {
             // ★ 任务终止（done/error/cancelled）时清理挂起审批，防止悬挂
             entry.pendingApproval = null;
+            recordTask(entry);
         }
     })();
 
@@ -1172,7 +1174,10 @@ function checkMissingExternalRefs(tex, baseDir) {
 
 // ─── HTTP Server ─────────────────────────────────────────────────────────────
 function startHttpServer() {
-    const phase2 = createAuthority({ dataRoot: resolveAuthorityDataRoot(), readBody: readRequestBody, taskStore, cancelTask });
+    // Never probe or fall back to a production directory for an explicitly isolated SQLite root.
+    const dataRoot = process.env.FU_XUAN_STORAGE === 'sqlite'
+        ? (process.env.FU_XUAN_DATA || '') : resolveAuthorityDataRoot();
+    const phase2 = createAuthority({ dataRoot, readBody: readRequestBody, taskStore, cancelTask });
     const server = createServer(async (req, res) => {
         let u;
         try { u = new URL(req.url, `http://127.0.0.1:${BRIDGE_PORT}`); }
@@ -1303,7 +1308,7 @@ function startHttpServer() {
                         res.end(JSON.stringify({ success: false, error: 'P0 grab owns control' }));
                         return;
                     }
-                    const entry = startTask(task, body.mode || 'agent', timeoutMs, maxSteps, epoch);
+                    const entry = startTask(task, body.mode || 'agent', timeoutMs, maxSteps, epoch, phase2.recordTask);
                     console.log(`[Bridge] Task ${entry.id} queued (mode=${entry.mode}, timeout=${entry.timeoutMs}ms, maxSteps=${entry.maxSteps}): "${sanitizeLogText(task, 80)}"`);
                     res.writeHead(200, { 'Content-Type': 'application/json' });
                     res.end(JSON.stringify({ success: true, task_id: entry.id, status: entry.status }));
@@ -1931,6 +1936,7 @@ function startHttpServer() {
     server.requestTimeout = 30_000;
     server.headersTimeout = 10_000;
     server.keepAliveTimeout = 5_000;
+    server.once('close', phase2.close);
     server.listen(BRIDGE_PORT, '127.0.0.1', () => {
         console.log(`[Bridge] HTTP server on http://127.0.0.1:${BRIDGE_PORT}`);
     });

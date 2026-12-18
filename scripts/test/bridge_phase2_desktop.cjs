@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
+const sqlite = process.argv.includes('--sqlite');
 const captureViews = process.argv.includes('--capture-views');
 const { once } = require('node:events');
 const { spawn } = require('node:child_process');
@@ -119,7 +120,7 @@ async function main() {
     }));
     // Copy only source/static assets. The live service, desktop and user memory are not used.
     fs.writeFileSync(path.join(bridgeDir, 'package.json'), '{"type":"module"}');
-    for (const name of ['openclaw_bridge.js', 'phase2-authority.mjs'])
+    for (const name of ['openclaw_bridge.js', 'phase2-authority.mjs', 'bridge-storage.mjs'])
         fs.copyFileSync(path.join(root, 'code/desktop_unity', name), path.join(bridgeDir, name));
     fs.mkdirSync(path.join(stage, 'frontend'));
     for (const name of ['index.html', 'app.js', 'ambient.js', 'styles', 'assets'])
@@ -172,6 +173,10 @@ async function main() {
         localApiUrl: 'http://127.0.0.1:' + modelPort + '/v1', localModel: 'synthetic-local', chatLocalModel: 'synthetic-local',
     }));
     const baseEnv = { ...process.env, BRIDGE_TOKEN: bridgeToken, FU_XUAN_DATA: data };
+    Object.assign(baseEnv, {
+        FU_XUAN_STORAGE: sqlite ? 'sqlite' : 'json', FU_XUAN_HISTORY: sqlite ? '1' : '0',
+        FU_XUAN_PROFILE_ID: 'isolated', FU_XUAN_CHARACTER_ID: 'fuxuan',
+    });
     delete baseEnv.WEBVIEW2_USER_DATA_FOLDER;
     delete baseEnv.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS;
 
@@ -300,6 +305,12 @@ async function main() {
             lifecycle.push('native close/reopen with session restored');
 
             await js('document.getElementById("composer-input").value=' + JSON.stringify(draft));
+            let pending;
+            if (sqlite) {
+                pending = await call('POST', '/task', { task: '合成待审批任务，隔离重启' });
+                assert(pending.success);
+                await until(() => js('document.getElementById("tool-approval").open'), 'pending before restart');
+            }
             await stop(bridge);
             await until(() => js('document.getElementById("bridge-label").textContent === "未连接" && document.getElementById("btn-send").disabled'), 'bridge offline');
             await js('document.getElementById("composer-input").dispatchEvent(new KeyboardEvent("keydown", {key:"Enter"}))');
@@ -308,22 +319,34 @@ async function main() {
             await until(online, 'reconnected SSE with live Unity');
             const restored = await call('GET', '/v1/session');
             assert.notEqual(restored.instanceId, state.instanceId);
-            assert.equal(restored.turns.length, 0);
             const saved = (await call('GET', '/v1/memory')).entries.filter(e => e.id === 'synthetic_memory');
             assert.equal(saved.length, 1, 'restart must retain a single durable entry');
             assert.equal(saved[0].summary, '仅修改合成长期记忆');
             lifecycle.push('edited durable memory survives Bridge restart');
+            assert.equal(restored.activeId, null);
+            assert.deepEqual(restored.turns.map(t => t.id), sqlite ? [complete.id] : []);
+            if (sqlite) {
+                const history = (await call('GET', '/v1/tasks')).tasks;
+                assert(history.some(t => t.id === task.task_id && t.historical && t.status === 'cancelled'));
+                const lost = history.find(t => t.id === pending.task_id);
+                assert(lost?.historical && lost.status === 'error' && !lost.pendingApproval);
+                assert.match(lost.error, /结果未知/);
+                assert.equal((await call('GET', '/v1/approvals')).approvals.length, 0);
+                await until(() => js('!document.getElementById("tool-approval").open && document.getElementById("task-cards").textContent.includes("结果未知")'), 'no stale approval or replay');
+                assert(!history.some(t => ['running', 'queued'].includes(t.status)));
+                lifecycle.push('SQLite completed turn, cancelled task and memory restored without approvals');
+            }
             assert.equal(await js('document.getElementById("composer-input").value'), draft);
-            assert.equal(await js('document.getElementById("chat-messages").textContent.includes("请点点头")'), false);
+            assert.equal(await js('document.getElementById("chat-messages").textContent.includes("请点点头")'), sqlite);
             await submit('请点点头');
-            await until(async () => (await call('GET', '/v1/session')).turns.some(t => t.status === 'completed' && t.text === '请点点头'), 'new turn after bridge restart');
+            await until(async () => (await call('GET', '/v1/session')).turns.some(t => t.id !== complete.id && t.status === 'completed' && t.text === '请点点头'), 'new turn after bridge restart');
             lifecycle.push('Bridge restart, draft retained, no replay, new reply');
 
             await stop(unity);
             await until(() => js('document.getElementById("bridge-label").textContent === "等待桌宠" && document.getElementById("btn-send").disabled'), 'idle Unity lease expired');
             await submit(draft);
             assert.equal(await js('document.getElementById("composer-input").value'), draft);
-            assert.equal((await call('GET', '/v1/session')).turns.length, 1);
+            assert.equal((await call('GET', '/v1/session')).turns.length, sqlite ? 2 : 1);
             lifecycle.push('Unity offline, send suspended');
 
             await stop(restarted);
@@ -343,6 +366,7 @@ async function main() {
             verified: [verifyEngineInEdge ? 'Edge frontend engine' : 'real WebView2 shell',
                 'real DesktopPet runtime', 'authenticated SSE', 'completed user turn',
                 'cross-client interruption', 'synthetic task progress and approval', 'durable memory edit', ...lifecycle],
+            storage: sqlite ? 'sqlite' : 'json', node: process.version,
             hostSHA256: createHash('sha256').update(fs.readFileSync(host)).digest("hex"),
             completedTurn: complete.id, interruptedTurn: slow.id, task: task.task_id, syntheticInferenceRequests: countedInference,
         }, null, 2));

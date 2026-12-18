@@ -180,3 +180,33 @@ node scripts/test/bridge_phase2_desktop.cjs Build/DesktopPet.exe $hostExe "$run\
 
 - 12 月 13 日 03:32:58 实测原生 WebView2 发布包与 Windows `Build/DesktopPet.exe`（文件时间 12 月 7 日 01:45:55，隔离数据）通过对话、打断、审批拒绝、记忆编辑、关窗重开、重启 Bridge、保留草稿且不重发、重新发起对话、空闲 Unity 离线和 Bridge 缺席时原生回退。03:33 单独验证未开调试端口时 SSE 返回 200。测试宿主 SHA256 为 `9987287b3d6466d820c4f0d010aa3b27ae5c4adf3f077cfd3c64a6cc5f0bb71b`。
 - 开发目录 `frontend/host/bin/Release` 直接启动仍出现 `0x8000FFFF`，同一二进制在 E 盘隔离发布目录通过。未确定具体权限或路径原因，未切换日用入口。未对在用 PM2 服务、真实模型回复或生产记忆做验收。
+
+## 2026-12-13 后端 P0 审计与隔离验收
+
+### 状态归属及重启行为
+
+| 状态 | 原有路径 | SQLite 试用模式 |
+|---|---|---|
+| 会话 | `phase2-authority.mjs` 内存数组最多 60 轮，进程退出后丢失 | 显式开启历史后只恢复最近 60 个已完成且从未标敏感的问答。新进程使用新的 instanceId 和控制状态 |
+| 任务 | `openclaw_bridge.js` 的 taskStore 负责实时执行 | 开启历史后仅记录编号、时间与状态。历史卡片由 `GET /v1/tasks` 合并，最多展示 20 条。实时 `/task/{id}` 保持当前进程语义 |
+| 审批与控制 | 实时审批、租约、ControlEpoch、任务等待者 | 均不复用。原有审批审计仍独立记录，历史卡片不能调用旧审批 |
+| 长期记忆 | Unity 启动读取 pet_memory.json，连接模式下 Bridge 负责版本化更改 | `bridge-storage.mjs` 管理单写 SQLite 与兼容 JSON，接口继续使用 SHA-256 revision 和冲突 409 |
+| 桌面感知 | 单份内存快照，500 UTF-8 字节上限、5 秒失效 | 不写入 SQLite。热路径继续使用内存 |
+
+### 配置
+
+默认仍为 JSON。试用时只对隔离 Bridge 进程设置以下环境变量，Unity 同时指向同一专属数据根。每个用户和角色组合使用独立目录。
+
+- `FU_XUAN_STORAGE=sqlite`，`FU_XUAN_DATA` 为已存在的绝对目录。SQLite 模式不搜索旧目录。
+- `FU_XUAN_PROFILE_ID` 和 `FU_XUAN_CHARACTER_ID` 使用 1～64 位小写英文字母、数字、下划线或连字符。首次打开绑定组合摘要，身份不匹配、旧版配置误入数据库目录、第二个进程争用同库均会拒绝启动。目录是隔离单位，摘要仅防止误配，无法代替系统账号权限或加密。
+- `FU_XUAN_HISTORY=1` 单独开启问答和任务状态的持久化。未开启时不载入、也不追加这两类历史，已存历史仍保留。此开关不关闭其他记忆和日志。敏感标识来自运行端，两端未标注的文本没有额外脱敏保证。数据库和 JSON 均为本地明文。
+
+### 可复现验证
+
+在配置了 MANIFEST.json 的 scratch 目录内设置 TEMP、TMP 和独立数据目录。使用随包 Node 运行 `scripts/test/bridge_storage.cjs`（`--test`）、`scripts/test/bridge_phase2.cjs` 与 `scripts/test/bridge_approval_recovery.cjs`。后两项分别在 JSON 与 SQLite 环境下执行。原生三端使用上节的独立发布包命令，追加 `--sqlite`，并给每次运行独立验收目录。
+
+2026-12-19 00:23:02–00:23:35 第 8B 单集成复验。随包签名 Node 22.22.3 通过语法检查、8 组存储测试及 JSON、SQLite 两种模式的 Phase 2 和审批恢复回归。传入错误 JSON 返回 400，运行时本地记忆文件损坏时读写均返回 503 且原文件不变。启动前破坏 SQLite 元数据会阻止启动，数据库原记录和 JSON 镜像均保留。此次未切换生产存储，未复跑 WebView2。
+
+2026-12-13 本机签名有效的随包 Node 22.22.3（内置 SQLite 3.51.3，node:sqlite 提示实验性）通过 7 组存储测试和两模式通信、审批回归。两套独立数据目录的角色实例并行写入并反序重开后，长期条目和问答各自隔离。系统 Node 24.16.0 也通过 7 组存储测试。原生 WebView2 独立发布包（03:44:34 构建）与 Build/DesktopPet.exe（12 月 7 日 01:45:55）在隔离目录使用合成 Gateway 与推理，SQLite 03:51:09、JSON 03:51:33 分别通过。待审批时强制重启 Bridge，SQLite 模式显示任务结果未知、旧审批消失，恢复已完成对话并可发起新对话。两种模式均保留草稿、不会自动重发。
+
+安装脚本已加入存储模块，已做脚本解析与依赖清单检查。完整安装器、用户真实数据迁移、日用 PM2 服务及生产 Unity 的记忆写回未验收。测试模式下 Unity 不会启动生产 BridgeMemorySync。

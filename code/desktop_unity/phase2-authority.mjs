@@ -1,12 +1,12 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { openStorage, memoryStore, turnLimit } from './bridge-storage.mjs';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const snapshotFields = ['apertureMode', 'foregroundApp', 'visibleWindows', 'taskbarRect',
     'inputRhythm', 'radarHotspots', 'focusRoiSummary'];
 const snapshotLifetime = 5000;
 const turnLifetime = 180_000;
-const turnLimit = 60;
 const maxReply = 24000;
 const controlRequests = {
     grab: 0, grab_released: 0, emergency_stop: 0, privacy_revoked: 0,
@@ -59,55 +59,18 @@ export function decodeSnapshot(raw) {
     return value;
 }
 
-function emptyMemory() {
-    return { entries: [], coreFacts: [], conversationSummary: '', conversationSummaryAt: '',
-        lastReflectionIndex: 0, lastReflectionAt: '', lastReflectionId: '' };
-}
-
-function memoryStore(dataRoot) {
-    const path = join(dataRoot, 'pet_memory.json');
-    function read() {
-        let source;
-        if (existsSync(path)) {
-            source = readFileSync(path, 'utf8');
-        } else {
-            source = JSON.stringify(emptyMemory());
-        }
-        const revision = createHash('sha256').update(source).digest('hex');
-        let data;
-        try {
-            data = JSON.parse(source.replace(/^\uFEFF/, ''));
-        } catch (error) {
-            if (!(error instanceof SyntaxError)) throw error;
-            throw new HttpError(503, 'Memory store has an invalid format');
-        }
-        demand(isObject(data) && Array.isArray(data.entries), 503, 'Memory store has an invalid format');
-        return { data, revision };
-    }
-    function write(data) {
-        mkdirSync(dataRoot, { recursive: true });
-        const temporary = path + '.' + randomUUID() + '.tmp';
-        try {
-            writeFileSync(temporary, JSON.stringify(data, null, 2), { flag: 'wx' });
-            renameSync(temporary, path);
-        } finally {
-            rmSync(temporary, { force: true });
-        }
-        return read();
-    }
-    return { read, write };
-}
-
 function send(res, status, value) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff' });
     res.end(JSON.stringify({ success: status < 400, ...value }));
 }
 
-export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now = Date.now }) {
+export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now = Date.now, storageEnv = process.env }) {
     const instanceId = randomUUID();
-    const memory = memoryStore(dataRoot);
-    const turns = [];
+    const store = openStorage(dataRoot, memoryStore(dataRoot), storageEnv);
+    const memory = store.memory;
+    const turns = store.history?.turns ?? [];
+    const previousTasks = store.history?.tasks ?? [];
     const listeners = new Set();
     const nativeApprovals = new Map();
     let control = { epoch: 0, priority: 4, reason: 'ready', origin: 'bridge' };
@@ -155,6 +118,10 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
         const turn = active;
         active = null;
         turn.status = status;
+        if (status === 'completed' && !turn.sensitive) {
+            try { store.history?.complete(turn); }
+            catch { console.error('[Phase 2] Could not persist completed turn'); }
+        }
         for (const approval of nativeApprovals.values()) {
             if (approval.turnId !== turn.id || approval.status !== 'pending') continue;
             approval.status = 'cancelled';
@@ -308,8 +275,10 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
             return;
         }
 
-        if (path === '/v1/tasks' && method === 'GET')
-            return send(res, 200, { tasks: [...taskStore.values()].slice(-20).reverse().map(taskView) });
+        if (path === '/v1/tasks' && method === 'GET') {
+            const live = [...taskStore.values()].slice(-20).map(taskView);
+            return send(res, 200, { tasks: previousTasks.concat(live).slice(-20).reverse() });
+        }
 
         if (path === '/v1/approvals' && method === 'GET') {
             const local = [...nativeApprovals.values()].filter(entry => entry.status === 'pending');
@@ -355,8 +324,8 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
             const { revision } = memory.read();
             demand(body.revision === revision, 409, 'Memory revision conflict');
             demand(isObject(body.data) && Array.isArray(body.data.entries) && body.data.entries.length <= 100 &&
-                Array.isArray(body.data.coreFacts), 400, 'Invalid memory data');
-            return send(res, 200, memory.write(body.data));
+                body.data.entries.every(isObject) && Array.isArray(body.data.coreFacts), 400, 'Invalid memory data');
+            return send(res, 200, memory.write(body.data, revision));
         }
 
         const memoryId = /^\/v1\/memory\/([a-zA-Z0-9_-]{1,80})$/.exec(path)?.[1];
@@ -372,7 +341,7 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
                     400, 'Invalid memory summary');
                 data.entries[index].summary = body.summary.trim();
             }
-            return send(res, 200, { revision: memory.write(data).revision });
+            return send(res, 200, { revision: memory.write(data, revision).revision });
         }
 
         return send(res, 404, { error: 'Unknown v1 route. Use /v1/world-state, /v1/control, /v1/session, /v1/runtime, /v1/events, /v1/tasks, /v1/memory or /v1/approvals.' });
@@ -385,6 +354,11 @@ export function createAuthority({ dataRoot, readBody, taskStore, cancelTask, now
     timer.unref();
 
     return {
+        close() { clearInterval(timer); store.close?.(); },
+        recordTask(entry) {
+            try { store.history?.task(entry); }
+            catch { console.error('[Phase 2] Could not persist task status'); }
+        },
         taskEpoch() { return grabUntil <= now() ? control.epoch : null; },
         async handle(req, res, url) {
             try { await route(req, res, url); }

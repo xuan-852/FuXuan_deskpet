@@ -170,3 +170,22 @@ SendRequestCoroutine → CheckReflection (L518)
 - `node scripts/test/runtime_smoke.cjs --verbose`：通过全部 UI/外置窗口链路，零 `NullReferenceException`，生产记忆 mtime 未变化；
 - `@@view:memory` 已纳入隔离运行时冒烟链路，实际打开/返回记忆页通过；
 - `MemoryGovernanceTests.cs` 已导入并参与 Editor 测试程序集编译；本轮 `build.ps1 -Quick` 与完整构建通过，Tuanjie 的命令行测试报告仍可能复用旧 `test_results.xml`，因此不把旧的 114/114 计作本轮新增用例结果；运行时隔离冒烟已通过且生产记忆零污染。
+
+## 2026-12-13 长期记忆迁移与回滚
+
+Unity 的 PetMemory 会先读本地 JSON。具备连接条件的正式 Player 再通过 BridgeMemorySync 获取版本并合并变更。SQLite 试用保留该文件，Bridge 为在线写方。角色卡、偏好、人格、知识库和技能进度尚未迁移。
+
+- 数据库 `bridge.sqlite` 版本 1。identity 绑定用户与角色。memory_state 保存文档元数据、当前版本和待投影的前一版本。memories 按顺序保存每条原始对象，并提供 entry_id、tier 生成列，兼容尚无 ID 的条目和未知字段。
+- 首次导入保留 JSON 字节和 BOM。在线变更先提交数据库事务，再通过同目录临时文件替换 JSON。中断后若 JSON 仍为前一版本则重建，若已是新版本则校验并确认。遇到其他版本、损坏文件或未知数据库结构时拒绝自动覆盖，先保全两份数据再核对。
+- 历史库只处理有明确保存许可的已完成问答和任务状态。删除长期记忆条目不等同于删除历史对话、日志或备份。
+
+### 离线工具
+
+关闭对应数据目录的写入方后运行。使用安装包自带 Node。以下变量为既有输入目录及两个尚不存在的本地输出目录，父目录须已存在。复制前先保留原始目录。迁移仅针对 `pet_memory.json`，不得将输出目录当作完整用户数据备份。
+
+```powershell
+& $node scripts/maintenance/bridge_memory_copy.mjs import $legacyDir $newDir $profileId $characterId
+& $node scripts/maintenance/bridge_memory_copy.mjs rollback $newDir $rollbackDir $profileId $characterId
+```
+
+导入只接受 JSON 源。回滚以只读方式检查数据库身份、版本和镜像一致性，有未完成投影时先以原配置恢复。工具拒绝覆盖已有目录，失败时不要启用未完成的副本。合成数据已验证往返字节一致、角色不匹配拒绝、账号配置不复制。启用条件与范围见[后端审计](bridge-communication.md#2026-12-13-后端-p0-审计与隔离验收)。

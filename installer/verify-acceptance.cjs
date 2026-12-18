@@ -83,6 +83,8 @@ async function main() {
     const exe = path.join(installDir, 'DesktopPet.exe');
     const files = [['DesktopPet.exe', exe], ['version.txt', path.join(installDir, 'version.txt')],
         ['bridge', path.join(installDir, 'bridge', 'openclaw_bridge.js')],
+        ['Bridge authority', path.join(installDir, 'bridge', 'phase2-authority.mjs')],
+        ['Bridge SQLite adapter', path.join(installDir, 'bridge', 'bridge-storage.mjs')],
         ['node 运行时', path.join(installDir, 'bridge', 'node', 'node.exe')],
         ['组件脚本', path.join(installDir, 'extras', 'components', 'install-service.cmd')]];
     for (const [n, p] of files) check(`安装产物 ${n}`, fs.existsSync(p), p);

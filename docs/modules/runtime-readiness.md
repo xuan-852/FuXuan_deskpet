@@ -99,3 +99,9 @@ The data root must be temporary and contain `.test_mode`; production memory and 
 
 - `DesktopPet` 的 `SafePrefs*`、`MarkCleanExit` 与 `_suspend_time` 读取、`ExternalChatWindow.SavePos`/`GetSavedPos` 以及 `VisualHeartbeat.Update` 在 `DataPathConfig.IsTestMode` 为真时跳过全局 `PlayerPrefs` 读写与桌面截屏；`DesktopPet.BeginShutdown` 改为无条件调用 `ExternalChatWindow.Shutdown()`，避免窗口线程创建后尚未完成原生窗口初始化时漏掉关闭。
 - 新增 `StartupShutdownIsolationTests`（6 项全过），并在 `scripts/test/smoke/runtime_smoke.cjs` 新增 `--startup-only` 与生产文件 `mtimeMs` 零污染校验；`Build/DesktopPet_Data/Managed/Assembly-CSharp.dll` 刷新后，`.\build.ps1 -Quick`、EditMode 测试 404 项（400 通过 / 0 失败 / 4 既定跳过）及 `node scripts/test/smoke/runtime_smoke.cjs --startup-only --verbose` 均通过。
+
+## 2026-12-13 Bridge 进程恢复
+
+SQLite 历史开关开启后，重启仅恢复可展示的历史。原运行中的任务记录为中断，任务卡提示“结果未知”。外部执行器可能已经产生效果，恢复进程不会自动重试。请核实结果后再决定是否重新交办。新进程不继承活动轮、审批、运行时租约和控制权；迟到回复不能完成新轮。
+
+原生窗口重新连接时保留本地草稿，用户主动发送后才创建新轮次。JSON 默认模式仍使用进程内会话。详细验证与限制见[后端审计](bridge-communication.md#2026-12-13-后端-p0-审计与隔离验收)。
