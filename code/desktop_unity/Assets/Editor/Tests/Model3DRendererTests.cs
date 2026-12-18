@@ -21,6 +21,113 @@ public class Model3DRendererTests
         if (_host != null) UnityEngine.Object.DestroyImmediate(_host);
     }
 
+    private Transform CreateTestStrand(bool grounded, out FuXuanSpringBone spring)
+    {
+        _instance = new GameObject("initial-support-test");
+        var strand = new GameObject("馬尾_test").transform;
+        strand.SetParent(_instance.transform, false);
+        strand.localPosition = Vector3.up;
+        var end = new GameObject("tip").transform;
+        end.SetParent(strand, false);
+        end.localPosition = Vector3.down * .025f;
+        spring = _instance.AddComponent<FuXuanSpringBone>();
+        spring.windStrength = 0f;
+        spring.IsGrounded = grounded;
+        spring.Initialize(_instance);
+        spring.Step(1f / 60f);
+        return end;
+    }
+
+    [TestCase(30)]
+    [TestCase(60)]
+    public void InitialLandingFollowsAttachmentAndResumesInertia(int hz)
+    {
+        var end = CreateTestStrand(false, out var spring);
+        float dt = 1f / hz;
+        for (int i = 0; i < 6; ++i)
+        {
+            spring.IsGrounded = i >= 2;
+            end.parent.localPosition += Vector3.right * .002f;
+            spring.AddExternalImpulse(Vector3.left * .42f);
+            spring.Step(dt);
+            Assert.AreEqual(end.parent.position.x, end.position.x, 1e-6f);
+        }
+        spring.Step(dt);
+        spring.IsGrounded = false;
+        spring.AddExternalImpulse(Vector3.left * .35f);
+        spring.Step(dt);
+        Assert.Less(end.position.x, end.parent.position.x);
+    }
+
+    [TestCase(true, true, 1)]
+    [TestCase(false, true, 35)]
+    [TestCase(false, false, 245)]
+    public void InitialLandingCannotMuteSustainedMotion(bool startGrounded, bool land, int frames)
+    {
+        var end = CreateTestStrand(startGrounded, out var spring);
+        spring.IsGrounded = land;
+        for (int i = 0; i < frames; ++i)
+        {
+            spring.AddExternalImpulse(Vector3.right * .35f);
+            spring.Step(1f / 60f);
+        }
+        Assert.Greater(end.position.x, end.parent.position.x);
+    }
+
+    [Test]
+    public void InitialLandingKeepsOfficialSleevesAndSkirtIndependent()
+    {
+        _instance = UnityEngine.Object.Instantiate(LoadOfficialPrefabOrIgnore());
+        var control = UnityEngine.Object.Instantiate(_instance);
+        try
+        {
+            FuXuanSpringBone Prepare(GameObject model, bool grounded)
+            {
+                model.AddComponent<FuXuanProceduralMotion>().Initialize(model);
+                var spring = model.AddComponent<FuXuanSpringBone>();
+                spring.Initialize(model);
+                Assert.IsTrue(spring.HasOfficialPhysicsSpec);
+                // The first step only binds the pose. Grounded starts skip tail warm-up.
+                spring.IsGrounded = grounded;
+                spring.Step(1f / 60f);
+                return spring;
+            }
+
+            var warm = Prepare(_instance, false);
+            var live = Prepare(control, true);
+            var a = _instance.GetComponentsInChildren<Transform>(true);
+            var b = control.GetComponentsInChildren<Transform>(true);
+            Assert.AreEqual(a.Length, b.Length);
+            Assert.IsTrue(Array.Exists(a, tr => tr.name.StartsWith("袖_", StringComparison.Ordinal)));
+            Assert.IsTrue(Array.Exists(a, tr => tr.name.StartsWith("裙_", StringComparison.Ordinal)));
+            float clothDelta = 0f, tailDelta = 0f;
+            for (int f = 0; f < 60; ++f)
+            {
+                warm.IsGrounded = live.IsGrounded = f >= 15;
+                Vector3 kick = f < 15 ? Vector3.right * .42f : f < 24 ? Vector3.left * .42f : Vector3.zero;
+                warm.AddExternalImpulse(kick);
+                live.AddExternalImpulse(kick);
+                warm.Step(1f / 60f);
+                live.Step(1f / 60f);
+                for (int i = 0; i < a.Length; ++i)
+                {
+                    string name = a[i].name;
+                    float delta = Vector3.Distance(a[i].position, b[i].position);
+                    if (name.StartsWith("馬尾_", StringComparison.Ordinal))
+                        tailDelta = Mathf.Max(tailDelta, delta);
+                    if (name.Contains("袖") || name.Contains("裙"))
+                        clothDelta = Mathf.Max(clothDelta, delta);
+                }
+            }
+            Assert.Greater(tailDelta, .001f);
+            Assert.Less(clothDelta, 1e-5f);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(control);
+        }
+    }
+
     private static GameObject LoadOfficialPrefabOrIgnore()
     {
         GameObject prefab = Resources.Load<GameObject>(Model3DRenderer.OfficialPrefabResourceName);

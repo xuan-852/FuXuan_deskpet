@@ -145,6 +145,9 @@ public class FuXuanSpringBone : MonoBehaviour
     private bool TuneTail(ChainNode node) => _turnWeight > 0 && node.ChainDepth >= TurnTuning.tailDepth &&
         (node.Category == "ribbon" || node.Category == "twintail" || node.Category == "hair");
     private bool _warmedUp;
+    private enum TailInput { Live, LoadingInAir, Landing }
+    private TailInput _tailInput;
+    private float _tailWarmupTime;
 
     public float ImportedMotionWeight { get; set; }
     public bool IsWalking { private get; set; }
@@ -550,6 +553,28 @@ public class FuXuanSpringBone : MonoBehaviour
         Step(Time.deltaTime);
     }
 
+    // A model spawned in midair has no previous inertial frame. Follow the
+    // moving attachment through first support and the screen filter's decay.
+    // Bound both phases so a drag or continuous input cannot latch this mode.
+    private bool WarmStartingTwintails(float dt, Vector3 impulse)
+    {
+        if (_tailInput == TailInput.Live) return false;
+        _tailWarmupTime += dt;
+        if (_tailInput == TailInput.LoadingInAir)
+        {
+            if (IsGrounded)
+            {
+                _tailInput = TailInput.Landing;
+                _tailWarmupTime = 0f;
+            }
+            else if (_tailWarmupTime >= 4f)
+                _tailInput = TailInput.Live;
+        }
+        else if (!IsGrounded || IsWalking || impulse.sqrMagnitude < 1e-6f || _tailWarmupTime >= .5f)
+            _tailInput = TailInput.Live;
+        return _tailInput != TailInput.Live;
+    }
+
     public void Step(float rawDt)
     {
         if (_modelRoot == null || _nodes.Count == 0 || rawDt <= 0.0001f) return;
@@ -557,6 +582,8 @@ public class FuXuanSpringBone : MonoBehaviour
         if (!_warmedUp)
         {
             InitializeDressedPose();
+            _tailInput = IsGrounded ? TailInput.Live : TailInput.LoadingInAir;
+            _tailWarmupTime = 0f;
             _warmedUp = true;
             _externalScreenImpulse = Vector3.zero;
             return;
@@ -579,6 +606,7 @@ public class FuXuanSpringBone : MonoBehaviour
         float breezeScale = useRichAnimePhysics ? (1f - 0.82f * imported) : 1f;
         Vector3 breeze = _modelRoot.right * (breezeWave * windStrength * follow * breezeScale);
         Vector3 impulse = Vector3.ClampMagnitude(_externalScreenImpulse, 0.65f) * follow;
+        bool warmStartingTails = WarmStartingTwintails(dt, impulse);
         _externalScreenImpulse = Vector3.zero;
 
         // Keep integration near 120 Hz at lower frame rates, with a bounded catch-up cost.
@@ -610,11 +638,14 @@ public class FuXuanSpringBone : MonoBehaviour
                 Vector3 restTip = anchor + restDirection * node.SegmentLength;
                 Vector3 anchorDelta = anchor - node.AnchorWorld;
                 node.AnchorWorld = anchor;
+                bool followAnchor = warmStartingTails && node.Category == "twintail";
                 if (anchorDelta.sqrMagnitude > 0.04f)
                 {
                     node.CurTipWorld = restTip;
                     node.VelocityWorld = Vector3.zero;
                 }
+                else if (followAnchor)
+                    node.CurTipWorld += anchorDelta;
                 else
                 {
                     // 发丝稳重弹跳，裙摆/宽袖/飘带保留整片流畅离心滞后（收束过激横向飞甩，兼顾动感与织物连续性）
@@ -651,7 +682,7 @@ public class FuXuanSpringBone : MonoBehaviour
                 }
 
                 float lengthResponse = Mathf.Min(1f, node.SegmentLength / 0.09f);
-                if (step == 0)
+                if (step == 0 && !followAnchor)
                     node.VelocityWorld += impulse * lengthResponse;
 
                 float damping;
