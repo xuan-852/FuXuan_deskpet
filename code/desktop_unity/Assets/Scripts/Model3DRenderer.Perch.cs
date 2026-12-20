@@ -11,7 +11,7 @@ public partial class Model3DRenderer
     private CompanionActivity? _perchReview;
     private int? _perchDestination;
     private double _perchDepartureAt;
-    private bool _perchTravelling, _perchOwnsAutonomy, _perchNovelty, _priorDirectorAutonomy, _perchProbeFraming;
+    private bool _perchTravelling, _perchOwnsAutonomy, _priorDirectorAutonomy, _perchProbeFraming;
 
     private void UpdateCompanionAutonomy()
     {
@@ -51,7 +51,8 @@ public partial class Model3DRenderer
         float dt = Mathf.Min(.1f, Time.deltaTime);
         int destination = SuggestedPerchDestination(world);
         CompanionDrives memoryBias = BuildRtosDriveBias();
-        var context = new CompanionContext(flow, user, _perchNovelty, Mathf.Abs(destination - StageCenter) >= StageSafeClearance,
+        bool observedNovelty = ConsumeAmbientDwell(world);
+        var context = new CompanionContext(flow, user, observedNovelty, Mathf.Abs(destination - StageCenter) >= StageSafeClearance,
             !_perchDestination.HasValue || (_perchTravelling && !_stageGoalX.HasValue), NightWeight(DateTime.Now.Hour), memoryBias);
 
         if (autonomous && !_perchOwnsAutonomy)
@@ -66,10 +67,9 @@ public partial class Model3DRenderer
         }
 
         CompanionActivity wanted = _perchReview ?? _companionUtility.Tick(dt, context);
-        bool accent = (_perchNovelty || _perceptionStimulusPulse > 0.65f) && _motion.MaintainsPosture && !user &&
+        bool accent = (observedNovelty || _perceptionStimulusPulse > 0.65f) && _motion.MaintainsPosture && !user &&
             _companionUtility.Expression(Time.realtimeSinceStartupAsDouble, flow, maySpeak: false,
                 _perchExpressionRandom.NextDouble()) == CompanionExpression.Accent;
-        _perchNovelty = false;
 
         if ((_perchTravelling || _perchDestination.HasValue) && (flow || user || wanted != CompanionActivity.Relocate))
             EndCompanionRelocation();

@@ -19,6 +19,57 @@ public partial class Model3DRenderer
 
     internal float PerceptionStimulusPulse => _perceptionStimulusPulse;
 
+    private GazeDwell _ambientDwell;
+    private int _ambientAimFrame = -1;
+    private long _ambientAimEpoch;
+    private Vector2 _ambientAim;
+    private BodyPoseCommit _ambientPoseOwner;
+
+    private void BeginAmbientDwell(bool ambient)
+    {
+        if (_ambientPoseOwner != null) _ambientPoseOwner.PoseCommitted -= ObserveAmbientPose;
+        _ambientDwell = default;
+        _ambientAimFrame = -1;
+        _ambientPoseOwner = ambient ? _bodyPoseCommit : null;
+        if (_ambientPoseOwner == null) return;
+        _ambientAimEpoch = _screenAttention.CurrentControl.Epoch;
+        _ambientPoseOwner.PoseCommitted += ObserveAmbientPose;
+    }
+
+    private bool AmbientStillOwned() => _ambientObserving && _screenAttention != null &&
+        _screenAttention.Observing && _screenAttention.CurrentControl.Epoch == _ambientAimEpoch &&
+        _screenAttention.CurrentControl.Authority == FuXuanPet.Core.M0.ControlAuthority.Autonomous &&
+        _pet != null && _pet.onGround && !_pet.isDragging && !_pet.isPaused && !_desktopGrab &&
+        !DialogueOwnsAttention && _overlayOwnerActive;
+
+    private void ObserveAmbientPose(IPoseSource owner)
+    {
+        if (!AmbientStillOwned()) { BeginAmbientDwell(false); return; }
+        if (_ambientAimFrame != Time.frameCount || owner != _motion || _lookAtController == null ||
+            !_lookAtController.isActiveAndEnabled || !_lookAtController.HasExternalTarget ||
+            _lookAtController.BenchmarkEyeOwned)
+        {
+            _ambientDwell = default;
+            return;
+        }
+        _ambientDwell.Commit(Time.realtimeSinceStartupAsDouble, _ambientAim,
+            _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg,
+            _screenAttention.Mode != FuXuanPet.Core.M0.ObservationMode.Glance);
+    }
+
+    private bool ConsumeAmbientDwell(WorldStateSnapshot state)
+    {
+        if (_ambientPoseOwner == null) return false;
+        if (!AmbientStillOwned() || !CanObserveNonRadar(state))
+        {
+            BeginAmbientDwell(false);
+            return false;
+        }
+        if (!_ambientDwell.TryConsume(Time.realtimeSinceStartupAsDouble)) return false;
+        BeginAmbientDwell(false);
+        return true;
+    }
+
     private void PollDesktopPerception()
     {
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
@@ -136,7 +187,6 @@ public partial class Model3DRenderer
             {
                 _lastForegroundSignature = sig;
                 _nextWindowNoticeAt = now + 4.5;
-                _perchNovelty = true;
                 DesktopRect win = state.VisibleWindows[0].Stage;
                 if (win.Width > 0 && win.Height > 0)
                 {
@@ -210,12 +260,14 @@ public partial class Model3DRenderer
     {
         if (!_ambientObserving) return;
         _ambientObserving = false;
+        BeginAmbientDwell(false);
         _screenAttention.Cancel(Time.realtimeSinceStartupAsDouble, reason);
         _motion?.SetGaze(null, true);
     }
 
     private void StopDesktopPerception()
     {
+        BeginAmbientDwell(false);
         RevokeAmbientPerception();
         _desktopPerception?.Dispose();
         _desktopPerception = null;

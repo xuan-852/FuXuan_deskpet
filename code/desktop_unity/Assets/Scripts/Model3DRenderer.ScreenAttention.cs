@@ -141,7 +141,7 @@ public partial class Model3DRenderer
                 {
                     _stageObservationX = hit.Pixel.x;
                     _ambientObserving = ambient;
-                    _perchNovelty = ambient;
+                    BeginAmbientDwell(ambient);
                     _focusStagePoint = hit.Pixel;
                 }
             }
@@ -168,7 +168,9 @@ public partial class Model3DRenderer
         float remainingYaw = Mathf.DeltaAngle(yaw, worldYaw);
         float pitch = -Mathf.Atan2(toward.y, horizontal.magnitude) * Mathf.Rad2Deg;
         var gaze = new Vector2(Mathf.Clamp(-remainingYaw / 28f, -1f, 1f), Mathf.Clamp(pitch / 29f, -1f, 1f));
-        _motion?.SetGaze(ClampBoundaryGaze(gaze), _screenAttention.Mode != ObservationMode.Glance);
+        _ambientAim = ClampBoundaryGaze(gaze);
+        _ambientAimFrame = _bodyPoseCommit != null && !_bodyPoseCommit.PresentingSeed ? Time.frameCount : -1;
+        _motion?.SetGaze(_ambientAim, _screenAttention.Mode != ObservationMode.Glance);
         if (!_screenAttention.PinsFeet || now - _screenAttention.ObservationStartedAt < screenPerceptionProfile.turnDelaySeconds)
             return 0f;
 
