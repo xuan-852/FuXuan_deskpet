@@ -60,6 +60,7 @@ docs/
 
 | 文档 | 定位 |
 | --- | --- |
+| [M22 目标与验收](decisions/2026-12-20-m22.html) · [首轮实机记录](evidence/m22-integration.md) | 全身控制交接、RTOS 观察反馈、研究播放器与日用分批合入范围 |
 | [`decisions/2026-12-10-embodied-physical-life-vision.md`](decisions/2026-12-10-embodied-physical-life-vision.md) | 具身桌面生命体长期愿景（物理身体、生理稳态与自主成长） |
 | [`decisions/2026-12-05-physiology-inspired-motion-architecture.md`](decisions/2026-12-05-physiology-inspired-motion-architecture.md) | 符玄 3D 生理启发式控制架构与 RTOS 四级循环 |
 | [`decisions/2026-12-03-embodied-perception-autonomy-and-tri-tier-convergence.md`](decisions/2026-12-03-embodied-perception-autonomy-and-tri-tier-convergence.md) | 桌面感知、自主栖息与三端权威收敛 ADR |

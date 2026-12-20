@@ -47,6 +47,12 @@ flowchart LR
 
 代码入口：[人格](../../code/desktop_unity/Assets/Scripts/Live2DFramework/ActionAgent/PersonalityManager.cs)、[情绪](../../code/desktop_unity/Assets/Scripts/Live2DFramework/ActionAgent/EmotionState.cs)、[桌面消费](../../code/desktop_unity/Assets/Scripts/Model3DRenderer.Perception.cs)、[自治接线](../../code/desktop_unity/Assets/Scripts/Model3DRenderer.Perch.cs)、[帧调度](../../code/desktop_unity/Assets/Scripts/Model3DRenderer.cs)。[RTOS 回归证据](../evidence/rtos-curation-v3-admission-20261204.md)覆盖衰减、时钟、姿态与隐私门控。Windows Player 专用的 4 Hz 消费分支仍需单独运行时取证。
 
+### M22 首轮已验证的控制与反馈（2026-12-20）
+
+- 地面控制。落地、暂停恢复也会调用 `DesktopPet.StartNextGroundTask`。已有地面控制者或尚在暂停时不重新抽取随机任务。松手后仅清理空闲或停留状态残余的拖动速度，保留明确的行走任务。
+- 环境观察。`ScreenAttention` 提供本帧方向，`BodyPoseCommit.PoseCommitted` 后才采样。快速一瞥只要求眼睛对齐，其余还要求头部跟随。`GazeDwell` 至少收集三个有效样本、跨度至少 100 毫秒，相邻间隔和消费前末样本年龄均不超过 120 毫秒。换目标、控制代次变化或失去权限会作废，消费前复核观察授权与当前控制权。
+- `UpdateCompanionAutonomy` 将一次有效停留交给 `CompanionContext`。这里的反馈只说明姿态曾对准目标。物体识别、手部接触与长时记忆仍需独立证据。研究播放器的行程重估与日用主线分开验收，见[首轮记录](../evidence/m22-integration.md)。
+
 ## 3. 传感器与反馈
 
 | 信号 | 已有来源 | 小脑闭环仍需接入的状态 |

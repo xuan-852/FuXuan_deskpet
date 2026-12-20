@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>M22 · 全身接入与验收</title>
+<style>
+body{margin:0;background:#faf7f2;color:#2c2433;font:15px/1.8 "Microsoft YaHei UI",sans-serif;--sub:#71687b;--accent:#5c3d7a;--paper:white;--line:#e6ddd0;--gold:#ad8744;--serif:STSong,serif}
+main{width:92%;margin:auto;padding:28px 0}
+</style>
+<style id="m22-style">
+#m22{max-width:1060px;margin:auto;font-size:15px;line-height:1.8;overflow-wrap:anywhere}
+#m22 h1,#m22 h2{font-family:var(--serif);line-height:1.35;margin:10px 0 14px}
+#m22 h1{font-size:clamp(25px,3vw,37px)}
+#m22 h2{font-size:22px;margin-top:32px}
+#m22 .m22-top{color:var(--accent);letter-spacing:.09em;font-size:13px;font-weight:bold}
+#m22 p{margin:6px 0 12px;max-width:56em}
+#m22 .m22-box{border:1px solid var(--line);border-left:4px solid var(--gold);padding:16px 22px;margin:24px 0;background:var(--paper);border-radius:4px 14px 14px 4px}
+#m22 strong,#m22 b{color:var(--accent)}
+#m22 .m22-box p:last-child{margin-bottom:0}
+#m22 .m22-step{display:grid;grid-template-columns:72px 160px 1fr;align-items:start;gap:5px 12px;padding:15px 0;border-top:1px solid var(--line)}
+#m22 .m22-step span{font:600 14px/1.9 Consolas,monospace;color:var(--sub)}
+#m22 .m22-step p{margin:0}
+#m22 small{color:var(--sub);font-size:13px}
+#m22 details{padding:14px 0;border-top:1px solid var(--line)}
+#m22 summary{cursor:pointer;color:var(--accent);font-weight:600}
+#m22 li{margin-bottom:9px}
+@media(max-width:700px){#m22 .m22-step{grid-template-columns:63px 1fr}#m22 .m22-step p{grid-column:1/-1}#m22 .m22-box{padding:12px}}
+</style>
+</head>
+<body><main>
+<section id="m22" aria-label="M22 接入与验收">
+<div class="m22-top">M22　 /　春节日用候选　 ·　 2026 年 12 月 20 日</div>
+<h1>被你抱走以后，她还记得刚才在做什么吗？</h1>
+<p>把 M21 的全身表现接进日常桌宠。即使关掉星星，她也能有自己的事。用户随时可以打断她，放手后身体先站稳，她再根据眼前情况决定继续、换个办法或放弃。</p>
+<div class="m22-box">
+<strong>首轮结果　·　两项基础能力已进入本地 main</strong>
+<p>日用版保留 M4。落地和暂停恢复时尊重已有移动目的。只有实际提交的头眼连续对齐，且目标和控制权仍然有效，RTOS 才把一次环境观察计为完成。正式安装目录未替换。</p>
+<p>全身接入仍在研究分支。关掉星星后，一次自主换位在中途被暂停。她站稳并重新判断环境后，沿原方向继续走。手指、表情、跨角色和公开分发仍待验。</p>
+</div>
+<div id="m22-recordings" hidden></div>
+<h2>本轮实机与反例</h2>
+<div class="m22-step"><span>01</span><b>停下后别自己走</b><p>旧版暂停两秒，恢复时又抽中一段行走，前后相差 800 像素。修复后同组复测的暂停前后均为 106 像素。拖动方向也不再自动变成行走指令。</p></div>
+<div class="m22-step"><span>02</span><b>保留未走完的路</b><p>无星长测约第 104 秒自主起步。暂停时记录剩余 0.750 米。重新站稳后约 5 秒，确认仍适合移动才续走。拖放、目标过期或用户取消会撤销旧目的。光标接近需要新证据。</p></div>
+<div class="m22-step"><span>03</span><b>消除接管时的回摆</b><p>同一种子的两次长测，接回身体后首秒的水平位置范围从 23 缩到 4 像素，最大绝对偏航角从 66.4° 降到 7.3°。两次暂停时步态不同，仍有残余位移。该指标不代表脚底接触。</p></div>
+<div class="m22-step"><span>04</span><b>确认看到的结果</b><p>实机中记录到对星体的注视姿态完成，好奇心从 0.272 变为 0.069。它证明头眼输出进入状态更新。看懂桌面、辨认物体或确认手部接触需要各自的证据。</p></div>
+<p><small>2026-12-20 · 研究版 330d77d7，普通版 7d425921。录像还原透明窗提交层，打断由测试入口注入，气泡为本地预设。原生键鼠、真实对话和第二台机器仍未验收。</small></p>
+<h2>五批交付与通过条件</h2>
+<div class="m22-step"><span>M22.0</span><b>运行时独立</b><p>隔离环境冷启动可复现，普通构建不依赖实验脚本。模型缺失、推理失败或超时能退回 M4，退出无残留。记录包大小、启动时间、CPU 与内存。</p></div>
+<div class="m22-step"><span>M22.1</span><b>全身控制交接</b><p>站立、行走、伸手分别遇到呼唤、取消、暂停和拖放。可用的本地响应在 100 毫秒内开始，旧代次的结果不得抢回身体。落地后可重新接管，无双重驱动、跳姿、滑步或永久退回 M4。</p></div>
+<div class="m22-step"><span>M22.2</span><b>RTOS 与身体</b><p>持续记录目的、进度、对象态度和实际结果。对照看见、没看见、被打断。分别保留、移走或取消目标，验证重估与放弃。离线、无星星、无输入时允许安静。感知遵循授权，主动通道没有工具权。</p></div>
+<div class="m22-step"><span>M22.3</span><b>同一意图的表演</b><p>对照试探、投入、厌倦三种态度。注视、手指、表情、全身与衣装协调，由 BodyPoseCommit 统一提交。两类移动并行动作，双角色共用控制。原尺寸静音盲评报告人数与样本，主要意图识别率暂定至少 80%。</p></div>
+<div class="m22-step"><span>M22.4</span><b>日用与分发</b><p>复跑互动 30 分钟和安静 20 分钟。检查帧间跳变、落脚、右袖和资源占用。验证原生键鼠、真实对话、换角、第二台干净机器与分发授权。逐批检查普通构建、EditMode 和回退，未过关部分留在研究线。</p></div>
+<h2>怎样知道真的通过了</h2>
+<details open><summary>每批都要保留证据</summary><p>分别写明代码提交、隔离播放器、正式程序、离线分析和原生操作的版本与时间。配连续实机录像、失败时刻、实际姿态来源和下一次复测条件。模拟输入单列。缺少证据就保持待验。</p></details>
+<details><summary>M21 的对照基线与已知问题</summary><p>第 14 版隔离播放器于 12 月 20 日 08:43:48 构建。互动与安静组相邻提交间隔变化超过 15 毫秒分别为 17/53,283 与 9/37,002。脚骨 250 毫秒最大位移 11.323 与 13.860 毫米。交线次数不能直接判定右袖露洞。正式程序基线为 12 月 19 日 01:01:30，均为 UTC+8。</p></details>
+<details><summary>本轮保留的边界</summary><p>空间先给出位置、裁切和可见性。坐、靠、攀爬的承重与泛化仍需单验。大模型按需推理不阻塞身体。没有按角色或物体编排动作时间表，例子只提供实验条件。</p></details>
+<small>原始设计见「架构演进」。后续保留失败与变更依据，只有经过验证的独立能力才能进入日用主线。</small>
+</section>
+</main></body></html>
