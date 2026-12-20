@@ -879,9 +879,7 @@ public class DesktopPet : MonoBehaviour
         }
 
         // 地面状态机更新
-        if (onGround && !isPaused && !_actionMovementLocked &&
-            !(ActiveStageRenderer?.HoldStageGroundTasks ?? false) &&
-            !(ActiveStageRenderer?.HoldsDesktopGroundIntent ?? false))
+        if (onGround && !isPaused && !_actionMovementLocked && !GroundIntentOwned)
         {
             UpdateGroundTask();
         }
@@ -1129,6 +1127,15 @@ public class DesktopPet : MonoBehaviour
         }
     }
 
+    private bool GroundIntentOwned
+    {
+        get
+        {
+            var stage = ActiveStageRenderer;
+            return stage != null && (stage.HoldStageGroundTasks || stage.HoldsDesktopGroundIntent);
+        }
+    }
+
     public void StartNextGroundTask()
     {
         if (_actionMovementLocked)
@@ -1136,6 +1143,16 @@ public class DesktopPet : MonoBehaviour
             petVx = 0;
             currentTask = GroundTask.StopTime;
             _taskEndTime = 0f;
+            return;
+        }
+        // Landing and Resume reach here outside the normal Update gate.
+        // A random walk would displace the current owner's destination.
+        if (isPaused || GroundIntentOwned)
+        {
+            // DragHandler also uses petVx as a facing hint. It is not a
+            // walk command once the user lets go. Preserve explicit travel.
+            if (!isDragging && (currentTask == GroundTask.None || currentTask == GroundTask.StopTime))
+                petVx = 0;
             return;
         }
         StartGroundTask(PickNextGroundTask());
