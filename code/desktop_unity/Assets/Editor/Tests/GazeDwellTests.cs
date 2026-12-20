@@ -1,4 +1,7 @@
-﻿using FuXuanPet.Core.M2;
+﻿using System.Reflection;
+using FuXuanPet.Core.M0;
+using FuXuanPet.Core.Perception;
+using FuXuanPet.Core.M2;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -60,5 +63,63 @@ public sealed class GazeDwellTests
         Assert.IsFalse(dwell.TryConsume(.31));
         Sample(.36); Sample(.41);
         Assert.IsFalse(dwell.TryConsume(.6));
+    }
+
+    [TestCase("valid", true)]
+    [TestCase("offered-only", false)]
+    [TestCase("preempted", false)]
+    [TestCase("dragged", false)]
+    [TestCase("privacy", false)]
+    [TestCase("typing", false)]
+    [TestCase("retargeted", false)]
+    public void RendererChecksAuthorityAndContextAgainAtConsumption(string change, bool allowed)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var host = new GameObject("ambient receipt");
+        host.SetActive(false);
+        var profile = ScriptableObject.CreateInstance<ScreenPerceptionProfile>();
+        try
+        {
+            var renderer = host.AddComponent<Model3DRenderer>();
+            var pet = host.AddComponent<DesktopPet>();
+            var type = typeof(Model3DRenderer);
+            void Set(string name, object value) => type.GetField(name, flags).SetValue(renderer, value);
+            void Begin() => type.GetMethod("BeginAmbientDwell", flags).Invoke(renderer, new object[] { true });
+
+            pet.onGround = true;
+            Set("_pet", pet);
+            Set("_overlayOwnerActive", true);
+            Set("_bodyPoseCommit", host.AddComponent<BodyPoseCommit>());
+            var attention = new ScreenAttention(profile, _ => { }, 2);
+            double now = Time.realtimeSinceStartupAsDouble;
+            var hit = new ScreenHotspot(new Vector2(50, 30), .8f, now, now + 2);
+            Assert.IsTrue(attention.Offer(hit, new StagePoint(Vector3.forward, 1), 1, now,
+                Vector2.zero, Vector2.zero, 0, ambient: true));
+            Set("_screenAttention", attention);
+            Set("_ambientObserving", true);
+            Begin();
+            if (change != "offered-only")
+            {
+                Sample(now - .11); Sample(now - .055); Sample(now);
+                Set("_ambientDwell", dwell);
+            }
+            if (change == "retargeted") Begin();
+            if (change == "preempted") attention.Call(now, "test");
+            if (change == "dragged") pet.isDragging = true;
+            var geometry = new DesktopGeometry(new DesktopRect(0, 0, 1920, 1080), 1920, 1080);
+            var world = new WorldStateSnapshot(System.DateTime.UtcNow, change == "privacy",
+                ApertureMode.Companion, null, System.Array.Empty<VisibleDesktopWindow>(), default,
+                new InputRhythm(100, 200, 0, 0, change == "typing" ? 2 : 0, false, false),
+                System.Array.Empty<RadarHotspot>(), geometry, false);
+            bool Consume() => (bool)type.GetMethod("ConsumeAmbientDwell", flags)
+                .Invoke(renderer, new object[] { world });
+            Assert.AreEqual(allowed, Consume());
+            Assert.IsFalse(Consume());
+        }
+        finally
+        {
+            Object.DestroyImmediate(host);
+            Object.DestroyImmediate(profile);
+        }
     }
 }
