@@ -8,7 +8,7 @@ namespace FuXuanPet.Core.M4
     // significant change, not velocity. Zero strength means no event.
     public struct LifeWindowPulse
     {
-        public float X, Y, DX, DY, Strength;
+        public float X, Y, DX, DY, Strength, Width, Height;
         public bool Gone, Appeared;
     }
 
@@ -131,12 +131,30 @@ namespace FuXuanPet.Core.M4
             return winner;
         }
 
+        // An absence of change is not an absence of the rectangle. Require a
+        // matching current coarse box; a larger window underneath is no match.
+        internal bool Contains(float x, float y, float w, float h)
+        {
+            if (!stage.Valid || !(w>0 && h>0)) return false;
+            for (int i=0;i<previousCount;i++)
+            {
+                var a=previous[i];
+                if (Math.Abs(.5f*(a.Left+a.Right)-x*stage.StageWidth)<.6f &&
+                    Math.Abs(.5f*(a.Top+a.Bottom)-y*stage.StageHeight)<.6f &&
+                    Math.Abs(a.Width-w*stage.StageWidth)<1.1f &&
+                    Math.Abs(a.Height-h*stage.StageHeight)<1.1f) return true;
+            }
+            return false;
+        }
+
         LifeWindowPulse At(DesktopRect rect, float strength, float dx = 0, float dy = 0) => new LifeWindowPulse
         {
             X = .5f * (rect.Left + rect.Right) / stage.StageWidth,
             Y = .5f * (rect.Top + rect.Bottom) / stage.StageHeight,
             DX = dx / stage.StageWidth,
             DY = dy / stage.StageHeight,
+            Width = rect.Width/(float)stage.StageWidth,
+            Height = rect.Height/(float)stage.StageHeight,
             Strength = strength
         };
     }

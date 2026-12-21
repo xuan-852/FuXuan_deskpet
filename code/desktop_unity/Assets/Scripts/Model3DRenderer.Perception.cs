@@ -178,7 +178,11 @@ public partial class Model3DRenderer
         if (state == null) return false;
 
         // 1号前台窗口切换跃迁（无需按 F7 也能自然看一眼新切出的窗口）
-        if (state.ForegroundApp.HasValue)
+        bool dailyWindows=false;
+#if UNITY_EDITOR || FX_DAILY
+        dailyWindows=_desktopLook!=null && M17Active;
+#endif
+        if (!dailyWindows && state.ForegroundApp.HasValue)
         {
             string sig = $"{state.ForegroundApp.Value.Process}|{state.ForegroundApp.Value.Title}";
             if (_lastForegroundSignature != null && sig != _lastForegroundSignature &&
@@ -232,6 +236,10 @@ public partial class Model3DRenderer
         _desktopPerception?.RevokeFocusRoi();
         if (!_ambientOptIn) return;
         _ambientOptIn = false;
+#if UNITY_EDITOR || FX_DAILY
+        if (_desktopAmbient && (_desktopHit.HasValue || _desktopLook?.Visual==true))
+            ClearDesktopLook();
+#endif
         BridgeRuntime.Instance?.Control("privacy_revoked");
         _desktopPerception?.SetViewport(Screen.width, Screen.height, false);
         CancelAmbientObservation("local radar authorization revoked");

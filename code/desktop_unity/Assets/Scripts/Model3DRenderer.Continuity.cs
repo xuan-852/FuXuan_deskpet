@@ -28,14 +28,14 @@ public partial class Model3DRenderer
         }
 
         bool sameAttention = c.SharesAttention(p) || (p.Carrying && c.Occupied && p.Look==M18Focus.Hand);
-        bool free = (p.Reach<=0 || p.Carrying) && (p.Look==M18Focus.None || sameAttention) &&
+        bool free = !ViewingDesktop && (p.Reach<=0 || p.Carrying) && (p.Look==M18Focus.None || sameAttention) &&
             p.Step==0 && p.Turn==0 &&
             !_life.Pending && !_life.Active && !_lifeWing.Flying && !_vigil.Active && !_repose.Active &&
             !(_observer?.Engaged ?? _inquiry.Handling);
         // Count new evidence only. A smile still fading from another
         // activity cannot validate this one.
         float ease = Mathf.Max(_lifeEase,_observer?.Ease ?? _inquiry.Relief);
-        float doubt = Mathf.Max(_observer?.Doubt ?? _inquiry.Doubt,_m19?.Concern ?? 0);
+        float doubt = Mathf.Max(_observer?.Doubt ?? Mathf.Max(_inquiry.Doubt,_desktopLook?.Doubt ?? 0),_m19?.Concern ?? 0);
         if (c.Measuring && !c.Occupied)
         {
             if (ease>_priorEase+.01f) _verified=Mathf.Max(_verified,ease);

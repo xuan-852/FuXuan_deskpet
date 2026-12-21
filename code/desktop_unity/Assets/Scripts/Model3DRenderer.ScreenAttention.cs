@@ -144,6 +144,9 @@ public partial class Model3DRenderer
         if (ambient || (canObserve && _screenInput.MouseQuiet && _screenChanges.TryConsume(now, out hit)))
         {
             Transform head = _animator != null && _animator.isHuman ? _animator.GetBoneTransform(HumanBodyBones.Head) : null;
+#if UNITY_EDITOR || FX_DAILY
+            if (ReceiveDesktopHit(hit,ambient)) head=null;
+#endif
             if (head != null)
             {
                 Vector3 viewport = _overlayCamera.WorldToViewportPoint(head.position);

@@ -33,6 +33,15 @@ public sealed class LifeInquiryTests
     static LifeWindowPulse At(float x, float y=.72f, float dx=0, float dy=0, bool gone=false) =>
         new LifeWindowPulse { X=x,Y=y,DX=dx,DY=dy,Appeared=dx==0 && dy==0 && !gone,Gone=gone,Strength=.65f };
 
+    [Test]
+    public void UnrelatedWindowCannotBorrowAnEarlierGlance()
+    {
+        Assert.IsTrue(Tick(At(.34f)).Desktop);
+        Assert.IsTrue(q.TrackedThisSample(now-.25));
+        Assert.IsTrue(Tick(At(.97f,.04f)).Desktop);
+        Assert.IsFalse(q.TrackedThisSample(now-.25));
+    }
+
     void Pass(bool seen=true)
     {
         Tick(At(.35f),seen);

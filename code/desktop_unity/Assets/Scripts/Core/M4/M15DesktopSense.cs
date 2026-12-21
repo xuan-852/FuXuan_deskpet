@@ -26,6 +26,9 @@ namespace FuXuanPet.Core.M4
 
         LifeWindowMotion windowMotion;
         public LifeWindowPulse Window { get; private set; }
+        public bool ContainsWindow(float x, float y, float width, float height) =>
+            windowMotion != null && windowMotion.Contains(x,y,width,height);
+
         public bool ObserveWindows
         {
             get => windowMotion != null;
@@ -56,7 +59,7 @@ namespace FuXuanPet.Core.M4
         {
             if (disposed) return Suppress("disposed");
             Samples++;
-            if (LifeReview.Empty)
+            if (LifeReview.Empty && !LifeReview.Geometry)
             {
                 // No external data or pointer clock in a no-input run.
                 ClearWindows();
@@ -64,13 +67,17 @@ namespace FuXuanPet.Core.M4
                 return default;
             }
 #if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+            IntPtr dpi = IntPtr.Zero;
             try
             {
+                dpi = WindowsDesktopState.UsePhysicalCoordinates();
                 // Use the existing desktop-wide privacy check, never ReadInput (buttons,
                 // clipboard). Keep window metadata and the native title buffer local.
                 var desktop = new WindowsDesktopState().ReadDesktop(Columns, Rows, false);
                 if (desktop.PrivacyProtected) return Suppress("private");
                 if (desktop.HostPaused) return Suppress("paused");
+                if (LifeReview.Geometry)
+                    return Observe(clock.Elapsed.TotalSeconds,0,0,0,desktop.Geometry,desktop.Windows);
                 var bounds = desktop.Geometry.PhysicalStage;
                 var input = new LastInput { Size = Marshal.SizeOf<LastInput>() };
                 if (!GetLastInputInfo(ref input)) return Suppress("no-input-clock");
@@ -91,6 +98,7 @@ namespace FuXuanPet.Core.M4
             {
                 return Suppress("unavailable");
             }
+            finally { WindowsDesktopState.RestoreCoordinates(dpi); }
 #else
             return Suppress("unavailable");
 #endif

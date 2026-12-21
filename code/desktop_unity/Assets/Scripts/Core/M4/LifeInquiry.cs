@@ -29,6 +29,10 @@ namespace FuXuanPet.Core.M4
         int watching;
         long epoch;
 
+        // A retained prediction may still ask for a glance while an
+        // unrelated window moves elsewhere. Only the accepted pulse can
+        // provide evidence for turning the body.
+        public bool TrackedThisSample(double now) => tracking && !current.Gone && current.Last==now;
         public float Interest => interest;
         public float Surprise => surprise;
         public float Relief => relief;
@@ -223,6 +227,7 @@ namespace FuXuanPet.Core.M4
 
         static void Look(ref M18Plan p, Vector2 point, string reason, bool follow)
         {
+            p.Desktop=true;
             p.Look = M18Focus.Horizon;
             p.X = Mathf.Clamp01(point.x);
             p.Y = Mathf.Clamp01(point.y);
@@ -376,7 +381,7 @@ namespace FuXuanPet.Core.M4
         }
 
         public void Propose(ref M18Plan p, M18Input s, double now, bool available,
-            bool windows, LifeWindowPulse pulse, float reserve, float familiar = 0)
+            bool windows, LifeWindowPulse pulse, float reserve, float familiar = 0, bool orienting = false)
         {
             if (lastTick>0 && (now<=lastTick || now-lastTick>1)) Reset();
             lastTick=now;
@@ -396,7 +401,7 @@ namespace FuXuanPet.Core.M4
             // Don't let the cursor accompanying a drag erase the observed
             // trajectory. Explicit cue bids still take priority over this look.
             bool cursor = s.Sense.Strength>.02f;
-            bool free = available && !s.Walking && s.Stable &&
+            bool free = available && (orienting || !s.Walking && s.Stable) &&
                 (p.Reach==0 || p.Motive=="compose") && p.Step==0 && p.Turn==0 &&
                 (p.Look==M18Focus.None || p.Motive=="notice-sleeve");
             if (!free)
@@ -415,7 +420,7 @@ namespace FuXuanPet.Core.M4
                 return;
             }
             if (watching>1) Watch(0);
-            if (p.Reach>0 || cursor || side==0 && familiar>.20f) { EndHand(); return; }
+            if (orienting || p.Reach>0 || cursor || side==0 && familiar>.20f) { EndHand(); return; }
             Hand(ref p,s,now,reserve);
         }
     }

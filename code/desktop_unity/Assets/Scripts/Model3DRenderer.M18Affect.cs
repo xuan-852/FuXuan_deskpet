@@ -98,7 +98,7 @@ public partial class Model3DRenderer
             Load = QuietVigil ? 0 : Mathf.Max(.78f * raised * (1 - presented), _astralDemand),
             Progress = Mathf.Max(_m19?.Satisfaction ?? 0, _astralRelief),
             Surprise = Mathf.Max(_observer?.Surprise ?? _inquiry.Surprise, Mathf.Max(_m18Alert, _m19?.Uncertainty ?? 0)),
-            Setback = Mathf.Max(Mathf.Max(_observer?.Doubt ?? _inquiry.Doubt,_astralGuard), Mathf.Max(Mathf.Max(_m18Concern, _continuity?.Doubt ?? 0), _m19?.Concern ?? 0)),
+            Setback = Mathf.Max(Mathf.Max(_observer?.Doubt ?? Mathf.Max(_inquiry.Doubt,_desktopLook?.Doubt ?? 0),_astralGuard), Mathf.Max(Mathf.Max(_m18Concern, _continuity?.Doubt ?? 0), _m19?.Concern ?? 0)),
             Inquiry = Mathf.Max(_observer?.Focus ?? _inquiry.Interest, Mathf.Max(_m19?.Inquiry ?? 0, .68f * _astralEngagement)),
             Resolve = Mathf.Max(_continuity?.Resolve ?? 0,_m19?.Resolve ?? 0)
         });

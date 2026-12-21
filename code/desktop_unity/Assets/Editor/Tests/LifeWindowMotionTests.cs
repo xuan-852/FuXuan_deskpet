@@ -26,6 +26,8 @@ public sealed class LifeWindowMotionTests
         var pulse = Read(sensor, .5, Box(520), Back);
         Assert.That(pulse.Strength, Is.InRange(.6f, 1f));
         Assert.IsFalse(pulse.Appeared || pulse.Gone);
+        Assert.IsTrue(sensor.ContainsWindow(pulse.X,pulse.Y,pulse.Width,pulse.Height));
+        Assert.IsFalse(sensor.ContainsWindow(pulse.X,pulse.Y,.9f,.9f));
         Assert.AreEqual(15f / 64, pulse.X, .0001f);
         Assert.AreEqual(11f / 36, pulse.Y, .0001f);
         Assert.AreEqual(3f / 64, pulse.DX, .0001f);

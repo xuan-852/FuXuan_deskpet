@@ -112,6 +112,7 @@ namespace FuXuanPet.Core.M4
         public M18Focus Focus;
         public M18Focus Look;
         public bool FollowWithHead;
+        public bool Desktop; // Actual screen plane behind her, distinct from an in-front horizon.
         public bool Carrying; // Hand support survives an independent change of gaze.
         public int Side; // +1 anatomical left, -1 right
         public int ContactSide; // Measured participant, may differ from lead side.

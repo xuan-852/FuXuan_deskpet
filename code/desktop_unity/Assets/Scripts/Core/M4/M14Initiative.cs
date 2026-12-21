@@ -93,6 +93,16 @@ namespace FuXuanPet.Core.M4
             night = nightWeight;
         }
 
+        public bool FacePoint(float measured, float requested)
+        {
+            if (!observerAngle.HasValue || Walking || HasSuspendedTravel || busy || Command!=null ||
+                !(Mathf.Abs(requested)<=151) || !(Mathf.Abs(Mathf.DeltaAngle(measured,requested))>22) ||
+                Mathf.Abs(Mathf.DeltaAngle(Facing,requested))<15) return false;
+            Move("face",requested);
+            Reason="view";
+            return true;
+        }
+
         public bool Orient(float measured, float change)
         {
             if (!observerAngle.HasValue || Walking || HasSuspendedTravel || busy || Command != null ||

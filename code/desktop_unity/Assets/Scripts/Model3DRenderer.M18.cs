@@ -49,11 +49,16 @@ public partial class Model3DRenderer
     {
         // Include both outstretched arms, ribbons and the moving lights.
         _m19Clearance = Mathf.CeilToInt(.57f * FuXuan3DDefaults.BasePixelHeight * modelScale);
-        _pet.petX = StageSpace.InsideClamp(StageCenter, M19Clearance) - _pet.petWidth / 2;
+        int center = LifeReview.Geometry && !_reviewPlaced ? (StageSpace.Left+StageSpace.Right)/2 : StageCenter;
+        _reviewPlaced=true;
+        _pet.petX = StageSpace.InsideClamp(center, M19Clearance) - _pet.petWidth / 2;
     }
 
     private void DisposeM18()
     {
+        ClearDesktopLook();
+        _desktopLook=null;
+        _reviewPlaced=false;
         CloseField();
         _lifeScene?.Dispose();
         _lifeScene = null;
@@ -101,6 +106,7 @@ public partial class Model3DRenderer
         _m19Attention?.Clear();
         _observer?.Interrupt();
         _inquiry?.Interrupt();
+        ClearDesktopLook();
         ResetM22Attention();
     }
 
@@ -149,8 +155,13 @@ public partial class Model3DRenderer
             if (_m22Focus==M18Focus.Horizon)
                 _observer?.Witness(Time.realtimeSinceStartupAsDouble, control.Epoch, _m22Aim,
                     _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, _m18Plan.FollowWithHead);
-            _inquiry?.Witness(Time.realtimeSinceStartupAsDouble, control.Epoch, _m22Aim,
-                _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, _m18Plan.FollowWithHead);
+            if (_m18Plan.Desktop)
+                _desktopLook?.Witness(Time.realtimeSinceStartupAsDouble, _desktopResidual, _m22Aim,
+                    _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, _m18Plan.FollowWithHead);
+            if (!_m18Plan.Desktop || _desktopLook==null ||
+                (!_desktopLook.Visual && Mathf.Abs(_desktopResidual)<=32))
+                _inquiry?.Witness(Time.realtimeSinceStartupAsDouble, control.Epoch, _m22Aim,
+                    _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, _m18Plan.FollowWithHead);
             _m22Attention.Commit(_m22Focus, _m18Plan.Side, control.Epoch, Time.realtimeSinceStartupAsDouble,
                 _m22Aim, _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg,
                 _m18Plan.FollowWithHead, new Vector2(_m18Plan.X, _m18Plan.Y));
@@ -221,6 +232,7 @@ public partial class Model3DRenderer
         ReflectLife(ref p, available, input, yaw);
         if (_observer!=null) AttendField(ref p,input,available,now);
         else ProposeInquiry(ref p,input,available,now);
+        ObserveDesktop(ref p,observation,available,yaw,now);
         bool room = support.RoomToMove(s) && available;
         float travel = ContinueLife(ref p,observation,available,room,height,yaw);
         _m18Plan = p;
@@ -228,9 +240,22 @@ public partial class Model3DRenderer
         AppraiseM18(p);
         if (receipt != M18Focus.None) _m17Drive.ObserveNovelty();
         _m17Drive.Tick(s, x, feedback.Speed, feedback.Stable, attention.Observing ||
-            p.Look != M18Focus.None || !free, free, false, attention.Busy,
+            p.Look != M18Focus.None || ViewingDesktop || !free, free, false, attention.Busy,
             room && !p.HoldTravel && _continuity == null, !available || away ||
             (_m17Drive.ForPurpose ? s.Strength > .02f || _lifeQuiet || LifeReminder.StayNearby || _observer!=null : s.Strength <= .02f));
+        // Losing access erases the target immediately. Only return a
+        // previously borrowed heading when no other activity has taken it.
+        if (_desktopLook?.NeedsNeutral==true)
+        {
+            if (_m17Drive.Command!=null || _m17Drive.Walking || _m17Drive.Recall)
+                _desktopLook.YieldFacing();
+            else if (free && !M17Walking && _m17.Settled && p.Turn==0 && p.Step==0 &&
+                (Mathf.Abs(_m17Drive.Facing)<16 || _m17Drive.FacePoint(_m17Drive.Facing,0)))
+                _desktopLook.YieldFacing();
+        }
+        if (_desktopLook?.RequestedFacing is float desiredYaw && available && !M17Walking && _m17.Settled &&
+            _m17Drive.FacePoint(yaw,desiredYaw))
+            _desktopLook.Committed(yaw,desiredYaw,now);
         if (travel != 0 && _m17Drive.Command == null && !M17Walking && feedback.Stable)
         {
             int desired = StageCenter + Mathf.RoundToInt(travel * height);
@@ -306,14 +331,20 @@ public partial class Model3DRenderer
         else
         {
             Vector2 delta = (target - M0AnchorScreenPoint(head.position)) / (FuXuan3DDefaults.BasePixelHeight * modelScale);
-            toward = new Vector3(delta.x, -delta.y, -.65f);
+            toward = _m18Plan.Desktop && _desktopLook!=null ?
+                new Vector3(delta.x*_modelHeightMeters,-delta.y*_modelHeightMeters,DesktopDepth) :
+                new Vector3(delta.x, -delta.y, -.65f);
         }
-        float bearing = Mathf.Atan2(-toward.x, -toward.z) * Mathf.Rad2Deg;
+        float bearing = _m18Plan.Desktop && _desktopLook!=null ?
+            DesktopAttention.Bearing(toward.x,DesktopDepth,yaw) : Mathf.Atan2(-toward.x, -toward.z) * Mathf.Rad2Deg;
+        _desktopResidual = Mathf.DeltaAngle(yaw,bearing);
         float pitch = Mathf.Atan2(-toward.y, new Vector2(toward.x, toward.z).magnitude) * Mathf.Rad2Deg;
         // Looking screen-right from Vector3.back is a negative turn about
         // world up. The rig consumes a yaw, not a screen-space x offset.
         var gaze = new Vector2(Mathf.Clamp(Mathf.DeltaAngle(yaw, bearing) / 25f, -1, 1),
             Mathf.Clamp(pitch / 29f, -1, 1));
+        if (_m18Plan.Desktop && _desktopLook!=null && Mathf.Abs(_desktopResidual)>32)
+            gaze*=_desktopLook.Glance;
         _m22Aim = ClampBoundaryGaze(gaze);
         _m22AimFrame = _bodyPoseCommit.PresentingSeed ? -1 : Time.frameCount;
         _m22AimEpoch = _screenAttention.CurrentControl.Epoch;

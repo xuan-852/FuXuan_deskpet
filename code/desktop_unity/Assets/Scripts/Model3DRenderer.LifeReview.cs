@@ -13,6 +13,9 @@ internal static class LifeReview
         DataPathConfig.DataRoot.StartsWith(@"E:\FuXuanLab\scratch\", StringComparison.OrdinalIgnoreCase) &&
         Environment.GetEnvironmentVariable("FX_R26_REVIEW") == "1";
     internal static readonly bool Empty = Enabled && Environment.GetEnvironmentVariable("FX_R26_EMPTY") == "1";
+    // Keep shortcuts, pixel sampling and the cursor out of a geometry-only run.
+    internal static readonly bool Geometry = Empty && Environment.GetEnvironmentVariable("FX_R27_GEOMETRY") == "1";
+    internal static readonly bool Control = Geometry && Environment.GetEnvironmentVariable("FX_R27_CONTROL") == "1";
     internal static readonly bool Baseline = Enabled && Environment.GetEnvironmentVariable("FX_R26_BASELINE") == "1";
     internal static int Seed(int fallback) => Enabled &&
         int.TryParse(Environment.GetEnvironmentVariable("FX_R26_SEED"), out int seed) && seed>0 ? seed : fallback;
@@ -30,7 +33,14 @@ public partial class Model3DRenderer
             string row = string.Join(",", now.ToString("F3",fmt), StageCenter, yaw.ToString("F0",fmt),
                 _m17.Operation, _m17Drive.Reason, _m17Drive.Activity, p.Motive, p.Result, p.Look, p.Side,
                 p.Reach.ToString("F2",fmt), input.LeftProgress.ToString("F2",fmt), input.RightProgress.ToString("F2",fmt),
-                input.Stable?1:0, p.HoldTravel?1:0, input.GoalPending?1:0, reason);
+                input.Stable?1:0, p.HoldTravel?1:0, input.GoalPending?1:0, reason,
+                _m17Sense.Status, _m17Sense.Window.Strength.ToString("F2",fmt),
+                _m17Drive.Facing.ToString("F0",fmt),
+                _lookAtController.CurrentEyeAnglesDeg.x.ToString("F1",fmt),
+                _lookAtController.CurrentHeadAnglesDeg.x.ToString("F1",fmt));
+            if (LifeReview.Geometry) row+=string.Format(fmt,",{0},{1},{2},{3:F0}",
+                _desktopLook?.Engaged==true ? 1 : 0, _desktopLook?.OwnsTurn==true ? 1 : 0,
+                _desktopLook?.Seen==true ? 1 : 0, p.Desktop ? _desktopResidual : 0);
             File.AppendAllText(Path.Combine(DataPathConfig.DataRoot,"plan.csv"),row+"\n");
         }
         catch (Exception) { _traceError = true; Debug.LogWarning("[LifeReview] trace unavailable"); }

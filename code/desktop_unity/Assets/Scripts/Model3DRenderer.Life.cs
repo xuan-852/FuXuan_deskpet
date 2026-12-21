@@ -25,6 +25,7 @@ public partial class Model3DRenderer
         _life = new LifeStudy(seed);
         if (!LifeReview.Baseline) _continuity = new LifeContinuity();
         _inquiry = new LifeInquiry();
+        if (!LifeReview.Control) _desktopLook = new DesktopAttention();
         _repose = new LifeRepose(seed);
         _vigil = new LifeVigil(seed);
         if (_m18.Reading == null) _m18.Reading = new AstralField();
@@ -68,7 +69,7 @@ public partial class Model3DRenderer
             }
         }
         _repose.Sense(sample,_life.Weariness,(_lifeQuiet && !sharing) || _life.Responding || _lifeWing.Flying || _vigil.Active,
-            !(_continuity?.Occupied ?? false) && !_life.Pending && !_life.HasMemory && !_life.Active && _m18Plan.Focus != M18Focus.Cue,
+            !ViewingDesktop && !(_continuity?.Occupied ?? false) && !_life.Pending && !_life.HasMemory && !_life.Active && _m18Plan.Focus != M18Focus.Cue,
             leftRoom,rightRoom,sharing);
         if (_repose.CoverSide!=0 && _overlayCamera)
         {
@@ -84,7 +85,7 @@ public partial class Model3DRenderer
         }
         if (_repose.Active || _vigil.Active || _inquiry.Handling) sample.Cancel = true;
         _life.Prepare(ref sample, _astralView != null && !LifeReminder.HideLight, LifeReminder.Due, progress, LifeReminder.PanelOpen,
-            leftRoom, rightRoom, _m18.AvailableEffort, !LifeReminder.HideLight);
+            leftRoom, rightRoom, _m18.AvailableEffort, !LifeReminder.HideLight && !ViewingDesktop);
         // Ambient posture and eye movements continue. No competing reach or
         // stroll while using the timer. The external control lease wins.
         if (_lifeQuiet || _life.Responding)
@@ -100,7 +101,7 @@ public partial class Model3DRenderer
             !_screenAttention.Observing && !_screenAttention.Busy;
         bool windows = LifeReminder.CanObserveWindows && (_m17Sense?.ObserveWindows ?? false);
         _inquiry.Propose(ref p,s,now,free,windows,windows ? _m17Sense.Window : default,_m18.AvailableEffort,
-            _continuity?.Residue ?? 0);
+            _continuity?.Residue ?? 0,ViewingDesktop);
         _lifeEase = Mathf.Max(_lifeEase,_inquiry.Relief);
         _lifeFocus = Mathf.Max(_lifeFocus,_inquiry.Interest);
     }
@@ -183,7 +184,7 @@ public partial class Model3DRenderer
                 p.Y = edge.y / Screen.height;
             }
         }
-        else if (_life.WantsRoom && sample.Stable && !_lifeQuiet && !M17Walking &&
+        else if (!ViewingDesktop && _life.WantsRoom && sample.Stable && !_lifeQuiet && !M17Walking &&
             Mathf.Abs(yaw) > 50 && p.Reach == 0 && sample.Sense.Strength <= .02f)
         {
             // Once the next activity would be hidden in profile she has a
