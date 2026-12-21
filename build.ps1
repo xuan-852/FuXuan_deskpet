@@ -528,6 +528,14 @@ try {
                         exit 1
                     }
                     Write-Host "[OK] Bundled WebView2 -> $chatDir" -ForegroundColor Green
+                    # A Windows GUI entry with no console and no visible loading window.
+                    $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+                    $entry = Join-Path $exeOutputDir 'FuXuan.exe'
+                    & $compiler /nologo /target:winexe /platform:x86 /optimize+ "/out:$entry" (Join-Path $RootDir 'scripts\daily\QuietStart.cs')
+                    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $entry -PathType Leaf)) {
+                        throw 'Failed to build the daily Windows entry.'
+                    }
+                    Write-Host "[OK] Quiet entry -> $entry" -ForegroundColor Green
                 }
                 $bundledSrc = Join-Path $RootDir "motion_gen\exports\v6_heading"
                 $onnxSrc = Join-Path $bundledSrc "fuxuan_cfm_v1.onnx"

@@ -32,6 +32,14 @@
 
 日用完整构建自动调用 `frontend/launch_app.ps1 -StageOnly`，校验四个文件并放进 Player 旁的 `Chat` 新目录。目标已经存在或宿主缺失会使构建失败。前端 HTML、样式与脚本仍由本机 Bridge 提供。动作运行时另用 `scripts/daily/InstallMotion.ps1 -Source <已验收的运行包> -Destination <输出目录>\Motion` 逐项校验部署。两项均需检查，单独的 Player 不能证明已装好日用体验。
 
+### R30 日用版启动窗口
+
+日用构建使用 Windows 自带 .NET Framework 4 的 x86 `csc.exe` 编译 [QuietStart.cs](../scripts/daily/QuietStart.cs)。手动启动和开机自启使用同目录的 **`FuXuan.exe --ollama`**。保留 `DesktopPet.exe` 和数据目录原名。直接打开 `DesktopPet.exe` 会绕过防闪措施。旧版已登记的自启路径不会随构建或试跑自动迁移。
+
+启动器用 `-parentHWND` 把引擎的首个窗口放在从未显示的父窗口中。日用 Player 校验子窗口类名和所属进程，保持隐藏并取回窗口，等相机启动帧、透明与穿透样式回读、DWM 玻璃层和尺寸调整完成后才显示。启动器在交接后退出。首次显示前禁用强制置顶恢复，避免看门狗提前暴露空白窗口。
+
+在有 `MANIFEST.json` 的 `E:\FuXuanLab\scratch\20261221-r30` 下创建直接子目录，仅放零字节 `.test_mode`。执行 `python -B scripts/daily/check_startup.py <日用构建绝对路径> <账户绝对路径>`。每次使用新账户。探针在独立的 Windows 桌面上轮询窗口，核验同一句柄从隐藏到可见、首次可见时已带分层和穿透标志、角色输出完整和进程正常退出。它不切换桌面、不读取桌面像素。不能据此声称已测量显示器亮度、所有显卡驱动或真实登录流程。
+
 ## 二、标准流程（改完 C# 后）
 
 ```powershell

@@ -262,6 +262,40 @@ public class WindowOverlay : MonoBehaviour
     private int _origH;
     private WindowProcDelegate _windowProcDelegate;
 #if FX_DAILY && !UNITY_EDITOR
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SetParent(IntPtr child, IntPtr parent);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool SetWindowText(IntPtr window, string text);
+
+    // Unity also creates a hidden helper of the same class. Only take the
+    // embedded render surface belonging to this process, never that helper.
+    private IntPtr _bootSurface;
+    private bool _bootWaiting;
+
+    private bool PrepareDailyWindow()
+    {
+        string value = Environment.GetEnvironmentVariable("FX_BOOT_PARENT");
+        if (string.IsNullOrEmpty(value)) return true;
+        Environment.SetEnvironmentVariable("FX_BOOT_PARENT", null);
+        if (!int.TryParse(value, out int raw) || raw == 0) return false;
+        IntPtr parent = new IntPtr(raw);
+        IntPtr child = FindWindowEx(parent, IntPtr.Zero, "UnityWndClass", null);
+        if (child == IntPtr.Zero) return false;
+        GetWindowThreadProcessId(child, out uint pid);
+        if (pid != (uint)Process.GetCurrentProcess().Id) return false;
+        ShowWindow(child, 0); // keep hidden even after releasing the parent
+        if (SetParent(child, IntPtr.Zero) != parent) return false;
+        uint style = GetWindowLong(child, GWL_STYLE);
+        SetWindowLong(child, GWL_STYLE, (style & ~(0x40000000u | WS_VISIBLE | STYLE_TO_REMOVE)) | WS_POPUP);
+        SetWindowText(child, Application.productName);
+        _bootSurface = child;
+        _bootWaiting = true;
+        Log("启动宿主已交接，等待透明帧");
+        return true;
+    }
+
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW", ExactSpelling = true, SetLastError = true)]
     private static extern IntPtr GetDailyWindowLong(IntPtr hwnd, int index);
     private bool _dailyClosing;
@@ -306,6 +340,15 @@ public class WindowOverlay : MonoBehaviour
 
     private void Start()
     {
+#if FX_DAILY && !UNITY_EDITOR
+        if (!PrepareDailyWindow())
+        {
+            LogError("无法接管启动窗口，保持隐藏并退出");
+            enabled = false;
+            Application.Quit(1);
+            return;
+        }
+#endif
         // 强制相机设置
         ForceCameraSettings();
 
@@ -328,6 +371,9 @@ public class WindowOverlay : MonoBehaviour
     /// </summary>
     private void Update()
     {
+#if FX_DAILY && !UNITY_EDITOR
+        if (_bootWaiting) return; // the watchdog must not reveal an unpainted surface
+#endif
         if (Application.isEditor || _suspended || SystemTrayManager.LifeHidden) return;
 
         float now = Time.unscaledTime;
@@ -540,15 +586,18 @@ public class WindowOverlay : MonoBehaviour
         uint exStyle = GetWindowLong(_hwnd, GWL_EXSTYLE);
         Log($"旧扩展样式: 0x{exStyle:X8}");
 
-        exStyle |= WS_EX_LAYERED | WS_EX_TOPMOST;
+        exStyle |= WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TRANSPARENT;
         exStyle &= ~WS_EX_APPWINDOW;
         exStyle |= WS_EX_TOOLWINDOW;
 
-        int setResult = SetWindowLong(_hwnd, GWL_EXSTYLE, exStyle);
-        if (setResult == 0)
+        // A previously embedded Player legitimately has extended style zero.
+        // SetWindowLong returns the *old* value. Verify the actual critical bits.
+        SetWindowLong(_hwnd, GWL_EXSTYLE, exStyle);
+        const uint required = WS_EX_LAYERED | WS_EX_TRANSPARENT;
+        if ((GetWindowLong(_hwnd, GWL_EXSTYLE) & required) != required)
         {
-            int err = Marshal.GetLastWin32Error();
-            LogError($"SetWindowLong(扩展样式) 失败, error={err}");
+            LogError("窗口缺少透明或穿透样式，取消显示");
+            return false;
         }
         else
         {
@@ -560,13 +609,13 @@ public class WindowOverlay : MonoBehaviour
         Log($"旧窗口样式: 0x{style:X8}");
 
         style &= ~STYLE_TO_REMOVE;
-        style |= WS_POPUP | WS_VISIBLE;
+        style |= WS_POPUP;
 
-        setResult = SetWindowLong(_hwnd, GWL_STYLE, style);
-        if (setResult == 0)
+        SetWindowLong(_hwnd, GWL_STYLE, style);
+        if ((GetWindowLong(_hwnd, GWL_STYLE) & (STYLE_TO_REMOVE | WS_POPUP)) != WS_POPUP)
         {
-            int err = Marshal.GetLastWin32Error();
-            LogError($"SetWindowLong(样式) 失败, error={err}");
+            LogError("无法移除启动窗口边框，取消显示");
+            return false;
         }
         else
         {
@@ -584,34 +633,31 @@ public class WindowOverlay : MonoBehaviour
         if (inset) w -= 3;
 #endif
 
+        // Never enlarge an opaque startup window over the desktop.
+        MARGINS margins = new MARGINS { cxLeftWidth = -1 };
+        uint dwmResult = DwmExtendFrameIntoClientArea(_hwnd, ref margins);
+        if (dwmResult != 0)
+        {
+            LogError($"DwmExtendFrameIntoClientArea 失败, error={dwmResult}");
+            return false;
+        }
         bool posResult = SetWindowPos(_hwnd, HWND_TOPMOST,
             screenX, screenY, w, h,
-            SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOACTIVATE);
+            SWP_FRAMECHANGED | SWP_NOACTIVATE);
         if (!posResult)
         {
             int err = Marshal.GetLastWin32Error();
             LogError($"SetWindowPos 失败, error={err}");
+            return false;
         }
         else
         {
             Log($"窗口已刷新: {w}x{h}");
         }
 
-        // ---- 步骤4: 重新显示窗口，确保新样式生效 ----
-        ShowWindow(_hwnd, SW_SHOWNA);
-
-        // ---- 步骤5: DWM 玻璃层扩展 ----
-        // Unity 主窗口只承担透明输入层；模型由独立 NativeLive2DOverlay 用逐像素 Alpha 显示。
-        MARGINS margins = new MARGINS { cxLeftWidth = -1, cxRightWidth = 0, cyTopHeight = 0, cyBottomHeight = 0 };
-        uint dwmResult = DwmExtendFrameIntoClientArea(_hwnd, ref margins);
-        if (dwmResult != 0)
-            LogError($"DwmExtendFrameIntoClientArea 失败, error={dwmResult}");
-        else
-            Log("已应用 DWM 透明输入层；Live2D 由逐像素 Alpha 覆盖层显示");
-
-        // 刷新窗口使 DWM 生效
-        SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, w, h, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-
+#if FX_DAILY && !UNITY_EDITOR
+        _bootWaiting = false;
+#endif
         _applied = true;
 
         // ★ 启动时开启穿透，让桌面点击正常通过。
@@ -665,6 +711,13 @@ public class WindowOverlay : MonoBehaviour
     /// </summary>
     private IntPtr FindUnityWindow()
     {
+#if FX_DAILY && !UNITY_EDITOR
+        if (_bootSurface != IntPtr.Zero && IsWindow(_bootSurface))
+        {
+            GetWindowThreadProcessId(_bootSurface, out uint owner);
+            if (owner == (uint)Process.GetCurrentProcess().Id) return _bootSurface;
+        }
+#endif
         uint currentPid = (uint)Process.GetCurrentProcess().Id;
         string productName = Application.productName;
 
