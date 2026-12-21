@@ -4,9 +4,11 @@
 打开独立洞天预览。右键画面收回到桌面，F8 切换视角，F9 显隐角色。
 .PARAMETER EmptyRoom
 只看环境。想用 F9 对照角色时，请使用普通模式。
+.PARAMETER Compare
+在同一窗口实时显示原版与三种美术方案。下排两格共用实体家具。
 #>
 [CmdletBinding()]
-param([switch]$EmptyRoom)
+param([switch]$EmptyRoom, [switch]$Compare)
 
 $ErrorActionPreference = 'Stop'
 $entry = Join-Path $PSScriptRoot 'FuXuan.exe'
@@ -49,6 +51,7 @@ $settings = @{
     TEMP = $profilePath
     TMP = $profilePath
     FX_COURTYARD = '1'
+    FX_COURTYARD_QUAD = [string][int]$Compare.IsPresent
     FX_COURTYARD_VACANT = [string][int]$EmptyRoom.IsPresent
     FX_R26_REVIEW = '1'
     FX_R26_EMPTY = '1'
@@ -77,4 +80,5 @@ finally {
     }
 }
 Write-Host "独立预览账户 $profilePath"
+if ($Compare) { Write-Host '上排为原版与 A，下排为 B 和 C。点下排的灯、书案或信匣观察变化。' }
 Write-Host '左键试投光点。右键收回到桌面，F8 切换视角，F9 显隐角色，Shift + 右键退出预览。'

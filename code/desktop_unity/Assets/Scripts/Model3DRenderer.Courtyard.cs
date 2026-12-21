@@ -86,6 +86,7 @@ public partial class Model3DRenderer
         internal Rect Frame { get; private set; }
         internal bool Open { get; private set; } = true;
         readonly CourtyardBreeze _breeze;
+        readonly CourtyardComparison _grid;
         readonly Material _room;
         readonly bool _empty = Environment.GetEnvironmentVariable("FX_COURTYARD_VACANT") == "1";
         bool _f8, _f9, _hide, _aligned;
@@ -116,6 +117,11 @@ public partial class Model3DRenderer
             _room = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
             _room.SetTexture("_Sky",paint);
             _room.SetTexture("_Post",post);
+            if (Environment.GetEnvironmentVariable("FX_COURTYARD_QUAD") == "1")
+            {
+                try { _grid=new CourtyardComparison(); }
+                catch { Dispose(); throw; }
+            }
             Debug.Log("[Courtyard] Moon archive loaded");
         }
         internal void Poll()
@@ -160,6 +166,7 @@ public partial class Model3DRenderer
                 sense.Strength > .02f || !_aligned) return;
             Vector2 target = _glint;
             float salience = _notice;
+            _grid?.Observe(ref target,ref salience);
             if (salience < .02f) return;
             Vector2 point = _map.ToDesktop(target);
             if (point.x < 0 || point.x > Screen.width || point.y < 0 || point.y > Screen.height) return;
@@ -193,7 +200,8 @@ public partial class Model3DRenderer
 
         void Resize()
         {
-            int width = CourtyardProjection.Width(Screen.width,Screen.height);
+            int width = _grid == null ? CourtyardProjection.Width(Screen.width,Screen.height)
+                : CourtyardComparison.Width(Screen.width,Screen.height);
             int height = width * 9 / 16;
             Frame = new Rect((Screen.width-width)/2,(Screen.height-height)/2,width,height);
             if (Output && Output.width == width) return;
@@ -235,8 +243,12 @@ public partial class Model3DRenderer
             {
                 NativeLive2DOverlay.TapRoom = false;
                 var pos = NativeLive2DOverlay.TapPixels;
-                _origin = new Vector2(Mathf.Clamp01(pos.x/Frame.width),Mathf.Clamp01(1-pos.y/Frame.height));
-                _pulse = _time;
+                var point = new Vector2(Mathf.Clamp01(pos.x/Frame.width),Mathf.Clamp01(1-pos.y/Frame.height));
+                if (_grid==null || !_grid.Touch(point,_time))
+                {
+                    _origin = _grid==null ? point : new Vector2(Mathf.Repeat(2*point.x,1),Mathf.Repeat(2*point.y,1));
+                    _pulse = _time;
+                }
             }
             float age = _time - _pulse;
             float u = Mathf.SmoothStep(0,1,age/2.4f);
@@ -248,6 +260,11 @@ public partial class Model3DRenderer
             var prev = RenderTexture.active;
             try
             {
+                if (_grid != null)
+                {
+                    _grid.Draw(_room,_breeze,owner._overlayRT,owner._overlayCamera,owner._meshRenderer,Output,_time,wind);
+                    return;
+                }
                 Graphics.Blit(owner._overlayRT,Output,_room);
                 RenderTexture.active = Output;
                 GL.Clear(true,false,Color.clear);
@@ -262,6 +279,7 @@ public partial class Model3DRenderer
         public void Dispose()
         {
             Release();
+            _grid?.Dispose();
             _breeze.Dispose();
             if (_room) Destroy(_room);
         }

@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src file:; base-uri 'none'; form-action 'none'">
+<title>月下书阁 · 实机同屏对照</title>
+<style>
+:root {
+  color-scheme: dark;
+  --paper: #e9e8f1;
+  --dim: #a19fb3;
+  --gold: #efcf99;
+  --ink: #0e0f19;
+  --edge: #ffffff24;
+  font: 14px/1.5 "Microsoft YaHei UI", "PingFang SC", sans-serif;
+}
+* { box-sizing: border-box }
+body { margin: 0; color: var(--paper); background: var(--ink) }
+main {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 30% 0%, #252538, transparent 72%), var(--ink);
+}
+main:fullscreen { overflow: auto }
+.theater {
+  width: min(calc(100% - 4vw), max(800px, (100vh - 166px) * 16 / 9));
+  width: min(calc(100% - 4vw), max(800px, (100dvh - 166px) * 16 / 9));
+}
+header, .brand, nav, button, .controls, .keys, .timing { display: flex; align-items: center }
+header, .keys { justify-content: space-between }
+header { min-height: 70px; gap: 10px; flex-wrap: wrap; padding: 10px 0 }
+h1 { margin: 0; font: bold 23px/1.4 "STSong", "SimSun", serif; letter-spacing: .12em }
+.brand { gap: 10px }
+.moon { width: 34px; height: 34px; color: var(--gold) }
+.edition { font-size: 12px; letter-spacing: .1em; color: var(--dim) }
+.edition a { color: var(--dim); text-underline-offset: 5px; margin-left: 8px; text-decoration: none }
+.edition a[aria-current=page] { color: var(--gold); text-decoration: underline }
+button {
+  appearance: none;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+button:disabled { opacity: .45; cursor: default }
+button:hover:not(:disabled) { background: #ffffff0c; color: white }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
+nav { gap: 3px; color: var(--dim); font-size: 13px }
+nav b { font: 600 13px/1.5 Georgia, serif; color: var(--paper) }
+nav button[aria-pressed=true] { background: #f3d39e14; color: var(--gold); box-shadow: inset 0 0 0 1px #efcf9942 }
+nav button[aria-pressed=true] b { color: var(--gold) }
+.icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+#stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16/9;
+  overflow: hidden;
+  background: #070710;
+  box-shadow: 0 0 0 1px var(--edge), 0 12px 48px #0304105c;
+  isolation: isolate;
+}
+video { display: block; position: absolute; inset: 0; width: 100%; height: 100% }
+.solo video { width: 200%; height: 200%; transform: translate(var(--x), var(--y)) }
+#zones { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr }
+#zones button {
+  height: 100%;
+  padding: clamp(7px, 1vw, 16px);
+  align-items: flex-start;
+  justify-content: flex-start;
+  border-radius: 0;
+  background: transparent;
+  cursor: zoom-in;
+  outline-offset: -3px;
+}
+#zones span {
+  background: #10111ecf;
+  color: #f5ebd9;
+  font: 600 13px/1.75 Georgia, serif;
+  min-width: 26px;
+  padding: 0 6px;
+  border: 1px solid #f4e8ca47;
+  border-radius: 4px;
+}
+#stage.clean span { visibility: hidden }
+#zones button:hover span { border-color: var(--gold) }
+#stage.solo #zones { display: block }
+#stage.solo #zones button { width: 100%; cursor: zoom-out }
+[hidden] { display: none !important }
+#status {
+  margin: 0;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-size: 14px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+  padding: 18px;
+}
+.controls { gap: 4px; padding: 12px 0 6px }
+.controls button { min-width: 36px; padding: 0 7px }
+#play { border-radius: 50%; background: var(--gold); color: #181522; margin-right: 6px }
+#play:hover { color: #000; background: #fbe3c0 }
+#play .icon { fill: currentColor; stroke: none }
+.timing { flex: 1; min-width: 0; gap: 12px; margin: 0 12px 0 6px }
+.time, #frames, #speed { font: 13px/1.6 Consolas, monospace; letter-spacing: .01em }
+#end, .keys { color: var(--dim) }
+#seek {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  height: 26px;
+  background: linear-gradient(to right, var(--gold) var(--p,0%), #363646 var(--p,0%)) center / 100% 3px no-repeat;
+  cursor: pointer;
+}
+#seek::-webkit-slider-thumb { appearance: none; height: 11px; width: 11px; border-radius: 50%; background: var(--gold) }
+#seek::-moz-range-thumb { height: 11px; width: 11px; border-radius: 50%; background: var(--gold); border: 0 }
+#speed { min-width: 54px }
+#marks[aria-pressed=true] { color: var(--gold) }
+.keys { min-height: 28px; padding-bottom: 12px; font-size: 12px; gap: 12px }
+#frames { white-space: nowrap }
+@media (max-width: 830px) {
+  .theater { width: calc(100% - 24px) }
+  header { flex-direction: column; gap: 6px }
+  .brand { align-self: flex-start }
+  h1 { font-size: 19px }
+  nav { width: 100%; justify-content: space-between }
+  nav button { font-size: 12px; padding: 0 5px; gap: 4px }
+  .keys { justify-content: center }
+  #hints { display: none }
+}
+@media (max-width: 610px) {
+  .controls { flex-wrap: wrap; justify-content: center; gap: 6px; padding-top: 7px }
+  .timing { flex: 0 0 100%; margin: 0; order: -1 }
+  nav button { flex-direction: column; gap: 0; height: 48px; padding: 2px 3px }
+  nav button:first-child, nav button:nth-child(2) { min-width: 40px }
+  #zones span { font-size: 10px; min-width: 19px; padding: 0 4px }
+}
+@media (max-height: 600px) and (orientation: landscape) {
+  .theater { width: min(96vw, max(420px, (100dvh - 92px) * 16 / 9)) }
+  header { min-height: 44px; padding: 4px 0; flex-direction: row }
+  .brand, .keys { display: none }
+  nav { margin: auto }
+  .controls { padding: 4px 0 }
+}
+</style>
+</head>
+<body>
+<main id="viewer">
+  <div class="theater">
+    <header>
+      <div class="brand">
+        <svg class="moon" viewBox="0 0 40 40" fill="none" stroke="currentColor" aria-hidden="true">
+          <circle cx="19" cy="21" r="15" stroke-opacity=".44"/>
+          <path d="M19 6A15 15 0 1 0 34 23A13 13 0 0 1 19 6Z" fill="currentColor" stroke="none"/>
+          <path d="M26 1Q26 9 34 10Q26 11 26 19Q25 11 17 10Q25 9 26 1Z" fill="currentColor" stroke="none"/>
+          <path d="M2 23H13M7 27H19M23 31H38"/>
+        </svg>
+        <h1>月下书阁</h1>
+        <span class="edition">R32　<a id="normal" href="#quad">无输入</a><a id="props" href="#props">物件试触</a></span>
+      </div>
+      <nav aria-label="切换实机视图">
+        <button aria-pressed="true" title="四格同屏 (0)">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4H20V20H4ZM12 4V20M4 12H20"/></svg>同屏
+        </button>
+        <button aria-pressed="false" title="左上 (1)"><b>R31</b>原版</button>
+        <button aria-pressed="false" title="右上 (2)"><b>A</b>光影合成</button>
+        <button aria-pressed="false" title="左下 (3)"><b>B</b>番剧手绘</button>
+        <button aria-pressed="false" title="右下 (4)"><b>C</b>三维书阁</button>
+      </nav>
+    </header>
+    <div id="stage">
+      <video playsinline muted preload="auto" aria-label="月下书阁四格实机录像"></video>
+      <div id="zones">
+        <button><span>R31</span></button>
+        <button><span>A</span></button>
+        <button><span>B</span></button>
+        <button><span>C</span></button>
+      </div>
+      <p role="status" id="status">正在载入本机录像…</p>
+    </div>
+    <div class="controls" role="group" aria-label="播放控制">
+      <button id="play" disabled aria-label="播放" title="播放或暂停（空格）">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path id="startIcon" d="M6 3L21 12L6 21Z"/>
+          <path id="pauseIcon" style="display:none" d="M5 4H10V20H5ZM14 4H19V20H14Z"/>
+        </svg>
+      </button>
+      <button id="prev" disabled aria-label="上一帧" title="上一帧（←）">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5V19M19 5L9 12L19 19Z"/></svg>
+      </button>
+      <button id="next" disabled aria-label="下一帧" title="下一帧（→）">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5V19M5 5L15 12L5 19Z"/></svg>
+      </button>
+      <div class="timing">
+        <span id="now" class="time">00:00</span>
+        <input id="seek" type="range" min="0" max="1" step="1" value="0" disabled aria-label="逐帧定位">
+        <span id="end" class="time">--:--</span>
+      </div>
+      <button id="speed" title="切换播放速度">1×</button>
+      <button id="marks" aria-label="画面标记" aria-pressed="true" title="显隐标记 (H)">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.2"/></svg>
+      </button>
+      <button id="full" aria-label="全屏" title="切换全屏 (F)">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15"/></svg>
+      </button>
+    </div>
+    <footer class="keys">
+      <span id="hints">点击画面放大或返回　·　空格 播放　·　← → 逐帧　·　0–4 切换视图　·　H 隐藏标记</span>
+      <span id="frames">30 fps</span>
+    </footer>
+  </div>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const movie = document.querySelector('video');
+const modes = [...document.querySelectorAll('nav button')];
+const zones = [...document.querySelectorAll('#zones button')];
+const fps = 30;
+const rates = [1, .5, .25];
+let count = 0;
+let view = 0;
+let tick;
+
+// Keep one decoder and one clock. Each solo view is just a crop of the live frame.
+function selectView(index) {
+  view = index;
+  const stage = $('stage');
+  stage.classList.toggle('solo', index !== 0);
+  stage.style.setProperty('--x', index === 2 || index === 4 ? '-50%' : '0%');
+  stage.style.setProperty('--y', index > 2 ? '-50%' : '0%');
+  modes.forEach((btn, i) => btn.setAttribute('aria-pressed', String(i === index)));
+  zones.forEach((btn, i) => {
+    btn.hidden = index !== 0 && i + 1 !== index;
+    btn.setAttribute('aria-label', index ? '返回四格同屏' : '放大' + modes[i + 1].textContent.trim());
+  });
+}
+modes.forEach((btn, i) => btn.onclick = () => selectView(i));
+zones.forEach((btn, i) => btn.onclick = () => selectView(view ? 0 : i + 1));
+selectView(0);
+
+function time(seconds) {
+  const pad = n => String(Math.floor(n)).padStart(2, '0');
+  return pad(seconds / 60) + ':' + pad(seconds % 60);
+}
+function frame() {
+  return Math.min(count - 1, Math.floor(movie.currentTime * fps + .00001));
+}
+function display() {
+  if (!count) return;
+  const current = frame();
+  $('seek').value = current;
+  $('seek').style.setProperty('--p', current * 100 / Math.max(1, count - 1) + '%');
+  $('now').textContent = time(movie.currentTime);
+  $('frames').textContent = (current + 1) + ' / ' + count + ' 帧　·　' + fps + ' fps';
+}
+function update() {
+  display();
+  if (!movie.paused) tick = requestAnimationFrame(update);
+}
+function playback() {
+  const playing = !movie.paused;
+  $('startIcon').style.display = playing ? 'none' : '';
+  $('pauseIcon').style.display = playing ? '' : 'none';
+  $('play').setAttribute('aria-label', playing ? '暂停' : '播放');
+  cancelAnimationFrame(tick);
+  update();
+}
+function seekTo(index) {
+  if (!count) return;
+  movie.pause();
+  // Aim inside the requested sample to avoid rounding onto its earlier neighbour.
+  movie.currentTime = (Math.min(count - 1, Math.max(0, index)) + .5) / fps;
+  display();
+}
+function report(text) {
+  $('status').hidden = false;
+  $('status').textContent = text;
+}
+function toggle() {
+  if (!count) return;
+  if (movie.paused) {
+    movie.play().catch(error => {
+      if (error.name !== 'AbortError') report('播放失败，请用 Edge 打开本机录像。');
+    });
+  } else movie.pause();
+}
+movie.onloadedmetadata = () => {
+  if (!Number.isFinite(movie.duration)) return;
+  count = Math.round(movie.duration * fps);
+  $('end').textContent = time(movie.duration);
+  $('seek').max = count - 1;
+  for (const id of ['play', 'prev', 'next', 'seek']) $(id).disabled = false;
+  display();
+};
+movie.onloadeddata = movie.onplaying = () => { $('status').hidden = true };
+movie.onplay = movie.onpause = movie.onended = playback;
+movie.onseeked = display;
+movie.onerror = () => {
+  count = 0;
+  for (const id of ['play', 'prev', 'next', 'seek']) $(id).disabled = true;
+  report('无法读取录像。请将两部 R32 录像与本页放在同一文件夹，用 Edge 打开。');
+};
+$('play').onclick = toggle;
+$('prev').onclick = () => seekTo(frame() - 1);
+$('next').onclick = () => seekTo(frame() + 1);
+$('seek').oninput = () => seekTo(Number($('seek').value));
+$('speed').onclick = () => {
+  movie.playbackRate = rates[(rates.indexOf(movie.playbackRate) + 1) % rates.length];
+  $('speed').textContent = movie.playbackRate + '×';
+};
+$('marks').onclick = () => {
+  const clean = $('stage').classList.toggle('clean');
+  $('marks').setAttribute('aria-pressed', String(!clean));
+};
+if (!document.fullscreenEnabled) $('full').hidden = true;
+$('full').onclick = async () => {
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else await $('viewer').requestFullscreen();
+};
+document.addEventListener('keydown', event => {
+  if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
+  const key = event.key.toLowerCase();
+  if (key === 'arrowleft' || key === 'arrowright') seekTo(frame() + (key === 'arrowleft' ? -1 : 1));
+  else if (event.repeat) return;
+  else if (key === ' ') toggle();
+  else if (/^[0-4]$/.test(key)) selectView(Number(key));
+  else if (key === 'h') $('marks').click();
+  else if (key === 'f' && !$('full').hidden) $('full').click();
+  else return;
+  event.preventDefault();
+});
+function showReel() {
+  if (location.protocol !== 'file:') { report('请从本机目录打开评审页。'); return; }
+  const props = location.hash === '#props';
+  const name = props ? '20261222-FX-R32-Objects.mp4' : '20261222-FX-R32-Quad.mp4';
+  $('normal').setAttribute('aria-current', props ? 'false' : 'page');
+  $('props').setAttribute('aria-current', props ? 'page' : 'false');
+  $('hints').textContent = props
+    ? '隔离指令试触下排的灯、案卷和信匣　·　上下两排共用同一角色　·　← → 逐帧'
+    : '点击画面放大或返回　·　空格 播放　·　← → 逐帧　·　0–4 切换视图　·　H 隐藏标记';
+  movie.pause();
+  count = 0;
+  selectView(0);
+  for (const id of ['play', 'prev', 'next', 'seek']) $(id).disabled = true;
+  movie.defaultPlaybackRate = movie.playbackRate;
+  movie.src = /\/scripts\/daily\/courtyard_compare\.html$/i.test(location.pathname)
+    ? 'file:///E:/_FuXuan_Archive/' + name : name;
+}
+window.addEventListener('hashchange', showReel);
+showReel();
+</script>
+</body>
+</html>

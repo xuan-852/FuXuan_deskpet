@@ -20,6 +20,7 @@ import uuid
 
 ROOT = Path(r"E:\FuXuanLab\scratch\20261221-r30")
 COURTYARD_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-courtyard")
+LOOKS_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-looks-r32")
 H = W.HANDLE
 
 
@@ -34,11 +35,13 @@ class Process(C.Structure):
     _fields_ = [("process", H), ("thread", H), ("pid", W.DWORD), ("tid", W.DWORD)]
 
 
-def check(build, account, *, courtyard=False, seconds=10, seed=6149):
+def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False):
     exe = build / "FuXuan.exe"
     player = build / "DesktopPet.exe"
     marker = account / ".test_mode"
-    root = COURTYARD_ROOT if courtyard else ROOT
+    if quad and not courtyard:
+        raise ValueError("The comparison requires a private courtyard")
+    root = LOOKS_ROOT if quad else COURTYARD_ROOT if courtyard else ROOT
     if account.parent != root or not (root / "MANIFEST.json").is_file():
         raise ValueError(f"Expected a direct isolated account under {root}")
     if not (10 <= seconds <= 60 and 0 < seed <= 2147483647) or (not courtyard and seconds != 10):
@@ -64,7 +67,8 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149):
         json.dump(dict(muteWindows=True, hideLight=True, stayNearby=False), f)
     os.environ.update(FU_XUAN_DATA=str(account), FU_XUAN_NO_CLOUD="1", TEMP=str(account),
                       TMP=str(account), FX_R26_REVIEW="1", FX_R26_EMPTY="1", FX_R26_SECONDS=str(seconds),
-                      FX_R26_SEED=str(seed), FX_R27_GEOMETRY="0", FX_COURTYARD="1" if courtyard else "0")
+                      FX_R26_SEED=str(seed), FX_R27_GEOMETRY="0", FX_COURTYARD="1" if courtyard else "0",
+                      FX_COURTYARD_QUAD="1" if quad else "0")
 
     u = C.WinDLL("user32", use_last_error=True)
     k = C.WinDLL("kernel32", use_last_error=True)

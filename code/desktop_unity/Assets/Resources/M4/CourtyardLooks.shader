@@ -1,0 +1,167 @@
+Shader "Hidden/FuXuan/CourtyardLooks"
+{
+ Properties
+ {
+    _MainTex ("Live actor",2D)="black"{}
+    _Back ("Setting",2D)="black"{}
+    _Normals ("Visible surfaces",2D)="black"{}
+    _Light ("Lighting",2D)="black"{}
+    _Ink ("Paint",2D)="black"{}
+    _Toon ("Set",2D)="black"{}
+ }
+ SubShader
+ {
+    Cull Off ZWrite Off ZTest Always
+    Pass
+    {
+        CGPROGRAM
+        #pragma vertex vert_img
+        #pragma fragment frag
+        #pragma target 3.0
+        #include "UnityCG.cginc"
+
+        sampler2D _MainTex,_Back,_Normals;
+        float4 _Actor,_Place,_Soles,_Letter;
+        float _Clock,_Variant,_LampLevel;
+        float falloff(float2 p,float2 axes)
+        {
+            p/=axes;
+            return exp2(-dot(p,p));
+        }
+        float4 sampleActor(float2 uv)
+        {
+            float2 tc=(uv-_Actor.xy)/_Actor.zw;
+            if(max(abs(tc.x-.5),abs(tc.y-.5))>.5) return 0;
+            return tex2Dlod(_MainTex,float4(tc,0,0))*_Place.z;
+        }
+        float silhouette(float2 st)
+        {
+            float2 c=float2(.0021,0);
+            return .50*sampleActor(st).a+.25*(sampleActor(st-c).a+sampleActor(st+c).a);
+        }
+        float3 ground(float3 col,float2 uv)
+        {
+            float2 q=uv-_Place.xy;
+            // Cast the actual moving silhouette into the foreground; keep the heels anchored.
+            float deep=saturate(-q.y/.12);
+            float2 cast=float2(uv.x-q.y*.90,_Place.y-q.y*3.85);
+            float shade=silhouette(cast)*(.37-.19*deep)*smoothstep(-.004,.005,-q.y);
+            float2 a=float2(uv.x-_Soles.x,q.y);
+            float2 b=float2(uv.x-_Soles.z,q.y);
+            float contact=max(falloff(a,float2(.014,.0048)),falloff(b,float2(.014,.0048)));
+            float soft=falloff(q+float2(.005,.003),float2(.058,.011));
+            float4 r=sampleActor(float2(uv.x,_Place.y-q.y*1.16));
+            float amount=(_Variant<1.5?.22:(_Variant<2.5?.043:.145))*smoothstep(0,.009,-q.y)*exp2(-abs(q.y)*17);
+            col=lerp(col,col*(1-r.a)+r.rgb*float3(.67,.66,.86),amount);
+            return col*(1-shade*float3(.98,.90,.63))*(1-.48*soft)*(1-.61*contact);
+        }
+        float3 relight(float3 bg,float2 uv,float4 actor)
+        {
+            float2 q=uv-_Place.xy;
+            float2 tc=(uv-_Actor.xy)/_Actor.zw;
+            float4 ns=tex2Dlod(_Normals,float4(tc,0,0));
+            float3 n=ns.a>.17 ? normalize(ns.xyz*2-1+float3(0,0,-.0001)):float3(0,0,-1);
+            float face=smoothstep(.62,.95,ns.a);
+            float3 src=actor.rgb/max(actor.a,.002);
+            float key=dot(n,normalize(float3(.68,.80,-.25)));
+            float unlit=dot(n,normalize(float3(-1,.02,-.26)));
+            float flicker=_Variant<1.5 ? 1+.045*sin(_Clock*2)+.018*sin(_Clock*4.87)+.032*sin(_Clock*.57) : _LampLevel;
+            float lamp=falloff(uv-float2(.075,.423),float2(.266,.35))*flicker;
+            float post=falloff(uv-float2(.88,.405),float2(.15,.245));
+            float high=smoothstep(.01,.38,q.y);
+            float flatness=_Variant<1.5 ? .23:.043;
+            float plane=smoothstep(.29-flatness,.29+flatness,key);
+            float warm=smoothstep(.20-flatness,.20+flatness,unlit);
+            float3 ink=(_Variant<1.5 ? float3(.573,.578,.782):
+                (_Variant<2.5 ? float3(.674,.627,.843):float3(.644,.692,.914)));
+            float3 tint=lerp(ink,float3(.812,.817,.984),plane*(.60+.34*high));
+            tint*=.87+.13*high;
+            tint+=float3(.316,.163,.077)*(lamp*warm+post*plane);
+            tint=lerp(tint,float3(.935,.857,.953)+lamp*float3(.109,.052,.016),face*.85);
+            float3 pigment=src*tint+float3(.042,.037,.096)*(1-src)*(.85-.4*face);
+            // The glancing side of a turning sleeve catches moonlight. Preserve the face planes.
+            float rim=pow(saturate(1-abs(n.z)),2.2)*smoothstep(.18,.88,key);
+            float beam=saturate(actor.a-sampleActor(uv+float2(.0016,.0028)).a);
+            float left=saturate(actor.a-sampleActor(uv-float2(.0019,.0001)).a);
+            pigment+=float3(.20,.32,.435)*(rim*.51+beam*.62)*(.53+.47*high)*(1-.7*face);
+            pigment+=float3(.35,.184,.059)*left*lamp;
+            if(_Variant>1.5 && _Variant<2.5)
+            {
+                // Ink edges at the unlit silhouette and subdued violet shadows.
+                float edge=actor.a-sampleActor(uv+float2(-.00077,-.0011)).a;
+                pigment=lerp(pigment,float3(.186,.121,.291),saturate(edge)*.58);
+                pigment=lerp(pigment,float3(.201,.172,.325),.08*(1-face));
+            }
+            return lerp(bg,saturate(pigment),actor.a);
+        }
+        float4 frag(v2f_img i):SV_Target
+        {
+            float2 uv=i.uv;
+            float3 c=tex2D(_Back,uv).rgb;
+            float2 d=uv-.5;
+            if (_Variant<1.5)
+            {
+                // Preserve the painted room, compress the brightest lights.
+                c=c*(1-.165*smoothstep(.59,1,dot(c,float3(.30,.58,.12))));
+                c=lerp(c,float3(.146,.166,.33),.095);
+            }
+            else
+            {
+                float2 p=(uv-_Letter.xy)*float2(1.77778,1);
+                float sparkle=1-smoothstep(.159,.178,sqrt(abs(p.x))+sqrt(abs(p.y)));
+                c+=_Letter.w*(float3(.98,.63,.28)*(.36*falloff(p,.059)+.87*falloff(p,.018))+sparkle*float3(1,.98,.8));
+            }
+            if(_Variant>1.5 && _Variant<2.5)
+                c=lerp(c,float3(.217,.180,.340),.065);
+            c*=1-.255*dot(d,d);
+            float2 v=uv-_Place.xy;
+            if(abs(v.x)<.25 && _Place.z>.5)
+            {
+                if(v.y<.045) c=ground(c,uv);
+                float4 a=sampleActor(uv);
+                if(a.a>.002) c=relight(c,uv,a);
+            }
+            return float4(c,1);
+        }
+        ENDCG
+    }
+    Pass
+    {
+        CGPROGRAM
+        #pragma vertex vert_img
+        #pragma fragment frag
+        #pragma target 3.0
+        #include "UnityCG.cginc"
+        sampler2D _MainTex,_Light,_Ink,_Toon;
+        float4 frag(v2f_img i):SV_Target
+        {
+            float4 t=float4(frac(i.uv*2),0,0);
+            if (i.uv.y>.5)
+                return i.uv.x<.5 ? tex2Dlod(_MainTex,t) : tex2Dlod(_Light,t);
+            return i.uv.x<.5 ? tex2Dlod(_Ink,t) : tex2Dlod(_Toon,t);
+        }
+        ENDCG
+    }
+    Pass
+    {
+        CGPROGRAM
+        #pragma vertex vert_img
+        #pragma fragment frag
+        #include "UnityCG.cginc"
+        sampler2D _MainTex;
+        float _Variant;
+        float4 frag(v2f_img i):SV_Target
+        {
+            float3 sky=tex2D(_MainTex,i.uv).rgb;
+            // Tone the distant mountains before opaque objects enter the frame.
+            if(_Variant>2.5)
+            {
+                float bright=smoothstep(.80,.98,sky.r);
+                sky=lerp(sky*float3(.646,.592,.715)+float3(.050,.021,.053),sky,bright);
+            }
+            return float4(sky,1);
+        }
+        ENDCG
+    }
+ }
+}

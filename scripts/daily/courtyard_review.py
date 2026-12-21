@@ -21,7 +21,7 @@ else:
 FPS = 30
 
 
-def encode(account, seconds):
+def encode(account, seconds, quad=False):
     target = account / "room.mp4"
     if target.exists():
         raise FileExistsError(target)
@@ -32,6 +32,10 @@ def encode(account, seconds):
         if not complete or abs(end - start - seconds) > 0.001:
             raise ValueError("Incomplete courtyard recording")
         size = first.w, first.h
+        if quad:
+            expected = max(1, min(36, int(min(first.sw*.94/64, first.sh*.94/36))))
+            if size != (64*expected, 36*expected):
+                raise ValueError("Missing synchronized four-view target")
         if first.w * 9 != first.h * 16 or first.h % 2:
             raise ValueError(f"Expected an even 16:9 courtyard window, got {size}")
         if any((f.x, f.y, f.w, f.h, f.left, f.right) !=
@@ -84,13 +88,14 @@ def main():
     parser.add_argument("account", type=Path, help=f"New directory under {check_startup.COURTYARD_ROOT}")
     parser.add_argument("--seconds", type=int, default=15, help="10 through 60, default 15")
     parser.add_argument("--seed", type=int, default=6149)
+    parser.add_argument("--quad", action="store_true", help=f"R32 synchronized review under {check_startup.LOOKS_ROOT}")
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("The private Player desktop requires Windows")
     if check_startup.check(args.build_dir, args.account, courtyard=True,
-                           seconds=args.seconds, seed=args.seed):
+                           seconds=args.seconds, seed=args.seed, quad=args.quad):
         raise RuntimeError("Private Player startup or recording did not pass")
-    encode(args.account, args.seconds)
+    encode(args.account, args.seconds, quad=args.quad)
 
 
 if __name__ == "__main__":

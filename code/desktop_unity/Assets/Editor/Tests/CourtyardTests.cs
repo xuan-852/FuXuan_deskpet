@@ -29,11 +29,29 @@ public sealed class CourtyardTests
 
     [TestCase("M4/Courtyard")]
     [TestCase("M4/CourtyardBreeze")]
+    [TestCase("M4/CourtyardLooks")]
+    [TestCase("M4/CourtyardNormals")]
+    [TestCase("M4/CourtyardSet")]
     public void GalleryShaderCompiles(string name)
     {
         var shader = Resources.Load<Shader>(name);
         Assert.That(shader,Is.Not.Null);
         Assert.IsFalse(UnityEditor.ShaderUtil.ShaderHasError(shader));
+    }
+
+    [Test]
+    public void VisibleSurfacesReceiveTheRayButOpenSpacesDoNot()
+    {
+        using var study = new CourtyardSet();
+        Assert.AreEqual("lamp",study.Touch(new Vector2(.075f,.425f),1));
+        Assert.AreEqual("desk",study.Touch(new Vector2(.137f,.294f),2));
+        Assert.AreEqual("post",study.Touch(new Vector2(.875f,.422f),3));
+        Assert.IsNull(study.Touch(new Vector2(.5f,.42f),4));
+        // The lower shelf is 0.88 deep. At y=.275 the ray grazes its rear edge;
+        // at y=.297 it crosses the full depth of the opening between the legs.
+        Assert.AreEqual("post",study.Touch(new Vector2(.875f,.275f),5));
+        Assert.IsNull(study.Touch(new Vector2(.875f,.297f),5));
+        Assert.IsNull(study.Touch(new Vector2(-.075f,.425f),6));
     }
 
     [TestCase(2560,294)]
