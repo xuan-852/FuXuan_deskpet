@@ -26,6 +26,12 @@
 
 完整构建不会再按进程名终止正在运行的生产桌宠：默认 `Build\DesktopPet.exe` 被占用时会明确失败。需要与生产实例并行验证时，使用专属目录，例如 `./build.ps1 -OutputDir "$env:TEMP\fuxuan_build_check"`；构建成功日志会显示实际输出的 exe 路径。
 
+### Windows 日用体验版（2026-12-21）
+
+使用进程级 `FU_XUAN_BUILD_DAILY=1` 和新建的独立 `-OutputDir` 生成日用 Player。普通构建保留原入口。构建器仅处理编辑器目录中的残留崩溃处理器，不停止正在运行的桌宠或它的辅助进程。
+
+日用完整构建自动调用 `frontend/launch_app.ps1 -StageOnly`，校验四个文件并放进 Player 旁的 `Chat` 新目录。目标已经存在或宿主缺失会使构建失败。前端 HTML、样式与脚本仍由本机 Bridge 提供。动作运行时另用 `scripts/daily/InstallMotion.ps1 -Source <已验收的运行包> -Destination <输出目录>\Motion` 逐项校验部署。两项均需检查，单独的 Player 不能证明已装好日用体验。
+
 ## 二、标准流程（改完 C# 后）
 
 ```powershell

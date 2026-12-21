@@ -130,9 +130,14 @@ if ($ActiveUnityProc) {
 # editor can make a valid GUI license look unavailable in batchmode.  Only the
 # crash handler is routine stale-build cleanup.  A licensing reset remains an
 # explicit recovery action for a genuinely stuck client.
+# Running players ship a helper with the very same name. Only the editor's
+# own helper can be stale here. Never kill (or block on) another installation.
+$EditorRoot = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($UnityExe)).TrimEnd('\') + '\'
 $BuildHelperProcs = @(
     (Get-Process -Name "TuanjieCrashHandler32" -ErrorAction SilentlyContinue)
-) | Where-Object { $null -ne $_ }
+) | Where-Object {
+    $null -ne $_ -and $_.Path -and $_.Path.StartsWith($EditorRoot, [StringComparison]::OrdinalIgnoreCase)
+}
 $LicensingClients = @(Get-Process -Name "Tuanjie.Licensing.Client" -ErrorAction SilentlyContinue)
 if ($ResetLicensingClient -and $LicensingClients) {
     $BuildHelperProcs += $LicensingClients
@@ -505,6 +510,25 @@ try {
             $size = [math]::Round($exeItem.Length / 1MB, 1)
             Write-Host "[OK] Output: $exe ($size MB)" -ForegroundColor Green
             if (-not $ProbeWindow) {
+                if ($env:FU_XUAN_BUILD_DAILY -eq '1') {
+                    # A daily Player without its native window would silently reopen classic chat.
+                    # Stage into a fresh output only. Never replace a running WebView installation.
+                    $chatDir = Join-Path $exeOutputDir 'Chat'
+                    try {
+                        $hostBuilder = Get-Command pwsh.exe -CommandType Application -ErrorAction SilentlyContinue |
+                            Select-Object -ExpandProperty Source -First 1
+                        if (-not $hostBuilder) { $hostBuilder = Join-Path $PSHOME 'powershell.exe' }
+                        & $hostBuilder -NoProfile -File (Join-Path $RootDir 'frontend\launch_app.ps1') -StageOnly -StageDirectory $chatDir
+                        if ($LASTEXITCODE -ne 0) { throw 'WebView2 package verification failed.' }
+                        if (-not (Test-Path -LiteralPath (Join-Path $chatDir 'FuXuan.WebView.exe') -PathType Leaf)) {
+                            throw 'Bundled WebView2 host not found.'
+                        }
+                    } catch {
+                        Write-Host "[FAIL] Daily WebView2: $($_.Exception.Message)" -ForegroundColor Red
+                        exit 1
+                    }
+                    Write-Host "[OK] Bundled WebView2 -> $chatDir" -ForegroundColor Green
+                }
                 $bundledSrc = Join-Path $RootDir "motion_gen\exports\v6_heading"
                 $onnxSrc = Join-Path $bundledSrc "fuxuan_cfm_v1.onnx"
                 $manifestSrc = Join-Path $bundledSrc "model_manifest.json"
