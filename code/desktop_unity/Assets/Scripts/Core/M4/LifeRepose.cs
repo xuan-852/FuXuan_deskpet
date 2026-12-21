@@ -22,6 +22,8 @@ namespace FuXuanPet.Core.M4
         int support;
         public bool Composed => support != 0;
         bool refined;
+        float previousLift;
+        bool approaching;
         public int CoverSide => cover ? arm : 0;
         public float Unwind => Active && !cover ? reached : 0;
         bool cover;
@@ -116,6 +118,7 @@ namespace FuXuanPet.Core.M4
                 space = Mathf.InverseLerp(.40f,.88f,arm>0 ? leftRoom : rightRoom);
                 since = breath = cost = reached = 0;
                 refined = false;
+                previousLift = arm>0 ? s.LeftProgress : s.RightProgress;
                 extension = arm < 0 ? .27f : .36f;
                 across = -.81f;
             }
@@ -128,6 +131,10 @@ namespace FuXuanPet.Core.M4
             since += Dt;
             float raised = arm>0 ? s.LeftProgress : s.RightProgress;
             if (!cover) raised = Mathf.Min(raised, Mathf.Min(s.LeftProgress,s.RightProgress)*1.13f);
+            // A geometric error on the way up is not an endpoint miss.
+            // The predictor still has follow-through after the request lands.
+            approaching = raised - previousLift > .075f;
+            previousLift = raised;
             float actual = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.46f,.91f,raised));
             reached = actual;
             breath = cover ? actual * Mathf.Clamp01(tired+.21f) : 0;
@@ -161,27 +168,21 @@ namespace FuXuanPet.Core.M4
 
         // Quiet does not require attention at parade rest. Standing with
         // no task puts some of the load on one leg and lets the hands come
-        // together. A transfer of travel or a new reason to reach always wins.
-        public void Compose(ref M18Plan p, M18Input s, bool allowed, bool sharing, float biasedLoad = 0,
-            bool turning = false)
+        // together. Explicit input and a competing reach still take priority.
+        public void Compose(ref M18Plan p, M18Input s, bool allowed, bool sharing, float biasedLoad = 0)
         {
             avoid = Mathf.Max(0,avoid-Dt);
-            // Pause an existing support across a neural pivot. A request for
-            // user control, fatigue or a competing task can still end it.
-            if (turning && allowed && s.Free && !s.Revoked && !s.Cancel && !s.Away &&
-                !s.Sense.Flow && !s.Sense.Call && s.Sense.Strength<=.02f && !Active &&
-                p.Reach==0 && p.Look==M18Focus.None)
-            {
-                if (!Composed || !s.Stable || s.Walking) return;
-            }
+            // Moving cannot start a rest. Existing light arm effort may
+            // continue independently of balance and gaze, still paying load.
             // Looking down at her own hands must not take the support
             // away. In particular, a free sleeve moving during acquisition
             // is a reason to look, not to put both hands straight back down.
             bool watching = Composed && p.Look==M18Focus.Hand && p.Reach==0;
-            bool passive = allowed && s.Free && !s.Revoked && !s.Walking && s.Stable &&
+            bool passive = allowed && s.Free && !s.Revoked && !s.Cancel && !s.Away &&
+                (Composed || !s.Walking && s.Stable) &&
                 !s.Sense.Call && !s.Sense.Flow && s.Sense.Strength<=.02f &&
-                s.Activity!=CompanionActivity.Relocate && s.Activity!=CompanionActivity.EngageUser &&
-                (p.Look==M18Focus.None || watching) && p.Reach==0 && !Active && (Mathf.Abs(s.Facing)<.61f || turning && Composed) &&
+                (Composed || s.Activity!=CompanionActivity.Relocate) && s.Activity!=CompanionActivity.EngageUser &&
+                (p.Look==M18Focus.None || watching) && p.Reach==0 && !Active && (Composed || Mathf.Abs(s.Facing)<.61f) &&
                 s.LeftProgress>=0 && s.RightProgress>=0;
             if (!passive)
             {
@@ -218,7 +219,7 @@ namespace FuXuanPet.Core.M4
             {
                 Motive = "compose", Carrying = true, Result = "none", Focus = M18Focus.Hand, Side = support,
                 Look = watching ? M18Focus.Hand : M18Focus.None, FollowWithHead = watching && p.FollowWithHead,
-                Reach = .67f + .12f*weight, Depth = -.96f, Lift = -.54f - .15f*depth,
+                Reach = .67f + .12f*weight, Depth = -.96f, Lift = -.68f - .19f*depth,
                 Spread = -.91f, Pair = .82f + .10f*depth, Offset = -.16f*support,
                 Bend = .33f + .16f*weight, Incline = .19f + .15f*depth
             };
@@ -302,7 +303,7 @@ namespace FuXuanPet.Core.M4
         // is never snapped to the face and cannot chase its own moving target.
         public void SeenHand(Vector2 delta, bool pending)
         {
-            if (CoverSide == 0 || refined || pending || since < .89f || reached < .52f ||
+            if (CoverSide == 0 || refined || pending || approaching || since < .89f || reached < .52f ||
                 !(delta.sqrMagnitude < .0324f)) return;
             refined = true;
             if (Mathf.Abs(delta.y) > .023f)

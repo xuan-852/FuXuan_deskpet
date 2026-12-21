@@ -17,7 +17,7 @@ internal sealed class M13Link : IDisposable
         public bool direct = true;
         public string phase = "cross", op;
         public float x, z, yaw, speed;
-        public bool stay;
+        public bool stay, carry;
         public float shiftMetres;
         // Optional conditioning for sample-free holds. Zero leaves M17 unchanged.
         public int side;
@@ -104,7 +104,7 @@ internal sealed class M13Link : IDisposable
         Verify("worker", "reference_free.py", "b61e65a6e5f3f1c61f478d89c3dadd9073a45b589afdc589d103b510c59173ad");
         Verify("worker", "runtime.py", "2ea0b6cdf6bd86def683084f1187caf497543001e007ee737f54acd043e91ba9");
         Verify("worker", "stance.py", "c109c0682e286b28ef2852f794816d9a271dfc147b181967bfa31c408f34a621");
-        Verify("worker", "worker.py", "67db1fba2f694dbd3c1dad85d5e11785b8bc3b6f2c94d8a5c0a6fff4bbaca02f");
+        Verify("worker", "worker.py", "1366292df1e0f4f7a5ead2bc5415050dfd869d69ab72175bce20eef5ae125e93");
     }
 
     public M13Link(string data)

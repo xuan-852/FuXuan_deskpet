@@ -78,6 +78,31 @@ public sealed class LifeReposeTests
         for(int i=0;i<40;i++) { Tick(rest,Still); Assert.False(rest.Active); }
     }
 
+    [TestCase(1)]
+    [TestCase(-1)]
+    public void DoNotSpendTheCorrectionWhileTheWristIsStillRising(int side)
+    {
+        var rest=new LifeRepose(377);
+        var s=Still;
+        void Sense() => rest.Sense(s,.6f,false,true,side>0?1.3f:.31f,side<0?1.3f:.31f,true);
+        for(int i=0;i<650 && !rest.Active;i++) Sense();
+        Assert.AreEqual(side,rest.CoverSide);
+        var p=default(M18Plan);
+        rest.Propose(ref p,s);
+        float before=p.Lift;
+        Sense();
+        Sense();
+        if (side>0) s.LeftProgress=.80f; else s.RightProgress=.80f;
+        Sense();
+        rest.SeenHand(new Vector2(0,.075f),false);
+        rest.Propose(ref p,s);
+        Assert.AreEqual(before,p.Lift);
+        Sense();
+        rest.SeenHand(new Vector2(0,-.064f),false);
+        rest.Propose(ref p,s);
+        Assert.Less(p.Lift,before);
+    }
+
     [Test]
     public void FocusAllowsOnlyCompactActivityAndSightCanReviseItOnce()
     {

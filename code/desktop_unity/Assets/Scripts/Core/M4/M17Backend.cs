@@ -309,7 +309,7 @@ namespace FuXuanPet.Core.M4
             {
                 control = token;
                 if (Suspended) generation++;
-                else Change("face",0,0);
+                else { goal=default; Change("face",0,0); }
             }
         }
 
@@ -318,7 +318,10 @@ namespace FuXuanPet.Core.M4
         public void SetGoal(M18Goal proposed)
         {
             if (Suspended) return;
-            if (control.Authority != ControlAuthority.Autonomous || Operation != "hold")
+            if (control.Authority != ControlAuthority.Autonomous) proposed = default;
+            // Continue an established condition only. A new reach must wait
+            // until its own stationary proposal has been accepted.
+            if (Operation != "hold" && (!goal.Portable || goal.Differs(proposed)))
                 proposed = default;
             if (!goal.Differs(proposed)) return;
             goal = proposed;
@@ -346,7 +349,7 @@ namespace FuXuanPet.Core.M4
 
         void Change(string op, float yaw, float velocity)
         {
-            goal=default;
+            if (!goal.Portable || Declined) goal=default;
             if(ExtendedHold && (op=="walk" || op=="stop" ||
                 (op=="face" && Mathf.Abs(Mathf.DeltaAngle(Current.Yaw,-yaw))>11f)))
                 facingGate.Begin();
@@ -359,12 +362,16 @@ namespace FuXuanPet.Core.M4
 
         void Predict(int at)
         {
+            // Changing the base motion preserves arm ownership, but does not
+            // send planted stance constraints into a travelling prediction.
+            M18Goal planted = Operation=="hold" ? goal : default;
             submit(new M13Link.Request {
                 seq=++sequence, parent=PlanId, at=at, epoch=generation, op=Operation,
                 x=point.x, z=point.y, yaw=angle, speed=speed,
                 stay=Operation=="hold", shiftMetres=Balance.GoalMetres,
-                side=goal.Side, reach=goal.Reach, lift=goal.Lift, spread=goal.Spread, pair=goal.Pair,
-                offset=goal.Offset, depth=goal.Depth, bend=goal.Bend, incline=goal.Incline, brace=goal.Brace,
+                carry=goal.Portable,
+                side=planted.Side, reach=planted.Reach, lift=planted.Lift, spread=planted.Spread, pair=planted.Pair,
+                offset=planted.Offset, depth=planted.Depth, bend=planted.Bend, incline=planted.Incline, brace=planted.Brace,
                 extendedHold=ExtendedHold && Operation=="hold"
             });
             dirty=false;
@@ -547,6 +554,7 @@ namespace FuXuanPet.Core.M4
         public float LeftDivergenceMm => source.LeftDivergenceMm;
         public float RightDivergenceMm => source.RightDivergenceMm;
         public float RequestedReach => request.reach;
+        public bool Carries => request.carry;
         public void SetGoal(M18Goal goal) => source.SetGoal(goal);
         public bool InFlight => request!=null;
         public void EnableResponseReserve() { source.ExtendedHold = source.ReserveResponse = true; }

@@ -10,7 +10,23 @@ namespace FuXuanPet.Core.M4
     public readonly struct M18Goal
     {
         public readonly int Side;
+        public readonly bool Portable;
         public readonly float Reach, Lift, Spread, Pair, Offset, Depth, Bend, Incline, Brace;
+
+        // A hand she is studying needs room for the fingers below the
+        // eyes. Budget in arm spans, using the rig rather than screen size.
+        // Invert the height convention of m18_motion._arm for a loose arm.
+        // This bounds an input only. It never adjusts the predicted joints.
+        public static float ViewingLift(M18Plan plan, float eyeHeight, float armSpan, float handSpan)
+        {
+            if (plan.Focus!=M18Focus.Hand || plan.Look!=M18Focus.Hand || plan.Carrying ||
+                plan.Brace>0 || !(plan.Reach>.1f && plan.Reach<=1) || !(plan.Lift>0 && plan.Lift<=1) ||
+                !(armSpan>0 && handSpan>0 && handSpan<armSpan && eyeHeight>0 && eyeHeight<armSpan))
+                return plan.Lift;
+            float top = (eyeHeight-handSpan)/armSpan - .14f;
+            float height = (top + (1-plan.Reach)) / plan.Reach;
+            return Math.Min(plan.Lift, Math.Max(0, (height+.12f)/.58f));
+        }
 
         public M18Goal(M18Plan plan)
         {
@@ -31,6 +47,9 @@ namespace FuXuanPet.Core.M4
                 throw new InvalidDataException("Invalid M18 wrist space");
             if (!(plan.Bend >= 0 && plan.Bend <= 1 && plan.Incline >= 0 && plan.Incline <= 1))
                 throw new InvalidDataException("Invalid M18 body space");
+            // Only self-relative resting effort can travel with the body.
+            // A destination in the world or a supported elbow cannot.
+            Portable = plan.Carrying && plan.Focus == M18Focus.Hand && plan.Brace == 0;
             Side = plan.Side;
             Reach = plan.Reach;
             Lift = plan.Lift;
@@ -44,7 +63,7 @@ namespace FuXuanPet.Core.M4
         }
 
         public bool Differs(M18Goal other)
-            => Side != other.Side || Math.Abs(Reach-other.Reach) > .07f ||
+            => Portable != other.Portable || Side != other.Side || Math.Abs(Reach-other.Reach) > .07f ||
                Math.Abs(Lift-other.Lift) > .13f || Math.Abs(Spread-other.Spread) > .13f ||
                Math.Abs(Pair-other.Pair) > .09f || Math.Abs(Offset-other.Offset) > .13f ||
                Math.Abs(Depth-other.Depth) > .13f || Math.Abs(Bend-other.Bend) > .10f ||

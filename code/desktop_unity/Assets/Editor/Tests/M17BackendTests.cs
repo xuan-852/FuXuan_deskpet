@@ -309,6 +309,49 @@ public sealed class M17BackendTests
     }
 
     [Test]
+    public void SelfObservationLeavesSpaceForFingertipsAtAnyScale()
+    {
+        var p=new M18Plan { Focus=M18Focus.Hand, Look=M18Focus.Hand, Reach=.84f, Lift=.72f };
+        float high=M18Goal.ViewingLift(p,.16f,.5f,.14f);
+        Assert.Less(high,p.Lift);
+        Assert.AreEqual(high,M18Goal.ViewingLift(p,.32f,1,.28f),.001f);
+        Assert.Less(M18Goal.ViewingLift(p,.16f,.5f,.18f),high);
+        Assert.AreEqual(p.Lift,M18Goal.ViewingLift(p,0,.5f,.18f));
+        p.Look=M18Focus.Object;
+        Assert.AreEqual(p.Lift,M18Goal.ViewingLift(p,.16f,.5f,.18f));
+    }
+
+    [TestCase(.38f, 32f, true)]
+    [TestCase(0f, -57f, true)]
+    [TestCase(.38f, 32f, false)]
+    [TestCase(0f, -57f, false)]
+    public void PortableEffortTravelsWithoutSendingPlantedConstraints(float speed, float yaw, bool portable)
+    {
+        StartStream();
+        var owner=new BodyControl();
+        var plan=new M18Plan { Focus=M18Focus.Hand, Carrying=portable, Side=1,
+            Reach=.69f, Pair=.82f, Bend=.28f, Incline=.34f };
+        pipe.SetGoal(new M18Goal(plan));
+        pipe.Source.Advance(.02f);
+        Assert.AreEqual(portable, pipe.Carries);
+        Reply();
+        for (int i=0;i<16 && pipe.PlanId==1;i++) pipe.Source.Advance(1f/30);
+        Assert.Greater(pipe.PlanId,1);
+        Assert.IsTrue(pipe.Source.Submit(new LocomotionIntent(Vector3.right*speed,yaw,owner.Current.Epoch)));
+        pipe.SetGoal(new M18Goal(plan));
+        pipe.Source.Advance(1f/30);
+        Assert.AreEqual(portable, pipe.Carries);
+        Assert.Zero(pipe.RequestedReach);
+        Assert.AreEqual(speed>0 ? "walk" : "face", pipe.RequestedOperation);
+        Reply();
+        Assert.IsTrue(owner.TryTakeControl(ControlAuthority.UserDirectCall));
+        pipe.Source.ObserveControl(owner.Current);
+        pipe.Source.Advance(1f/30);
+        Assert.IsFalse(pipe.Carries);
+        Assert.Zero(pipe.RequestedReach);
+    }
+
+    [Test]
     public void DirectCallDiscardsPendingWalkAndAcknowledgesOnlyNewPlan()
     {
         StartStream();

@@ -218,16 +218,17 @@ public sealed class DesktopAttentionTests
         p=default;
         body.Stable=false;
         body.Walking=true;
-        rest.Compose(ref p,body,true,false,turning:true);
-        Assert.Zero(p.Reach);
+        rest.Compose(ref p,body,true,false);
+        Assert.IsFalse(before.Differs(new M18Goal(p)));
+        p=default;
         body.Stable=true;
         body.Walking=false;
         body.Facing=.98f;
-        rest.Compose(ref p,body,true,false,turning:true);
+        rest.Compose(ref p,body,true,false);
         Assert.IsFalse(before.Differs(new M18Goal(p)));
         p=default;
         body.Free=false;
-        rest.Compose(ref p,body,false,false,turning:true);
+        rest.Compose(ref p,body,false,false);
         Assert.IsFalse(rest.Composed);
         Assert.Zero(p.Reach);
     }

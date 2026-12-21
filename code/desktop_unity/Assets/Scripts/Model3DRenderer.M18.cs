@@ -235,6 +235,8 @@ public partial class Model3DRenderer
         ObserveDesktop(ref p,observation,available,yaw,now);
         bool room = support.RoomToMove(s) && available;
         float travel = ContinueLife(ref p,observation,available,room,height,yaw);
+        if (_lifeEnabled && p.Look==M18Focus.Hand && p.Focus==M18Focus.Hand && p.Lift>0)
+            ReserveSightline(ref p);
         _m18Plan = p;
         _m19?.Assess(p, available);
         AppraiseM18(p);
@@ -283,13 +285,30 @@ public partial class Model3DRenderer
         // suppression, call or control transfer always drops the goal.
         bool vigil = QuietVigil && free && !revoked && !s.Call;
         bool offering = _lifeEnabled && _lifeWing.Receiving && p.Look==M18Focus.Wing && !M17Walking;
-        _m17.SetGoal(holding && (available && (feedback.Stable || offering) || vigil)
+        bool portable = p.Carrying && p.Focus==M18Focus.Hand && p.Brace==0 &&
+            available && free && !away && !revoked && !s.Call && !s.Flow;
+        _m17.SetGoal(portable || holding && (available && (feedback.Stable || offering) || vigil)
             ? new M18Goal(p) : default);
         if (LifeReview.Enabled) ReviewChoice(p, input, now, yaw, _continuity==null ? "" :
             FormattableString.Invariant($"{_continuity.Appraisal:F2}/{_continuity.Residue:F2}/{_continuity.Prior:F2}/{_continuity.Ease:F2}/{_continuity.Doubt:F2}"));
         var d = _m17Drive.Drives;
         support.Update(free && holding, feedback.Stable, d.RestDrive, d.Curiosity, s.Flow,
             p.Focus == M18Focus.Cue ? s.Cue : 0);
+    }
+
+    private void ReserveSightline(ref M18Plan p)
+    {
+        bool left = p.Side>0;
+        var eye = _animator.GetBoneTransform(left ? H.LeftEye : H.RightEye);
+        var shoulder = _animator.GetBoneTransform(left ? H.LeftUpperArm : H.RightUpperArm);
+        var elbow = _animator.GetBoneTransform(left ? H.LeftLowerArm : H.RightLowerArm);
+        var wrist = _animator.GetBoneTransform(left ? H.LeftHand : H.RightHand);
+        var baseJoint = _animator.GetBoneTransform(left ? H.LeftMiddleProximal : H.RightMiddleProximal);
+        var end = _animator.GetBoneTransform(left ? H.LeftMiddleDistal : H.RightMiddleDistal);
+        if (!eye || !shoulder || !elbow || !wrist || !baseJoint || !end) return;
+        float arm = Vector3.Distance(shoulder.position,elbow.position) + Vector3.Distance(elbow.position,wrist.position);
+        float hand = Vector3.Distance(wrist.position,baseJoint.position) + 1.3f * Vector3.Distance(baseJoint.position,end.position);
+        p.Lift = M18Goal.ViewingLift(p,eye.position.y-shoulder.position.y,arm,hand);
     }
 
     private void PresentM18Gaze(bool available)

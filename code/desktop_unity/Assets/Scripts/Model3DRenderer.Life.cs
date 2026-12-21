@@ -81,7 +81,10 @@ public partial class Model3DRenderer
             {
                 Vector2 eyes = M0AnchorScreenPoint(.5f*(leftEye.position+rightEye.position));
                 Vector2 mouth = eyes + Vector2.up*(.046f * safe);
-                _repose.SeenHand((M0AnchorScreenPoint(knuckle.position)-mouth)/safe,sample.GoalPending);
+                var distal = _animator.GetBoneTransform(_repose.CoverSide>0 ? H.LeftMiddleDistal : H.RightMiddleDistal);
+                // The covered region lies between knuckle and fingertip.
+                Vector3 centre = distal ? Vector3.Lerp(knuckle.position,distal.position,.47f) : knuckle.position;
+                _repose.SeenHand((M0AnchorScreenPoint(centre)-mouth)/safe,sample.GoalPending);
             }
         }
         if (_repose.Active || _vigil.Active || _inquiry.Handling) sample.Cancel = true;
@@ -142,7 +145,7 @@ public partial class Model3DRenderer
         bool support = _continuity == null || _continuity.CanSupport(_repose.Composed,p);
         _repose.Compose(ref p,sample, support && _observer==null && available &&
             !_inquiry.Handling && !_vigil.Active && (_lifeQuiet ? sharing : !_life.WantsRoom) &&
-            !_life.Pending && !_life.Active && !_life.Responding && !_lifeWing.Flying,sharing,_m17.Balance.Measured,_desktopLook?.OwnsTurn==true);
+            !_life.Pending && !_life.Active && !_life.Responding && !_lifeWing.Flying,sharing,_m17.Balance.Measured);
         if (_vigil.Active)
         {
             _vigil.Offer(ref p,sample);

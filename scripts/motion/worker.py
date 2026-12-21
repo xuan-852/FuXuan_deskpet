@@ -49,6 +49,9 @@ def validate(req, seq, epoch):
         value = req.get(key, 0.)
         if type(value) not in (int, float) or not low <= value <= 1.:
             raise ValueError(key)
+    if type(req.get("carry", False)) is not bool or (req.get("carry") and
+            (bool(req.get("stay")) != bool(req.get("reach")) or req.get("brace"))):
+        raise ValueError("invalid portable wrist condition")
     if type(req.get("extendedHold", False)) is not bool:
         raise ValueError("extendedHold")
     side = req.get("side", 0)
@@ -90,6 +93,7 @@ class Worker:
         self.states = {0: (0, engine.history)}
         self.wrist_plans = set()
         self.pair_plans = set()
+        self.portable = {}
         self.body_plans = set()
         self.idle_plans = {}
         self.seq = self.epoch = -1
@@ -168,7 +172,25 @@ class Worker:
             return target
         return e.idle(req["at"], point, angle)
 
-    def prefer_clear_walk(self, req, history, result):
+    def continuation(self, req, history, arms):
+        target = self.target(req, history[0])
+        if not arms:
+            return target
+        # Preserve the local arm condition at the actual branch, not at a
+        # future target or a discarded prediction. Move only the goal input.
+        # The network owns every frame including how closely it meets it.
+        from features47 import PARENTS
+        src, rot = (x[-1] for x in history)
+        p, r = (x.copy() for x in target)
+        for root in arms:
+            chain = slice(root, root + 6)  # clavicle to fingertips
+            chest = PARENTS[root]
+            delta = r[:, chest] @ rot[chest].T
+            p[:, chain] = p[:, chest, None] + (src[chain] - src[chest]) @ delta.swapaxes(-1, -2)
+            r[:, chain] = delta[:, None] @ rot[chain]
+        return p, r
+
+    def prefer_clear_walk(self, req, history, result, arms=()):
         # An isolated foot crossing can be normal in a pivot. Only test
         # another horizon when the shins are also close in 3-D. A hard
         # failure has its own single retry and never enters this path.
@@ -180,10 +202,10 @@ class Worker:
         count = 10
         audit = dict(original=req["tokens"], alternate=count, selected=False,
                      originalWarnings=list(notes))
-        target = self.target(dict(req, tokens=count), history[0])
+        target = self.continuation(dict(req, tokens=count), history, arms)
         try:
             alternate = self.e.predict(history, target, compare=True,
-                                       direct=req.get("direct") is True, duration=count)
+                                       direct=req.get("direct") is True, duration=count, wrist_condition=bool(arms))
         except rt.SegmentRejected as rejected:
             audit["veto"] = rejected.reasons
         else:
@@ -202,7 +224,8 @@ class Worker:
         self.seq, self.epoch = req["seq"], req["epoch"]
         if "phase" in req and (type(req.get("tokens")) is not int or req["tokens"] not in range(8,15)):
             raise ValueError("duration")
-        target = self.target(req, hist[0])
+        arms = self.portable.get(req["parent"], ()) if req.get("carry") and not req.get("stay") else ()
+        target = self.continuation(req, hist, arms)
         direct = req.get("direct") is True
         duration = req["tokens"] if req["op"] == "walk" else None
         reaching = req.get("reach", 0.) > 0.
@@ -237,7 +260,7 @@ class Worker:
                 from m18_motion import predict
                 return predict(self.e, hist, target, req["side"], count, pair, body)
             return self.e.predict(hist, target, compare=True, direct=direct, duration=count,
-                                  body_condition=releasing, wrist_condition=False,
+                                  body_condition=releasing, wrist_condition=bool(arms),
                                   idle_overlap=overlap)
 
         rejection = None
@@ -252,10 +275,10 @@ class Worker:
             rejection = dict(reason=rejected.reasons[0], tokens=rejected.count, peak=rejected.jump,
                              clearance=rejected.clearance, replacement=backup)
             if req["op"] == "walk" and req.get("phase"):
-                target = self.target(dict(req, tokens=backup), hist[0])
+                target = self.continuation(dict(req, tokens=backup), hist, arms)
             result = propose(backup)
         if not rejection:
-            result = self.prefer_clear_walk(req,hist,result)
+            result = self.prefer_clear_walk(req,hist,result,arms)
         if pair or req["parent"] in self.pair_plans or body or releasing:
             from m18_motion_pair import clearance
             # Quiet double support cannot rely on the desktop foot anchors
@@ -268,6 +291,13 @@ class Worker:
 
             gap = clearance(self.e, result[0], result[1])
             height = ankle_error(result)
+            if gap < 0 and arms and not rejection:
+                # Give up the optional arm effort, never relax the audit.
+                result = self.e.predict(hist, self.target(req, hist[0]), compare=True,
+                                        direct=True, duration=duration)
+                result[4]["pairDeclinedM"] = gap
+                arms = ()
+                gap = clearance(self.e, result[0], result[1])
             if (gap < 0 or height > .025) and (pair or body) and not rejection:
                 # Decline this reach. The old suffix has no authority here.
                 # One fresh retreat from the named parent must pass both
@@ -310,6 +340,14 @@ class Worker:
         self.idle_plans = {k:v for k,v in self.idle_plans.items() if k in self.states}
         if idle is not None:
             self.idle_plans[self.seq] = idle, c
+        self.portable = {k:v for k,v in self.portable.items() if k in self.states}
+        if reaching and req.get("carry"):
+            arms = (10, 16) if pair else ((10,) if req["side"] > 0 else (16,))
+        if arms:
+            self.portable[self.seq] = arms
+            self.wrist_plans.add(self.seq)
+            if len(arms) == 2:
+                self.pair_plans.add(self.seq)
         if reaching and body:
             self.body_plans.add(self.seq)
         if reaching:

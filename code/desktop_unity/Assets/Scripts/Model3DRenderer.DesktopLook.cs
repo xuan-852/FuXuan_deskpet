@@ -97,8 +97,6 @@ public partial class Model3DRenderer
             }
             return;
         }
-        if (free && p.Carrying && (look.RequestedFacing.HasValue || look.OwnsTurn && (!_m17.Settled || !look.CanSupport(yaw))))
-            p=default;
         p.HoldTravel=true;
         p.Turn=0;
         if (!free) return;

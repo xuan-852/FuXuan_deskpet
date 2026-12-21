@@ -82,7 +82,7 @@ try {
         $scripts.Add($rel,(Get-MotionHash $file))
         $files.Add($rel,$file)
     }
-    Assert-MotionIndex $scripts 'EE48BB0DE1C0F2F0972C50A18D3D1415E0C057E77FFA7799FF3680B436FBBEDA'
+    Assert-MotionIndex $scripts 'F5893C4DA46906EAA5479D3814F0C7F2058BE1817EB8820D69962CF505EF1D27'
 
     # Verify the complete allowlist before creating any output directory.
     $todo = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
