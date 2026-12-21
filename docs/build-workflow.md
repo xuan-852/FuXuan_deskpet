@@ -32,6 +32,12 @@
 
 日用完整构建自动调用 `frontend/launch_app.ps1 -StageOnly`，校验四个文件并放进 Player 旁的 `Chat` 新目录。目标已经存在或宿主缺失会使构建失败。前端 HTML、样式与脚本仍由本机 Bridge 提供。动作运行时另用 `scripts/daily/InstallMotion.ps1 -Source <已验收的运行包> -Destination <输出目录>\Motion` 逐项校验部署。两项均需检查，单独的 Player 不能证明已装好日用体验。
 
+### R32 月下书阁同屏比较
+
+沿用下节日用版隔离构建。另将 `scripts/daily/CourtyardCompare.cmd` 与新版 `OpenCourtyard.ps1` 放在新构建的 `FuXuan.exe` 同目录。完整解压本机专用包 `20261222-FX-R32-Windows.zip`，运行 **`CourtyardCompare.cmd`**。此入口通过 `-Compare` 在隔离书阁上启用 `FX_COURTYARD_QUAD=1`，保留 R31 入口的单画面行为。存储、退出与依赖同下节。左下和右下共用家具状态，点灯、桌面或信匣可试触，空处仍可投光。上排保留原画景作对照。
+
+录制命令为 `python -B scripts/daily/courtyard_review.py <构建绝对路径> <新账户绝对路径> --quad --seconds 48 --seed 2831`。四格模式限定在 `E:\FuXuanLab\scratch\20261222-looks-r32` 的新账户下，根目录必须带当轮清单。重新实验前按下节规则另建任务根，同步修改 `LOOKS_ROOT`。2304 × 1296 的原始帧每秒约 342 MiB。用 [评审页](../scripts/daily/courtyard_compare.html) 打开[实机记录](evidence/desktop-attention.md)的两段本机录像。也可将网页与两段原名影片放在同一目录离线打开。
+
 ### R31 月下书阁独立预览
 
 [实机评审](decisions/2026-12-21-life-and-work.html#vision-gallery) · [构建与限制](evidence/desktop-attention.md)。本机包 `20261222-FX-R31-Windows.zip` 使用防闪启动器。完整解压至本机可写短路径后双击 **`Courtyard.cmd`**。直接运行两个 EXE 都会绕过隔离预览账户。使用本机已有的 `E:\FuXuanLab\scratch`，不改变自启。只供本机复核，素材与权重的分发授权仍待核查。
