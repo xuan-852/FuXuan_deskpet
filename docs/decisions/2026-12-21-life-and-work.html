@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>她有自己的生活，也记得答应你的事 · 符玄项目定位</title>
+<style>
+:root{--paper:#fff;--text:#30263a;--bg:#faf7f2;--sub:#706479;--accent:#593677;--accent-soft:#f0e9f5;--line:#e5ded5;--gold:#a57b43;--serif:STSong,"Songti SC",serif}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Microsoft YaHei UI",sans-serif}
+main{max-width:1320px;margin:auto;padding:4vw}
+</style>
+<style id="vision-style">
+#vision{max-width:1170px;margin:auto;line-height:1.83;font-size:16px;overflow-wrap:anywhere;color:var(--text)}
+#vision *{box-sizing:border-box}
+#vision :is(h1,h2,h3,p,figure){margin:0}
+#vision :is(h1,h2){font-family:var(--serif);line-height:1.32;letter-spacing:.025em}
+#vision h1{font-size:clamp(31px,3.45vw,49px);margin:15px 0 18px}
+#vision h2{font-size:clamp(22px,2.05vw,29px);margin:6px 0 15px}
+#vision h3{font-size:17px;line-height:1.55;margin-bottom:5px}
+#vision a{color:var(--accent);text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:5px}
+#vision a:hover{text-decoration-thickness:2px}
+#vision a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#vision .v-over{color:var(--accent);font-size:13px;letter-spacing:.1em;font-weight:700}
+#vision .v-hero{display:grid;grid-template-columns:1.05fr 1fr;align-items:center;gap:4%;padding:clamp(21px,3vw,45px);background:var(--paper);border:1px solid var(--line);border-radius:18px}
+#vision .v-intro{max-width:32em}
+#vision .v-map{background:radial-gradient(ellipse at 28% 70%,#453355,#211d35);border-radius:12px;color:#f5e9d5;overflow:hidden}
+#vision svg{width:100%;display:block;font-family:"Microsoft YaHei",sans-serif}
+#vision figcaption{padding:0 20px 17px;color:#ded3ea;font-size:13px;line-height:1.6}
+#vision .v-jump{display:flex;gap:6px 22px;flex-wrap:wrap;font-size:14px;margin-top:21px}
+#vision .v-block{padding:32px 1% 33px;border-bottom:1px solid var(--line);scroll-margin-top:132px}
+#vision .v-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+#vision .v-cols>div{padding-left:18px;border-left:2px solid var(--gold)}
+#vision .v-cols p,#vision .v-caption{font-size:15px}
+#vision .v-caption{color:var(--sub);margin-top:15px}
+#vision .v-case{display:grid;grid-template-columns:1fr 1.2fr;gap:5%;align-items:center}
+#vision .v-choice{position:relative;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px 24px;margin:0;min-width:0}
+#vision .v-choice legend{padding:0 8px;font-size:14px;color:var(--accent);font-weight:600}
+#vision .v-choice input{position:absolute;opacity:0;width:1px;height:1px}
+#vision .v-choice label{cursor:pointer;display:inline-block;font-size:14px;padding:6px 12px;border-radius:7px;margin:0 2px 8px 0;border:1px solid var(--line)}
+#vision .v-choice input:focus-visible+label{outline:2px solid var(--gold);outline-offset:3px}
+#vision .v-choice input:checked+label{background:var(--accent);color:var(--paper);border-color:var(--accent);font-weight:700}
+#vision .v-outcome{display:none;padding-top:12px;border-top:1px solid var(--line)}
+#v-ok:checked~.v-ok,#v-late:checked~.v-late,#v-gone:checked~.v-gone{display:block}
+#vision .v-pair{display:grid;grid-template-columns:1fr 1fr;gap:30px}
+#vision .v-pair p+p,#vision .v-row p+p{margin-top:10px}
+#vision .v-row{display:grid;grid-template-columns:175px 1fr;gap:22px;align-items:start;padding:16px 0;border-top:1px solid var(--line)}
+#vision .v-row b{color:var(--accent)}
+#vision .v-row p{font-size:15px}
+#vision .v-foot{font-size:14px;color:var(--sub);padding:22px 1%}
+#vision .v-foot p+p{margin-top:10px}
+@media(max-width:900px){
+ #vision .v-hero,#vision .v-case{grid-template-columns:1fr;gap:22px}
+ #vision .v-intro{max-width:none}
+ #vision .v-map{width:min(100%,540px);justify-self:center}
+ #vision .v-cols,#vision .v-pair{grid-template-columns:1fr;gap:18px}
+}
+@media(max-width:600px){
+ #vision{font-size:15px}
+ #vision .v-hero{padding:18px 15px}
+ #vision .v-over{font-size:12px;letter-spacing:.05em}
+ #vision .v-choice{padding:12px}
+ #vision .v-choice label{padding:6px 8px;font-size:13px}
+ #vision .v-block{padding:25px 3px}
+ #vision .v-row{grid-template-columns:1fr;gap:4px}
+ #vision .v-jump{gap:8px 16px}
+ #vision h1{font-size:clamp(25px,7.5vw,34px)}
+ #vision figcaption{padding:0 12px 12px}
+}
+@media print{#vision .v-outcome{display:block;margin-top:8px}#vision .v-choice :is(input,label){display:none}}
+</style>
+</head>
+<body>
+<main>
+<section id="vision" aria-label="产品定位与三维舞台">
+<div class="v-hero">
+  <div>
+    <div class="v-over">设计共识　/　2026 年 12 月 21 日</div>
+    <h1>她有自己的生活，<br>也记得答应你的事。</h1>
+    <p class="v-intro">符玄是多角色平台的第一位主角。动漫番剧级的表演让人停下来看，自发的日常让人熟悉她，可靠的电脑管家能力让人放心托付。</p>
+    <div class="v-jump"><a href="#vision-principles">六项顶层设计</a><a href="#vision-open">未知刺激实验</a><a href="#vision-world">地面与长台</a><a href="#vision-work">一次托付</a><a href="#vision-motion">工程判断</a><a href="#vision-check">怎样评审</a></div>
+  </div>
+  <figure class="v-map">
+    <svg viewBox="0 0 500 293" role="img" aria-label="斜视示意。后方是有进深的长台顶面，前方是地面。两层之间有直立台壁，虚线单独表示画面裁切。">
+      <defs>
+        <linearGradient id="vx-upper" x2="1" y2="1"><stop stop-color="#9471b3"/><stop offset="1" stop-color="#534269"/></linearGradient>
+        <linearGradient id="vx-low" x2="1" y2="1"><stop stop-color="#605074"/><stop offset="1" stop-color="#342941"/></linearGradient>
+      </defs>
+      <g font-size="14" fill="#dfd3e9"><text x="24" y="31" letter-spacing="3">空间设想</text><text x="474" y="31" text-anchor="end">后方 · 桌面深处</text></g>
+      <g stroke-linejoin="round" stroke-width="1.4">
+        <path d="M89 193H420L475 129H144Z" fill="#382a48" stroke="#9676a4"/>
+        <path d="M89 193V121L145 57V129Z" fill="#3b2c4b" stroke="#9976ae"/>
+        <path d="M420 193V121L475 57V129Z" fill="#523d5d" stroke="#9c82ae"/>
+        <path d="M89 193V121H420V193Z" fill="#372a47" stroke="#9676a4"/>
+        <path d="M89 121L145 57H475L420 121Z" fill="url(#vx-upper)" stroke="#d6bce0"/>
+        <path d="M23 269L89 193H420L354 269Z" fill="url(#vx-low)" stroke="#ba9fcf"/>
+        <path d="M89 121H420M89 193H420" stroke="#efd399" stroke-width="2"/>
+        <path d="M124 81H454M161 121L217 57M365 121L421 57M60 227H389M161 193L95 269M365 193L299 269" stroke="#faf3fb" stroke-width="1" opacity=".22"/>
+        <path d="M56 121H73M56 193H73M65 121V193" fill="none" stroke="#f3cf8c"/>
+        <path d="M60 128L65 121L70 128M60 186L65 193L70 186" fill="none" stroke="#f3cf8c"/>
+        <path d="M17 247H476" stroke="#edc8d4" stroke-dasharray="6 6"/>
+      </g>
+      <g fill="#fff4e0" font-size="20" font-weight="600">
+        <text x="282" y="99" text-anchor="middle">长台顶面</text>
+        <text x="228" y="225" text-anchor="middle">地面</text>
+      </g>
+      <g font-size="16" text-anchor="middle">
+        <text x="254" y="163" fill="#efd399">台沿与立面</text>
+        <text x="41" y="164" fill="#efd399">高差</text>
+        <text x="432" y="236" fill="#f6d6e0">裁切线</text>
+      </g>
+    </svg>
+    <figcaption>同一空间，两处都能生活。屏幕只是观察窗口。示意图不代表实机比例或已验证的承重能力。</figcaption>
+  </figure>
+</div>
+
+<div class="v-block" id="vision-principles">
+  <div class="v-over">设计总纲　/　2026 年 12 月 21 日</div>
+  <h2>她为什么动？</h2>
+  <p class="v-caption">十秒钟，观众愿意停下来看。一天以后，用户仍愿意让她留在桌面。一周以后，过去的相处能改变她今天的选择。以下是设计目标，实机进度单独记录。</p>
+  <div class="v-cols" style="margin-top:24px">
+    <div><h3>一　动漫番剧级表演</h3><p>先看剪影和重心，再看预备、停顿与余韵。视线、面部、指尖和全身共同表达态度。允许动画夸张，衣发穿帮、滑移和特效遮脸都影响验收。</p></div>
+    <div><h3>二　真实的桌面助手</h3><p>记得受托的事，知道何时提醒、何时退让。以实际任务结果为依据。日程、天气和文件协助各自征得授权，用户已确认的提醒不反复催促。</p></div>
+    <div><h3>三　动作神似，形态有别</h3><p>同样的好奇，在走路时可能让步幅变短，托腮时也许只动眼睛。当前姿态、空间、预期与在意程度决定动作。保留角色辨识度，拒绝循环播片和无意义的随机抖动。</p></div>
+    <div><h3>四　她有自己的生活</h3><p>即使没有用户输入，她仍能感到疲倦、记起没做完的事、被自己改变的环境吸引。她可以专注、试探、放弃，也可以安静很久。</p></div>
+    <div><h3>五　相处留下痕迹</h3><p>几秒内记住动作缘由，几分钟内记住未解的问题和已经熟悉的事，几小时内延续托付。以天和周检验偏好、习惯与默契。长期记忆要能查看、修正和删除。</p></div>
+    <div><h3>六　值得长期共处</h3><p>不抢焦点，不用频繁表演争夺注意。保证运行稳定、资源可承受，提供关闭感知、特效和走动的控制。用户随时能打断、暂停、退出。</p></div>
+  </div>
+  <h3 style="margin-top:25px">她刚才看见的事，会改变下一次选择吗？</h3>
+  <p>环境、自身动作与经历形成预期。意外会引起注意，观察可能解开疑问，也可能带来更多疑问。一次抬手带起袖摆，她可以无动于衷，也可能想知道慢一点会怎样。她能用不同方式试探，按真实结果选择再试、记下、作罢。这里描述可观察的因果关系，具体动作与次数交给角色决定。</p>
+  <p class="v-caption">平台共享感知、注意力、记忆权限、空间映射、身体控制与助手能力。性格、偏好、骨架衣装、表达风格和个人物件归角色包。换一位主角，同一件事允许有不同意义。未经授权的桌面内容不进入感知，自主好奇不能调用工具。</p>
+  <div class="v-row"><b>春节的五个问题</b><p>十秒，陌生人想下载吗？静音一分钟，能读出她的意图吗？半小时没人操作，她有自己的事吗？真实工作一天，她帮得上忙且不打扰吗？相处一周，她有值得保留的变化吗？</p></div>
+  <div class="v-row" id="vision-r24"><b>星下 R24 · 实机</b><p>她怎么决定值得再看一眼？先看<a href="file:///E:/_FuXuan_Archive/20261221-FX-Inquiry-06.mp4">桌面经过 · 42 秒</a>，左边是 R23，右边是本轮试用代码。再看<a href="file:///E:/_FuXuan_Archive/20261221-FX-Inquiry-05.mp4">没有测试窗 · 75 秒</a>，留意约 52 秒时两边如何收手。窗口轨迹只在当次运行短暂保留，能从托盘关闭观察。</p></div>
+  <div class="v-row"><b>迭代回看</b><p>本轮早期研究版的<a href="file:///E:/_FuXuan_Archive/20261221-FX-Inquiry-02.mp4">等到与等空</a>、<a href="file:///E:/_FuXuan_Archive/20261221-FX-Inquiry-03.mp4">关闭星盘与纸蝶</a>、<a href="file:///E:/_FuXuan_Archive/20261221-FX-Inquiry-04.mp4">工作间隙</a>。紫色矩形按实验窗的位置记录复现。没有采集桌面内容。尚未验证长期新鲜感或陌生人能否看懂。</p></div>
+  <div class="v-row"><b>星下 R23 · 起点</b><p>已有本地专注计时、打断后不同回应与部分身体反馈。半小时无输入录像来自 R22，合手站立出现 23 段。动作尚会重复。长期成长、陌生用户体验与跨角色效果仍待验证。</p></div>
+</div>
+
+<div class="v-block" id="vision-open">
+  <div class="v-over">R25　/　未知刺激实验　·　先定验收，再开封</div>
+  <h2>她会自己找到值得做的事吗？</h2>
+  <div class="v-row"><b>从 R24 学到的</b><p>提前看向来处和试探袖摆有各自的判断规则。动作轨迹能实时生成，行为能随处境改变。自发产生新目的、发现新办法并形成习惯是更高的两层，前两层的录像无法证明后两层。</p></div>
+  <div class="v-cols">
+    <div><h3>她为什么想试</h3><p>让预测与实际的差别、自己的好奇和精力、已有的经验一起决定要不要探究。观察、尝试、根据结果修改理解。没效果时允许换办法，也允许离开。熟悉能改变下一次决定。</p></div>
+    <div><h3>同一个意思，几种身体解法</h3><p>眼神和头可以分开。手可以靠近、收拢或让出视线。全身配合姿态、支撑、指尖、态度和停顿。比较两个处境中的选择，只有轨迹噪声或随机换手不算扩展。坐、靠与操作仍是待验证能力。</p></div>
+  </div>
+  <div class="v-row"><b>怎样防止背题</b><p>开发只看校准场。独立封存两种未见运动规律和一个不受身体影响的动态对照。先固定策略版本，再开封。角色只接收匿名位置和可见变化，接触世界靠实际提交的身体。隐藏规则、编号与时间表不得进入决策。首轮照实保留，修改后再用过的场景一律降为开发集。</p></div>
+  <div class="v-row"><b>五个分开的判断</b><p>会发现变化吗？会主动验证吗？失败会换办法吗？熟悉后会放下吗？以后能主动利用学到的关系吗？每一问单独给证据。无反馈时仍自信地认为是自己造成的，记误判。实机静音、原速、无剪辑，分别说明看得见的表演和实验能支持的结论。</p></div>
+  <div class="v-row"><b>先看一遍</b><div><p><a href="file:///E:/_FuXuan_Archive/20261221-FX-OpenField-01.mp4" target="_blank" rel="noopener">首轮三栏 · 60 秒</a>　<a href="file:///E:/_FuXuan_Archive/20261221-FX-OpenField-03.mp4" target="_blank" rel="noopener">接回桌面 · 60 秒</a>　<a href="file:///E:/_FuXuan_Archive/20261221-FX-OpenField-02.mp4" target="_blank" rel="noopener">开发校准 · 35 秒</a></p>
+    <p>关掉说明，先看她为什么伸手，后来为什么停。三栏各自从头运行，只有角色和物件，保留停顿。首轮屏蔽用户输入，补录接回真实桌面且换了初始相位。录像只在本机可用。</p>
+    <details><summary style="cursor:pointer;color:var(--accent);margin-top:12px">看完再展开 · 哪些关系成立，哪些还不能算</summary>
+      <p>左栏随她的右腕持续抬升。约 34 秒收手，46 秒又试，确实影响了物件。期间没有去做另一件事，换初始条件后这次成功也没重现。中栏只随她左腕的变化短暂偏移。她在约 20 秒判定有效，但那次影响没达到预先约定的可辨标准。右栏只会自行漂移。约 17 秒她收了手，余下时间仍有机会再试。</p>
+      <p>换相位并接回桌面后，三栏都试了三次，约 17 秒就收手。前两栏的动作仍有效，她却都没确认下来。实机能读出先看、探手、双手收拢和放下。她还不能可靠地辨认哪种做法有效。尤其收手后常过早转回正面，观众难以读出她对结果的态度。下一轮用新的未见环境检验，保留这次全部失败记录。</p>
+    </details></div></div>
+  <div class="v-row"><b>范围与底线</b><p>未知只限传感器能表达的事物。预设动机和已有身体能力可组合出意外的经历，不能据此宣称她发明了新技能。研究版单独运行，真实用户和隐私保护始终有优先权。桌面助手与自主探索继续分权。</p></div>
+</div>
+
+<div class="v-block" id="vision-world">
+  <div class="v-over">01　/　空间与表演</div>
+  <h2>她平时在哪儿，为什么换个地方？</h2>
+  <div class="v-cols">
+    <div><h3>两层都有日常</h3><p>地面和长台顶面都是主要活动区。任务栏为长台提供视觉参照。台顶有进深，侧面像台阶或半高墙。台高、落脚空间和身体能力共同决定能否上去、坐下或借力。</p></div>
+    <div><h3>她能给自己找事做</h3><p>无输入时，精力、兴趣、经历和身体反馈仍会变化。一次转身带起衣摆，她可能好奇能否再现，也可能毫无兴趣。看到什么、上回试过什么，都会改变下一次选择。</p></div>
+    <div><h3>注意力会改变全身</h3><p>想象她托腮休息，终于想通一件事。先停下的也许是晃动的小腿，随后目光聚拢，头才离开手掌。静音时也应看得出态度。这里给出审美参考，动作次序保留给角色。</p></div>
+  </div>
+  <p class="v-caption">她可以安静、离开视野、偏爱同一个角落。两次回到同一处，未完的事和已经玩腻的事应该有不同的后续。洞天与屏保保留为未来视角，共用同一条生活时间线。</p>
+</div>
+<div class="v-block v-case" id="vision-work">
+  <div>
+    <div class="v-over">02　/　交互设想 · 尚未接通</div>
+    <h2>你出门前，又改了一页答辩稿。</h2>
+    <p>你只授权她在出发前留意指定材料和备份。她已经回到长台边休息。此时，真实的文件版本和你的决定会怎样影响她？</p>
+    <p class="v-caption">切换条件查看设计推演。这里只展示文字，不读取文件，也不执行任务。</p>
+  </div>
+  <fieldset class="v-choice">
+    <legend>换一个结果</legend>
+    <input type="radio" id="v-ok" name="v-result" checked><label for="v-ok">已经一致</label>
+    <input type="radio" id="v-late" name="v-result"><label for="v-late">备份落后</label>
+    <input type="radio" id="v-gone" name="v-result"><label for="v-gone">撤销委托</label>
+    <div class="v-outcome v-ok"><h3>她继续自己的事。</h3><p>授权服务已核对版本，结果随时可查。没有新的风险，不必再跑到你面前宣布一遍。她可以接着想刚才的事。</p></div>
+    <div class="v-outcome v-late"><h3>她有件事需要你决定。</h3><p>来源文件更新了，备份仍是旧版。普通提示可等到你空下，临近约定时间则及时送达。更新前先问你，核验成功以后才报告完成。</p></div>
+    <div class="v-outcome v-gone"><h3>她记得你已经说过不用了。</h3><p>停止关注，丢弃迟到结果，不再催促。她恢复原先的兴趣，还是另找地方休息，取决于此时的精力和进度。</p></div>
+  </fieldset>
+</div>
+
+<div class="v-block v-pair">
+  <div><h3>管家对结果负责</h3><p>日程、考试改期、成绩更新、降温提醒和电脑事务都是候选。只接受获授权且有来源、时效的信息。到期提醒独立于动画送达，区分送达、确认与办完。敏感内容默认收起，提交信息或执行高风险操作前明确确认。</p></div>
+  <div><h3>角色决定怎样表达</h3><p>平台共用空间、任务事实与控制权。角色包提供人格、体型、衣装、动作风格与可用能力，个人经历分别保存。换成流萤，同一件事可以有不同反应。若用星图或玉简呈现一项工作，其出现、进展和消失都要有真实依据。关掉特效也要能生活。</p></div>
+</div>
+<div class="v-block" id="vision-motion">
+  <div class="v-over">03　/　工程判断 · 待验证</div>
+  <h2>MotionBricks 能把她送到台上吗？</h2>
+  <p>先保留同面运动表现。G0 分别给出地面参考、任务栏上沿和裁切线。标定屏下地面后，还要单独定义台面进深和立面。几何给出位置，承重和撤撑需要独立的物理证据。</p>
+  <div class="v-row" style="margin-top:18px"><b>上游模型</b><p>SOMA 接受目标姿态和根高度等约束，输出包含足部接触预测。官方示例能生成翻越，持续坐姿用片段循环。预测接触不等于测得支撑力。参见 <a href="https://github.com/NVlabs/motionbricks/blob/main/docs/soma_model.md" target="_blank" rel="noopener noreferrer">SOMA 模型说明</a> 和 <a href="https://github.com/NVlabs/motionbricks/blob/main/docs/scene_preview.md" target="_blank" rel="noopener noreferrer">场景示例</a>。</p></div>
+  <div class="v-row"><b>本机研究线 · 4efdb22e</b><p>目前 Python 步行目标与 Unity 舞台位移以平面为基准，骨盆仍可局部升降。定向伸手限于站定。需要分别验证纵深、跨面移动和行走中手势。这里只核对了接口，未实测新台阶。</p></div>
+  <div class="v-row"><b>以前哪里走错了</b><div>
+    <p>锁脚实验让滑动减少，却把骨盆下沉从 11.11 厘米压到 4.71 厘米。别只用脚滑指标选择动作。<small>603f6dd6 · 003 重渲</small></p>
+    <p>G3.4 隔离播放器验证过台前行走和屏外返回。离线近台却是脚跟先撞，失稳后手被动触地。G5 的传力对照中，单独加压和加入下肢协同的持续传力分别为 25/30 和 24/30。触到、撑住、把身体送上去是三种能力。<small>ee98252f · fbd2b8fb</small></p>
+  </div></div>
+  <div class="v-row"><b>建议先做的对照</b><div>
+    <p>同一段起步，分别给平地、低台阶和没调过的高度。只给必要的目标条件，隐藏中段。逐层比对输入、模型原始动作、端点修正与角色画面，观察脚尖越沿、支撑脚滑移、骨盆抬升和上台后两步。</p>
+    <p>若高度在输入里就丢了，先修接口。若靠末端拉齐才能落脚，保留同面能力，暂停跨面接入。若原始动作好看却在角色上变形，回查映射、衣装和舞台提交。</p>
+  </div></div>
+  <div class="v-row"><b>研究边界</b><p>接触动作先以固定控制验证持续传力和保留支撑时的稳定，再用未见高度、起点与同起点撤撑验证换重心或撤退。未通过前不加训、不上云、不进日用。禁用假坐姿、骨盆吸附、按台高选片和挪地面。全身统一经 BodyPoseCommit 提交。</p></div>
+</div>
+
+<div class="v-block" id="vision-check">
+  <div class="v-over">04　/　评审提案 · 尚未排期</div>
+  <h2>如果只看一次连续实机</h2>
+  <div class="v-cols">
+    <div><h3>一眼能读懂吗？</h3><p>按日用尺寸，关气泡、台词、星体和阵纹。看剪影、视线、重心、手指与衣袖。让陌生人说出她在意什么、何时改变了主意。</p></div>
+    <div><h3>没人逗她时呢？</h3><p>观察半小时无输入，再用原生交互打断。保留、移走或取消原目标，比较她继续、换办法或放弃的依据。允许安静，不按动作次数评分。</p></div>
+    <div><h3>能交给她吗？</h3><p>核对一件真实委托的成功、失败和撤销，查重启后能否正确续接。换角色后责任仍有效，私密内容和角色记忆不串用。独立环境冷启动与分发授权另验。</p></div>
+  </div>
+</div>
+<div class="v-foot">
+  <p>本页补充 12 月 20 日的自主行为与 M22 记录。长台是有进深的第二活动面。坐、靠、翻越、备份等例子只用于说明体验，不构成开发清单或已交付声明。</p>
+  <p>实现分工沿用原有约定。Bridge 持有任务事实，RTOS 保留目的与进度，大模型在有新判断价值时介入。自主通道无工具权限，真实用户随时可以接管。旧版证据与新方案分开保存。</p>
+  <p><a href="#vision">回到定位 ↑</a></p>
+</div>
+</section>
+</main>
+</body>
+</html>
