@@ -47,6 +47,10 @@ def paint(image, box):
 
 
 def placement(t, mode, sw, sh):
+    if mode == "late":
+        if t >= 32:
+            return None
+        t -= 16
     if 5 <= t < 16 or 21 <= t < 32:
         p = min(1, max(0, (t - (7 if t < 16 else 23)) / 5))
     elif 35 <= t < 42:
@@ -65,8 +69,8 @@ def placement(t, mode, sw, sh):
 
 
 def require_account(path):
-    if path.absolute().parent != ROOT or path.resolve(strict=True) != path.absolute():
-        raise ValueError("Only a direct R27 scratch account is permitted")
+    if path.absolute().parent not in (ROOT, ROOT.with_name("20261221-r28")) or path.resolve(strict=True) != path.absolute():
+        raise ValueError("Only a direct R27 or R28 scratch account is permitted")
     marker = path / ".test_mode"
     if not marker.is_file() or any(p.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
                                    for p in (marker, path, *path.parents)):
@@ -124,7 +128,7 @@ def run(path, mode):
     peek = bind(user, "PeekMessageW", W.BOOL, C.POINTER(W.MSG), W.HWND, W.UINT, W.UINT, W.UINT)
     dispatch = bind(user, "DispatchMessageW", C.c_ssize_t, C.POINTER(W.MSG))
     sw, sh = user.GetSystemMetrics(0), user.GetSystemMetrics(1)
-    x, y, w, h = placement(5, mode, sw, sh)
+    x, y, w, h = placement(21 if mode == "late" else 5, mode, sw, sh)
     bitmap = BitmapInfo(C.sizeof(BitmapInfo), w, -h, 1, 32)
     pixels = _card(w, h).tobytes("raw", "BGRX")
     closed = False
@@ -201,6 +205,6 @@ def run(path, mode):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("account", type=Path)
-    parser.add_argument("--mode", choices=("left", "right", "still", "behind"), required=True)
+    parser.add_argument("--mode", choices=("left", "right", "still", "behind", "late"), required=True)
     args = parser.parse_args()
     run(args.account.absolute(), args.mode)
