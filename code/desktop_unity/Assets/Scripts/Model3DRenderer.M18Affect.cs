@@ -95,7 +95,10 @@ public partial class Model3DRenderer
             Focus = _lifeFocus, Ease = _lifeEase, Social = _lifeSocial, Urgency = _lifeUrgency,
             Presented = presented,
             Weariness = Mathf.Max(_lifeWeariness, activity == CompanionActivity.PerchRest ? .25f : 0),
-            Load = QuietVigil ? 0 : Mathf.Max(.78f * raised * (1 - presented), _astralDemand),
+            // A supported hand can stay high at rest. Let the actual
+            // demand for attention, rather than its height, lead the face.
+            Load = QuietVigil ? 0 : Mathf.Max((_m18Plan.Carrying ? .25f : .78f) *
+                raised * (1 - presented), _astralDemand),
             Progress = Mathf.Max(_m19?.Satisfaction ?? 0, _astralRelief),
             Surprise = Mathf.Max(_observer?.Surprise ?? _inquiry.Surprise, Mathf.Max(_m18Alert, _m19?.Uncertainty ?? 0)),
             Setback = Mathf.Max(Mathf.Max(_observer?.Doubt ?? Mathf.Max(_inquiry.Doubt,_desktopLook?.Doubt ?? 0),_astralGuard), Mathf.Max(Mathf.Max(_m18Concern, _continuity?.Doubt ?? 0), _m19?.Concern ?? 0)),
@@ -109,26 +112,28 @@ public partial class Model3DRenderer
             (1 - f.Resolve) * (1 - warmth);
         // Keep automatic blink and gaze with their existing owners. The
         // eyelids can soften before the mouth commits to the same feeling.
-        w[0] = 57 * f.Concentration;
-        w[1] = Mathf.Max(59 * Mathf.Max(f.Startle, address), Mathf.Max(40 * f.Curiosity, 17 * f.Attention));
-        w[2] = Mathf.Max(56 * f.Concern, 13 * f.Tired);
-        w[3] = Mathf.Max(67 * Mathf.Max(f.Startle, address),
+        float study = f.Concentration * (1 - f.Searching);
+        float lift = Mathf.Max(f.Searching, .8f * f.Curiosity);
+        w[0] = 61 * study;
+        w[1] = Mathf.Max(59 * Mathf.Max(f.Startle, address), Mathf.Max(50 * lift, 17 * f.Attention));
+        w[2] = Mathf.Max(65 * f.Concern, 13 * f.Tired);
+        w[3] = Mathf.Max(Mathf.Max(67 * Mathf.Max(f.Startle, address), 39 * lift),
             Mathf.Max(24 * f.Attention * (1 - f.Offer), 7 * quiet * (1 - f.Tired)));
         w[4] = 7 * f.Tired;
-        w[5] = 37 * f.Concentration;
-        w[6] = Mathf.Max(43 * f.Delight, 38 * f.Offer);
+        w[5] = 49 * study;
+        w[6] = Mathf.Max(55 * f.Delight, 38 * f.Offer);
         // The compositor restores a default smile below one percent.
-        w[7] = 2 + 12 * quiet + 60 * warmth;
+        w[7] = 2 + 12 * quiet * (1 - lift) + 68 * warmth;
         w[8] = Mathf.Max(34 * f.PartLips, 47 * f.Notice);
-        w[9] = 40 * f.Concern;
+        w[9] = 49 * f.Concern;
         w[10] = 27 * f.Delight * f.Smile;
         w[11] = 22 * f.Resolve * (1 - f.Priority);
         w[12] = 35 * warmth;
-        w[13] = Mathf.Max(17 * f.Tired, 31 * f.Concern);
-        w[14] = Mathf.Max(31 * f.Resolve * (1 - f.Priority), 18 * f.Concentration);
+        w[13] = Mathf.Max(17 * f.Tired, 39 * f.Concern);
+        w[14] = Mathf.Max(31 * f.Resolve * (1 - f.Priority), 18 * study);
         w[15] = 19 * warmth;
-        w[16] = 18 * f.Curiosity;
-        w[17] = 13 * f.Concentration;
+        w[16] = 25 * lift;
+        w[17] = 13 * study;
         w[18] = 17 * f.Smile * (1 - f.Delight);
 
         // Don't part the lips until the lifting hand is really there.

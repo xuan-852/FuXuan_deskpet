@@ -154,6 +154,52 @@ public sealed class LifeExpressionTests
     }
 
     [Test]
+    public void RenewedEffortAcrossAShortGapDoesNotRestartTheWideEyedLook()
+    {
+        LifeExpression face = default;
+        Advance(ref face, new Evidence { Focus = 1 }, 15);
+        Assert.Greater(face.Searching, .8f);
+        Advance(ref face, new Evidence { Load = 1 }, 180);
+        Assert.Less(face.Searching, .1f);
+        Advance(ref face, default, 12);
+        Advance(ref face, new Evidence { Focus = 1 }, 15);
+        Assert.Less(face.Searching, .25f);
+        Assert.AreEqual(0f, face.Smile + face.Delight);
+    }
+
+    [Test]
+    public void TheSameBriefResultMattersLongerAfterSustainedWork()
+    {
+        LifeExpression invested = default, passing = default;
+        Advance(ref invested, new Evidence { Load = 1 }, 180);
+        var result = new Evidence { Progress = 1 };
+        Advance(ref invested, result, 24);
+        Advance(ref passing, result, 24);
+        Advance(ref invested, default, 90);
+        Advance(ref passing, default, 90);
+        Assert.Greater(invested.Smile, passing.Smile + .18f);
+        Advance(ref invested, new Evidence { Setback = 1 }, 36);
+        Advance(ref invested, default, 60);
+        Assert.Less(invested.Smile, .02f);
+        Assert.Less(invested.Delight, .02f);
+    }
+
+    [Test]
+    public void ASetbackAfterAnAttemptLeavesMoreDoubtThanAnUnrelatedCue()
+    {
+        LifeExpression invested = default, passing = default;
+        Advance(ref invested, new Evidence { Focus = 1 }, 180);
+        var result = new Evidence { Setback = 1 };
+        Advance(ref invested, result, 18);
+        Advance(ref passing, result, 18);
+        Advance(ref invested, default, 42);
+        Advance(ref passing, default, 42);
+        Assert.Greater(invested.Concern, passing.Concern + .12f);
+        invested = default;
+        Assert.AreEqual(0f, invested.Searching + invested.Concern);
+    }
+
+    [Test]
     public void PresentationRateDoesNotChangeTheReaction()
     {
         LifeExpression a = default, b = default;
@@ -164,6 +210,7 @@ public sealed class LifeExpressionTests
         Assert.AreEqual(a.Concentration, b.Concentration, .001f);
         Assert.AreEqual(a.Smile, b.Smile, .03f);
         Assert.AreEqual(a.Curiosity, b.Curiosity, .001f);
+        Assert.AreEqual(a.Searching, b.Searching, .001f);
     }
 }
 #endif

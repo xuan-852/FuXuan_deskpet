@@ -305,8 +305,15 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
         bool guided = _handDt > 0 && _grabGuardGate < .01f && frame.HasBone(arm) && frame.HasBone(forearm);
         if (guided)
         {
+            var opposite = left ? HumanBodyBones.RightHand : HumanBodyBones.LeftHand;
+            var eye = left ? HumanBodyBones.LeftEye : HumanBodyBones.RightEye;
+            var torso = frame.HasBone(HumanBodyBones.Chest) ? HumanBodyBones.Chest : HumanBodyBones.Spine;
             astral.Observe(left, _handPlan, origin, Position(frame, arm), Position(frame, forearm),
-                palm, inward, _handStar, _handVisible, _handDt, _handLife);
+                palm, inward, _handStar, _handVisible, _handDt, _handLife,
+                _handLife && frame.HasBone(torso) ? frame.WorldRotation(torso) : Quaternion.identity,
+                _handLife && frame.HasBone(opposite) ? Position(frame, opposite) : (Vector3?)null,
+                _handLife && frame.HasBone(eye) ? Position(frame, eye) :
+                _handLife && frame.HasBone(HumanBodyBones.Head) ? Position(frame,HumanBodyBones.Head) : (Vector3?)null);
             // Keep M21's local plane authoritative during contact.
             if (_handLife) roll = Mathf.Lerp(surfaceRoll, roll, astral.Engagement);
             roll = Mathf.Lerp(roll, astral.Roll, (1f - contact) * astral.Engagement);

@@ -159,6 +159,92 @@ public class AstralHandTests
         Assert.That(h.Fan(0), Is.EqualTo(baseline.Fan(0)).Within(.01f));
     }
 
+    static void ObserveBody(AstralHand hand, float yaw, float distance, float gap)
+    {
+        var basis = Quaternion.AngleAxis(yaw, Vector3.up);
+        var shoulder = Vector3.up + basis * (.13f * Vector3.right);
+        var wrist = shoulder + basis * (distance * Vector3.back);
+        var elbow = shoulder + basis * new Vector3(0, -.18f, -.18f);
+        var plan = new M18Plan { Side = 1, Reach = .76f, Pair = .86f, Carrying = true };
+        hand.Observe(true, plan, wrist, shoulder, elbow, basis * (.062f * Vector3.back),
+            basis * Vector3.left, default, false, 1f / 60, true, basis,
+            wrist + basis * (gap * Vector3.left));
+    }
+
+    [Test]
+    public void SharedBodyMotionDoesNotInventGripOrReleaseDuringAReach()
+    {
+        var still = new AstralHand();
+        var moving = new AstralHand();
+        for (int i = 0; i < 75; i++)
+        {
+            float distance = .38f - Mathf.Clamp(i - 44, 0, 12) * .008f;
+            ObserveBody(still, 0, distance, .19f);
+            ObserveBody(moving, i * 3f, distance, .19f);
+            Assert.AreEqual(still.Curl(3, 12), moving.Curl(3, 12), .01f);
+            Assert.AreEqual(still.ThumbOpposition, moving.ThumbOpposition, .01f);
+        }
+    }
+
+    [Test]
+    public void ApproachingHandsRoundTheOuterDigitsAndEaseApartWithoutLatching()
+    {
+        var close = new AstralHand();
+        var wide = new AstralHand();
+        for (int i = 0; i < 90; ++i)
+        {
+            ObserveBody(close, 0, .38f, .09f);
+            ObserveBody(wide, 0, .38f, .36f);
+        }
+        float little = close.Curl(3, 12) - wide.Curl(3, 12);
+        Assert.Greater(little, close.Curl(0, 9) - wide.Curl(0, 9) + 6f);
+        Assert.Greater(close.ThumbOpposition, wide.ThumbOpposition + 5f);
+        for (int i = 0; i < 8; ++i) ObserveBody(close, 0, .38f, .36f);
+        Assert.That(close.Curl(3, 12) - wide.Curl(3, 12), Is.InRange(.25f * little, .95f * little));
+        for (int i = 0; i < 130; ++i) ObserveBody(close, 0, .38f, .36f);
+        Assert.AreEqual(wide.Curl(3, 12), close.Curl(3, 12), .01f);
+        ObserveBody(close, 0, .38f, .09f);
+        close.Reset();
+        Assert.AreEqual(0f, close.ThumbOpposition);
+    }
+
+    [Test]
+    public void AFreeHandSoftensNearTheBodyWithoutChangingTheActivity()
+    {
+        AstralHand At(float distance)
+        {
+            var h=new AstralHand();
+            var p=new M18Plan { Focus=M18Focus.Hand, Side=1, Reach=.86f, Pair=.77f };
+            for (int i=0; i<80; ++i)
+                h.Observe(true,p,Vector3.up+distance*Vector3.back,Vector3.up,
+                    new Vector3(.16f,.8f,-.17f),.062f*Vector3.back,Vector3.left,
+                    default,false,1f/60,true);
+            return h;
+        }
+        var near=At(.19f);
+        var outstretched=At(.55f);
+        Assert.Less(near.Fan(0),outstretched.Fan(0)-3f);
+        Assert.Greater(near.Curl(0,10),outstretched.Curl(0,10)+3f);
+        Assert.Greater(near.Curl(3,12),near.Curl(0,10));
+    }
+
+    [Test]
+    public void OnlyAHandUnderInspectionOrientsTowardsTheViewpoint()
+    {
+        float Facing(float side, M18Focus look)
+        {
+            var h=new AstralHand();
+            var p=new M18Plan { Focus=M18Focus.Hand, Look=look, Side=1, Reach=.83f };
+            for(int i=0;i<75;i++)
+                h.Observe(true,p,new Vector3(0,1,-.30f),Vector3.up,
+                    new Vector3(.1f,.8f,-.15f),.06f*Vector3.back,Vector3.up,default,false,
+                    1f/60,true,viewpoint:new Vector3(side,1.08f,0));
+            return h.Roll;
+        }
+        Assert.AreEqual(Facing(-.14f,M18Focus.None),Facing(.14f,M18Focus.None));
+        Assert.Greater(Mathf.Abs(Facing(-.14f,M18Focus.Hand)-Facing(.14f,M18Focus.Hand)),20);
+    }
+
     [Test]
     public void HorizontalWithdrawalFoldsDigitsEvenAtConstantHeight()
     {
