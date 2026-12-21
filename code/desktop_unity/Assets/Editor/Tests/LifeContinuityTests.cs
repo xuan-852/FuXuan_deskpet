@@ -107,6 +107,44 @@ public sealed class LifeContinuityTests
         Assert.That(middle.FamiliarView, Is.Zero);
     }
 
+    [Test]
+    public void AnInspectionCanBorrowAnExistingSupportButCannotInventOne()
+    {
+        var c=new LifeContinuity();
+        var rest=new LifeRepose(617);
+        var s=Quiet;
+        s.Activity=CompanionActivity.PerchRest;
+        M18Plan p=default;
+        for (int i=0;i<200;i++) c.Observe(s,1,0,true);
+        for (int i=0;i<80 && !rest.Composed;i++)
+        {
+            p=default;
+            rest.Compose(ref p,s,true,false);
+        }
+        Assert.That(p.Carrying, Is.True);
+        Assert.IsTrue(c.Explore(ref p,s,1,1,0));
+        int hand=p.Side;
+        c.Measure(p,s);
+        Assert.IsFalse(c.CanSupport(false,default));
+        Assert.IsFalse(c.CanSupport(true,new M18Plan { Look=M18Focus.Cue }));
+        for(int i=0;i<20 && c.Occupied;i++)
+        {
+            s.LeftProgress=hand>0 ? .9f : .18f;
+            s.RightProgress=hand<0 ? .9f : .18f;
+            p=default;
+            rest.Compose(ref p,s,c.CanSupport(rest.Composed,p),false);
+            c.Explore(ref p,s,1,1,0);
+            c.Measure(p,s);
+        }
+        Assert.IsFalse(c.Occupied);
+        Assert.IsTrue(p.Carrying);
+        s.Free=false;
+        p=default;
+        rest.Compose(ref p,s,c.CanSupport(rest.Composed,p),false);
+        Assert.IsFalse(rest.Composed);
+        Assert.IsFalse(p.Carrying);
+    }
+
     static LifeContinuity Watch(bool sustained, bool eyes)
     {
         var c=new LifeContinuity();

@@ -135,7 +135,11 @@ public partial class Model3DRenderer
         _lifeUrgency = _life.Urgency;
         bool sharing = LifeReminder.Progress > .01f && LifeReminder.Progress < .95f &&
             !LifeReminder.PanelOpen && !LifeReminder.Due;
-        _repose.Compose(ref p,sample, !(_continuity?.Occupied ?? false) && _observer==null && available && !_inquiry.Handling && !_vigil.Active && (_lifeQuiet ? sharing : !_life.WantsRoom) &&
+        // Let an existing support keep paying the actual arm load. A
+        // successful observation need not force both arms back to neutral.
+        bool support = _continuity == null || _continuity.CanSupport(_repose.Composed,p);
+        _repose.Compose(ref p,sample, support && _observer==null && available &&
+            !_inquiry.Handling && !_vigil.Active && (_lifeQuiet ? sharing : !_life.WantsRoom) &&
             !_life.Pending && !_life.Active && !_life.Responding && !_lifeWing.Flying,sharing,_m17.Balance.Measured);
         if (_vigil.Active)
         {

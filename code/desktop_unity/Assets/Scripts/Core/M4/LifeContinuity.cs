@@ -31,7 +31,11 @@ namespace FuXuanPet.Core.M4
         float leftKnown, rightKnown, oldX, oldRoom, familiarView;
         bool anchored;
         public float FamiliarView => familiarView;
-        public float FamiliarHands => Mathf.Min(leftKnown,rightKnown);
+        public float FamiliarHands => .5f*(leftKnown+rightKnown);
+        // A second use can borrow a hand from an existing support. Only the
+        // original posture may continue to compete while the hand is busy.
+        public bool CanSupport(bool composed, M18Plan bid) =>
+            !Occupied || composed && (bid.Look==M18Focus.None || SharesAttention(bid));
         M18Plan attempt;
         public bool Occupied => attempt.Side != 0;
         // Seeing one's own working hand is feedback, not an interruption.
@@ -121,7 +125,7 @@ namespace FuXuanPet.Core.M4
                     // without an external target. A resting arm pays no such cost.
                     float occupied=Mathf.InverseLerp(.18f,.47f,Mathf.Min(s.LeftProgress,s.RightProgress));
                     float interest=.009f+.023f*s.Drives.Curiosity+
-                        occupied*(.017f+.031f*s.Drives.Absorption)*(1-.88f*FamiliarHands);
+                        occupied*(.017f+.031f*s.Drives.Absorption)*(1-.94f*FamiliarHands);
                     intent = Mathf.Clamp01(intent + Dt*interest*(1-.72f*fatigue));
                 }
             }
@@ -254,12 +258,15 @@ namespace FuXuanPet.Core.M4
             {
                 if (!NeedAttention || s.GoalPending || Mathf.Max(left,right) < .46f) return false;
                 float lean = Mathf.Clamp(load*15,-1,1);
-                float choice = PreferredSide + .30f*s.Facing - .4f*lean +
-                    (rightKnown-leftKnown)*(1.12f-.62f*memory);
+                float choice = (.31f+.52f*memory)*PreferredSide + .24f*s.Facing - .33f*lean +
+                    (rightKnown-leftKnown)*(1.65f-.60f*memory);
                 int side = left < .46f ? 1 : right < .46f ? -1 : choice>0 ? 1 : -1;
                 float room = Mathf.InverseLerp(.42f,.95f,side>0 ? right : left);
                 float open = Mathf.Clamp01((1.4f*strain+.41f*novelty-.98f*memory)*room);
-                float pair = Mathf.Clamp01(.03f + .93f*open + .55f*memory - .47f*Mathf.Abs(lean));
+                // For an already understood two-hand action, using one free
+                // hand can answer the same question with less effort.
+                float assistance = 1-.87f*(side>0 ? rightKnown : leftKnown);
+                float pair = Mathf.Clamp01((.03f + .93f*open)*assistance + .55f*memory - .47f*Mathf.Abs(lean));
                 attempt = new M18Plan {
                     Focus=M18Focus.Hand, Look=M18Focus.Hand, Side=side, FollowWithHead=true,
                     HoldTravel=true, Motive="feel", Result="none",

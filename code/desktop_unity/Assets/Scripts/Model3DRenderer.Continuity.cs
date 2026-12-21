@@ -27,7 +27,8 @@ public partial class Model3DRenderer
             return 0;
         }
 
-        bool free = (p.Reach<=0 || p.Carrying) && (p.Look==M18Focus.None || c.SharesAttention(p)) &&
+        bool sameAttention = c.SharesAttention(p) || (p.Carrying && c.Occupied && p.Look==M18Focus.Hand);
+        bool free = (p.Reach<=0 || p.Carrying) && (p.Look==M18Focus.None || sameAttention) &&
             p.Step==0 && p.Turn==0 &&
             !_life.Pending && !_life.Active && !_lifeWing.Flying && !_vigil.Active && !_repose.Active &&
             !(_observer?.Engaged ?? _inquiry.Handling);
