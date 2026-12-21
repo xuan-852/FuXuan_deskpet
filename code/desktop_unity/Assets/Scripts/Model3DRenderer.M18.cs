@@ -253,9 +253,10 @@ public partial class Model3DRenderer
                 (Mathf.Abs(_m17Drive.Facing)<16 || _m17Drive.FacePoint(_m17Drive.Facing,0)))
                 _desktopLook.YieldFacing();
         }
+        float priorHeading=_m17Drive.Facing;
         if (_desktopLook?.RequestedFacing is float desiredYaw && available && !M17Walking && _m17.Settled &&
             _m17Drive.FacePoint(yaw,desiredYaw))
-            _desktopLook.Committed(yaw,desiredYaw,now);
+            _desktopLook.Committed(yaw,desiredYaw,now,priorHeading);
         if (travel != 0 && _m17Drive.Command == null && !M17Walking && feedback.Stable)
         {
             int desired = StageCenter + Mathf.RoundToInt(travel * height);

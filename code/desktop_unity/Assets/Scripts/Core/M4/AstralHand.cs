@@ -133,6 +133,11 @@ namespace FuXuanPet.Core.M4
                     open = Mathf.Max(.13f * loose, .55f * display);
                 }
             }
+            // A wrist gathered towards the body has no external point
+            // to indicate. Ease the outer fingers in as the arm settles.
+            float tuck = life && plan.Carrying && !targeted ?
+                raised * share * (1-cooperation) * (1-.65f*rising) : 0;
+            gather=Mathf.Lerp(gather,.84f-.26f*dropping,tuck);
             float blend = 1f - Mathf.Exp(-dt * 11f);
             _engagement = Mathf.Lerp(_engagement, response, blend);
             _precision = Mathf.Lerp(_precision, precise, blend);
@@ -142,6 +147,7 @@ namespace FuXuanPet.Core.M4
             if (life && plan.Motive == "stifle" && plan.Side == side)
                 extension *= 1 - .78f*raised;
             if (life && plan.Brace>0) extension *= 1-plan.Brace*(plan.Side==side ? .83f : .48f);
+            extension*=1-.89f*tuck;
             RefineDigits(dt, precise, open, gather, extension, radial, alignment, cradle);
 
             Vector3 normal = targeted ? toward.normalized : Vector3.up;
@@ -154,6 +160,7 @@ namespace FuXuanPet.Core.M4
                 Vector3 support = Vector3.up - Vector3.right*side + Vector3.forward*.77f;
                 normal = Vector3.Lerp(normal,support.normalized,plan.Brace*raised);
             }
+            normal=Vector3.Lerp(normal,-arm.normalized,tuck);
             float torque = Vector3.Dot(axis, Vector3.Cross(inward, normal));
             float roll = 48f * torque * intent * (1f + .32f * display);
             float bend = intent * (17f * Vector3.Dot(axis, normal) - 10f * rising)

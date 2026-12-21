@@ -43,6 +43,7 @@ public partial class Model3DRenderer
         _lifeQuiet = progress >= 0 || LifeReminder.PanelOpen || LifeReminder.Due;
         float leftRoom = (stage.Right - StageCenter) / safe, rightRoom = (StageCenter - stage.Left) / safe;
         sample.FamiliarHands = true;
+        if (_m18Plan.Carrying) sample.SupportSide=_m18Plan.Side;
         // While observing a nearby object, do not compete with another autonomous reach.
         if (_observer!=null)
         {
@@ -141,7 +142,7 @@ public partial class Model3DRenderer
         bool support = _continuity == null || _continuity.CanSupport(_repose.Composed,p);
         _repose.Compose(ref p,sample, support && _observer==null && available &&
             !_inquiry.Handling && !_vigil.Active && (_lifeQuiet ? sharing : !_life.WantsRoom) &&
-            !_life.Pending && !_life.Active && !_life.Responding && !_lifeWing.Flying,sharing,_m17.Balance.Measured);
+            !_life.Pending && !_life.Active && !_life.Responding && !_lifeWing.Flying,sharing,_m17.Balance.Measured,_desktopLook?.OwnsTurn==true);
         if (_vigil.Active)
         {
             _vigil.Offer(ref p,sample);

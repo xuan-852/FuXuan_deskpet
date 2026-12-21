@@ -28,6 +28,27 @@ public class AstralHandTests
     }
 
     [Test]
+    public void GatheringWithoutAnObjectRelaxesThePointingFingers()
+    {
+        var plan=Aim(1);
+        plan.Focus=M18Focus.Hand;
+        var hand=new AstralHand();
+        void Hold()
+        {
+            for (int i=0;i<90;i++) hand.Observe(true,plan,new Vector3(.1f,.95f,-.28f),
+                new Vector3(.12f,1f,0),new Vector3(.2f,.7f,-.08f),
+                .064f*Vector3.back,Vector3.left,default,false,1f/60,true);
+        }
+        Hold();
+        float before=hand.Curl(0,12);
+        plan.Carrying=true;
+        Hold();
+        Assert.Greater(hand.Curl(0,12),before+3);
+        Assert.Greater(hand.Curl(3,12),hand.Curl(0,12));
+        Assert.Less(Mathf.Abs(hand.Fan(0)),2f);
+    }
+
+    [Test]
     public void FineAndSharedTargetsRecruitDigitsDifferently()
     {
         var fine = Settle(Aim(1));

@@ -21,6 +21,7 @@ public partial class Model3DRenderer
             ResetM22Attention();
         }
         _desktopLook?.Clear();
+        _repose?.ReleaseGather();
         _desktopHit=null;
         _desktopFresh=false;
         _desktopResidual=0;
@@ -60,6 +61,9 @@ public partial class Model3DRenderer
             (p.Desktop || p.Look==M18Focus.None || p.Motive=="notice-sleeve") && p.Step==0;
         var next=default(DesktopAttention.Sample);
         var w=_m17Sense.Window;
+        var continuation=windows && look.HasPoint && !look.Visual && look.OwnsTurn ?
+            _m17Sense.ContinueWindow(look.Point.x,look.Point.y,look.Size.x,look.Size.y) : default;
+        if (continuation.Strength>0) w=continuation;
         if (_desktopHit.HasValue && (_desktopFresh || look.Visual))
         {
             var hit=_desktopHit.Value;
@@ -68,7 +72,8 @@ public partial class Model3DRenderer
                 Change=hit.Strength, Fresh=_desktopFresh, Visible=true, Visual=true
             };
         }
-        else if (windows && w.Strength>0 && !w.Gone && p.Desktop && _inquiry.TrackedThisSample(now))
+        else if (windows && w.Strength>0 && !w.Gone &&
+            (continuation.Strength>0 || p.Desktop && _inquiry.TrackedThisSample(now)))
         {
             next=new DesktopAttention.Sample {
                 Position=new Vector2(w.X,w.Y), Size=new Vector2(w.Width,w.Height),
@@ -82,16 +87,18 @@ public partial class Model3DRenderer
             _m17.Settled && !M17Walking,now);
         _lifeFocus=Mathf.Max(_lifeFocus,look.Focus);
         _lifeEase=Mathf.Max(_lifeEase,look.Relief);
+        if (!look.OwnsTurn || !look.Engaged || !free) _repose.ReleaseGather();
         if (!ViewingDesktop)
         {
-            if (p.Desktop && look.HasPoint && !look.Visual)
+            if (p.Desktop && p.Motive!="anticipate" && !look.Visual)
             {
                 p.Desktop=false;
                 p.Look=M18Focus.None;
             }
             return;
         }
-        if (free && p.Carrying && (look.OwnsTurn || look.RequestedFacing.HasValue)) p=default;
+        if (free && p.Carrying && (look.RequestedFacing.HasValue || look.OwnsTurn && (!_m17.Settled || !look.CanSupport(yaw))))
+            p=default;
         p.HoldTravel=true;
         p.Turn=0;
         if (!free) return;
@@ -100,9 +107,10 @@ public partial class Model3DRenderer
             p.Look=M18Focus.Horizon;
             if (!p.Desktop) p.Motive="observe";
             p.Desktop=true;
-            p.X=look.Point.x;
-            p.Y=look.Point.y;
+            p.X=look.AimPoint.x;
+            p.Y=look.AimPoint.y;
             p.FollowWithHead=look.FollowHead;
+            _repose.Gather(ref p,s,look,yaw,_m17.Settled,now);
         }
         else if (p.Desktop)
         {

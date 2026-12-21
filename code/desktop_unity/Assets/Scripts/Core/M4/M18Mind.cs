@@ -98,6 +98,7 @@ namespace FuXuanPet.Core.M4
         public float CellX, CellY; // Normalized sensor pitch. Zero for continuous observations.
         public float LeftProgress, RightProgress; // Rest to shoulder height. Negative means unknown.
         public bool Stable, Walking, Free, Away, Revoked, Cancel;
+        public int SupportSide; // Arm already recruited for the current posture.
         public bool FamiliarHands; // Do not repeatedly test a hand already used in daily life.
         public bool GoalPending; // The latest worker condition is not visible yet.
         public float GoalLeadSeconds; // Estimated request-to-presentation time, zero if unknown.
@@ -527,7 +528,7 @@ namespace FuXuanPet.Core.M4
                 Math.Abs(s.LeftProgress - s.RightProgress) > .12f)
             {
                 int raised = s.LeftProgress > s.RightProgress ? 1 : -1;
-                if (Progress(s, raised) > .19f && ArmFor(raised).Surprise > .20f)
+                if (s.SupportSide!=raised && Progress(s, raised) > .19f && ArmFor(raised).Surprise > .20f)
                 {
                     reserve -= .07f;
                     return new M18Plan { Focus = M18Focus.Hand, Side = raised, Motive = "notice-hand",

@@ -19,6 +19,10 @@ namespace FuXuanPet.Core.M4
         const int Limit = WorldStateSnapshot.MaxWindows;
         readonly DesktopRect[] previous = new DesktopRect[Limit];
         readonly DesktopRect[] current = new DesktopRect[Limit];
+        // Only the most recent comparison. Preserve a match even when a
+        // different rectangle won the salience contest on the same tick.
+        readonly DesktopRect[] origins = new DesktopRect[Limit];
+        readonly LifeWindowPulse[] movements = new LifeWindowPulse[Limit];
         DesktopGeometry stage;
         int previousCount;
 
@@ -27,6 +31,8 @@ namespace FuXuanPet.Core.M4
             Array.Clear(previous, 0, Limit);
             Array.Clear(current, 0, Limit);
             previousCount = 0;
+            Array.Clear(origins,0,Limit);
+            Array.Clear(movements,0,Limit);
             stage = default;
         }
 
@@ -49,6 +55,8 @@ namespace FuXuanPet.Core.M4
 
             bool sameStage = geometry.PhysicalStage.Equals(stage.PhysicalStage) &&
                 geometry.StageWidth == stage.StageWidth && geometry.StageHeight == stage.StageHeight;
+            Array.Clear(origins,0,Limit);
+            Array.Clear(movements,0,Limit);
             var result = sameStage ? Compare(count) : default;
             stage = geometry;
             Array.Copy(current, previous, count);
@@ -107,7 +115,9 @@ namespace FuXuanPet.Core.M4
                     continue;
                 }
                 float strength = Math.Min(1f, .4f + .1f * motion);
-                if (strength > winner.Strength) winner = At(b, strength, dx, dy);
+                origins[to]=a;
+                movements[to]=At(b,strength,dx,dy);
+                if (strength > winner.Strength) winner = movements[to];
             }
 
             if (winner.Strength > 0) return winner;
@@ -129,6 +139,22 @@ namespace FuXuanPet.Core.M4
                 }
             }
             return winner;
+        }
+
+        internal LifeWindowPulse Continuation(float x, float y, float w, float h)
+        {
+            if (!stage.Valid || !(w>0 && h>0)) return default;
+            for (int i=0;i<previousCount;i++)
+            {
+                var a=origins[i];
+                if (movements[i].Strength>0 &&
+                    Math.Abs(.5f*(a.Left+a.Right)-x*stage.StageWidth)<.1f &&
+                    Math.Abs(.5f*(a.Top+a.Bottom)-y*stage.StageHeight)<.1f &&
+                    Math.Abs(a.Width-w*stage.StageWidth)<.1f &&
+                    Math.Abs(a.Height-h*stage.StageHeight)<.1f)
+                    return movements[i];
+            }
+            return default;
         }
 
         // An absence of change is not an absence of the rectangle. Require a

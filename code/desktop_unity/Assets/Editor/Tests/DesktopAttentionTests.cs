@@ -104,6 +104,109 @@ public sealed class DesktopAttentionTests
         Assert.IsNotNull(fresh.RequestedFacing);
     }
 
+    [TestCase(.46f, .512f, 1)]
+    [TestCase(.54f, .488f, -1)]
+    public void AcrossTheBackKeepAnInteriorPointOnTheOriginalSide(float start,float end,int side)
+    {
+        var a=new DesktopAttention();
+        float heading=Face(a,start);
+        Fixate(a,12.51,9);
+        Feed(a,12.75,Window(end),heading);
+        Assert.That(a.AimPoint.x,Is.InRange(end-.065f,end+.065f));
+        Assert.Greater((.5f-a.AimPoint.x)*side,0);
+        Assert.AreEqual(a.Point.x,end);
+        Assert.IsTrue(a.Seen);
+        Fixate(a,12.76,56);
+        Assert.IsFalse(a.Aligned(12.93));
+        Assert.IsTrue(a.Seen);
+        Fixate(a,13.01,16);
+        Assert.IsTrue(a.Aligned(13.18));
+        Feed(a,13.25,default,heading);
+        Assert.IsFalse(a.Aligned(13.25));
+        Assert.AreEqual(Vector2.zero,a.AimPoint);
+    }
+
+    [Test]
+    public void TurnDoesNotAccumulateTheRestingOffset()
+    {
+        var a=new DesktopAttention();
+        for (int i=0;i<9;i++) Feed(a,10+i*.25,Window(),-9);
+        var heading=a.RequestedFacing.Value;
+        a.Committed(-9,heading,12,0);
+        for (int i=1;i<9;i++) Feed(a,12+.25*i,default,heading);
+        Assert.IsTrue(a.Returning);
+        Assert.AreEqual(0f,a.RequestedFacing);
+        a.Committed(heading,0,14);
+        Feed(a,14.25,default,heading);
+        Assert.IsTrue(a.OwnsTurn);
+        Assert.IsFalse(a.CanSupport(heading));
+        Assert.IsNull(a.RequestedFacing);
+        Feed(a,14.5,default,-4f);
+        Assert.IsFalse(a.OwnsTurn);
+    }
+
+    [TestCase(.406f,true)]
+    [TestCase(.32f,false)]
+    [TestCase(.26f,false)]
+    public void OnlyATrackedApproachCanRecruitAnIdleHand(float destination,bool expected)
+    {
+        var a=new DesktopAttention();
+        float yaw=Face(a);
+        var body=Body;
+        body.Stable=true;
+        var rest=new LifeRepose(21);
+        var p=new M18Plan { Look=M18Focus.Horizon, Desktop=true };
+        Feed(a,12.75,Window(destination),yaw);
+        rest.Gather(ref p,body,a,yaw,true,12.76);
+        Assert.AreEqual(0,p.Reach,"An unverified gaze must not start a gesture");
+        Fixate(a,12.77,13);
+        rest.Gather(ref p,body,a,yaw,false,12.95);
+        Assert.AreEqual(0,p.Reach,"A turning body cannot accept a hold");
+        rest.Gather(ref p,body,a,yaw,true,13);
+        Assert.AreEqual(expected,new M18Goal(p).Reach>0);
+        Assert.AreEqual(M18Focus.Horizon,p.Look);
+        if (!expected) return;
+        var next=new M18Plan { Look=M18Focus.Horizon, Desktop=true };
+        body.GoalPending=true;
+        rest.Gather(ref next,body,a,yaw,true,13.1);
+        Assert.IsFalse(new M18Goal(p).Differs(new M18Goal(next)));
+        body.Revoked=true;
+        next=new M18Plan { Look=M18Focus.Horizon, Desktop=true };
+        rest.Gather(ref next,body,a,yaw,true,13.2);
+        Assert.AreEqual(0,next.Reach);
+    }
+
+    [Test]
+    public void ExistingSupportSurvivesThePivotButNotAUserInterruption()
+    {
+        var rest=new LifeRepose(21);
+        var body=Body;
+        body.Stable=true;
+        var p=default(M18Plan);
+        for (int i=0;i<80 && !rest.Composed;i++)
+        {
+            p=default;
+            rest.Compose(ref p,body,true,false);
+        }
+        Assert.IsTrue(rest.Composed);
+        var before=new M18Goal(p);
+        p=default;
+        body.Stable=false;
+        body.Walking=true;
+        rest.Compose(ref p,body,true,false,turning:true);
+        Assert.Zero(p.Reach);
+        body.Stable=true;
+        body.Walking=false;
+        body.Facing=.98f;
+        rest.Compose(ref p,body,true,false,turning:true);
+        Assert.IsFalse(before.Differs(new M18Goal(p)));
+        p=default;
+        body.Free=false;
+        rest.Compose(ref p,body,false,false,turning:true);
+        Assert.IsFalse(rest.Composed);
+        Assert.Zero(p.Reach);
+    }
+
     [Test]
     public void VetoForgetsPointAndReleasesAuthority()
     {

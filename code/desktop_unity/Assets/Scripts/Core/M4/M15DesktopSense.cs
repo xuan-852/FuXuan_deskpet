@@ -26,6 +26,8 @@ namespace FuXuanPet.Core.M4
 
         LifeWindowMotion windowMotion;
         public LifeWindowPulse Window { get; private set; }
+        public LifeWindowPulse ContinueWindow(float x, float y, float width, float height) =>
+            windowMotion?.Continuation(x,y,width,height) ?? default;
         public bool ContainsWindow(float x, float y, float width, float height) =>
             windowMotion != null && windowMotion.Contains(x,y,width,height);
 

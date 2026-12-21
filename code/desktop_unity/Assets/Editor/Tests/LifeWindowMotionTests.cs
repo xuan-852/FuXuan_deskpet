@@ -18,6 +18,24 @@ public sealed class LifeWindowMotionTests
     }
 
     [Test]
+    public void WinningPulseDoesNotEraseAnotherWindowsMatchedMovement()
+    {
+        using var sensor = new M15DesktopSense { ObserveWindows = true };
+        Read(sensor,0,Box(1280),Back);
+        var target=Read(sensor,.25,Box(1280),Box(400),Back);
+        Assert.IsTrue(target.Appeared);
+        var winner=Read(sensor,.5,Box(520),Box(1520),Back);
+        var same=sensor.ContinueWindow(target.X,target.Y,target.Width,target.Height);
+        Assert.Greater(winner.X,.5f);
+        Assert.AreEqual(3f/64,same.DX,.001f);
+        Assert.Less(same.Strength,winner.Strength);
+        Read(sensor,.75,Back);
+        Assert.Zero(sensor.ContinueWindow(target.X,target.Y,target.Width,target.Height).Strength);
+        sensor.ObserveWindows=false;
+        Assert.Zero(sensor.ContinueWindow(same.X,same.Y,same.Width,same.Height).Strength);
+    }
+
+    [Test]
     public void SmallWindowMotionIsContinuousAcrossReorderingAndStopsInOneSample()
     {
         using var sensor = new M15DesktopSense { ObserveWindows = true };

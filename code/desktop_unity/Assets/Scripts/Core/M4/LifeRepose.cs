@@ -16,6 +16,9 @@ namespace FuXuanPet.Core.M4
         int arm;
         float tiredDelay, stiffDelay, extension, across, reached, peace;
         float settle, carry, avoid, weight, depth;
+        M18Plan gathering;
+        bool gathered;
+        float effortUsed;
         int support;
         public bool Composed => support != 0;
         bool refined;
@@ -159,9 +162,18 @@ namespace FuXuanPet.Core.M4
         // Quiet does not require attention at parade rest. Standing with
         // no task puts some of the load on one leg and lets the hands come
         // together. A transfer of travel or a new reason to reach always wins.
-        public void Compose(ref M18Plan p, M18Input s, bool allowed, bool sharing, float biasedLoad = 0)
+        public void Compose(ref M18Plan p, M18Input s, bool allowed, bool sharing, float biasedLoad = 0,
+            bool turning = false)
         {
             avoid = Mathf.Max(0,avoid-Dt);
+            // Pause an existing support across a neural pivot. A request for
+            // user control, fatigue or a competing task can still end it.
+            if (turning && allowed && s.Free && !s.Revoked && !s.Cancel && !s.Away &&
+                !s.Sense.Flow && !s.Sense.Call && s.Sense.Strength<=.02f && !Active &&
+                p.Reach==0 && p.Look==M18Focus.None)
+            {
+                if (!Composed || !s.Stable || s.Walking) return;
+            }
             // Looking down at her own hands must not take the support
             // away. In particular, a free sleeve moving during acquisition
             // is a reason to look, not to put both hands straight back down.
@@ -169,7 +181,7 @@ namespace FuXuanPet.Core.M4
             bool passive = allowed && s.Free && !s.Revoked && !s.Walking && s.Stable &&
                 !s.Sense.Call && !s.Sense.Flow && s.Sense.Strength<=.02f &&
                 s.Activity!=CompanionActivity.Relocate && s.Activity!=CompanionActivity.EngageUser &&
-                (p.Look==M18Focus.None || watching) && p.Reach==0 && !Active && Mathf.Abs(s.Facing)<.61f &&
+                (p.Look==M18Focus.None || watching) && p.Reach==0 && !Active && (Mathf.Abs(s.Facing)<.61f || turning && Composed) &&
                 s.LeftProgress>=0 && s.RightProgress>=0;
             if (!passive)
             {
@@ -210,6 +222,70 @@ namespace FuXuanPet.Core.M4
                 Spread = -.91f, Pair = .82f + .10f*depth, Offset = -.16f*support,
                 Bend = .33f + .16f*weight, Incline = .19f + .15f*depth
             };
+        }
+
+        public void ReleaseGather()
+        {
+            gathering=default;
+            gathered=false;
+            effortUsed=0;
+        }
+
+        // Shrinking space near the face makes a loose arm worth gathering.
+        // A receding target, a static view and a tired arm need no gesture.
+        // One stable wrist condition per observation. The network infers
+        // the approach and release from the actual body, not a hand curve.
+        public void Gather(ref M18Plan p, M18Input s, DesktopAttention view, float yaw,
+            bool settled, double now)
+        {
+            if (!view.OwnsTurn || !view.Engaged || !s.Free || s.Revoked || s.Away ||
+                s.Sense.Flow || s.Sense.Call || s.Cancel)
+            {
+                ReleaseGather();
+                return;
+            }
+            if (Composed || Active || p.Reach>0 || !p.Desktop || view.RequestedFacing.HasValue ||
+                s.Sense.Strength>.02f || !settled || s.Walking || !s.Stable)
+            {
+                gathering=default;
+                return;
+            }
+            if (!gathered)
+            {
+                if (s.GoalPending || !view.Aligned(now) || view.Travelled<.09f || view.Approach<.065f ||
+                    s.Height<=0 || s.Aspect<=0 || s.LeftProgress<0 || s.RightProgress<0) return;
+                Vector2 gap=view.Point-new Vector2(s.ActorX,s.ActorY-.27f*s.Height);
+                float clearance=new Vector2(gap.x*s.Aspect,gap.y).magnitude/s.Height;
+                float near=Mathf.InverseLerp(1.65f,.28f,clearance);
+                float proximity=near*Mathf.Clamp01(view.Approach*3);
+                float rest=Mathf.Clamp01(s.Drives.RestDrive);
+                if (proximity+.21f*view.Focus<.35f+.09f*rest || Mathf.Abs(yaw)<48) return;
+                float load=leftLoad-rightLoad+.5f*(s.LeftProgress-s.RightProgress);
+                int hand=Mathf.Abs(load)>.22f ? (load>0 ? -1 : 1) : (yaw>0 ? 1 : -1);
+                float high=Mathf.InverseLerp(-.15f,.48f,-gap.y/s.Height);
+                float share=Mathf.Clamp01(.36f*proximity+.44f*view.Focus+.20f*(1-rest));
+                gathering=new M18Plan {
+                    Side=hand, Focus=M18Focus.Hand, Carrying=true,
+                    Reach=.64f+.27f*share, Depth=-.98f+.22f*share,
+                    Spread=-.94f+.44f*proximity, Lift=-.28f+.53f*high+.07f*share
+                };
+                gathered=true;
+            }
+            if (gathering.Side==0) return;
+            float raised=gathering.Side>0 ? s.LeftProgress : s.RightProgress;
+            effortUsed+=Dt*(.11f+Mathf.Max(0,raised-.18f));
+            if (effortUsed>1.45f || view.Approach<0)
+            {
+                gathering=default;
+                return;
+            }
+            p.Focus=gathering.Focus;
+            p.Side=gathering.Side;
+            p.Carrying=true;
+            p.Reach=gathering.Reach;
+            p.Depth=gathering.Depth;
+            p.Spread=gathering.Spread;
+            p.Lift=gathering.Lift;
         }
 
         // Compare the submitted knuckle with the mouth in camera space.
