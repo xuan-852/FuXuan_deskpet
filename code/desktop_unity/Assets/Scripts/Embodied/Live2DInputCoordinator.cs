@@ -218,8 +218,9 @@ public sealed class Live2DInputCoordinator
         }
         if (_activeLease.IsValid)
         {
-            Debug.Log($"[Live2DInputCoordinator] Rejected {kind}/{owner}: active="
-                + $"{_activeLease.Kind}/{_activeLease.Owner}#{_activeLease.RequestId}");
+            if (LogLease(kind))
+                Debug.Log($"[Live2DInputCoordinator] Rejected {kind}/{owner}: active="
+                    + $"{_activeLease.Kind}/{_activeLease.Owner}#{_activeLease.RequestId}");
             return false;
         }
 
@@ -231,10 +232,16 @@ public sealed class Live2DInputCoordinator
             return false;
         }
         _activeLease = lease;
-        Debug.Log($"[Live2DInputCoordinator] Accepted {lease.Kind}/{lease.WriterId}/{lease.Owner}#{lease.RequestId}"
-            + $" resources={lease.Resources} control={lease.ControlLevel}");
+        if (LogLease(kind))
+            Debug.Log($"[Live2DInputCoordinator] Accepted {lease.Kind}/{lease.WriterId}/{lease.Owner}#{lease.RequestId}"
+                + $" resources={lease.Resources} control={lease.ControlLevel}");
         return true;
     }
+
+    // Physics asks once per Update. In the daily player even Debug.Log is
+    // mirrored synchronously to disk. Keep warnings and non-routine releases.
+    private static bool LogLease(Live2DInputKind kind) =>
+        kind != Live2DInputKind.DesktopPhysics || !DailyMotion.Enabled;
 
     private static string DefaultWriterId(Live2DInputKind kind)
     {
@@ -256,8 +263,9 @@ public sealed class Live2DInputCoordinator
             return false;
 
         Live2DInputLease ended = _activeLease;
-        Debug.Log($"[Live2DInputCoordinator] Released {_activeLease.Kind}/{_activeLease.WriterId}/{_activeLease.Owner}"
-            + $"#{_activeLease.RequestId}: {reason}");
+        if (LogLease(ended.Kind) || (reason != "physics-update-complete" && reason != "frame-boundary"))
+            Debug.Log($"[Live2DInputCoordinator] Released {ended.Kind}/{ended.WriterId}/{ended.Owner}"
+                + $"#{ended.RequestId}: {reason}");
         _activeLease = default;
         OnLeaseEnded?.Invoke(ended, reason);
         return true;

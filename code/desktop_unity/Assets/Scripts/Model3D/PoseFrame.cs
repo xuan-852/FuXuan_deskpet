@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>One humanoid body pose and its stage-motion request for a rendered frame.</summary>
@@ -150,10 +150,12 @@ public sealed class PoseFrame
         if (!TryGetBone(thigh, out Transform upper) || !TryGetBone(shin, out Transform lower) ||
             !TryGetBone(foot, out Transform ankle)) return 0f;
 
-        Vector3 hipPosition = WorldMatrix(thigh).GetColumn(3);
+        Matrix4x4 upperBefore = WorldMatrix(thigh);
+        Vector3 hipPosition = upperBefore.GetColumn(3);
         Vector3 kneePosition = WorldMatrix(shin).GetColumn(3);
-        Vector3 anklePosition = WorldMatrix(foot).GetColumn(3);
-        Quaternion ankleRotation = WorldMatrix(foot).rotation;
+        Matrix4x4 ankleBefore = WorldMatrix(foot);
+        Vector3 anklePosition = ankleBefore.GetColumn(3);
+        Quaternion ankleRotation = ankleBefore.rotation;
         Vector3 requested = Vector3.Lerp(anklePosition, target, Mathf.Clamp01(weight));
         Vector3 line = requested - hipPosition;
         Vector3 fromKnee = kneePosition - hipPosition;
@@ -175,13 +177,15 @@ public sealed class PoseFrame
         Vector3 solvedKnee = hipPosition + axis * along + pole.normalized * away;
         Vector3 solvedAnkle = hipPosition + axis * distance;
 
-        Quaternion upperRotation = WorldMatrix(thigh).rotation;
+        Quaternion upperRotation = upperBefore.rotation;
         SetWorldRotation(upper, Quaternion.FromToRotation(kneePosition - hipPosition,
             solvedKnee - hipPosition) * upperRotation);
 
-        kneePosition = WorldMatrix(shin).GetColumn(3);
+        // Rotating the upper bone changes both descendant matrices.
+        Matrix4x4 lowerAfterUpper = WorldMatrix(shin);
+        kneePosition = lowerAfterUpper.GetColumn(3);
         anklePosition = WorldMatrix(foot).GetColumn(3);
-        Quaternion lowerRotation = WorldMatrix(shin).rotation;
+        Quaternion lowerRotation = lowerAfterUpper.rotation;
         SetWorldRotation(lower, Quaternion.FromToRotation(anklePosition - kneePosition,
             solvedAnkle - solvedKnee) * lowerRotation);
         SetWorldRotation(ankle, plantedRotation ?? ankleRotation);
@@ -313,8 +317,11 @@ public sealed class PoseFrame
         if (bone == _root) return RootMatrix;
         if (!bone.IsChildOf(_root)) return bone.localToWorldMatrix;
         bool isHumanoid = TryGetHumanBodyBone(bone, out HumanBodyBones id);
-        Vector3 position = isHumanoid ? LocalPosition(bone) : bone.localPosition;
-        Quaternion rotation = isHumanoid ? LocalRotation(bone) : bone.localRotation;
+        int index = (int)id;
+        Vector3 position = isHumanoid
+            ? (index == _hips ? HipsLocalPosition : _positions[index])
+            : bone.localPosition;
+        Quaternion rotation = isHumanoid ? _rotations[index] : bone.localRotation;
         Matrix4x4 local = Matrix4x4.TRS(position, rotation, bone.localScale);
         Transform parentTransform = bone.parent;
         Matrix4x4 parent = parentTransform == _root || parentTransform.IsChildOf(_root)
@@ -332,14 +339,6 @@ public sealed class PoseFrame
     private Matrix4x4 RootMatrix => HasRootPose
         ? Matrix4x4.TRS(RootWorldPosition, RootWorldRotation, _root.lossyScale)
         : _root.localToWorldMatrix;
-
-    private Vector3 LocalPosition(Transform bone)
-    {
-        int index = System.Array.IndexOf(_bones, bone);
-        return index == _hips ? HipsLocalPosition : _positions[index];
-    }
-
-    private Quaternion LocalRotation(Transform bone) => _rotations[System.Array.IndexOf(_bones, bone)];
 
     private static bool IsBodyBone(HumanBodyBones bone) => bone != HumanBodyBones.LastBone &&
         bone != HumanBodyBones.Jaw;

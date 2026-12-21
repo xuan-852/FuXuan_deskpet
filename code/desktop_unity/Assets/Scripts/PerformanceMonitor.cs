@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using UnityEngine;
 
 /// <summary>
@@ -10,9 +10,7 @@ using UnityEngine;
 ///   3. 紧急情况：CPU/GPU > 90% 长时间持续，即使 FPS 还行也预降
 ///
 /// 三档:
-///   High   (60fps, RT 100%)   ← 局部 RT 后恢复高刷新率；实际帧率仍受 GPU/物理负载影响
-///   Normal (24fps, RT 75%)    ← 原 40fps
-///   Low    (15fps, RT 50%)    ← 原 20fps
+///   High / Normal / Low = 60 / 45 / 30 fps，均保留局部 RT 全分辨率。
 /// </summary>
 public class PerformanceMonitor : MonoBehaviour
 {
@@ -64,6 +62,37 @@ public class PerformanceMonitor : MonoBehaviour
     private float _timeSinceLastChange = 0f;
     private const float MIN_CHANGE_INTERVAL = 8f;
 
+    // Main-thread counters, one summary per five seconds for the first minute.
+    // Count only successful character HWND submissions, never bubbles or timers.
+    private static PerformanceMonitor _startupMonitor;
+    private double _started, _windowStart, _nextReport;
+    private int _updates, _presents;
+    private double _presentMs;
+
+    internal static void DailyCharacterPresented(double ms)
+    {
+        var monitor = _startupMonitor;
+        if (ReferenceEquals(monitor, null)) return;
+        monitor._presents++;
+        monitor._presentMs += ms;
+    }
+
+    private void SampleStartup()
+    {
+        double now = Time.realtimeSinceStartupAsDouble;
+        _updates++;
+        if (now < _nextReport) return;
+        double elapsed = now - _windowStart;
+        double age = now - _started;
+        double cost = _presents == 0 ? 0 : _presentMs / _presents;
+        Debug.Log(System.FormattableString.Invariant($"[DailyFPS] t={age:F1} span={elapsed:F2} player={_updates/elapsed:F1} presented={_presents/elapsed:F1} presentMs={cost:F2} cap={targetFPS:F0} panel={(externalUiMode ? 1 : 0)}"));
+        _updates = _presents = 0;
+        _presentMs = 0;
+        _windowStart = now;
+        _nextReport = _started + (System.Math.Floor(age / 5) + 1) * 5;
+        if (age >= 60) _startupMonitor = null;
+    }
+
     // ── 事件 ──
     public System.Action<PerformanceTier> OnTierChanged;
 
@@ -111,17 +140,26 @@ public class PerformanceMonitor : MonoBehaviour
         // return before applying the frame cap. With VSync disabled that
         // leaves the desktop pet running uncapped while idle.
         ApplyTierSettings();
+        if (DailyMotion.Enabled)
+        {
+            _started = _windowStart = Time.realtimeSinceStartupAsDouble;
+            _nextReport = _started + 5;
+            _startupMonitor = this;
+        }
     }
 
     void OnDestroy()
     {
+        if (ReferenceEquals(_startupMonitor, this)) _startupMonitor = null;
         if (_nvmlInitialized) { NVML.nvmlShutdown(); _nvmlInitialized = false; }
     }
 
     void Update()
     {
+        if (ReferenceEquals(_startupMonitor, this)) SampleStartup();
         // 1) FPS 采样 + 滚动平均
-        float dt = Time.deltaTime;
+        bool daily = DailyMotion.Enabled;
+        float dt = daily ? Time.unscaledDeltaTime : Time.deltaTime;
         _frameTimeSamples[_sampleIndex] = dt;
         _sampleIndex = (_sampleIndex + 1) % FPS_SAMPLE_COUNT;
         if (_sampleCount < FPS_SAMPLE_COUNT) _sampleCount++;
@@ -130,10 +168,10 @@ public class PerformanceMonitor : MonoBehaviour
         float avgFrameTime = sum / Mathf.Max(1, _sampleCount);
         currentFPS = avgFrameTime > 0f ? 1f / avgFrameTime : 999f;
 
-        _timeSinceLastChange += Time.deltaTime;
+        _timeSinceLastChange += dt;
 
         // 2) 定时采样 CPU+GPU
-        _loadPollTimer += Time.deltaTime;
+        _loadPollTimer += dt;
         if (_loadPollTimer >= LOAD_POLL_INTERVAL)
         {
             _loadPollTimer = 0f;
@@ -144,15 +182,22 @@ public class PerformanceMonitor : MonoBehaviour
         float threshold = GetTargetFPS(currentTier) * fpsThresholdRatio;
         bool fpsStruggling = currentFPS < threshold && _sampleCount >= 30;
 
-        if (fpsStruggling)
+        // Keep warm-up (including the first worker response) out of the
+        // daily downgrade timer. Emergency load and memory guards still apply.
+        if (daily && Time.realtimeSinceStartupAsDouble - _started < MIN_CHANGE_INTERVAL)
         {
-            _lowFpsTimer += Time.deltaTime;
+            _lowFpsTimer = _stableTimer = 0f;
+        }
+        else if (fpsStruggling)
+        {
+            _lowFpsTimer += dt;
             _stableTimer = 0f;
         }
         else
         {
-            _lowFpsTimer = Mathf.Max(0f, _lowFpsTimer - Time.deltaTime * 0.3f);
-            _stableTimer += Time.deltaTime;
+            _lowFpsTimer = daily ? 0f : Mathf.Max(0f, _lowFpsTimer - dt * 0.3f);
+            _stableTimer = daily && (_sampleCount < 30 || currentFPS < targetFPS * .9f)
+                ? 0f : _stableTimer + dt;
         }
 
         // 降档
@@ -160,8 +205,9 @@ public class PerformanceMonitor : MonoBehaviour
             && currentTier > PerformanceTier.Low
             && _timeSinceLastChange > MIN_CHANGE_INTERVAL)
         {
+            float lowSeconds = _lowFpsTimer;
             SetTier(currentTier - 1);
-            Debug.Log($"[PerformanceMonitor] ⬇ FPS 降档至 {currentTier}（{_lowFpsTimer:F1}s < {threshold:F0}fps）");
+            Debug.Log($"[PerformanceMonitor] ⬇ FPS 降档至 {currentTier}（{lowSeconds:F1}s < {threshold:F0}fps）");
             return;
         }
 
@@ -169,7 +215,7 @@ public class PerformanceMonitor : MonoBehaviour
         float peak = GetPeakLoad();
         if (peak >= emergencyThreshold)
         {
-            _emergencyTimer += Time.deltaTime;
+            _emergencyTimer += dt;
             if (_emergencyTimer >= emergencyAfterSeconds
                 && currentTier > PerformanceTier.Low
                 && _timeSinceLastChange > MIN_CHANGE_INTERVAL)
@@ -181,11 +227,13 @@ public class PerformanceMonitor : MonoBehaviour
         }
         else
         {
-            _emergencyTimer = Mathf.Max(0f, _emergencyTimer - Time.deltaTime);
+            _emergencyTimer = Mathf.Max(0f, _emergencyTimer - dt);
         }
 
         // 5) 升档判定 — FPS 达标足够久 + 系统不忙
-        float upgradeTarget = GetTargetFPS((PerformanceTier)((int)currentTier + 1));
+        // A 30 Hz cap cannot produce 40.5 Hz to qualify for 45. Probe one
+        // tier higher after 15s at the current cap; keep the rollback guards.
+        float upgradeTarget = daily ? targetFPS : GetTargetFPS(currentTier + 1);
         bool canUpgrade = currentTier < PerformanceTier.High
             && _stableTimer >= 15f
             && currentFPS >= upgradeTarget * 0.9f
@@ -301,6 +349,7 @@ public class PerformanceMonitor : MonoBehaviour
         _lowFpsTimer = 0f;
         _stableTimer = 0f;
         _emergencyTimer = 0f;
+        if (DailyMotion.Enabled) _sampleIndex = _sampleCount = 0;
 
         ApplyTierSettings(newTier);
 
@@ -328,11 +377,17 @@ public class PerformanceMonitor : MonoBehaviour
     {
         if (externalUiMode == enabled) return;
         externalUiMode = enabled;
+        // Do not let a short panel transition affect the next five seconds.
+        if (DailyMotion.Enabled)
+        {
+            _sampleIndex = _sampleCount = 0;
+            _lowFpsTimer = _stableTimer = 0f;
+        }
         ApplyTierSettings(currentTier);
         Debug.Log($"[PerformanceMonitor] 外置聊天 UI 性能模式 {(enabled ? "开启" : "关闭")}：目标 {targetFPS:F0}fps");
     }
 
-    /// <summary>输入聚焦高频档：High/Normal/Low = 90/75/60 FPS。</summary>
+    /// <summary>非日用版输入聚焦高频档。日用版维持角色主时钟，面板输入仍可立即刷新。</summary>
     public void SetExternalInputMode(bool enabled)
     {
         if (externalInputMode == enabled) return;
@@ -354,13 +409,10 @@ public class PerformanceMonitor : MonoBehaviour
 
     // ★ 2026-08-29: Live2D 叠加层已改为角色局部 RT，不再因全屏 RT 固定限制为 30fps。
     //   保留 60/45/30 三档目标帧率；实际帧率仍由 GPU、物理和系统调度共同决定。
-    private float GetTargetFPS(PerformanceTier t) => externalUiMode ? (externalInputMode ? t switch
+    private float GetTargetFPS(PerformanceTier t) => !DailyMotion.Enabled && externalUiMode && externalInputMode ? t switch
     {
         PerformanceTier.High => 90f, PerformanceTier.Normal => 75f, PerformanceTier.Low => 60f, _ => 90f
     } : t switch
-    {
-        PerformanceTier.High => 60f, PerformanceTier.Normal => 45f, PerformanceTier.Low => 30f, _ => 60f
-    }) : t switch
     {
         PerformanceTier.High => 60f, PerformanceTier.Normal => 45f, PerformanceTier.Low => 30f, _ => 60f
     };

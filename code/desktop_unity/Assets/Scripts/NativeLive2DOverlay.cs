@@ -3,9 +3,32 @@ using System.Runtime.InteropServices;
 using FuXuanPet.Core.Perception;
 using UnityEngine;
 
-/// <summary>Win32 layered, click-through Live2D presentation using the verified synchronous 45 FPS path.</summary>
+/// <summary>Win32 layered, click-through presentation. Daily 3D follows the player clock.</summary>
 public sealed class NativeLive2DOverlay : MonoBehaviour
 {
+    // Little-endian Windows: RGBA32 bytes are 0xAABBGGRR. The character RT
+    // already has premultiplied alpha. Flip rows and exchange R/B in one pass,
+    // preserving alpha for both UpdateLayeredWindow and cursor hit testing.
+    private static int SwapRB(int p) =>
+        (p & unchecked((int)0xff00ff00)) | ((p & 255) << 16) | ((p >> 16) & 255);
+
+    private static void ToTopDownBgra(int[] pixels, int width, int height)
+    {
+        for (int y = 0; y < height / 2; y++)
+        {
+            int a = y * width, b = (height - 1 - y) * width;
+            for (int end = a + width; a < end; a++, b++)
+            {
+                int bottom = pixels[a];
+                pixels[a] = SwapRB(pixels[b]);
+                pixels[b] = SwapRB(bottom);
+            }
+        }
+        if ((height & 1) != 0)
+            for (int i = height / 2 * width, end = i + width; i < end; i++)
+                pixels[i] = SwapRB(pixels[i]);
+    }
+
 #if !UNITY_EDITOR
     internal event Action<long, DesktopRect, DesktopRect> G0SurfacePresented;
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out DesktopRect rect);
@@ -42,6 +65,9 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     private IntPtr _hwnd, _dc, _bitmap, _oldBitmap, _bits;
     private int _width, _height;
     private bool _premultipliedAlpha;
+    private int[] _dailyBgra;
+    private bool DailyCharacter => DailyMotion.Enabled && _premultipliedAlpha && G0SurfacePresented != null;
+    private float PresentationLimit => DailyCharacter ? Application.targetFrameRate : TargetFrameRate;
     private RenderTexture _source; private Rect _screenRect; private Texture2D _readback; private byte[] _bgraBuffer;
     private RenderTexture _g0MarkedSource;
     private long _g0MarkedToken;
@@ -66,11 +92,12 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     public bool TryReadPresentedAlpha(Vector2 screenPoint, out byte alpha)
     {
         alpha = 0;
-        if (_bgraBuffer == null || _lastSuccessfulPresentAt < 0f || _hwnd == IntPtr.Zero) return false;
+        if ((_bgraBuffer == null && _dailyBgra == null) || _lastSuccessfulPresentAt < 0f || _hwnd == IntPtr.Zero) return false;
         int x = Mathf.FloorToInt(screenPoint.x) - _presentedX;
         int y = Mathf.FloorToInt(screenPoint.y) - _presentedY;
         if (x < 0 || y < 0 || x >= _width || y >= _height) return false;
-        alpha = _bgraBuffer[(y * _width + x) * 4 + 3];
+        int index = y * _width + x;
+        alpha = _dailyBgra != null ? (byte)((uint)_dailyBgra[index] >> 24) : _bgraBuffer[index * 4 + 3];
         return true;
     }
 
@@ -126,11 +153,10 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
             return;
         }
         if (_failed || _source == null || !_source.IsCreated() || _retryAt>Time.realtimeSinceStartup) return;
-        // The 3D desktop already uses PerformanceMonitor's 30/45 Hz clock.
-        // A second 22.22 ms gate drops an entire frame for a slightly early tick.
-        // Keep the separate cap for faster/unbounded loops and Live2D.
+        // Never put a 22.22 ms gate in front of a 16.67 ms character clock.
+        // Keep the independent cap for legacy overlays and ancillary surfaces.
         int fps = Application.targetFrameRate;
-        if (_premultipliedAlpha && fps > 0 && fps <= TargetFrameRate && QualitySettings.vSyncCount == 0)
+        if (DailyCharacter || (_premultipliedAlpha && fps > 0 && fps <= TargetFrameRate && QualitySettings.vSyncCount == 0))
             _nextFrame = 0f;
         else
         {
@@ -147,10 +173,26 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
         MarkG0RenderedSource(null, 0);
         int width = source.width, height = source.height;
         if (width < 1 || height < 1) return;
-        EnsureReadback(width, height);
+        bool daily = DailyCharacter;
+        double started = daily ? Time.realtimeSinceStartupAsDouble : 0;
+        EnsureReadback(width, height, daily);
         RenderTexture previous = RenderTexture.active;
-        try { RenderTexture.active = source; _readback.ReadPixels(new Rect(0, 0, width, height), 0, 0, false); _readback.Apply(false, false); }
+        try
+        {
+            RenderTexture.active = source;
+            _readback.ReadPixels(new Rect(0, 0, width, height), 0, 0, false);
+            // GetRawTextureData consumes CPU bytes directly. No texture upload.
+            if (!daily) _readback.Apply(false, false);
+        }
         finally { RenderTexture.active = previous; }
+        if (daily)
+        {
+            _readback.GetRawTextureData<int>().CopyTo(_dailyBgra);
+            ToTopDownBgra(_dailyBgra, width, height);
+            if (PresentBgra(width, height, token))
+                PerformanceMonitor.DailyCharacterPresented((Time.realtimeSinceStartupAsDouble - started) * 1000);
+            return;
+        }
         var pixels = _readback.GetRawTextureData<Color32>();
         for (int y = 0; y < height; y++) for (int x = 0; x < width; x++)
         {
@@ -163,15 +205,23 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
         }
         PresentBgra(width, height, token);
     }
-    private void EnsureReadback(int width, int height)
+    private void EnsureReadback(int width, int height, bool daily)
     {
         if (_readback == null || _readback.width != width || _readback.height != height) { if (_readback != null) Destroy(_readback); _readback = new Texture2D(width, height, TextureFormat.RGBA32, false, false); }
+        if (daily)
+        {
+            _bgraBuffer = null;
+            if (_dailyBgra == null || _dailyBgra.Length != width * height) _dailyBgra = new int[width * height];
+            return;
+        }
+        _dailyBgra = null;
         int byteCount = width * height * 4; if (_bgraBuffer == null || _bgraBuffer.Length != byteCount) _bgraBuffer = new byte[byteCount];
     }
-    private void PresentBgra(int width, int height, long token)
+    private bool PresentBgra(int width, int height, long token)
     {
-        EnsureWindow(width, height); if (_hwnd == IntPtr.Zero) return;
-        Marshal.Copy(_bgraBuffer, 0, _bits, _bgraBuffer.Length);
+        EnsureWindow(width, height); if (_hwnd == IntPtr.Zero) return false;
+        if (_dailyBgra != null) Marshal.Copy(_dailyBgra, 0, _bits, _dailyBgra.Length);
+        else Marshal.Copy(_bgraBuffer, 0, _bits, _bgraBuffer.Length);
         POINT destination = new POINT { X = Mathf.RoundToInt(_screenRect.x), Y = Mathf.RoundToInt(_screenRect.y) }; SIZE size = new SIZE { CX = width, CY = height }; POINT source = new POINT();
         ApplyDesktopClip(destination.X, width, height);
         BLENDFUNCTION blend = new BLENDFUNCTION { BlendOp = AC_SRC_OVER, SourceConstantAlpha = 255, AlphaFormat = AC_SRC_ALPHA };
@@ -179,9 +229,9 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
         _presentedX = destination.X;
         _presentedY = destination.Y;
         _lastSuccessfulPresentAt = Time.unscaledTime; _lastFailure = "";
-        if (!_visibleDiagnosticLogged) { _visibleDiagnosticLogged = true; Debug.Log("[NativeLive2DOverlay] sync visible: rect=(" + destination.X + "," + destination.Y + "," + width + "," + height + "), targetFps=" + TargetFrameRate + ", lastSuccess=" + _lastSuccessfulPresentAt.ToString("F2")); }
+        if (!_visibleDiagnosticLogged) { _visibleDiagnosticLogged = true; Debug.Log("[NativeLive2DOverlay] sync visible: rect=(" + destination.X + "," + destination.Y + "," + width + "," + height + "), targetFps=" + PresentationLimit + ", lastSuccess=" + _lastSuccessfulPresentAt.ToString("F2")); }
         SetWindowPos(_hwnd, HWND_TOPMOST, destination.X, destination.Y, width, height, 0x0010 | 0x0001 | 0x0002);
-        if (G0SurfacePresented == null) return;
+        if (G0SurfacePresented == null) return true;
         var dpi = WindowsDesktopState.UsePhysicalCoordinates();
         try
         {
@@ -195,6 +245,7 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
             else G0SurfacePresented.Invoke(0, default, default);
         }
         finally { WindowsDesktopState.RestoreCoordinates(dpi); }
+        return true;
     }
     private void EnsureWindow(int width, int height)
     {
@@ -209,7 +260,7 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
         _bitmap = CreateDIBSection(_dc, ref info, 0, out _bits, IntPtr.Zero, 0); if (_bitmap == IntPtr.Zero || _bits == IntPtr.Zero) throw new InvalidOperationException("CreateDIBSection error=" + Marshal.GetLastWin32Error()); _oldBitmap = SelectObject(_dc, _bitmap);
         Debug.Log("[NativeLive2DOverlay] Win32 layered model window created.");
     }
-    public string GetDiagnostics() { return "mode=sync-45fps, rect=" + _screenRect + ", size=" + _width + "x" + _height + ", lastSuccess=" + _lastSuccessfulPresentAt.ToString("F2") + ", failed=" + _failed + ", reason=" + _lastFailure; }
+    public string GetDiagnostics() { return "mode=sync-" + PresentationLimit + "fps, rect=" + _screenRect + ", size=" + _width + "x" + _height + ", lastSuccess=" + _lastSuccessfulPresentAt.ToString("F2") + ", failed=" + _failed + ", reason=" + _lastFailure; }
     private void FailOverlay(Exception exception)
     {
         _lastFailure = exception.Message;
@@ -225,10 +276,10 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
         }
         _failed = true;
         Debug.LogError("[NativeLive2DOverlay] sync present failed: rect=" + _screenRect +
-            ", targetFps=" + TargetFrameRate + ", lastSuccess=" + _lastSuccessfulPresentAt.ToString("F2") +
+            ", targetFps=" + PresentationLimit + ", lastSuccess=" + _lastSuccessfulPresentAt.ToString("F2") +
             ", reason=" + _lastFailure);
     }
-    public void DisposeOverlay() { MarkG0RenderedSource(null, 0); DisposeWindow(); if (_readback != null) { Destroy(_readback); _readback = null; } _bgraBuffer = null; }
+    public void DisposeOverlay() { MarkG0RenderedSource(null, 0); DisposeWindow(); if (_readback != null) { Destroy(_readback); _readback = null; } _bgraBuffer = null; _dailyBgra = null; }
     private void OnDestroy() { DisposeOverlay(); }
     private void DisposeWindow()
     {

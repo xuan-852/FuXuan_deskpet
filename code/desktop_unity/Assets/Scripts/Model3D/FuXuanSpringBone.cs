@@ -80,6 +80,19 @@ public partial class FuXuanSpringBone : MonoBehaviour
         public Vector3 LocalP1;
         public Vector3 WorldP0;
         public Vector3 WorldP1;
+        public Vector3 Axis, Min, Max;
+        public float LengthSquared;
+
+        public void PrepareSegment()
+        {
+            Axis = WorldP1 - WorldP0;
+            LengthSquared = Vector3.Dot(Axis, Axis);
+            // Match the endpoint actually reconstructed by a + (b - a) * t,
+            // including its last-bit rounding. All clamped t lie inside.
+            Vector3 end = WorldP0 + Axis;
+            Min = Vector3.Min(WorldP0, end);
+            Max = Vector3.Max(WorldP0, end);
+        }
         public bool IsHead;
         public bool IsBody;
         public bool IsLeg;
@@ -117,6 +130,10 @@ public partial class FuXuanSpringBone : MonoBehaviour
         public bool HasCrossLink;
         public string Category;
         public ColliderContact[] Contacts;
+        // Invariants for a single Step only. The parent's rotation is live.
+        public Transform FrameParent;
+        public float FrameDrape, FrameAim, FrameDot, FrameSpeed, FrameDamping;
+        public float FrameStiffness, FrameGravity;
     }
 
     private struct ColliderContact
@@ -144,6 +161,11 @@ public partial class FuXuanSpringBone : MonoBehaviour
     private readonly List<ChainNode> _projectionOrder = new List<ChainNode>();
     private readonly List<ChainNode> _nodes = new List<ChainNode>();
     private readonly List<ChainNode> _skirtSegments = new List<ChainNode>();
+    private struct PanelRange
+    {
+        public float LowY, HighY, LowX, HighX, Radius;
+    }
+    private PanelRange[] _panelRanges = Array.Empty<PanelRange>();
     private readonly List<CrossConstraint> _crossConstraints = new List<CrossConstraint>();
 
     private Vector3 _externalScreenImpulse;
@@ -498,6 +520,7 @@ public partial class FuXuanSpringBone : MonoBehaviour
         {
             col.WorldP0 = col.Bone.TransformPoint(col.LocalP0);
             col.WorldP1 = col.Bone.TransformPoint(col.LocalP1);
+            col.PrepareSegment();
         }
     }
 
@@ -715,10 +738,26 @@ public partial class FuXuanSpringBone : MonoBehaviour
 
                 bool isFlowingCloth = node.Category == "skirt" || node.Category == "ribbon"
                                    || node.Category == "sleeve" || node.Category == "outer_sleeve";
-                Vector3 rawRestDirection = bone.parent.rotation * node.RestLocalRot * node.LocalAimAxis;
-                Vector3 restDirection = useRichAnimePhysics
-                    ? ComputeGravityDrapedDirection(node.Category, rawRestDirection, imported, _walkWeight, node.ChainDepth, _seatTransferWeight)
-                    : rawRestDirection;
+                if (step == 0)
+                {
+                    node.FrameParent = bone.parent;
+                    node.FrameDrape = useRichAnimePhysics
+                        ? GravityDrape(node.Category, imported, _walkWeight, node.ChainDepth, _seatTransferWeight) : -1f;
+                    float aim = node.MaxAngleRadians * maxAimScale;
+                    float speed = useRichAnimePhysics
+                        ? (isFlowingCloth ? Mathf.Lerp(11f, 13f, imported) : Mathf.Lerp(9.5f, 11.5f, imported))
+                        : Mathf.Lerp(9f, 5f, imported);
+                    if (TuneTail(node))
+                    {
+                        aim = Mathf.Lerp(aim, Mathf.Min(aim, TurnTuning.tailMaxSwing * Mathf.Deg2Rad), _turnWeight);
+                        speed = Mathf.Lerp(speed, Mathf.Min(speed, TurnTuning.tailAngularSpeed), _turnWeight);
+                    }
+                    node.FrameAim = aim;
+                    node.FrameDot = (imported > 0f || useRichAnimePhysics) ? Mathf.Cos(aim) : node.MinAimDot;
+                    node.FrameSpeed = node.SegmentLength * speed;
+                }
+                Vector3 rawRestDirection = node.FrameParent.rotation * node.RestLocalRot * node.LocalAimAxis;
+                Vector3 restDirection = DrapeDirection(rawRestDirection, node.FrameDrape);
                 Vector3 restTip = anchor + restDirection * node.SegmentLength;
 #if UNITY_EDITOR || FX_DAILY
                 if (_drape && node.Material != null)
@@ -780,16 +819,14 @@ public partial class FuXuanSpringBone : MonoBehaviour
                 if (step == 0 && !followAnchor)
                     node.VelocityWorld += impulse * lengthResponse;
 
-                float damping;
-                Vector3 force;
-                if (useRichAnimePhysics)
+                if (step == 0 && useRichAnimePhysics)
                 {
                     // 布料采用连贯柔顺丝绸阻尼（~9.5–12/s），移除上扬浮力，避免 06–10s 急停/侧步时裙片撕裂或袖摆横翘
                     float dampRate = isFlowingCloth
                         ? (5.6f + 8.5f * node.Drag + 1.8f * imported)
                         : (node.Category == "ornament" ? (4.8f + 7.5f * node.Drag) : (7.8f + 9.2f * node.Drag + 2.2f * imported));
                     if (TuneTail(node)) dampRate += TurnTuning.tailDrag * _turnWeight;
-                    damping = Mathf.Exp(-dampRate * h);
+                    node.FrameDamping = Mathf.Exp(-dampRate * h);
                     float stiffScale = isFlowingCloth
                         ? Mathf.Lerp(1f, 0.62f, imported)
                         : (node.Category == "twintail" ? Mathf.Lerp(1f, 0.65f, imported) : 1f);
@@ -803,17 +840,20 @@ public partial class FuXuanSpringBone : MonoBehaviour
                     if (_drape && node.Category=="ribbon" && node.ChainDepth>0)
                         gravityScale = Mathf.Max(gravityScale,Mathf.SmoothStep(.10f,.28f,node.ChainDepth/6f));
 #endif
-                    force = (restTip - node.CurTipWorld) * (node.Stiffness * stiffScale * 78f)
-                          + Vector3.down * (node.Gravity * gravityScale)
-                          + breeze * lengthResponse;
+                    node.FrameStiffness = node.Stiffness * stiffScale * 78f;
+                    node.FrameGravity = node.Gravity * gravityScale;
                 }
-                else
+                else if (step == 0)
                 {
-                    damping = Mathf.Exp(-(8f + 12f * node.Drag + 16f * imported) * h);
-                    force = (restTip - node.CurTipWorld) * (node.Stiffness * 185f)
-                          + (Vector3.down * (node.Gravity * 3.0f) + breeze) * lengthResponse;
+                    node.FrameDamping = Mathf.Exp(-(8f + 12f * node.Drag + 16f * imported) * h);
+                    node.FrameStiffness = node.Stiffness * 185f;
+                    node.FrameGravity = node.Gravity * 3.0f;
                 }
-                node.VelocityWorld = node.VelocityWorld * damping + force * h;
+                Vector3 restoring = (restTip - node.CurTipWorld) * node.FrameStiffness;
+                Vector3 force = useRichAnimePhysics
+                    ? restoring + Vector3.down * node.FrameGravity + breeze * lengthResponse
+                    : restoring + (Vector3.down * node.FrameGravity + breeze) * lengthResponse;
+                node.VelocityWorld = node.VelocityWorld * node.FrameDamping + force * h;
                 node.CurTipWorld += node.VelocityWorld * h;
             }
 
@@ -835,6 +875,9 @@ public partial class FuXuanSpringBone : MonoBehaviour
                     }
                 }
 
+                // All skirt strands project before the first sleeve. Cache
+                // their extents only until the next cross-link pass.
+                bool skirtReady = false;
                 // Apply each parent's constrained rotation before projecting its children.
 #if UNITY_EDITOR || FX_DAILY
                 bool trimReady = false;
@@ -854,30 +897,28 @@ public partial class FuXuanSpringBone : MonoBehaviour
                     Vector3 tip = node.CurTipWorld + (node.HasCrossLink ? shift * LinkedParentShare : shift);
                     if (!node.ProjectsMidpoint)
                         foreach (ColliderContact contact in node.Contacts)
-                            tip = PushPointOutOfSegment(tip, contact.Collider.WorldP0, contact.Collider.WorldP1, contact.Radius);
+                            tip = PushPointOutOfCollider(tip, contact.Collider, contact.Radius);
                     tip.y = Mathf.Max(tip.y, floor);
 
-                    Quaternion parentRotation = bone.parent.rotation;
+                    Quaternion parentRotation = node.FrameParent.rotation;
                     Quaternion restRotation = parentRotation * node.RestLocalRot;
                     Vector3 rawRestDirection = restRotation * node.LocalAimAxis;
-                    Vector3 coneCenter = useRichAnimePhysics
-                        ? ComputeGravityDrapedDirection(node.Category, rawRestDirection, imported, _walkWeight, node.ChainDepth, _seatTransferWeight)
-                        : rawRestDirection;
+                    Vector3 coneCenter = DrapeDirection(rawRestDirection, node.FrameDrape);
 #if UNITY_EDITOR || FX_DAILY
                     if (_drape && node.Material != null) coneCenter = DrapeAxis(node, coneCenter);
 #endif
                     Vector3 direction = tip - anchor;
                     direction = direction.sqrMagnitude > 1e-9f ? direction.normalized : coneCenter;
-                    float maxAim = node.MaxAngleRadians * maxAimScale;
-                    if (TuneTail(node)) maxAim = Mathf.Lerp(maxAim, Mathf.Min(maxAim, TurnTuning.tailMaxSwing * Mathf.Deg2Rad), _turnWeight);
-                    float minDot = (imported > 0f || useRichAnimePhysics) ? Mathf.Cos(maxAim) : node.MinAimDot;
+                    float maxAim = node.FrameAim;
+                    float minDot = node.FrameDot;
                     if (Vector3.Dot(coneCenter, direction) < minDot)
                         direction = Vector3.RotateTowards(coneCenter, direction, maxAim, 0f);
 
                     if (node.Category == "sleeve")
                     {
+                        if (!skirtReady) { PrepareSkirtRanges(); skirtReady = true; }
                         Vector3 offset = direction * node.SegmentLength;
-                        Vector3 delta = SkirtSeparation(anchor + offset, node.Radius);
+                        Vector3 delta = SeparateFromSkirt(anchor + offset, node.Radius);
                         if (delta.sqrMagnitude > 0f && (offset + delta).sqrMagnitude > 1e-9f)
                         {
                             direction = (offset + delta).normalized;
@@ -946,18 +987,12 @@ public partial class FuXuanSpringBone : MonoBehaviour
             {
                 if (!node.FollowsAnimatedPose)
                 {
-                    bool isFlowingCloth = node.Category == "skirt" || node.Category == "ribbon"
-                                       || node.Category == "sleeve" || node.Category == "outer_sleeve";
-                    float maxSpeedScale = useRichAnimePhysics
-                        ? (isFlowingCloth ? Mathf.Lerp(11f, 13f, imported) : Mathf.Lerp(9.5f, 11.5f, imported))
-                        : Mathf.Lerp(9f, 5f, imported);
-                    if (TuneTail(node)) maxSpeedScale = Mathf.Lerp(maxSpeedScale, Mathf.Min(maxSpeedScale, TurnTuning.tailAngularSpeed), _turnWeight);
                     // Position projection enforces length, fabric links and non-penetration.
                     // Turning its displacement into velocity injects an extra impulse every
                     // substep. Keep the integrated velocity tangent to the corrected rod.
                     Vector3 rod = node.CurTipWorld - node.AnchorWorld;
                     Vector3 swing = Vector3.ProjectOnPlane(node.VelocityWorld, rod);
-                    node.VelocityWorld = Vector3.ClampMagnitude(swing, node.SegmentLength * maxSpeedScale);
+                    node.VelocityWorld = Vector3.ClampMagnitude(swing, node.FrameSpeed);
                 }
             }
         }
@@ -1003,7 +1038,7 @@ public partial class FuXuanSpringBone : MonoBehaviour
             .ToString(Newtonsoft.Json.Formatting.None));
     }
 
-    private static Vector3 ComputeGravityDrapedDirection(string category, Vector3 rawRestDir, float imported, float walkWeight,
+    private static float GravityDrape(string category, float imported, float walkWeight,
         int depth, float seatTransfer)
     {
         float depthFactor = Mathf.Clamp01(depth / 4.5f);
@@ -1032,15 +1067,18 @@ public partial class FuXuanSpringBone : MonoBehaviour
                 drape = Mathf.Lerp(0.04f, 0.28f, imported);
                 break;
             default:
-                return rawRestDir;
+                return -1f;
         }
         float walkDrape = category == "ribbon" || category == "outer_sleeve" || category == "sleeve"
             ? 0.11f : (category == "twintail" || category == "hair" ? 0.07f : 0f);
         drape += walkDrape * walkWeight * (1f - imported) * depthFactor;
         if (category == "ribbon" || category == "outer_sleeve" || category == "sleeve")
             drape += .24f * seatTransfer * (1f - imported) * depthFactor;
-        return Vector3.Slerp(rawRestDir, Vector3.down, drape).normalized;
+        return drape;
     }
+
+    private static Vector3 DrapeDirection(Vector3 axis, float drape) =>
+        drape < 0f ? axis : Vector3.Slerp(axis, Vector3.down, drape).normalized;
 
     private Vector3 ProjectTwintailBehindChest(Vector3 anchor, Vector3 direction, float length)
     {
@@ -1071,29 +1109,54 @@ public partial class FuXuanSpringBone : MonoBehaviour
     {
         if (radius <= 0.001f) return direction;
         Vector3 point = anchor + direction * length;
-        Vector3 pushed = PushPointOutOfSegment(point, contact.Collider.WorldP0, contact.Collider.WorldP1, radius);
+        Vector3 pushed = PushPointOutOfCollider(point, contact.Collider, radius);
         // Keep an exact miss as a no-op instead of re-normalizing for every collider.
         if (pushed.Equals(point)) return direction;
         Vector3 corrected = pushed - anchor;
         return corrected.sqrMagnitude > 1e-9f ? corrected.normalized : direction;
     }
 
+    private void PrepareSkirtRanges()
+    {
+        if (_panelRanges.Length != _skirtSegments.Count)
+            _panelRanges = new PanelRange[_skirtSegments.Count];
+        for (int i = 0; i < _panelRanges.Length; i++)
+        {
+            ChainNode panel = _skirtSegments[i];
+            Vector3 a = panel.AnchorWorld, b = panel.CurTipWorld;
+            _panelRanges[i] = new PanelRange
+            {
+                LowY = Mathf.Min(a.y, b.y), HighY = Mathf.Max(a.y, b.y),
+                LowX = Mathf.Min(a.x, b.x), HighX = Mathf.Max(a.x, b.x),
+                Radius = panel.Radius
+            };
+        }
+    }
+
+    // A stand-alone query has no projection pass to prepare its ranges.
+    private Vector3 SkirtSeparation(Vector3 tip, float radius)
+    {
+        PrepareSkirtRanges();
+        return SeparateFromSkirt(tip, radius);
+    }
+
     // Adjacent skirt capsules overlap. Blend the active contacts by squared
     // penetration so neighboring panels cannot toggle the correction direction
     // on a tie. Duplicating an isolated capsule does not double the push.
-    private Vector3 SkirtSeparation(Vector3 tip, float radius)
+    private Vector3 SeparateFromSkirt(Vector3 tip, float radius)
     {
         Vector3 offsets = Vector3.zero;
         float total = 0f;
-        foreach (ChainNode panel in _skirtSegments)
+        for (int i = 0; i < _panelRanges.Length; i++)
         {
             // Thin fabric panels have width along the garment. Keep each centre
             // outside the other's envelope without stacking both as solid rods.
-            float clearance = Mathf.Max(radius, panel.Radius);
-            Vector3 a = panel.AnchorWorld, b = panel.CurTipWorld;
-            if (tip.y < Mathf.Min(a.y, b.y) - clearance || tip.y > Mathf.Max(a.y, b.y) + clearance ||
-                tip.x < Mathf.Min(a.x, b.x) - clearance || tip.x > Mathf.Max(a.x, b.x) + clearance) continue;
-            Vector3 delta = PushPointOutOfSegment(tip, a, b, clearance) - tip;
+            ref PanelRange range = ref _panelRanges[i];
+            float clearance = Mathf.Max(radius, range.Radius);
+            if (tip.y < range.LowY - clearance || tip.y > range.HighY + clearance ||
+                tip.x < range.LowX - clearance || tip.x > range.HighX + clearance) continue;
+            var panel = _skirtSegments[i];
+            Vector3 delta = PushPointOutOfSegment(tip, panel.AnchorWorld, panel.CurTipWorld, clearance) - tip;
             float sq = delta.sqrMagnitude;
             offsets += delta * sq;
             total += sq;
@@ -1101,10 +1164,26 @@ public partial class FuXuanSpringBone : MonoBehaviour
         return total > 0f ? offsets / total : Vector3.zero;
     }
 
+    private static Vector3 PushPointOutOfCollider(Vector3 p, ColliderNode c, float radius)
+    {
+        // Any one coordinate separated by at least the radius proves a miss.
+        // Compare differences, not expanded world coordinates, to avoid losing
+        // precision at an offset stage origin. Keep the exact projection order.
+        if (p.y - c.Max.y >= radius || c.Min.y - p.y >= radius ||
+            p.x - c.Max.x >= radius || c.Min.x - p.x >= radius ||
+            p.z - c.Max.z >= radius || c.Min.z - p.z >= radius) return p;
+        return ProjectPoint(p, c.WorldP0, c.Axis, c.LengthSquared, radius);
+    }
+
     private static Vector3 PushPointOutOfSegment(Vector3 p, Vector3 a, Vector3 b, float radius)
     {
         Vector3 ab = b - a;
         float lenSq = Vector3.Dot(ab, ab);
+        return ProjectPoint(p, a, ab, lenSq, radius);
+    }
+
+    private static Vector3 ProjectPoint(Vector3 p, Vector3 a, Vector3 ab, float lenSq, float radius)
+    {
         float t = lenSq > 1e-8f ? Mathf.Clamp01(Vector3.Dot(p - a, ab) / lenSq) : 0f;
         Vector3 closest = a + ab * t;
         Vector3 diff = p - closest;
