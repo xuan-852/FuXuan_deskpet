@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src file:; base-uri 'none'; form-action 'none'">
+<title>月下书阁 · R34 同屏评审</title>
+<style>
+:root{
+  color-scheme:dark;
+  --line:#34374c;
+  --ink:#f3eefa;
+  --muted:#b2b3cf;
+  --accent:#e5d7ff;
+  --gold:#efc692;
+  font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif;
+  color:var(--ink);
+  background:#0e101c;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 18% -22%,#25253e 0,transparent 52%)}
+main{margin:auto;padding:clamp(16px,2.2vw,42px) clamp(14px,3vw,60px);max-width:2200px}
+header,.brand,footer,.tools,.region,.prompt{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header,footer,.prompt{justify-content:space-between}
+.moon{width:34px;height:34px;border-radius:50%;box-shadow:inset 8px -6px 0 -1px var(--gold);transform:rotate(-10deg);position:relative}
+.moon::after{content:"✦";position:absolute;top:0;right:2px;color:var(--gold);font-size:14px}
+h1{font:normal clamp(24px,2.1vw,36px)/1.15 "STZhongsong","Songti SC","SimSun",serif;letter-spacing:.12em;margin:0}
+.eyebrow{color:var(--gold);font-size:11px;letter-spacing:.19em;border-left:1px solid #575371;padding-left:15px}
+small,output,.keys{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+nav{display:flex;gap:clamp(12px,2.4vw,40px);margin:14px 0 12px;border-bottom:1px solid var(--line)}
+button{font:inherit;cursor:pointer;border-radius:6px;padding:8px 14px;color:#dcddef;background:#1b1e30;border:1px solid #37394f;touch-action:manipulation}
+button:hover{background:#2a2c43;color:white}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button[aria-pressed=true],#play{background:var(--accent);border-color:var(--accent);color:#211c34}
+#play:hover{background:#f3ebff}
+nav button{background:none;border:0;border-radius:0;padding:9px 0 11px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+nav button:hover{background:none}
+nav button[aria-pressed=true]{color:var(--ink);background:none;border-bottom-color:var(--gold)}
+.legend{display:grid;grid-template-columns:1fr 1fr;text-align:center;color:var(--muted);font-size:12px;letter-spacing:.22em;margin-bottom:7px}
+#screen{position:relative;overflow:hidden;background:#070914;aspect-ratio:32/9;border-radius:8px;outline:1px solid #393c51}
+#screen:not(.single)::after{content:"";position:absolute;left:50%;inset-block:0;width:1px;background:#eee8fe52;pointer-events:none}
+#screen.single{aspect-ratio:16/9;max-width:116vh;margin:auto}
+video,canvas{display:block;width:100%;height:100%;object-fit:contain}
+canvas{display:none;cursor:pointer}
+#screen.close{aspect-ratio:8/3}
+.close video{position:absolute;visibility:hidden}
+.close canvas{display:block}
+#seek{width:100%;accent-color:var(--accent);margin:14px 0 0;cursor:pointer}
+#message{color:#ffbdba}
+footer{margin:16px 0 19px;gap:10px}
+.tools,.region{gap:6px}
+.region{border-left:1px solid var(--line);margin-left:5px;padding-left:11px}
+.region button{padding-inline:12px}
+output{font-family:Consolas,monospace;white-space:nowrap;color:#d3c9e8}
+.prompt{gap:6px;color:#dddaec;margin-bottom:14px}
+.keys{font-size:12px}
+details{border-top:1px solid var(--line);padding:15px 0 6px}
+summary{cursor:pointer;width:fit-content;color:#e6c8a5}
+details p{max-width:70em;line-height:1.85;color:var(--muted);margin:10px 0}
+#notes{color:var(--ink)}
+@media(max-width:760px){
+  .keys{display:none}
+  .tools button{padding:7px 10px;font-size:13px}
+  .region{margin-left:0;border-left:0;padding-left:0}
+  nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px}
+  nav button{font-size:13px;padding-block:7px}
+  header{gap:6px}
+  footer{margin:12px 0}
+  .moon{width:28px;height:28px}
+  .brand{gap:9px}
+  .eyebrow{font-size:10px;letter-spacing:.1em;padding-left:9px}
+  .prompt,summary{font-size:13px}
+}
+@media(max-width:500px){
+  header small{display:none}
+  .tools{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .tools button{padding-inline:4px}
+  .region{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr)}
+  output{margin-left:auto}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand"><span class="moon" aria-hidden="true"></span><h1>月下书阁</h1><span class="eyebrow">FX JOURNEY　/　R34</span></div>
+  <small>实机复看　·　无声　·　30 fps</small>
+</header>
+<nav aria-label="选择实机录像"></nav>
+<div class="legend"><span>左　A</span><span>右　B</span></div>
+<div id="screen">
+  <video playsinline muted controls preload="auto" aria-label="书阁实机录像"></video>
+  <canvas width="1280" height="480" aria-label="左右同一位置的局部放大"></canvas>
+</div>
+<input type="range" min="0" max="18" step="0.03333333333" value="0" id="seek" hidden aria-label="时间位置">
+<p id="message" role="alert" hidden></p>
+<footer>
+  <div class="tools">
+    <button id="play" aria-keyshortcuts="K">播放</button>
+    <button id="again">从头播放</button>
+    <button id="prev" aria-keyshortcuts="ArrowLeft">上一帧</button>
+    <button id="next" aria-keyshortcuts="ArrowRight">下一帧</button>
+    <button id="half" aria-pressed="false">半速</button>
+    <button id="zoom" aria-pressed="false" aria-keyshortcuts="Z" aria-controls="region screen">局部放大</button>
+    <div class="region" id="region" role="group" aria-label="放大区域" hidden>
+      <button>书案侧</button><button>中央</button><button>信匣侧</button>
+    </div>
+  </div>
+  <output aria-live="off">0.00 s</output>
+</footer>
+<div class="prompt">
+  <span>她在关注什么？你从哪个瞬间看出来的？</span>
+  <span class="keys">K 播放或暂停　·　← → 逐帧　·　Z 放大　·　1–6 切换录像</span>
+</div>
+<details>
+  <summary>看完再展开　·　这组录像的条件</summary>
+  <p id="notes"></p>
+  <p>仅录制独立桌宠窗口，从首次姿态就绪开始完整保留。两侧分别运行，按各自录制起点对齐。局部放大同时裁取两侧的同一区域，半速仅在此页回看时生效。</p>
+</details>
+</main>
+<script>
+const groups=[
+ ['同屏　01','History','左边把案上物件在第 1 秒立起，第 12.6 秒放平。右边全程没有输入。观察两边接近右侧时停在哪里，再看她用什么办法看第二件东西。第一件的可见程度也改变了观察起点和用时，本组没有单独隔离记忆变量。'],
+ ['同屏　02','Exchange','两边均无人操作，信匣打开。只交换两件物品的初始位置。左边是案上的星图与匣中的信，右边相反。外形和转轴来自各自的模型。两件物品共用同一套观察和牵引规则。'],
+ ['同屏　03','Distance','两边在第 8.5 秒同一位置叫她。只有右边在第 10.3 秒改变案面。比较她转回去后，是否还继续刚才的事。'],
+ ['同屏　04','Generations','左为 R33，右为 R34。两边都用同一颗随机种子和关上的信匣。48 秒内无人操作。看完案前的动作，也看看后面她有没有值得再做的事。'],
+ ['长镜　05','Alone','默认打开信匣，48 秒无人操作。与同屏 01 右边、02 左边是同一条原片。'],
+ ['长镜　06','Letter','交换摆放的原片，48 秒无人操作。对照 02 的右边。']
+];
+const $=v=>document.querySelector(v),video=$('video');
+const canvas=$('canvas'),ctx=canvas.getContext('2d'),seek=$('#seek');
+const regionButtons=[...document.querySelectorAll('#region button')];
+const buttons=groups.map(([title],i)=>{
+  const b=document.createElement('button');
+  b.textContent=title;
+  b.onclick=()=>pick(i);
+  $('nav').appendChild(b);
+  return b;
+});
+const fps=30;
+let region=0,request=0;
+
+function pick(i){
+  video.pause();
+  setZoom(false);
+  $('details').open=false;
+  $('#message').hidden=true;
+  const single=i>=4;
+  $('.legend').hidden=single;
+  $('#zoom').hidden=single;
+  $('#screen').classList.toggle('single',single);
+  buttons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+  $('#notes').textContent=groups[i][2];
+  video.src='20261222-FX-R34-'+groups[i][1]+'.mp4';
+  setHalf(false);
+  setRegion(0);
+  sync();
+}
+function sync(){
+  const t=video.currentTime,d=video.duration;
+  $('output').textContent=t.toFixed(2)+(Number.isFinite(d)?' / '+d.toFixed(2):'')+' s';
+  seek.value=t;
+}
+function draw(){
+  if(seek.hidden||video.readyState<2)return;
+  // Use identical 640 × 480 windows within each 1280 × 720 source.
+  for(let i=0;i<2;i++)ctx.drawImage(video,1280*i+320*region,174,640,480,640*i,0,640,480);
+}
+function render(){
+  cancelAnimationFrame(request);
+  request=0;
+  if(seek.hidden||document.hidden)return;
+  draw();
+  if(!video.paused&&!video.ended)request=requestAnimationFrame(render);
+}
+function setRegion(i){
+  region=i;
+  regionButtons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+  draw();
+}
+function setZoom(active){
+  $('#screen').classList.toggle('close',active);
+  seek.hidden=$('#region').hidden=!active;
+  $('#zoom').setAttribute('aria-pressed',active);
+  $('#zoom').textContent=active?'返回全景':'局部放大';
+  if(!active)ctx.clearRect(0,0,canvas.width,canvas.height);
+  render();
+}
+function setHalf(active){
+  video.defaultPlaybackRate=video.playbackRate=active ? 0.5 : 1;
+  $('#half').setAttribute('aria-pressed',active);
+}
+function play(){
+  video.play().catch(e=>{
+    if(e.name==='AbortError'||video.error)return;
+    $('#message').textContent='浏览器暂停了播放，请用视频自带的播放按钮重试。';
+    $('#message').hidden=false;
+  });
+}
+function step(n){
+  if(!Number.isFinite(video.duration))return;
+  video.pause();
+  const frame=Math.round(video.currentTime*fps)+n;
+  video.currentTime=Math.max(0,Math.min(frame,Math.round(video.duration*fps)-1))/fps;
+}
+video.onerror=()=>{
+  $('#message').textContent='无法载入录像。请将评审页和全部六段 MP4 完整解压到同一目录，保留原文件名。';
+  $('#message').hidden=false;
+};
+video.onplay=()=>{$('#message').hidden=true;$('#play').textContent='暂停';render()};
+video.onpause=()=>{$('#play').textContent='播放';render();sync()};
+video.onloadedmetadata=()=>{seek.max=video.duration;sync()};
+video.onseeked=video.onloadeddata=()=>{draw();sync()};
+video.ontimeupdate=sync;
+video.onratechange=()=>$('#half').setAttribute('aria-pressed',video.playbackRate===.5);
+document.addEventListener('visibilitychange',render);
+seek.oninput=()=>video.currentTime=Number(seek.value);
+regionButtons.forEach((b,i)=>b.onclick=()=>setRegion(i));
+$('#zoom').onclick=()=>setZoom(seek.hidden);
+$('#play').onclick=canvas.onclick=()=>video.paused?play():video.pause();
+$('#again').onclick=()=>{video.currentTime=0;play()};
+$('#prev').onclick=()=>step(-1);
+$('#next').onclick=()=>step(1);
+$('#half').onclick=()=>setHalf(video.playbackRate!==.5);
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing||e.defaultPrevented)return;
+  const key=e.key.toLowerCase();
+  if(key==='escape'&&!seek.hidden)setZoom(false);
+  else if(e.target.matches('input'))return;
+  else if(key==='arrowleft'||key==='arrowright')step(key==='arrowleft' ? -1 : 1);
+  else if(e.repeat)return;
+  else if(key==='k'||(key===' '&&!e.target.matches('button,summary,video')))$('#play').click();
+  else if(key==='z'&&!$('#zoom').hidden)$('#zoom').click();
+  else if(/^[1-6]$/.test(key))pick(Number(key)-1);
+  else return;
+  e.preventDefault();
+});
+pick(0);
+</script>
+</body>
+</html>

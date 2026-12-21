@@ -32,6 +32,12 @@
 
 日用完整构建自动调用 `frontend/launch_app.ps1 -StageOnly`，校验四个文件并放进 Player 旁的 `Chat` 新目录。目标已经存在或宿主缺失会使构建失败。前端 HTML、样式与脚本仍由本机 Bridge 提供。动作运行时另用 `scripts/daily/InstallMotion.ps1 -Source <已验收的运行包> -Destination <输出目录>\Motion` 逐项校验部署。两项均需检查，单独的 Player 不能证明已装好日用体验。
 
+### R34 她在看什么
+
+同一份隔离书阁 Player 的三个入口都保留用户控制。解压本机专用的 `20261222-FX-R34-Trial.zip`，双击 `CourtyardStudy.cmd` 等待动作就绪。默认打开信匣，`Exchange.cmd` 交换两件物品的摆放，`Closed.cmd` 保持匣盖关闭。可点击头胸呼唤、点击物件或案面改变摆放。F9 隐显，右键收回，F8 切换，Shift + 右键退出。沿用 R33 的独立账户、依赖和分发限制。
+
+构建和 Motion 逐项校验沿用 R33。脚本 `OpenCourtyard.ps1 -Study -Layout open` 的布局只改变挂点和匣盖初态。采录方式为 `python -B scripts/daily/room_review.py <构建绝对路径> <全新隔离账户绝对路径> --layout open --seconds 48 --seed 7951`，可选布局为 `closed`、`open`、`exchange`、`exchange-open`。当前隔离根为带清单的 `E:\FuXuanLab\scratch\20261222-purpose-r34`，只接受未创建的直接子路径。若本轮临时目录已清理，下次复核需先按规则建新根并同步 `check_startup.py` 的 study 目录。对照合成沿用 `room_compare.py`，评审模板为 `scripts/daily/purpose_review.html`，采录条件和证据见[桌面观察复核](evidence/desktop-attention.md)。
+
 ### R33 书阁中的打断与重新观察
 
 独立日用构建沿用 R31 的隔离与 Motion 校验。将 `scripts/daily/CourtyardStudy.cmd` 和 `OpenCourtyard.ps1` 放到 `FuXuan.exe` 旁。完整解压本机专用的 `20261222-FX-R33-Study.zip`，双击 **CourtyardStudy.cmd**，等待约半分钟让动作进入就绪状态。不要单独运行 EXE。点人物头胸区域是无声呼唤，点灯、案卷和信匣会改变对应部件。只在 `FX_COURTYARD_STUDY=1` 且通过隔离书阁门禁时启用。F8、F9、退出方式和分发边界沿用 R31。
