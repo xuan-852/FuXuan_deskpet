@@ -32,6 +32,15 @@
 
 日用完整构建自动调用 `frontend/launch_app.ps1 -StageOnly`，校验四个文件并放进 Player 旁的 `Chat` 新目录。目标已经存在或宿主缺失会使构建失败。前端 HTML、样式与脚本仍由本机 Bridge 提供。动作运行时另用 `scripts/daily/InstallMotion.ps1 -Source <已验收的运行包> -Destination <输出目录>\Motion` 逐项校验部署。两项均需检查，单独的 Player 不能证明已装好日用体验。
 
+### R31 月下书阁独立预览
+
+[实机评审](decisions/2026-12-21-life-and-work.html#vision-gallery) · [构建与限制](evidence/desktop-attention.md)。本机包 `20261222-FX-R31-Windows.zip` 使用防闪启动器。完整解压至本机可写短路径后双击 **`Courtyard.cmd`**。直接运行两个 EXE 都会绕过隔离预览账户。使用本机已有的 `E:\FuXuanLab\scratch`，不改变自启。只供本机复核，素材与权重的分发授权仍待核查。
+
+- 复建时使用下节的日用版启动器和独立输出目录，设置 `FU_XUAN_BUILD_DAILY=1`。用 `scripts/daily/InstallMotion.ps1` 核验并安装 Motion，复制同目录的 `Courtyard.cmd`、`OpenCourtyard.ps1` 到 `FuXuan.exe` 旁。不要包含 Burst 调试目录。入口建立带清单、测试标记和独立数据目录的本机账户，设置 `FX_R26_REVIEW=1`、`FX_R26_EMPTY=1`、`FX_COURTYARD=1`。不设限时采录。启动约半分钟才有角色动作，以实际载入为准。
+- 预览操作设计为 F8 切换视角、F9 显隐、左键投光、右键收回书阁、书阁里 Shift + 右键退出。单看环境可用 `OpenCourtyard.ps1 -EmptyRoom`。已验证独立入口启动与隔离指令，未验证真实按键、鼠标或系统级退出行为。投光没有发送任何消息。
+- 连续录制用 `python -B scripts/daily/courtyard_review.py <独立构建绝对路径> <新账户绝对路径> --seconds 47 --seed 2831`。账户必须是带 MANIFEST 的 `E:\FuXuanLab\scratch\20261222-courtyard` 直接子路径，运行前检查该任务根仍属当前操作者。该路径是本轮限定值，换轮次要同步更新 `check_startup.py` 的 `COURTYARD_ROOT` 并按治理规则另建清单。只在该隔离目录使用。采集为 10 至 60 秒，原始 1536 × 864 BGRA 每秒约 152 MiB，留足空间。脚本依赖本机 Python 和 imageio-ffmpeg。
+- 测试账户 `inbox.txt` 的 `@@courtyard:empty`、`@@courtyard:actor`、`@@courtyard:desktop`、`@@courtyard:room` 和 `@@courtyard:point:490:500` 分别控制隐身、显示、收回、展开与投光。坐标是画面内左上角起的物理像素。切换尺寸会中断统一画幅采录，仅作独立切换测试，不得拼接成连续视频。
+
 ### R30 日用版启动窗口
 
 日用构建使用 Windows 自带 .NET Framework 4 的 x86 `csc.exe` 编译 [QuietStart.cs](../scripts/daily/QuietStart.cs)。手动启动和开机自启使用同目录的 **`FuXuan.exe --ollama`**。保留 `DesktopPet.exe` 和数据目录原名。直接打开 `DesktopPet.exe` 会绕过防闪措施。旧版已登记的自启路径不会随构建或试跑自动迁移。

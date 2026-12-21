@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src file:; media-src file:; base-uri 'none'; form-action 'none'">
 <title>她有自己的生活，也记得答应你的事 · 符玄项目定位</title>
 <style>
 :root{--paper:#fff;--text:#30263a;--bg:#faf7f2;--sub:#706479;--accent:#593677;--accent-soft:#f0e9f5;--line:#e5ded5;--gold:#a57b43;--serif:STSong,"Songti SC",serif}
@@ -27,6 +27,11 @@ main{max-width:1320px;margin:auto;padding:4vw}
 #vision .v-map{background:radial-gradient(ellipse at 28% 70%,#453355,#211d35);border-radius:12px;color:#f5e9d5;overflow:hidden}
 #vision svg{width:100%;display:block;font-family:"Microsoft YaHei",sans-serif}
 #vision figcaption{padding:0 20px 17px;color:#ded3ea;font-size:13px;line-height:1.6}
+#vision #vision-gallery :is(video,img){display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#161627;border-radius:12px}
+#vision #vision-gallery figcaption{color:var(--sub);padding:9px 0 12px;font-size:14px}
+#vision #vision-gallery figcaption b{display:block;font-size:15px;color:var(--text);margin-bottom:4px}
+#vision #vision-gallery .v-reels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:10px 18px;margin:19px 0}
+#vision #vision-gallery code{font-size:.95em;white-space:normal;overflow-wrap:anywhere}
 #vision .v-jump{display:flex;gap:6px 22px;flex-wrap:wrap;font-size:14px;margin-top:21px}
 #vision .v-block{padding:32px 1% 33px;border-bottom:1px solid var(--line);scroll-margin-top:132px}
 #vision .v-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
@@ -85,10 +90,10 @@ main{max-width:1320px;margin:auto;padding:4vw}
 <section id="vision" aria-label="产品定位与三维舞台">
 <div class="v-hero">
   <div>
-    <div class="v-over">设计共识　/　2026 年 12 月 21 日</div>
+    <div class="v-over">设计共识　/　2026 年 12 月 22 日</div>
     <h1>她有自己的生活，<br>也记得答应你的事。</h1>
     <p class="v-intro">符玄是多角色平台的第一位主角。动漫番剧级的表演让人停下来看，自发的日常让人熟悉她，可靠的电脑管家能力让人放心托付。</p>
-    <div class="v-jump"><a href="#vision-spring">春节 · 洞天初启</a><a href="#vision-courtyard">洞天与来信</a><a href="#vision-handoff">动作的交接</a><a href="#vision-turn">转身时的双手</a><a href="#vision-desktop">身后的桌面</a><a href="#vision-continuity">连续的自主日常</a><a href="#vision-principles">六项顶层设计</a><a href="#vision-open">未知刺激实验</a><a href="#vision-world">地面与长台</a><a href="#vision-work">一次托付</a><a href="#vision-motion">工程判断</a><a href="#vision-check">怎样评审</a></div>
+    <div class="v-jump"><a href="#vision-gallery">实机 · 月下书阁</a><a href="#vision-spring">春节 · 洞天初启</a><a href="#vision-courtyard">洞天与来信</a><a href="#vision-handoff">动作的交接</a><a href="#vision-turn">转身时的双手</a><a href="#vision-desktop">身后的桌面</a><a href="#vision-continuity">连续的自主日常</a><a href="#vision-principles">六项顶层设计</a><a href="#vision-open">未知刺激实验</a><a href="#vision-world">地面与长台</a><a href="#vision-work">一次托付</a><a href="#vision-motion">工程判断</a><a href="#vision-check">怎样评审</a></div>
   </div>
   <figure class="v-map">
     <svg viewBox="0 0 500 293" role="img" aria-label="斜视示意。后方是有进深的长台顶面，前方是地面。两层之间有直立台壁，虚线单独表示画面裁切。">
@@ -123,6 +128,29 @@ main{max-width:1320px;margin:auto;padding:4vw}
     <figcaption>同一空间，两处都能生活。屏幕只是观察窗口。示意图不代表实机比例或已验证的承重能力。</figcaption>
   </figure>
 </div>
+
+<article class="v-block" id="vision-gallery" aria-labelledby="v-gallery-title">
+  <div class="v-over">R31　/　2026.12.22　·　第一阶段实机评审</div>
+  <h2 id="v-gallery-title">月下书阁 · 如果没有人叫她</h2>
+  <figure>
+    <video controls playsinline preload="none" aria-label="月下书阁，47 秒无输入实机" poster="file:///E:/_FuXuan_Archive/20261222-FX-R31-still.jpg" src="file:///E:/_FuXuan_Archive/20261222-FX-R31-01.mp4"></video>
+    <figcaption>47 秒　·　没有输入　·　1536 × 864　·　原窗口连续录制，没有配音或剪接</figcaption>
+  </figure>
+  <p>先按正常尺寸看一遍。约 31 秒，她离开书桌旁的位置，往中间走。到 40 秒，视线落到自己抬起的手上。前半段很安静，单凭动作还很难猜出她为什么要离开。</p>
+  <div class="v-reels">
+    <figure><video controls playsinline preload="none" aria-label="11 秒空书阁" poster="file:///E:/_FuXuan_Archive/20261222-FX-R31-02.jpg" src="file:///E:/_FuXuan_Archive/20261222-FX-R31-02.mp4"></video><figcaption><b>空景　/　11 秒</b>看风吹浑仪、流苏和落花。藏起角色后，哪些地方还值得多看一眼？</figcaption></figure>
+    <figure><video controls playsinline preload="none" aria-label="14 秒近处试投两次光点" poster="file:///E:/_FuXuan_Archive/20261222-FX-R31-03.jpg" src="file:///E:/_FuXuan_Archive/20261222-FX-R31-03.mp4"></video><figcaption><b>投光　/　14 秒</b>两次测试指令，第二次约在第 8 秒引出很轻的侧目。光到了信匣，不能据此认定她已读。</figcaption></figure>
+    <figure><video controls playsinline preload="none" aria-label="43 秒早期信匣遮挡对照" poster="file:///E:/_FuXuan_Archive/20261222-FX-R31-04.jpg" src="file:///E:/_FuXuan_Archive/20261222-FX-R31-04.mp4"></video><figcaption><b>早期对照　/　43 秒</b>约 35 秒，腿和小木箱重叠。后来给信匣加了支架与灯，同时调整了走动范围。</figcaption></figure>
+  </div>
+  <h3>为什么选这间书阁？</h3>
+  <div class="v-reels">
+    <figure><img loading="lazy" src="file:///E:/_FuXuan_Archive/20261222-FX-R31-moon.png" alt="蓝紫月夜，左侧书案，右侧有梅枝，栏外是云海"><figcaption><b>月下书阁　·　选用</b>灯在左，月在右。书案、开阔的地面和收信处各有位置，走几步就能换一个光区。</figcaption></figure>
+    <figure><img loading="lazy" src="file:///E:/_FuXuan_Archive/20261222-FX-R31-bamboo.png" alt="雨中竹影与圆形门洞"><figcaption><b>竹雨圆窗　·　构图稿</b>适合久看。圆形边框容易把视线一直拉回中央，走到画面边缘时人物会让位给窗景。</figcaption></figure>
+    <figure><img loading="lazy" src="file:///E:/_FuXuan_Archive/20261222-FX-R31-sunset.png" alt="暖色夕照下的港口"><figcaption><b>绯霞港　·　构图稿</b>第一眼最热闹。大面积暖色和细碎亮点容易抢走手边那一点光。</figcaption></figure>
+  </div>
+  <p class="v-caption">三张均为原创环境概念图。书阁已在 Windows 独立运行，固定机位画景配实时三维角色、悬饰和落花。录像从角色动作就绪开始，启动另测约 27 秒。已用隔离指令往返透明桌面。真实键鼠、F2 消息、跨窗口遮挡、长台坐靠和壁纸宿主仍待验证。</p>
+  <p class="v-caption">本机预览包 <code>20261222-FX-R31-Windows.zip</code>，完整解压后运行 <code>Courtyard.cmd</code>。F8 切换视角，F9 显隐角色，书阁内 Shift + 右键退出。<a href="../evidence/desktop-attention.md">实验记录与限制</a>　·　<a href="#vision-spring">春节验收 ↓</a></p>
+</article>
 
 <article class="v-block" id="vision-spring" aria-labelledby="v-spring-title">
   <div class="v-over">2026.12.22　/　春节试用目标　·　计划，尚待实机验收</div>
