@@ -69,8 +69,9 @@ def placement(t, mode, sw, sh):
 
 
 def require_account(path):
-    if path.absolute().parent not in (ROOT, ROOT.with_name("20261221-r28"), ROOT.with_name("20261221-r29")) or path.resolve(strict=True) != path.absolute():
-        raise ValueError("Only a direct R27, R28 or R29 scratch account is permitted")
+    approved = [ROOT.with_name(f"20261221-r{version}") for version in (27, 28, 29, 30)]
+    if path.absolute().parent not in approved or path.resolve(strict=True) != path.absolute():
+        raise ValueError("Only a direct R27–R30 scratch account is permitted")
     marker = path / ".test_mode"
     if not marker.is_file() or any(p.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
                                    for p in (marker, path, *path.parents)):

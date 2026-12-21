@@ -18,7 +18,7 @@ public sealed class DesktopAttentionTests
         for (int i=0;i<11;i++) Feed(a,10+i*.25,Window(x));
         Assert.IsTrue(a.RequestedFacing.HasValue);
         float angle=a.RequestedFacing.Value;
-        a.Committed(0,angle,12.5);
+        a.Committed(angle,12.5);
         return angle;
     }
 
@@ -71,13 +71,19 @@ public sealed class DesktopAttentionTests
         Feed(a,12.75,Window(),yaw,stable:false);
         Fixate(a,12.76,96);
         Assert.IsFalse(a.Seen);
+        Assert.IsFalse(a.ConsumeAcquisition(12.92));
         Fixate(a,13,13);
         Assert.IsTrue(a.Seen);
+        Assert.IsTrue(a.ConsumeAcquisition(13.17));
+        Fixate(a,13.18,13);
+        Assert.IsFalse(a.ConsumeAcquisition(13.34));
         Assert.Greater(a.Relief,0);
-        for (int i=0;i<8 && !a.RequestedFacing.HasValue;i++)
-            Feed(a,13.25+i*.25,default,yaw);
-        Assert.IsTrue(a.Returning);
-        Assert.AreEqual(0f,a.RequestedFacing);
+        for (int i=0;i<8;i++)
+        {
+            Feed(a,13.5+i*.25,default,yaw);
+            Assert.IsNull(a.RequestedFacing);
+        }
+        Assert.IsFalse(a.OwnsTurn || a.NeedsNeutral);
         Assert.AreEqual(0f,a.Doubt);
     }
 
@@ -91,7 +97,7 @@ public sealed class DesktopAttentionTests
         for (int i=0;i<10;i++)
         {
             Feed(a,12.75+.25*i,default,yaw);
-            if (a.Returning) { a.Committed(yaw,0,12.75+.25*i); yaw=0; }
+            Assert.IsNull(a.RequestedFacing);
         }
         Assert.IsFalse(a.OwnsTurn);
         var fresh=new DesktopAttention();
@@ -127,21 +133,18 @@ public sealed class DesktopAttentionTests
     }
 
     [Test]
-    public void TurnDoesNotAccumulateTheRestingOffset()
+    public void UnfinishedLookReleasesStanceOnlyAfterSettlingWithoutCallingTheFeetBack()
     {
         var a=new DesktopAttention();
         for (int i=0;i<9;i++) Feed(a,10+i*.25,Window(),-9);
         var heading=a.RequestedFacing.Value;
-        a.Committed(-9,heading,12,0);
-        for (int i=1;i<9;i++) Feed(a,12+.25*i,default,heading);
-        Assert.IsTrue(a.Returning);
-        Assert.AreEqual(0f,a.RequestedFacing);
-        a.Committed(heading,0,14);
-        Feed(a,14.25,default,heading);
+        a.Committed(heading,12);
+        for (int i=1;i<9;i++) Feed(a,12+.25*i,default,heading,stable:false);
         Assert.IsTrue(a.OwnsTurn);
-        Assert.IsFalse(a.CanSupport(heading));
+        Assert.Greater(a.Doubt,0);
+        Feed(a,14.25,default,heading);
         Assert.IsNull(a.RequestedFacing);
-        Feed(a,14.5,default,-4f);
+        Assert.IsFalse(a.CanSupport(heading));
         Assert.IsFalse(a.OwnsTurn);
     }
 
@@ -238,10 +241,12 @@ public sealed class DesktopAttentionTests
     {
         var a=new DesktopAttention();
         Face(a);
+        Fixate(a,12.76,8);
         var s=Body;
         s.Revoked=true;
         a.Tick(Window(),s,45,1.48f,.33f,true,true,true,13);
         Assert.IsFalse(a.HasPoint || a.OwnsTurn || a.Engaged || a.Seen);
+        Assert.IsFalse(a.ConsumeAcquisition(13));
         Assert.IsTrue(a.NeedsNeutral);
         a.YieldFacing();
         Assert.IsFalse(a.NeedsNeutral);

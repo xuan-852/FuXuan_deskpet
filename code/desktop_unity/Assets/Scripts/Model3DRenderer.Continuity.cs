@@ -19,7 +19,8 @@ public partial class Model3DRenderer
         bool quiet = available && !s.Away && !s.Cancel && !_lifeQuiet && !_life.Responding &&
             !_screenAttention.Observing && !_screenAttention.Busy && !(_expressionController?.IsSpeaking ?? false)
             && s.Sense.Strength<=.02f;
-        c.Observe(s, left, Mathf.Clamp01(Mathf.Abs(_m17.Balance.Measured)*14),quiet,right);
+        bool unclaimed = quiet && !ViewingDesktop && p.Look==M18Focus.None;
+        c.Observe(s, left, Mathf.Clamp01(Mathf.Abs(_m17.Balance.Measured)*14),unclaimed,right);
         if (!quiet)
         {
             _lastAttention=Vector2.zero;
@@ -78,15 +79,18 @@ public partial class Model3DRenderer
             p.Motive = "consider";
             return 0;
         }
-        if (_m17.Settled && c.ReviewStance && Mathf.Abs(yaw)>50)
+        if (s.GoalPending || !_m17.Settled || _observer!=null) return 0;
+        bool mayTravel = room && !p.HoldTravel && !LifeReminder.StayNearby;
+        float travel = mayTravel ? c.Choose(left,right,s.Facing,s,_life.WantsRoom) : 0;
+        // A changed view alone never buys a turn. Preserve the useful side
+        // of the stance unless an actual competing bid needs more room.
+        if ((!mayTravel || Mathf.Abs(c.Direction)<=.04f) &&
+            ((c.NeedAttention && Mathf.Abs(s.Facing)>.77f) || _repose.NeedsRoom))
         {
-            p.Turn = -Mathf.Sign(yaw)*Mathf.Clamp(Mathf.Abs(yaw)-25,30,68);
+            p.Turn = -Mathf.Sign(yaw)*Mathf.Clamp(Mathf.Abs(yaw)-27,27,68);
             return 0;
         }
-        if (!room || p.HoldTravel || LifeReminder.StayNearby || s.GoalPending ||
-            !_m17.Settled || _observer!=null) return 0;
-        float travel = c.Choose(left,right,s.Facing,s,_life.WantsRoom);
-        if (Mathf.Abs(c.Direction)>.04f)
+        if (mayTravel && Mathf.Abs(c.Direction)>.04f)
         {
             p.Look = M18Focus.Horizon;
             p.FollowWithHead=true;

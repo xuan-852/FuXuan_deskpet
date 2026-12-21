@@ -13,6 +13,41 @@ public sealed class LifeContinuityTests
         Side=1, Reach=.8f, Lift=.3f, Focus=M18Focus.Hand
     };
 
+    [Test]
+    public void AttentionCompetesWithInspectionWithoutErasingPhysicalWork()
+    {
+        var free=new LifeContinuity();
+        var seen=new LifeContinuity();
+        var s=Quiet;
+        for (int i=0;i<120;i++)
+        {
+            free.Observe(s,1,0,true);
+            seen.Observe(s,1,0,true);
+        }
+        Assert.IsTrue(free.NeedAttention);
+        seen.Attend();
+        Assert.IsFalse(seen.NeedAttention);
+        Assert.Greater(seen.Appraisal,0);
+        Assert.AreEqual(free.FamiliarHands,seen.FamiliarHands);
+    }
+
+    [Test]
+    public void WatchingTheRoomAndRestingHaveDifferentCostsAtTheSamePosition()
+    {
+        var resting=new LifeContinuity();
+        var watching=new LifeContinuity();
+        var s=Quiet;
+        for (int i=0;i<120;i++)
+        {
+            s.Activity=CompanionActivity.PerchRest;
+            resting.Observe(s,1,0,true);
+            s.Activity=CompanionActivity.QuietWatch;
+            watching.Observe(s,1,0,true);
+        }
+        Assert.IsTrue(resting.NeedAttention);
+        Assert.IsFalse(watching.NeedAttention);
+    }
+
     static LifeContinuity Attempt(float progress, float verified, float setback)
     {
         var c=new LifeContinuity();

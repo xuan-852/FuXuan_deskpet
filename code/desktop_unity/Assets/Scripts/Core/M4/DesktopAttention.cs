@@ -19,9 +19,9 @@ namespace FuXuanPet.Core.M4
         Sample target;
         GazeDwell dwell;
         Vector2 familiar;
-        float evidence, effort, response, familiarity, oldFacing, submitted;
+        float evidence, effort, response, familiarity, submitted;
         double last, changed, accepted, acquired;
-        bool present, turned, seen, engaged, returning, visual;
+        bool present, turned, seen, engaged, acquiredPending, visual;
         int side;
         float stepInterval, approach, travelled;
         public Vector2 AimPoint { get; private set; }
@@ -29,9 +29,8 @@ namespace FuXuanPet.Core.M4
         public float Travelled => travelled;
 
         public bool Engaged => engaged;
-        bool settlingBack;
-        public bool OwnsTurn => turned || settlingBack;
-        public bool CanSupport(float yaw) => turned && !returning &&
+        public bool OwnsTurn => turned;
+        public bool CanSupport(float yaw) => turned &&
             Mathf.Abs(Mathf.DeltaAngle(yaw,submitted))<21;
         public bool Seen => seen;
         double alignedAt;
@@ -48,23 +47,21 @@ namespace FuXuanPet.Core.M4
         public float Doubt { get; private set; }
         public float Relief { get; private set; }
         public float? RequestedFacing { get; private set; }
-        public bool Returning => returning;
 
         public void Clear()
         {
             alignedAt=double.NegativeInfinity;
             NeedsNeutral|=turned;
-            settlingBack=false;
             visual=false;
             target=default;
             familiar=default;
             dwell=default;
-            evidence=effort=response=familiarity=oldFacing=submitted=0;
+            evidence=effort=response=familiarity=submitted=0;
             last=changed=accepted=acquired=0;
             side=0;
             AimPoint=default;
             stepInterval=approach=travelled=0;
-            present=turned=seen=engaged=returning=false;
+            present=turned=seen=engaged=acquiredPending=false;
             Relief=Doubt=0;
             RequestedFacing=null;
         }
@@ -80,7 +77,7 @@ namespace FuXuanPet.Core.M4
             alignedAt=now;
             dwell=default;
             if (seen) return;
-            seen=true;
+            seen=acquiredPending=true;
             acquired=now;
             effort=0;
             familiar=target.Position;
@@ -95,38 +92,29 @@ namespace FuXuanPet.Core.M4
             return angle;
         }
 
-        public void Committed(float measured, float command, double now, float? priorHeading=null)
+        public void Committed(float command, double now)
         {
             NeedsNeutral=false;
-            if (returning)
-            {
-                turned=returning=false;
-                settlingBack=true;
-                evidence=0;
-            }
-            else
-            {
-                if (!turned)
-                {
-                    // A comfortable stance may settle a few degrees short.
-                    // Never feed its bias back into every subsequent return.
-                    float original=priorHeading.HasValue && Mathf.Abs(Mathf.DeltaAngle(measured,priorHeading.Value))<20 ?
-                        priorHeading.Value : measured;
-                    oldFacing=Mathf.Clamp(original,-70,70);
-                }
-                turned=true;
-                side=command<0 ? -1 : 1;
-            }
+            turned=true;
+            side=command<0 ? -1 : 1;
             submitted=command;
             accepted=now;
             RequestedFacing=null;
+        }
+
+        // One receipt per acquired target. The next arbiter tick must still
+        // permit this source, and the point must not have gone stale.
+        public bool ConsumeAcquisition(double now)
+        {
+            bool valid = acquiredPending && Aligned(now);
+            acquiredPending=false;
+            return valid;
         }
 
         public void Tick(Sample next, M18Input s, float yaw, float heightMetres, float depth,
             bool allowed, bool free, bool stable, double now)
         {
             RequestedFacing=null;
-            returning=false;
             if (!allowed || !s.Free || s.Cancel || s.Revoked || s.Away || s.Sense.Flow || s.Sense.Call)
             {
                 Clear();
@@ -138,21 +126,6 @@ namespace FuXuanPet.Core.M4
             Relief*=Mathf.Exp(-dt/2.4f);
             Doubt*=Mathf.Exp(-dt/1.8f);
             familiarity*=Mathf.Exp(-dt/32f);
-            // A published turn may still be entirely in the future. Keep
-            // ordinary posture bids from reversing the trip home before the
-            // body has actually arrived. Direct control always wins above.
-            if (settlingBack)
-            {
-                if (now-accepted<2.5 && (!stable || Mathf.Abs(Mathf.DeltaAngle(yaw,submitted))>=21))
-                {
-                    present=engaged=seen=false;
-                    target=default;
-                    AimPoint=default;
-                    dwell=default;
-                    return;
-                }
-                settlingBack=false;
-            }
             float unit=Mathf.Max(.04f,s.Height);
             float aspect=Mathf.Max(.1f,s.Aspect);
             if (next.Fresh && next.Visible && free)
@@ -163,7 +136,7 @@ namespace FuXuanPet.Core.M4
                 {
                     effort=evidence=stepInterval=approach=travelled=0;
                     dwell=default;
-                    seen=false;
+                    seen=acquiredPending=false;
                     if (Vector2.Distance(familiar,next.Position)>.23f) familiarity*=.3f;
                 }
                 if (next.Position!=target.Position)
@@ -195,7 +168,7 @@ namespace FuXuanPet.Core.M4
             else if (present && (!next.Visible || !free))
             {
                 if (engaged && free && !seen) Doubt=.63f;
-                present=seen=false;
+                present=seen=acquiredPending=false;
                 dwell=default;
                 AimPoint=default;
                 stepInterval=approach=travelled=0;
@@ -266,13 +239,9 @@ namespace FuXuanPet.Core.M4
             {
                 evidence=Mathf.Max(0,evidence-dt*.95f);
                 if (!turned || !settled || now-accepted<1.15 || response>.12f) return;
-                if (Mathf.Abs(Mathf.DeltaAngle(yaw,oldFacing))<27)
-                {
-                    turned=false;
-                    return;
-                }
-                returning=true;
-                RequestedFacing=oldFacing;
+                // Releasing attention is not a locomotion command. The next
+                // activity inherits the actual stance, even in profile.
+                turned=false;
             }
         }
     }

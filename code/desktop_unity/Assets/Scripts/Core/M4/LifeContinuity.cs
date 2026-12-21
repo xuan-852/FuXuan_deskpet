@@ -1,5 +1,6 @@
 ﻿#if UNITY_EDITOR || FX_DAILY
 using UnityEngine;
+using FuXuanPet.Core.Autonomy;
 
 namespace FuXuanPet.Core.M4
 {
@@ -17,8 +18,14 @@ namespace FuXuanPet.Core.M4
         FuXuanPet.Core.M2.GazeDwell dwell;
         bool inspected;
         public bool Inspected => inspected;
-        public bool ReviewStance => stillness > 1.25f && (NeedAttention ||
-            novelty*(.4f + .6f*strain + .55f*accumulated) > .24f);
+        // Looking at something successfully competes with wanting to
+        // inspect a free hand. Keep earned effort and unresolved work.
+        public void Attend()
+        {
+            intent *= .48f;
+            accumulated *= .68f;
+            novelty *= .50f;
+        }
         public bool Same(M18Plan p) => p.Motive==source && p.Side==arm && !p.Carrying && p.Reach>.10f;
         public void Witness(double now, Vector2 requested, Vector2 eyes, Vector2 head)
         {
@@ -120,13 +127,15 @@ namespace FuXuanPet.Core.M4
                 strain = Mathf.Clamp01(strain + Dt*(.014f+.012f*shoulder+.008f*spent));
                 if (quiet)
                 {
-                    accumulated = Mathf.Clamp01(accumulated + Dt*(.017f+.014f*s.Drives.Curiosity));
+                    bool outward = s.Activity == CompanionActivity.QuietWatch;
+                    float search = outward ? 1.65f : s.Activity == CompanionActivity.PerchRest ? .72f : 1;
+                    accumulated = Mathf.Clamp01(accumulated + Dt*search*(.017f+.014f*s.Drives.Curiosity));
                     // Sustained work with both hands becomes interesting even
                     // without an external target. A resting arm pays no such cost.
                     float occupied=Mathf.InverseLerp(.18f,.47f,Mathf.Min(s.LeftProgress,s.RightProgress));
                     float interest=.009f+.023f*s.Drives.Curiosity+
                         occupied*(.017f+.031f*s.Drives.Absorption)*(1-.94f*FamiliarHands);
-                    intent = Mathf.Clamp01(intent + Dt*interest*(1-.72f*fatigue));
+                    intent = Mathf.Clamp01(intent + Dt*interest*(outward ? .52f : 1)*(1-.72f*fatigue));
                 }
             }
             else if (s.Walking)
@@ -208,7 +217,9 @@ namespace FuXuanPet.Core.M4
             float rest = Mathf.Clamp01(s.Drives.RestDrive*.7f+.34f*fatigue+.43f*travelLoad);
             float preference = Mathf.Clamp(PreferredSide + .38f*facing +
                 .17f*Mathf.Clamp(right-left,-1,1),-1,1);
-            float open = Mathf.Clamp01(memory + accumulated*(.60f+.30f*demand)*(1-.87f*familiarView));
+            float constrained = Mathf.Clamp01(1-Mathf.Min(left,right));
+            float outlook = s.Activity == CompanionActivity.QuietWatch ? constrained*curiosity : 0;
+            float open = Mathf.Clamp01(memory + accumulated*(.60f+.30f*demand+outlook)*(1-.87f*familiarView));
             float choice = space.Choose(left,right,preference,demand,rest,curiosity,open);
             if (Mathf.Sign(choice) != Mathf.Sign(bid)) bid = 0;
             bid = Mathf.MoveTowards(bid,choice,Dt*.46f);

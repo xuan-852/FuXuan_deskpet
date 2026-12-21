@@ -207,7 +207,7 @@ public partial class Model3DRenderer
             Sense = s, Item = sensedItem, ActorX = actor.x / Screen.width, ActorY = actor.y / Screen.height,
             Aspect = (float)Screen.width / Screen.height, Height = height / Screen.height, CueY = y,
             CellX = M15DesktopSense.CellX, CellY = M15DesktopSense.CellY,
-            Facing = -Mathf.Sin(yaw * Mathf.Deg2Rad), Speed = feedback.Speed,
+            Facing = -Mathf.Sin(Mathf.Clamp(yaw,-90,90) * Mathf.Deg2Rad), Speed = feedback.Speed,
             LeftProgress = _m18Left, RightProgress = _m18Right,
             GoalPending = _m17.RequestedGeneration != _m17.PublishedGeneration,
             GoalLeadSeconds = Mathf.Clamp((float)_m17.InferenceMs * .001f + .10f, .25f, .70f),
@@ -233,6 +233,12 @@ public partial class Model3DRenderer
         if (_observer!=null) AttendField(ref p,input,available,now);
         else ProposeInquiry(ref p,input,available,now);
         ObserveDesktop(ref p,observation,available,yaw,now);
+        bool acquired = _desktopLook?.ConsumeAcquisition(now) == true;
+        if (acquired || receipt != M18Focus.None)
+        {
+            _m17Drive.ObserveNovelty();
+            _continuity?.Attend();
+        }
         bool room = support.RoomToMove(s) && available;
         float travel = ContinueLife(ref p,observation,available,room,height,yaw);
         if (_lifeEnabled && p.Look==M18Focus.Hand && p.Focus==M18Focus.Hand && p.Lift>0)
@@ -240,7 +246,6 @@ public partial class Model3DRenderer
         _m18Plan = p;
         _m19?.Assess(p, available);
         AppraiseM18(p);
-        if (receipt != M18Focus.None) _m17Drive.ObserveNovelty();
         _m17Drive.Tick(s, x, feedback.Speed, feedback.Stable, attention.Observing ||
             p.Look != M18Focus.None || ViewingDesktop || !free, free, false, attention.Busy,
             room && !p.HoldTravel && _continuity == null, !available || away ||
@@ -255,10 +260,9 @@ public partial class Model3DRenderer
                 (Mathf.Abs(_m17Drive.Facing)<16 || _m17Drive.FacePoint(_m17Drive.Facing,0)))
                 _desktopLook.YieldFacing();
         }
-        float priorHeading=_m17Drive.Facing;
         if (_desktopLook?.RequestedFacing is float desiredYaw && available && !M17Walking && _m17.Settled &&
             _m17Drive.FacePoint(yaw,desiredYaw))
-            _desktopLook.Committed(yaw,desiredYaw,now,priorHeading);
+            _desktopLook.Committed(desiredYaw,now);
         if (travel != 0 && _m17Drive.Command == null && !M17Walking && feedback.Stable)
         {
             int desired = StageCenter + Mathf.RoundToInt(travel * height);

@@ -106,13 +106,14 @@ namespace FuXuanPet.Core.M4
         public bool Orient(float measured, float change)
         {
             if (!observerAngle.HasValue || Walking || HasSuspendedTravel || busy || Command != null ||
-                !(Mathf.Abs(measured) > 50 && Mathf.Abs(measured) <= 135 && Mathf.Abs(change) <= 72 &&
+                !(Mathf.Abs(measured) > 34 && Mathf.Abs(measured) <= 180 && Mathf.Abs(change) <= 72 &&
                   measured * change < 0 && Mathf.Abs(change) > 25)) return false;
             // Facing is the last heading submitted to the locomotion model.
             // A settled stance can have a natural yaw offset. Do not apply
             // that offset twice when asking for a relative change of view.
             float reference = Mathf.Abs(Mathf.DeltaAngle(Facing, measured)) < 24 ? Facing : measured;
             float desired = reference + change;
+            if (desired * measured < 0) desired = 0;
             if (Mathf.Abs(desired) >= Mathf.Abs(measured) || Mathf.Abs(desired - Facing) < 18) return false;
             Move("face", desired);
             Reason = "orient";
@@ -336,6 +337,10 @@ namespace FuXuanPet.Core.M4
             float social = d.SocialDrive + bias.SocialDrive + (watching ? .20f : 0);
             float reluctance = .24f * rest + .14f * d.Absorption;
             bool available = !attending && !Offer && !sense.Flow && !returning;
+            // A quiet observer can watch the room. Facing the viewer costs
+            // attention and must compete with the current occupation.
+            if (observerAngle.HasValue)
+                reluctance += .64f + (watching ? .08f : 0);
             float push = available ? eccentricity * (social - reluctance) - .28f * Salience : -.25f;
             invitation = Mathf.Clamp01(invitation + dt * push);
             if (available && invitation >= .99f && eccentricity > .15f)

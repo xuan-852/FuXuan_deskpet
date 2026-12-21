@@ -14,6 +14,32 @@ public sealed class LifeReposeTests
     static void Tick(LifeRepose mind, M18Input sample, bool busy = false)
         => mind.Sense(sample,.7f,busy,true,1.3f,.31f);
 
+    [Test]
+    public void OnlyLoadedHandsYieldSoonerToCompetingAttention()
+    {
+        bool Holds(float height, bool occupied)
+        {
+            var rest = new LifeRepose(21);
+            var s = Still;
+            for (int i=0;i<86 && !rest.Composed;i++)
+            {
+                M18Plan p = default;
+                rest.Compose(ref p,s,true,false);
+            }
+            Assert.True(rest.Composed);
+            s.LeftProgress = s.RightProgress = height;
+            for (int i=0;i<52;i++)
+            {
+                M18Plan p = default;
+                rest.Compose(ref p,s,true,false,attentionElsewhere:occupied);
+            }
+            return rest.Composed;
+        }
+        Assert.True(Holds(.12f,true));
+        Assert.True(Holds(.42f,false));
+        Assert.False(Holds(.42f,true));
+    }
+
     static LifeRepose Wait(out M18Plan plan)
     {
         var rest = new LifeRepose(79);

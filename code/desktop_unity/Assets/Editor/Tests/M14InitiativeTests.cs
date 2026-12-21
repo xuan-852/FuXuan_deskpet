@@ -11,6 +11,33 @@ public sealed class M14InitiativeTests
     static readonly M14Sense Change = new M14Sense(false, .89f, .97f);
 
     [Test]
+    public void IdleStanceCanRemainInProfileUntilInvited()
+    {
+        var mind = new M14Initiative(6149);
+        mind.SetContext(0, default, 0);
+        mind.RebaseFacing(91);
+        for (int i=0;i<80;i++)
+        {
+            mind.Tick(Still,0,0,true,false,true,roomToMove:false);
+            Assert.IsNull(mind.Command);
+        }
+        mind.Tick(new M14Sense(false,0,0,true),0,0,true,false,true);
+        Assert.AreEqual("face",mind.Command);
+        Assert.Zero(mind.Facing);
+    }
+
+    [TestCase(151f)]
+    [TestCase(-151f)]
+    public void ANewPurposeCanTurnInFromTheRear(float heading)
+    {
+        var mind = new M14Initiative(44);
+        mind.SetContext(0,default,0);
+        mind.RebaseFacing(heading);
+        Assert.IsTrue(mind.Orient(heading,-Mathf.Sign(heading)*68));
+        Assert.Less(Mathf.Abs(mind.Facing),Mathf.Abs(heading));
+    }
+
+    [Test]
     public void SensorInputCannotNameAnActionOrSkipTime()
     {
         Assert.Throws<InvalidDataException>(() => M14Sense.Parse("8,0,1,1,0,walk", 8));

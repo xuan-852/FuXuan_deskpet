@@ -28,6 +28,7 @@ namespace FuXuanPet.Core.M4
         public float Unwind => Active && !cover ? reached : 0;
         bool cover;
         public bool Active => arm != 0;
+        public bool NeedsRoom { get; private set; }
         public float Drowsy => Active && cover ? Mathf.Clamp01(tired) : Mathf.Clamp01((tired-.72f)*2);
         public float Breath => breath;
         public float Relief => ease;
@@ -62,6 +63,7 @@ namespace FuXuanPet.Core.M4
         public void Sense(M18Input s, float fatigue, bool occupied, bool free,
             float leftRoom, float rightRoom, bool sharing = false)
         {
+            NeedsRoom = false;
             ease = Mathf.MoveTowards(ease, 0, .14f*Dt);
             refractory = Mathf.Max(0,refractory-Dt);
             tiredDelay = Mathf.Max(0,tiredDelay-Dt);
@@ -102,8 +104,13 @@ namespace FuXuanPet.Core.M4
                 float pressure = tiredDelay <= 0 ? tired : 0;
                 float strain = stiffDelay <= 0 && !sharing ? stiff : 0;
                 if (refractory>0 || peace < 5.5f || !free || !still || s.GoalPending || lift > .35f ||
-                    Mathf.Abs(s.Facing) > .64f || s.Activity == CompanionActivity.Relocate ||
+                    s.Activity == CompanionActivity.Relocate ||
                     s.Sense.Strength>.02f || Mathf.Max(pressure,strain) < resistance) return;
+                if (Mathf.Abs(s.Facing) > .64f)
+                {
+                    NeedsRoom = Mathf.Max(leftRoom,rightRoom) > .41f;
+                    return;
+                }
                 cover = pressure >= strain;
                 bool left = leftRoom > .41f, right = rightRoom > .41f;
                 if (!left && !right) return;
@@ -169,7 +176,8 @@ namespace FuXuanPet.Core.M4
         // Quiet does not require attention at parade rest. Standing with
         // no task puts some of the load on one leg and lets the hands come
         // together. Explicit input and a competing reach still take priority.
-        public void Compose(ref M18Plan p, M18Input s, bool allowed, bool sharing, float biasedLoad = 0)
+        public void Compose(ref M18Plan p, M18Input s, bool allowed, bool sharing,
+            float biasedLoad = 0, bool attentionElsewhere = false)
         {
             avoid = Mathf.Max(0,avoid-Dt);
             // Moving cannot start a rest. Existing light arm effort may
@@ -195,20 +203,24 @@ namespace FuXuanPet.Core.M4
             {
                 if (avoid > 0 || s.GoalPending || Mathf.Max(s.LeftProgress,s.RightProgress)>.25f) return;
                 float rest = Mathf.Clamp01(s.Drives.RestDrive);
-                settle += Dt * (.067f + .058f*rest + (sharing ? .054f : 0));
+                bool outward = s.Activity==CompanionActivity.QuietWatch && !sharing;
+                settle += Dt * (.067f + .058f*rest + (sharing ? .054f : 0) + (outward ? .024f : 0));
                 if (settle < resistance) return;
                 // Pick a side once from the observed pelvis and the support
                 // line. Don't chase pressure as the new stance takes effect.
                 support = Mathf.Abs(biasedLoad) > .009f ? (biasedLoad>0 ? -1 : 1) :
                     (s.Facing + .42f*(rightLoad-leftLoad) > 0 ? -1 : 1);
-                weight = Mathf.Clamp01(.41f + .62f*rest + .2f*stiff);
+                weight = Mathf.Clamp01(.41f + .62f*rest + .2f*stiff - (outward ? .34f : 0));
                 depth = Mathf.Clamp01(.15f + .6f*tired);
                 carry = 0;
             }
-            // Don't repeatedly cycle through a display gesture. Release
-            // when the hands themselves have carried enough load.
-            carry += Dt*(.55f + Mathf.Max(s.LeftProgress,s.RightProgress));
-            if (carry > (sharing ? 58 : 23) + weight*17)
+            // A second demand on attention makes maintaining two raised
+            // wrists expensive. Only measured effort counts. Don't change
+            // the goal while locomotion still needs the existing support.
+            float loaded = Mathf.InverseLerp(.13f,.42f,Mathf.Min(s.LeftProgress,s.RightProgress));
+            carry += Dt*(.50f + Mathf.Max(s.LeftProgress,s.RightProgress) +
+                loaded * (attentionElsewhere && !sharing ? 2.25f : .25f));
+            if (!s.Walking && s.Stable && !s.GoalPending && carry > (sharing ? 58 : 23) + weight*17)
             {
                 support = 0;
                 settle = 0;

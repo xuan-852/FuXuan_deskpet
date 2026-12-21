@@ -145,7 +145,8 @@ public partial class Model3DRenderer
         bool support = _continuity == null || _continuity.CanSupport(_repose.Composed,p);
         _repose.Compose(ref p,sample, support && _observer==null && available &&
             !_inquiry.Handling && !_vigil.Active && (_lifeQuiet ? sharing : !_life.WantsRoom) &&
-            !_life.Pending && !_life.Active && !_life.Responding && !_lifeWing.Flying,sharing,_m17.Balance.Measured);
+            !_life.Pending && !_life.Active && !_life.Responding && !_lifeWing.Flying,sharing,_m17.Balance.Measured,
+            _m18Plan.Look!=M18Focus.None && _m18Plan.Look!=M18Focus.Hand);
         if (_vigil.Active)
         {
             _vigil.Offer(ref p,sample);
