@@ -1,5 +1,11 @@
 # AI 对话系统 — ChatManager 与 Token 优化
 
+## 2026-12-21 日用版的本地模型
+
+默认沿用 Ollama 兼容接口，动作分类使用 `qwen2.5:3b`，对话使用 `qwen3:8b`。模型列表可用只说明已经安装。测试回复需通过实际会话请求，并单独记录首次加载和再次请求的时间。
+
+当设备的 GPU 初始化不可用时，日用账户可选用 `ollama-cpu.flag`。仅原始回环地址的请求改走 Ollama 原生 `/api/chat`，设置零 GPU 层、六个 CPU 线程，保留上下文及生成上限。此模式只接受完成的助手消息。尚无设置的账户在此模式下默认共用小模型，已有模型设置和显式环境变量优先。移除标记并重启可回到兼容接口。无需修改全机 Ollama 配置。
+
 > **点击轻回应集成复验（2026-11-08，审核分支）**：普通点击改为本地低优短句，不创建聊天请求；保留显式装配、缺依赖停用及审批优先。独立工程 EditMode 386 项（382 通过 / 0 失败 / 4 跳过）、Player 构建与专用动态点击/冷却/动作锁/退出验收通过，生产数据零污染；真人观感未验证，尚未推进 main，见 [适配验收](../evidence/click-light-response-integration-20261108.md)。
 
 > **启动装配更新（2026-11-08）**：产品由 `ProductComposition.AttachFeatures()` 在创建 ChatManager 前显式调用 `AttachChatServices()`，提供 ActivityTracker、PetConfig、PetMemory、PersonalityManager、KnowledgeBaseManager、LocalLLMAgentService；`ChatManager.Awake()` 不再触发整组服务创建，只绑定已有活动追踪器并加载提示。独立聊天宿主须在激活组件前显式装配；已有单例/本地子对象的复用策略未改，不改变对话请求和记忆算法。工具注入仍保留调用者显式指定的 toolInvoker。当前混合工作区 Quick、EditMode（457 总数 / 453 通过 / 0 失败 / 4 跳过）、临时 Player 构建及隔离启动冒烟通过；未发送真实聊天，也不代表独立提交树通过，见 [装配所有权与验证边界](../evidence/chat-service-ownership-20261107.md)。

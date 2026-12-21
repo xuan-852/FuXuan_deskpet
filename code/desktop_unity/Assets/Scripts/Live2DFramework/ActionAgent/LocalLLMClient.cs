@@ -361,11 +361,17 @@ public static class LocalLLMClient
             if (retry > 0)
                 yield return new WaitForSeconds(0.5f);
 
-            string jsonBody = BuildChatRequestBody(messages, temperature, maxTokens, requestModel);
-            string url = BaseUrl + "/chat/completions";
+            // Opt-in per account on machines where GPU initialization hangs. Never change a
+            // custom OpenAI-compatible endpoint, the system proxy or Ollama's global preferences.
+            bool cpu = DailyMotion.Enabled && BaseUrl == DEFAULT_BASE_URL &&
+                System.IO.File.Exists(System.IO.Path.Combine(DataPathConfig.DataRoot, "ollama-cpu.flag"));
+            string jsonBody = cpu ? BuildCpuRequest(messages, temperature, maxTokens, requestModel)
+                                  : BuildChatRequestBody(messages, temperature, maxTokens, requestModel);
+            string url = cpu ? "http://127.0.0.1:11434/api/chat" : BaseUrl + "/chat/completions";
 
             using (UnityWebRequest req = new UnityWebRequest(url, "POST"))
             {
+                if (cpu) req.redirectLimit = 0;
                 byte[] bodyBytes = Encoding.UTF8.GetBytes(jsonBody);
                 req.uploadHandler = new UploadHandlerRaw(bodyBytes);
                 req.downloadHandler = new DownloadHandlerBuffer();
@@ -377,7 +383,7 @@ public static class LocalLLMClient
                 if (req.result == UnityWebRequest.Result.Success)
                 {
                     string responseText = req.downloadHandler.text;
-                    string extracted = ExtractContent(responseText);
+                    string extracted = cpu ? ExtractCpuContent(responseText) : ExtractContent(responseText);
                     if (!string.IsNullOrEmpty(extracted))
                     {
                         content = extracted;
@@ -386,7 +392,7 @@ public static class LocalLLMClient
                         UsageLogger.Record("local", requestModel, 0, 0, 0, 0);
                         break;
                     }
-                    Debug.LogWarning($"[LocalLLM] 解析响应为空 (retry={retry}): {StringTruncateExtension.Truncate(responseText, 100)}");
+                    Debug.LogWarning($"[LocalLLM] 解析响应为空 (retry={retry}, length={responseText?.Length ?? 0})");
                 }
                 else
                 {
@@ -458,6 +464,53 @@ public static class LocalLLMClient
     // ──────────────────────────────────────────────
     //  请求构建
     // ──────────────────────────────────────────────
+
+    [Serializable]
+    private sealed class CpuOptions
+    {
+        public int num_gpu = 0;
+        public int num_thread = 6;
+        public int num_ctx = 8192;
+        public int num_predict;
+        public float temperature;
+    }
+
+    [Serializable]
+    private sealed class CpuRequest
+    {
+        public string model;
+        public bool stream = false;
+        public bool think;
+        public List<ChatMessage> messages;
+        public CpuOptions options;
+    }
+
+    [Serializable]
+    private sealed class CpuReply
+    {
+        public ChatMessage message = null;
+        public bool done = false;
+    }
+
+    private static string BuildCpuRequest(List<ChatMessage> messages, float temperature, int maxTokens, string modelName)
+    {
+        string effort = ResolveReasoningEffort(modelName);
+        return JsonUtility.ToJson(new CpuRequest
+        {
+            model = modelName, messages = messages, think = effort != null && effort != "none",
+            options = new CpuOptions { num_predict = maxTokens, temperature = temperature }
+        });
+    }
+
+    private static string ExtractCpuContent(string json)
+    {
+        try
+        {
+            CpuReply reply = JsonUtility.FromJson<CpuReply>(json);
+            return reply?.done == true && reply.message?.role == "assistant" ? reply.message.content : null;
+        }
+        catch (ArgumentException) { return null; }
+    }
 
     private static string BuildChatRequestBody(List<ChatMessage> messages, float temperature, int maxTokens, string modelName)
     {

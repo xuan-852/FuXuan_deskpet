@@ -95,6 +95,10 @@ public class PetConfig : MonoBehaviour
         {
             if (!File.Exists(FilePath))
             {
+                // The CPU-only installation profile shares one small resident model. A saved
+                // model preference or the user's explicit environment override still wins.
+                if (DailyMotion.Enabled && File.Exists(Path.Combine(DataPathConfig.DataRoot, "ollama-cpu.flag")))
+                    data.chatLocalModel = data.localModel;
                 Debug.Log("[PetConfig] 无已有配置，使用默认值");
                 return;
             }
