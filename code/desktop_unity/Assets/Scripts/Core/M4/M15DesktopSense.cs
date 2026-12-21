@@ -56,6 +56,13 @@ namespace FuXuanPet.Core.M4
         {
             if (disposed) return Suppress("disposed");
             Samples++;
+            if (LifeReview.Empty)
+            {
+                // No external data or pointer clock in a no-input run.
+                ClearWindows();
+                Status = "quiet";
+                return default;
+            }
 #if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
             try
             {

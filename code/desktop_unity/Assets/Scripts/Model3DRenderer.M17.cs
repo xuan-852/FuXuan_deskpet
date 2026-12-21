@@ -36,7 +36,7 @@ public partial class Model3DRenderer
             if (_brain==null || _brain.Source!=_matchingSource || _watchMotionModel ||
                 _l2Realtime!=null || _pet==null || !File.Exists(Path.Combine(root,"stance.json")))
                 throw new InvalidOperationException("Missing M4 fallback, conflicting controller or missing stance data");
-            int seed = new System.Random().Next(1, int.MaxValue);
+            int seed = LifeReview.Seed(new System.Random().Next(1, int.MaxValue));
             _m17Drive = new M14Initiative(seed, BuildRtosDriveBias());
             InitializeM18(root, seed);
             _m17Sense = new M15DesktopSense { ActivityOutsideStage = true };
@@ -215,11 +215,17 @@ public partial class Model3DRenderer
             if (_lifeEnabled) _lifeArrival = Time.realtimeSinceStartup;
             LifeReminder.BodyShown();
             Debug.Log("[DailyMotion] MotionBricks pose committed, hands and layered sleeves ready");
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            StartLifeCapture();
+#endif
         }
     }
 
     private void EndM17(Exception error, bool quitting=false)
     {
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        StopLifeCapture();
+#endif
         if (_m21Fit!=null && _bodyPoseCommit!=null) _bodyPoseCommit.UnregisterLayer(_m21Fit);
         _m21Fit=null;
         DisposeM18();

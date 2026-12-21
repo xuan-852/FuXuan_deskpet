@@ -1,0 +1,39 @@
+﻿using System;
+using System.Globalization;
+using System.IO;
+using UnityEngine;
+#if UNITY_EDITOR || FX_DAILY
+using FuXuanPet.Core.M4;
+#endif
+
+// Review switches have no effect in the installed account.
+internal static class LifeReview
+{
+    internal static readonly bool Enabled = DailyMotion.Enabled && DataPathConfig.IsTestMode &&
+        DataPathConfig.DataRoot.StartsWith(@"E:\FuXuanLab\scratch\", StringComparison.OrdinalIgnoreCase) &&
+        Environment.GetEnvironmentVariable("FX_R26_REVIEW") == "1";
+    internal static readonly bool Empty = Enabled && Environment.GetEnvironmentVariable("FX_R26_EMPTY") == "1";
+    internal static readonly bool Baseline = Enabled && Environment.GetEnvironmentVariable("FX_R26_BASELINE") == "1";
+    internal static int Seed(int fallback) => Enabled &&
+        int.TryParse(Environment.GetEnvironmentVariable("FX_R26_SEED"), out int seed) && seed>0 ? seed : fallback;
+}
+#if UNITY_EDITOR || FX_DAILY
+public partial class Model3DRenderer
+{
+    private bool _traceError;
+    private void ReviewChoice(M18Plan p, M18Input input, double now, float yaw, string reason)
+    {
+        if (!LifeReview.Enabled || _traceError) return;
+        try
+        {
+            var fmt = CultureInfo.InvariantCulture;
+            string row = string.Join(",", now.ToString("F3",fmt), StageCenter, yaw.ToString("F0",fmt),
+                _m17.Operation, _m17Drive.Reason, _m17Drive.Activity, p.Motive, p.Result, p.Look, p.Side,
+                p.Reach.ToString("F2",fmt), input.LeftProgress.ToString("F2",fmt), input.RightProgress.ToString("F2",fmt),
+                input.Stable?1:0, p.HoldTravel?1:0, input.GoalPending?1:0, reason);
+            File.AppendAllText(Path.Combine(DataPathConfig.DataRoot,"plan.csv"),row+"\n");
+        }
+        catch (Exception) { _traceError = true; Debug.LogWarning("[LifeReview] trace unavailable"); }
+    }
+}
+#endif

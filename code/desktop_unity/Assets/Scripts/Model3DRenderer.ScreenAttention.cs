@@ -34,6 +34,7 @@ public partial class Model3DRenderer
             _screenAttention = new ScreenAttention(screenPerceptionProfile, WriteScreenTrace);
         }
 
+        if (LifeReview.Empty) return;
         _screenInput.PollShortcuts(AuthorizeScreenRegion, RevokeScreenRegion, () => TryScreenRecall("local shortcut"),
             ToggleAmbientPerception, RevokeAmbientPerception, RequestFocusRoi);
         PollDesktopPerception();

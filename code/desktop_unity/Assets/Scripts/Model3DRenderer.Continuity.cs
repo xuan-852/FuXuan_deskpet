@@ -1,0 +1,99 @@
+﻿#if UNITY_EDITOR || FX_DAILY
+using FuXuanPet.Core.M4;
+using UnityEngine;
+
+public partial class Model3DRenderer
+{
+    LifeContinuity _continuity;
+    Vector2 _lastAttention;
+    float _priorEase, _priorDoubt, _verified, _setback;
+
+    // This is the same 4 Hz arbitration as M18. The continuation has no writer
+    // of its own, no private locomotion clock and no override of a live target.
+    float ContinueLife(ref M18Plan p, M18Input s, bool available, bool room, float height, float yaw)
+    {
+        var c = _continuity;
+        if (c == null) return 0;
+        float left = (StageCenter-StageSpace.Left)/Mathf.Max(1,height);
+        float right = (StageSpace.Right-StageCenter)/Mathf.Max(1,height);
+        bool quiet = available && !s.Away && !s.Cancel && !_lifeQuiet && !_life.Responding &&
+            !_screenAttention.Observing && !_screenAttention.Busy && !(_expressionController?.IsSpeaking ?? false)
+            && s.Sense.Strength<=.02f;
+        c.Observe(s, left, Mathf.Clamp01(Mathf.Abs(_m17.Balance.Measured)*14),quiet,right);
+        if (!quiet)
+        {
+            _lastAttention=Vector2.zero;
+            c.Interrupt(s.Revoked || s.Away);
+            return 0;
+        }
+
+        bool free = (p.Reach<=0 || p.Carrying) && (p.Look==M18Focus.None || c.SharesAttention(p)) &&
+            p.Step==0 && p.Turn==0 &&
+            !_life.Pending && !_life.Active && !_lifeWing.Flying && !_vigil.Active && !_repose.Active &&
+            !(_observer?.Engaged ?? _inquiry.Handling);
+        // Count new evidence only. A smile still fading from another
+        // activity cannot validate this one.
+        float ease = Mathf.Max(_lifeEase,_observer?.Ease ?? _inquiry.Relief);
+        float doubt = Mathf.Max(_observer?.Doubt ?? _inquiry.Doubt,_m19?.Concern ?? 0);
+        if (c.Measuring && !c.Occupied)
+        {
+            if (ease>_priorEase+.01f) _verified=Mathf.Max(_verified,ease);
+            if (doubt>_priorDoubt+.01f) _setback=Mathf.Max(_setback,doubt);
+            if (!c.Same(p)) c.Release(_verified,_setback);
+        }
+        _priorEase=ease;
+        _priorDoubt=doubt;
+        if (!free) c.Yield();
+        if (free && c.Explore(ref p,s,left,right,_m17.Balance.Measured))
+            free=false;
+        if (!c.Measuring)
+        {
+            _verified=_setback=0;
+            if (p.Reach>.1f && !p.Carrying) _lastAttention=Vector2.zero;
+        }
+        c.Measure(p,s);
+        // A hand can be busy without being the object of attention. In that
+        // case carry the attitude, never manufacture a look at the wrist.
+        if (c.Measuring && p.Look==M18Focus.Hand && !s.GoalPending && s.Stable)
+        {
+            var hand = _animator.GetBoneTransform(p.Side>0 ? UnityEngine.HumanBodyBones.LeftHand :
+                UnityEngine.HumanBodyBones.RightHand);
+            if (hand != null && _overlayCamera)
+            {
+                Vector2 observed = M0AnchorScreenPoint(hand.position);
+                _lastAttention = new Vector2(observed.x/Screen.width,observed.y/Screen.height);
+            }
+        }
+        _lifeFocus = Mathf.Max(_lifeFocus,c.Interest);
+        _lifeEase = Mathf.Max(_lifeEase,c.Ease);
+        if (!free || !s.Stable || s.Walking) return 0;
+        if (c.Residue>.19f && _lastAttention!=Vector2.zero)
+        {
+            p.Look = M18Focus.Horizon;
+            p.FollowWithHead = c.Residue>.33f || c.Doubt>.35f;
+            p.X = _lastAttention.x;
+            p.Y = Mathf.Lerp(s.ActorY-.18f*s.Height,Mathf.Min(_lastAttention.y,s.ActorY-.02f*s.Height),
+                Mathf.Clamp01(c.Residue+.38f*c.Doubt));
+            p.Motive = "consider";
+            return 0;
+        }
+        if (_m17.Settled && c.ReviewStance && Mathf.Abs(yaw)>50)
+        {
+            p.Turn = -Mathf.Sign(yaw)*Mathf.Clamp(Mathf.Abs(yaw)-25,30,68);
+            return 0;
+        }
+        if (!room || p.HoldTravel || LifeReminder.StayNearby || s.GoalPending ||
+            !_m17.Settled || _observer!=null) return 0;
+        float travel = c.Choose(left,right,s.Facing,s,_life.WantsRoom);
+        if (Mathf.Abs(c.Direction)>.04f)
+        {
+            p.Look = M18Focus.Horizon;
+            p.FollowWithHead=true;
+            p.X = Mathf.Clamp01(s.ActorX+Mathf.Sign(c.Direction)*.48f*s.Height/s.Aspect);
+            p.Y = s.ActorY-.16f*s.Height;
+            p.Motive = "survey";
+        }
+        return travel;
+    }
+}
+#endif

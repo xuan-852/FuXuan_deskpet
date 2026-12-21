@@ -80,6 +80,7 @@ namespace FuXuanPet.Core.M4
         public bool Engaged => busy;
         public int Seed { get; }
         public bool Approaching => approaching;
+        public bool ForPurpose { get; private set; }
         public bool HasSuspendedTravel { get; private set; }
         public float RemainingTravel { get; private set; } // metres of autonomous relocation
 
@@ -108,9 +109,9 @@ namespace FuXuanPet.Core.M4
             return true;
         }
 
-        public bool Approach(float metresRight, float currentX)
+        public bool Approach(float metresRight, float currentX, bool purpose = false)
         {
-            if (Walking || HasSuspendedTravel || busy || !(Mathf.Abs(metresRight) >= .25f && Mathf.Abs(metresRight) <= .90f))
+            if (Walking || HasSuspendedTravel || busy || !(Mathf.Abs(metresRight) >= .25f && Mathf.Abs(metresRight) <= (purpose ? 1.55f : .90f)))
                 return false;
             lastSide = metresRight > 0 ? -1 : 1;
             startX = currentX;
@@ -118,7 +119,8 @@ namespace FuXuanPet.Core.M4
             reach = Mathf.Abs(metresRight);
             Move("walk", 90 * lastSide);
             approaching = true;
-            Reason = "approach";
+            ForPurpose = purpose;
+            Reason = purpose ? "reposition" : "approach";
             return true;
         }
 
@@ -148,6 +150,7 @@ namespace FuXuanPet.Core.M4
                 if (hadTrip) needRest = true;
                 RemainingTravel = walkAge = 0;
             }
+            ForPurpose = false;
             Walking = approaching = tracking = busy = callHeld = noticed = false;
             Command = null;
             Offer = Recall = false;
@@ -176,7 +179,7 @@ namespace FuXuanPet.Core.M4
             sinceMotion = 0;
             invitation = evidence = 0;
             Walking = command == "walk";
-            approaching = false;
+            ForPurpose = approaching = false;
             if (!Walking) RemainingTravel = 0;
         }
 

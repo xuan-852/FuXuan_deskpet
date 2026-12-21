@@ -376,7 +376,7 @@ namespace FuXuanPet.Core.M4
         }
 
         public void Propose(ref M18Plan p, M18Input s, double now, bool available,
-            bool windows, LifeWindowPulse pulse, float reserve)
+            bool windows, LifeWindowPulse pulse, float reserve, float familiar = 0)
         {
             if (lastTick>0 && (now<=lastTick || now-lastTick>1)) Reset();
             lastTick=now;
@@ -415,7 +415,7 @@ namespace FuXuanPet.Core.M4
                 return;
             }
             if (watching>1) Watch(0);
-            if (p.Reach>0 || cursor) { EndHand(); return; }
+            if (p.Reach>0 || cursor || side==0 && familiar>.20f) { EndHand(); return; }
             Hand(ref p,s,now,reserve);
         }
     }

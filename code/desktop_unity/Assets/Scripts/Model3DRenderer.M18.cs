@@ -59,6 +59,7 @@ public partial class Model3DRenderer
         _lifeScene = null;
         _lifeWing.Clear();
         _lifeEnabled = _lifeLit = _lifeQuiet = false;
+        _continuity = null;
         _life = null;
         _repose = null;
         _lifeLight = 0;
@@ -81,6 +82,7 @@ public partial class Model3DRenderer
         if (_m18 == null) return;
         if (_lifeEnabled)
         {
+            _continuity?.Interrupt(false);
             _life.Pause(false);
             _repose.Release();
             _vigil.Leave(true);
@@ -139,6 +141,11 @@ public partial class Model3DRenderer
             _lookAtController.HasExternalTarget && !_lookAtController.BenchmarkEyeOwned &&
             (_m22Focus != M18Focus.Object || _m18Item.InSight))
         {
+            if (_m22Focus==M18Focus.Hand && (_continuity?.Occupied ?? false) &&
+                _m17.RequestedGeneration==_m17.PublishedGeneration &&
+                (_m18Plan.Side>0 ? _m18Left : _m18Right)>.42f)
+                _continuity.Witness(Time.realtimeSinceStartupAsDouble, _m22Aim,
+                    _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg);
             if (_m22Focus==M18Focus.Horizon)
                 _observer?.Witness(Time.realtimeSinceStartupAsDouble, control.Epoch, _m22Aim,
                     _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, _m18Plan.FollowWithHead);
@@ -198,6 +205,9 @@ public partial class Model3DRenderer
             Activity = _m17Drive.Activity, Drives = _m17Drive.Drives
         };
         var receipt = _m22Attention.Consume(input, attention.CurrentControl.Epoch, now);
+        // Life may suppress only the generic M18 bid while another autonomous
+        // activity owns the hands. Preserve the original control and sense.
+        var observation = input;
         PrepareLife(ref input, height);
         var p = _m18.Tick(input);
         _m18Cancel = false;
@@ -211,14 +221,23 @@ public partial class Model3DRenderer
         ReflectLife(ref p, available, input, yaw);
         if (_observer!=null) AttendField(ref p,input,available,now);
         else ProposeInquiry(ref p,input,available,now);
+        bool room = support.RoomToMove(s) && available;
+        float travel = ContinueLife(ref p,observation,available,room,height,yaw);
         _m18Plan = p;
         _m19?.Assess(p, available);
         AppraiseM18(p);
-        bool room = support.RoomToMove(s) && available;
         if (receipt != M18Focus.None) _m17Drive.ObserveNovelty();
         _m17Drive.Tick(s, x, feedback.Speed, feedback.Stable, attention.Observing ||
             p.Look != M18Focus.None || !free, free, false, attention.Busy,
-            room && !p.HoldTravel, !available || away || s.Strength <= .02f);
+            room && !p.HoldTravel && _continuity == null, !available || away ||
+            (_m17Drive.ForPurpose ? s.Strength > .02f || _lifeQuiet || LifeReminder.StayNearby || _observer!=null : s.Strength <= .02f));
+        if (travel != 0 && _m17Drive.Command == null && !M17Walking && feedback.Stable)
+        {
+            int desired = StageCenter + Mathf.RoundToInt(travel * height);
+            int bounded = stage.LimitWalk(StageCenter, desired, null, out _, false, M19Clearance);
+            if (_m17Drive.Approach(Mathf.Clamp((bounded-StageCenter)/ppm,-1.55f,1.55f),x,true))
+                _continuity.Accepted(travel);
+        }
         // RoomToMove gates idle wandering after input has gone quiet. An
         // approach requires the opposite evidence and an unobstructed step.
         if (p.Step != 0 && available && !_lifeQuiet && !away && s.Strength > .02f &&
@@ -240,6 +259,8 @@ public partial class Model3DRenderer
         bool offering = _lifeEnabled && _lifeWing.Receiving && p.Look==M18Focus.Wing && !M17Walking;
         _m17.SetGoal(holding && (available && (feedback.Stable || offering) || vigil)
             ? new M18Goal(p) : default);
+        if (LifeReview.Enabled) ReviewChoice(p, input, now, yaw, _continuity==null ? "" :
+            FormattableString.Invariant($"{_continuity.Appraisal:F2}/{_continuity.Residue:F2}/{_continuity.Prior:F2}/{_continuity.Ease:F2}/{_continuity.Doubt:F2}"));
         var d = _m17Drive.Drives;
         support.Update(free && holding, feedback.Stable, d.RestDrive, d.Curiosity, s.Flow,
             p.Focus == M18Focus.Cue ? s.Cue : 0);

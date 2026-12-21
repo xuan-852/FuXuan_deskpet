@@ -226,6 +226,11 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
         ApplyDesktopClip(destination.X, width, height);
         BLENDFUNCTION blend = new BLENDFUNCTION { BlendOp = AC_SRC_OVER, SourceConstantAlpha = 255, AlphaFormat = AC_SRC_ALPHA };
         if (!UpdateLayeredWindow(_hwnd, IntPtr.Zero, ref destination, ref size, _dc, ref source, 0, ref blend, ULW_ALPHA)) throw new InvalidOperationException("UpdateLayeredWindow error=" + Marshal.GetLastWin32Error());
+#if FX_DAILY && UNITY_STANDALONE_WIN
+        if (_dailyBgra != null)
+            Model3DRenderer.RecordLifeLayer(this, _source, _dailyBgra, destination.X, destination.Y,
+                width, height, _appliedClipLeft, _appliedClipRight);
+#endif
         _presentedX = destination.X;
         _presentedY = destination.Y;
         _lastSuccessfulPresentAt = Time.unscaledTime; _lastFailure = "";

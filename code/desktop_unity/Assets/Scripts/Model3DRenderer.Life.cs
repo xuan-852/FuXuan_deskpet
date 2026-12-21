@@ -23,6 +23,7 @@ public partial class Model3DRenderer
         _lifeEnabled = _guideHands && DailyMotion.Enabled;
         if (!_lifeEnabled) return;
         _life = new LifeStudy(seed);
+        if (!LifeReview.Baseline) _continuity = new LifeContinuity();
         _inquiry = new LifeInquiry();
         _repose = new LifeRepose(seed);
         _vigil = new LifeVigil(seed);
@@ -67,7 +68,7 @@ public partial class Model3DRenderer
             }
         }
         _repose.Sense(sample,_life.Weariness,(_lifeQuiet && !sharing) || _life.Responding || _lifeWing.Flying || _vigil.Active,
-            !_life.Pending && !_life.HasMemory && !_life.Active && _m18Plan.Focus != M18Focus.Cue,
+            !(_continuity?.Occupied ?? false) && !_life.Pending && !_life.HasMemory && !_life.Active && _m18Plan.Focus != M18Focus.Cue,
             leftRoom,rightRoom,sharing);
         if (_repose.CoverSide!=0 && _overlayCamera)
         {
@@ -98,7 +99,8 @@ public partial class Model3DRenderer
             !_lifeWing.Flying && !_repose.Active && !_vigil.Active &&
             !_screenAttention.Observing && !_screenAttention.Busy;
         bool windows = LifeReminder.CanObserveWindows && (_m17Sense?.ObserveWindows ?? false);
-        _inquiry.Propose(ref p,s,now,free,windows,windows ? _m17Sense.Window : default,_m18.AvailableEffort);
+        _inquiry.Propose(ref p,s,now,free,windows,windows ? _m17Sense.Window : default,_m18.AvailableEffort,
+            _continuity?.Residue ?? 0);
         _lifeEase = Mathf.Max(_lifeEase,_inquiry.Relief);
         _lifeFocus = Mathf.Max(_lifeFocus,_inquiry.Interest);
     }
@@ -133,7 +135,7 @@ public partial class Model3DRenderer
         _lifeUrgency = _life.Urgency;
         bool sharing = LifeReminder.Progress > .01f && LifeReminder.Progress < .95f &&
             !LifeReminder.PanelOpen && !LifeReminder.Due;
-        _repose.Compose(ref p,sample, _observer==null && available && !_inquiry.Handling && !_vigil.Active && (_lifeQuiet ? sharing : !_life.WantsRoom) &&
+        _repose.Compose(ref p,sample, !(_continuity?.Occupied ?? false) && _observer==null && available && !_inquiry.Handling && !_vigil.Active && (_lifeQuiet ? sharing : !_life.WantsRoom) &&
             !_life.Pending && !_life.Active && !_life.Responding && !_lifeWing.Flying,sharing,_m17.Balance.Measured);
         if (_vigil.Active)
         {

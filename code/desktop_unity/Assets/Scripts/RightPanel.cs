@@ -661,7 +661,7 @@ public partial class RightPanel : MonoBehaviour
         // ★ 输入框聚焦时不响应热键（否则聊天打字输入 ~、\ 会误触面板收起）
         bool inputFocused = GUI.GetNameOfFocusedControl() == "rightPanelInput";
         bool localF2 = Input.GetKeyDown(KeyCode.F2);
-        bool togglePressed = !inputFocused && (Input.GetKeyDown(toggleKey)
+        bool togglePressed = !LifeReview.Enabled && !inputFocused && (Input.GetKeyDown(toggleKey)
             || localF2
             || Input.GetKeyDown(KeyCode.Backslash));
         if (togglePressed && Time.frameCount != _hotkeyFrame)
@@ -671,7 +671,7 @@ public partial class RightPanel : MonoBehaviour
         }
 
         // 1b. 全局热键 Shift+~（任意窗口焦点下均可触发）
-        CheckGlobalHotkey();
+        if (!LifeReview.Enabled) CheckGlobalHotkey();
 
         // 2. 终端日志重建（历史条数变化时刷新 + 滚到底）
         if (_chat != null && _chat.HistoryCount != _lastLogCount)
