@@ -177,6 +177,31 @@ public sealed class DesktopAttentionTests
     }
 
     [Test]
+    public void AvailableSpaceChangesHowTheWholeBodyAssistsAReach()
+    {
+        M18Goal Observe(float width)
+        {
+            var a=new DesktopAttention();
+            var yaw=Face(a,.28f);
+            var w=Window(.361f);
+            w.Size.x=width;
+            Feed(a,12.75,w,yaw);
+            Fixate(a,12.76,12);
+            var body=Body;
+            body.Stable=true;
+            var p=new M18Plan { Look=M18Focus.Horizon, Desktop=true };
+            new LifeRepose(21).Gather(ref p,body,a,yaw,true,13);
+            return new M18Goal(p);
+        }
+        var clear=Observe(.045f);
+        var close=Observe(.26f);
+        Assert.Greater(clear.Reach,0);
+        Assert.Greater(clear.Incline,close.Incline);
+        Assert.Greater(close.Lift,clear.Lift);
+        Assert.Greater(close.Reach,clear.Reach);
+    }
+
+    [Test]
     public void ExistingSupportSurvivesThePivotButNotAUserInterruption()
     {
         var rest=new LifeRepose(21);

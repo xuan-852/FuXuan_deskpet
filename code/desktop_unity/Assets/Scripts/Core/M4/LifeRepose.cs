@@ -264,10 +264,17 @@ namespace FuXuanPet.Core.M4
                 int hand=Mathf.Abs(load)>.22f ? (load>0 ? -1 : 1) : (yaw>0 ? 1 : -1);
                 float high=Mathf.InverseLerp(-.15f,.48f,-gap.y/s.Height);
                 float share=Mathf.Clamp01(.36f*proximity+.44f*view.Focus+.20f*(1-rest));
+                // Distinguish a distant approach from something already
+                // overlapping the shoulder. Let the body lean to investigate
+                // open space and draw the wrist closer when space runs out.
+                float lateral=(Mathf.Abs(gap.x)-.5f*view.Size.x)*s.Aspect/s.Height;
+                float shelter=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.94f,.08f,lateral));
+                float interest=view.Focus*(1-.6f*rest)*(1-shelter);
                 gathering=new M18Plan {
                     Side=hand, Focus=M18Focus.Hand, Carrying=true,
-                    Reach=.64f+.27f*share, Depth=-.98f+.22f*share,
-                    Spread=-.94f+.44f*proximity, Lift=-.28f+.53f*high+.07f*share
+                    Reach=.55f+.17f*share+.17f*shelter, Depth=-.98f+.26f*interest,
+                    Spread=-.93f+.42f*proximity, Lift=-.63f+.34f*high+.55f*shelter,
+                    Incline=.12f+.72f*interest, Bend=.09f+.27f*interest
                 };
                 gathered=true;
             }
@@ -286,6 +293,8 @@ namespace FuXuanPet.Core.M4
             p.Depth=gathering.Depth;
             p.Spread=gathering.Spread;
             p.Lift=gathering.Lift;
+            p.Bend=gathering.Bend;
+            p.Incline=gathering.Incline;
         }
 
         // Compare the submitted knuckle with the mouth in camera space.
