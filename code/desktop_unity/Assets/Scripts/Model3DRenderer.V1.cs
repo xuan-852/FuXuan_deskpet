@@ -36,6 +36,9 @@ public partial class Model3DRenderer
     private bool RuleTravel => _desktopActions?.Travel != null;
     internal bool OwnsDesktopTravel => RuleTravel || _brainActive || (_motion?.MaintainsPosture ?? false);
     internal bool HoldsDesktopGroundIntent => RuleTravel || _brainDirection != 0 || _v1ReviewHold || _perchOwnsAutonomy ||
+#if UNITY_EDITOR || FX_DAILY
+        _m17 != null ||
+#endif
         (_motion?.MaintainsPosture ?? false);
     private static bool LegacyMouseProbe => ChatManager.IsTestMode &&
         System.Environment.GetEnvironmentVariable("FU_XUAN_M0_MOUSE") == "1";
@@ -74,6 +77,9 @@ public partial class Model3DRenderer
     private void StepDesktopActions()
     {
         _clothStageMotion = null;
+#if UNITY_EDITOR || FX_DAILY
+        if (_m17 != null && StepM17()) return;
+#endif
         if (!_overlayOwnerActive || _desktopActions == null) return;
         if (_desktopGrab)
         {

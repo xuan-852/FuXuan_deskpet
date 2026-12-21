@@ -123,6 +123,15 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
 
     private bool _screenObservation;
     private bool _screenHeadTracks;
+#if UNITY_EDITOR || FX_DAILY
+    private float _nearElevation, _nearFollow;
+    // A close target below the eyeline can exceed the normal screen gaze
+    // cone. Only extend the head component, preserving eye and torso limits.
+    internal void SetNearElevation(float downDegrees)
+    {
+        _nearElevation = Mathf.Clamp(downDegrees - 19.2f, 0, 10f);
+    }
+#endif
     private Vector2 _idleEyeOffset, _idleEyeCurrent, _travelLook;
 
     internal void SetIdleEyeOffset(Vector2 degrees) => _idleEyeOffset = degrees;
@@ -130,6 +139,9 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
 
     internal void SetScreenObservation(Vector2? target, bool headTracks)
     {
+#if UNITY_EDITOR || FX_DAILY
+        _nearElevation = 0;
+#endif
         if (!target.HasValue && !_screenObservation) return;
         _screenObservation = target.HasValue;
         _screenHeadTracks = headTracks;
@@ -206,6 +218,11 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
         float eyePitch = _eyeCurrent.y * 7.5f + _idleEyeCurrent.y * _dampingWeight;
         float headYaw = _headCurrent.x * 13.5f;
         float headPitch = _headCurrent.y * 8.5f;
+#if UNITY_EDITOR || FX_DAILY
+        float extra = _screenObservation && _screenHeadTracks && !_benchmarkEyeOwned ? _nearElevation : 0;
+        _nearFollow = Mathf.Lerp(_nearFollow, extra, headFollowAlpha);
+        headPitch += Mathf.Max(0, _headCurrent.y) * _nearFollow;
+#endif
         float headRoll = -_headCurrent.x * 3.4f; // 看向侧边时自然微歪头
         float chestYaw = _chestCurrent.x * 6.2f;
         float chestPitch = _chestCurrent.y * 3.2f;

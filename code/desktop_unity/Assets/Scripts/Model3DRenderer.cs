@@ -393,6 +393,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             _motionSynergy.Initialize(_modelRoot.transform, _proceduralMotion.LocalCharacterForward, _motion, _lookBackBenchmark);
             _bodyPoseCommit.RegisterLayer(_motionSynergy);
             InitializeL2Realtime();
+#if UNITY_EDITOR || FX_DAILY
+            InitializeM17();
+#endif
         }
         _loaded = true;
         ApplyVisualProfile(FuXuanVisualProfile.LoadOrDefault(out bool loadedProfile, out _), rebuildRt: false);
@@ -551,20 +554,49 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             (_m12Locomotion != null && !_m12Locomotion.Finished) ||
             (_proceduralMotion != null && _proceduralMotion.enabled && _proceduralMotion.HasMicroLifeBodyMotion);
         MicroLifeOccupancy occupancy = MicroLifeOccupancy.Free;
+#if UNITY_EDITOR || FX_DAILY
+        if (M17Active) bodyBusy = true;
+        if (M17Walking) vigorous = true;
+#endif
         if (interacting || ScreenOwnsPose || DialogueOwnsAttention) occupancy |= MicroLifeOccupancy.Gaze;
         if (bodyBusy || ScreenOwnsPose) occupancy |= MicroLifeOccupancy.Body;
         if (vigorous) occupancy |= MicroLifeOccupancy.Vigorous;
         _microLife.SetOccupancy(occupancy);
     }
 
+    private bool _lifeDisplayPaused;
+
     private void FixedUpdate()
     {
+        if (SystemTrayManager.LifeHidden || _lifeDisplayPaused) return;
         StepDesktopActions();
         _m12Locomotion?.AdvanceFixed(Time.fixedDeltaTime);
     }
 
     private void Update()
     {
+#if UNITY_EDITOR || FX_DAILY
+        if (SystemTrayManager.LifeHidden)
+        {
+            if (!_lifeDisplayPaused)
+            {
+                // No observations, inferred steps or offstage performance
+                // while hidden. The independent wall clock still runs.
+                _lifeDisplayPaused = true;
+                CancelM18();
+                _life?.Pause(true);
+                if (_overlayCamera != null) _overlayCamera.enabled = false;
+            }
+            return;
+        }
+        if (_lifeDisplayPaused)
+        {
+            _lifeDisplayPaused = false;
+            _m17NextSense = 0;
+            _lifeArrival = Time.realtimeSinceStartup;
+            if (_overlayCamera != null) _overlayCamera.enabled = _overlayOwnerActive;
+        }
+#endif
         PollScreenPerception();
         AdvanceDialogue();
         UpdateCompanionAutonomy();
@@ -581,7 +613,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     private void LateUpdate()
     {
-        if (!_loaded || _modelRoot == null || !_overlayOwnerActive) return;
+        if (!_loaded || _modelRoot == null || !_overlayOwnerActive || SystemTrayManager.LifeHidden) return;
 
         if (overrideShaderTuning)
             ApplyRuntimeColorTuning();
@@ -606,6 +638,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         // 平滑转身：表演/待机正对相机，行走时采用优雅 3/4 侧身朝向
         bool isWalking = RuleTravel ||
             (!_ownsImportedMovementLock && _pet.onGround && !_pet.isDragging && Mathf.Abs(_pet.petVx) > 0);
+#if UNITY_EDITOR || FX_DAILY
+        if (M17Active) isWalking = M17Walking;
+#endif
         if (isWalking)
             _lastWalkFacingSign = _pet.petVx > 0 ? 1f : -1f;
         else if (!_pet.isDragging && _pet.onGround)
@@ -1134,6 +1169,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     private void OnDestroy()
     {
+#if UNITY_EDITOR || FX_DAILY
+        EndM17(null, quitting: true);
+#endif
         HideDialogue();
         RevokeScreenRegion();
         StopDesktopPerception();

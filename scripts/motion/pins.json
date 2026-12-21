@@ -1,0 +1,14 @@
+{
+  "src/body.py": "ec674cf0b13fcf7098b626040bc498b59e7880dedf5bdbb92ccd111305045ec5",
+  "src/soma.py": "e1436e2124149481abe2f3ec20720718548b6e6d5fe34ce2069931bb44e22014",
+  "src/library47.py": "1c0761078fccefef8cd1d283c206bf897d24a07d4d8feb62aaf9b10f9b22b71a",
+  "src/target47.py": "2cd18e7aaf517edd413c2db0bea4ededb982bd87bc4d283770ac8b9e0c3efd73",
+  "src/features47.py": "1d9c6b64095451c2a977c49b7a790f3a0fa24de561216b5430faf74167451b99",
+  "src/guard47.py": "ac9a65f7061a04b4b909ed793566624986dbb2d22b9adaa8b5551c1a470dc995",
+  "src/rig47.py": "44fd9d9d136e0289cc469600ecd4ed4dc58053fef1bc98541ce544de8c22030d",
+  "src/generate47.py": "09df051ee3ea8efc74c9a63e36d1ca19abe3a562e925e5081a6587f97e126f15",
+  "small/soma.xml": "ff68d975273e77259df906e2b66b25f29b3f1a20d9f516ac4e5f8a1dac2f3138",
+  "motionbricks/tools/onnx/assets/soma_model_rig.npz": "a3a349e4dd10b13731528c8613bd564629df9b8444201bd9278a5c414ffd2b40",
+  "motionbricks/motionbricks/assets/onnx/soma/soma_n1.json": "330c04f07fe0bba0e035d9da3fc6a34209779b463a498405c54257a1777347d1",
+  "motionbricks/motionbricks/assets/onnx/soma/mmm_v6_soma_fp32.onnx": "856419dc72aeb14e591eebf4dd0ea05734a2506ddb00bcd39dd6dac2ad60f4fb"
+}

@@ -47,6 +47,8 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     private long _g0MarkedToken;
     private float _nextFrame, _lastSuccessfulPresentAt = -1f; private bool _visibleDiagnosticLogged, _failed; private string _lastFailure = "";
 
+    private int _retries;
+    private float _retryAt;
     private bool _clipDesktop;
     private int _clipLeft, _clipRight;
     private int _appliedClipLeft = -1, _appliedClipRight = -1;
@@ -116,9 +118,27 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     }
     private void LateUpdate()
     {
-        if (_failed || _source == null || !_source.IsCreated() || Time.unscaledTime < _nextFrame) return;
-        _nextFrame = Time.unscaledTime + 1f / TargetFrameRate;
-        try { PresentSync(); } catch (Exception exception) { FailOverlay(exception); }
+        // The character and timer have independent unowned HWNDs. Hiding
+        // only the input host would leave both surfaces visible and inert.
+        if (SystemTrayManager.LifeHidden)
+        {
+            if (_hwnd != IntPtr.Zero) DisposeOverlay();
+            return;
+        }
+        if (_failed || _source == null || !_source.IsCreated() || _retryAt>Time.realtimeSinceStartup) return;
+        // The 3D desktop already uses PerformanceMonitor's 30/45 Hz clock.
+        // A second 22.22 ms gate drops an entire frame for a slightly early tick.
+        // Keep the separate cap for faster/unbounded loops and Live2D.
+        int fps = Application.targetFrameRate;
+        if (_premultipliedAlpha && fps > 0 && fps <= TargetFrameRate && QualitySettings.vSyncCount == 0)
+            _nextFrame = 0f;
+        else
+        {
+            if (Time.unscaledTime < _nextFrame) return;
+            _nextFrame = Time.unscaledTime + 1f / TargetFrameRate;
+        }
+        try { PresentSync(); _retries = 0; }
+        catch (Exception exception) { FailOverlay(exception); }
     }
     private void PresentSync()
     {
@@ -190,11 +210,41 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
         Debug.Log("[NativeLive2DOverlay] Win32 layered model window created.");
     }
     public string GetDiagnostics() { return "mode=sync-45fps, rect=" + _screenRect + ", size=" + _width + "x" + _height + ", lastSuccess=" + _lastSuccessfulPresentAt.ToString("F2") + ", failed=" + _failed + ", reason=" + _lastFailure; }
-    private void FailOverlay(Exception exception) { _failed = true; _lastFailure = exception.Message; Debug.LogError("[NativeLive2DOverlay] sync present failed: rect=" + _screenRect + ", targetFps=" + TargetFrameRate + ", lastSuccess=" + _lastSuccessfulPresentAt.ToString("F2") + ", reason=" + _lastFailure); DisposeOverlay(); }
+    private void FailOverlay(Exception exception)
+    {
+        _lastFailure = exception.Message;
+        DisposeOverlay();
+        if (DailyMotion.Enabled && exception is InvalidOperationException && _retries<3)
+        {
+            // The display can be changing mode. Recreate this surface from
+            // fresh pixels. No stale alpha or previously presented clock hit.
+            _retryAt = Time.realtimeSinceStartup + .25f * (1 << _retries++);
+            Debug.LogWarning("[NativeLive2DOverlay] recreate surface: " + _lastFailure);
+            G0SurfacePresented?.Invoke(0, default, default);
+            return;
+        }
+        _failed = true;
+        Debug.LogError("[NativeLive2DOverlay] sync present failed: rect=" + _screenRect +
+            ", targetFps=" + TargetFrameRate + ", lastSuccess=" + _lastSuccessfulPresentAt.ToString("F2") +
+            ", reason=" + _lastFailure);
+    }
     public void DisposeOverlay() { MarkG0RenderedSource(null, 0); DisposeWindow(); if (_readback != null) { Destroy(_readback); _readback = null; } _bgraBuffer = null; }
     private void OnDestroy() { DisposeOverlay(); }
-    private void DisposeWindow() { if (_dc != IntPtr.Zero && _oldBitmap != IntPtr.Zero) SelectObject(_dc, _oldBitmap); if (_bitmap != IntPtr.Zero) DeleteObject(_bitmap); if (_dc != IntPtr.Zero) DeleteDC(_dc); if (_hwnd != IntPtr.Zero) DestroyWindow(_hwnd); _hwnd = _dc = _bitmap = _oldBitmap = _bits = IntPtr.Zero; _width = _height = 0; }
-    private static IntPtr WindowProc(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam) { if (message == WM_NCHITTEST) return new IntPtr(HTTRANSPARENT); if (message == WM_DESTROY) return IntPtr.Zero; return DefWindowProcW(hwnd, message, wParam, lParam); }
+    private void DisposeWindow()
+    {
+        if (_dc != IntPtr.Zero && _oldBitmap != IntPtr.Zero) SelectObject(_dc, _oldBitmap);
+        if (_bitmap != IntPtr.Zero) DeleteObject(_bitmap);
+        if (_dc != IntPtr.Zero) DeleteDC(_dc);
+        if (_hwnd != IntPtr.Zero) DestroyWindow(_hwnd);
+        _hwnd = _dc = _bitmap = _oldBitmap = _bits = IntPtr.Zero;
+        _width = _height = 0;
+    }
+    private static IntPtr WindowProc(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam)
+    {
+        if (message == WM_NCHITTEST) return new IntPtr(HTTRANSPARENT);
+        if (message == WM_DESTROY) return IntPtr.Zero;
+        return DefWindowProcW(hwnd, message, wParam, lParam);
+    }
 #else
     public void SetSource(RenderTexture source, Rect screenRect, bool premultipliedAlpha = false) { }
     public void DisposeOverlay() { }

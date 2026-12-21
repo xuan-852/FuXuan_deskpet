@@ -178,6 +178,17 @@ public partial class Model3DRenderer
     internal bool TryFilterStageHit(Vector2 point, bool recordBlocked, out bool hit)
     {
         hit = false;
+#if UNITY_EDITOR || FX_DAILY
+        if (M18PassThrough(point)) return true;
+#if !UNITY_EDITOR
+        if (_lifeEnabled && !NearStageEdge())
+        {
+            hit = _nativeOverlay != null && _nativeOverlay.TryReadPresentedAlpha(point, out byte opacity) &&
+                opacity >= (BoundaryProfile != null ? BoundaryProfile.hitAlpha : 48);
+            return true;
+        }
+#endif
+#endif
         if (!NearStageEdge()) return false;
         var stage = StageSpace;
 #if !UNITY_EDITOR

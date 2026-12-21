@@ -1,0 +1,439 @@
+﻿using System;
+using System.IO;
+using FuXuanPet.Core.M0;
+using FuXuanPet.Core.M1;
+using FuXuanPet.Core.M4;
+using NUnit.Framework;
+using UnityEngine;
+using H=UnityEngine.HumanBodyBones;
+
+public sealed class M17BackendTests
+{
+    GameObject actor;
+    BodyPoseCommit body;
+    ActionChunkBridge bridge;
+    IActionChunkSource original;
+    M17TestChannel pipe;
+    float[] bind;
+
+    [Test]
+    public void OffStageUsesOnlyInputRhythmAndResetsAfterPrivacy()
+    {
+        using var s = new M15DesktopSense();
+        Assert.IsTrue(s.TestAway(0, 100).Flow);
+        for (int i=1;i<=9;i++) s.TestAway(i*.25, 100);
+        Assert.IsFalse(s.TestAway(2.5, 100).Flow);
+        var busy=s.TestAway(2.75, 401);
+        Assert.IsTrue(busy.Flow);
+        Assert.AreEqual(0f,busy.Strength);
+        Assert.AreEqual(0f,busy.Cue);
+        Assert.AreEqual(0f,s.TestSample(3, 501, 63, 35).Strength);
+        Assert.IsTrue(s.TestSample(3.25, 501, 1, 1, true).Flow);
+        Assert.IsTrue(s.TestAway(3.5, 501).Flow);
+        Assert.IsTrue(s.TestAway(6, 501).Flow);
+    }
+
+    [SetUp]
+    public void SetUp()
+    {
+        actor=UnityEngine.Object.Instantiate(Resources.Load<GameObject>("FuXuan_Official"));
+        actor.transform.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
+        actor.transform.localScale=Vector3.one;
+        var rig=actor.GetComponentInChildren<Animator>(true);
+        body=actor.AddComponent<BodyPoseCommit>();
+        body.Initialize(rig);
+        bridge=new ActionChunkBridge(rig,Resources.Load<CharacterRigProfile>("M1/CharacterRigProfile"),
+            Resources.Load<MotionBrainProfile>("M4/MotionBrainProfile"));
+        Assert.IsTrue(bridge.TryEnableConfigured(0));
+        bridge.BindFrame(body.Frame);
+        original=bridge.Source;
+        // Make a synthetic source whose leg dimensions match this actual
+        // avatar. No third-party motion clip or process is required.
+        bind=new float[174];
+        for (int i=0;i<24;i++) bind[78+4*i]=1;
+        H[] legs={ H.Hips,H.LeftUpperLeg,H.LeftLowerLeg,H.LeftFoot,H.LeftToes,
+            H.RightUpperLeg,H.RightLowerLeg,H.RightFoot,H.RightToes };
+        for (int i=0;i<legs.Length;i++)
+        {
+            Vector3 p=rig.GetBoneTransform(legs[i]).position;
+            bind[6+3*i]=p.z;
+            bind[7+3*i]=-p.x;
+            bind[8+3*i]=p.y;
+        }
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        pipe?.Dispose();
+        if (actor!=null) UnityEngine.Object.DestroyImmediate(actor);
+    }
+
+    void Reply(float leftDelta = 0)
+    {
+        var packet=new float[174*49];
+        for (int i=0;i<49;i++)
+        {
+            Array.Copy(bind,0,packet,i*174,174);
+            packet[i*174]=(pipe.RequestedAt+i)*.005f;
+            if (i > 0) packet[i*174 + 6 + 17*3] += leftDelta;
+        }
+        pipe.Complete(packet);
+    }
+
+    void StartStream()
+    {
+        pipe=new M17TestChannel(body,original.Current.Bones,bind);
+        Assert.IsFalse(pipe.Warmup());
+        Assert.AreSame(original,bridge.Source);
+        Reply();
+        Assert.IsTrue(pipe.Warmup());
+        bridge.SwitchTo(pipe.Source,0);
+    }
+
+    void StillReply(float displacement = 0)
+    {
+        var packet=new float[174*49];
+        for(int i=0;i<49;i++)
+        {
+            Array.Copy(bind,0,packet,i*174,174);
+            packet[i*174]=pipe.RequestedX+displacement;
+        }
+        pipe.Complete(packet);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ResumeNeverReplaysTheOldMovingPrefix(bool neverSettles)
+    {
+        StartStream();
+        pipe.Suspend();
+        bridge.SwitchTo(original, 0);
+        Assert.IsFalse(pipe.TryResume(0));
+        var packet = new float[174 * 49];
+        for (int i = 0; i < 49; i++)
+        {
+            Array.Copy(bind, 0, packet, i * 174, 174);
+            packet[i * 174] = pipe.RequestedX + Mathf.Min(i, 20) * .006f;
+            packet[i * 174 + 2] = i < 20 || neverSettles ? 1.3f : 0;
+        }
+        pipe.Complete(packet);
+        if (neverSettles)
+        {
+            Assert.Throws<InvalidDataException>(() => pipe.TryResume(0));
+            Assert.AreSame(original, bridge.Source);
+            return;
+        }
+        Assert.IsTrue(pipe.TryResume(0));
+        Assert.Zero(pipe.Tick);
+        bridge.SwitchTo(pipe.Source, 0);
+        pipe.Source.Advance(.02f);
+        Assert.That(pipe.Source.Current.Translation.magnitude, Is.LessThan(.00001f));
+        Assert.That(pipe.Source.Current.YawDelta, Is.EqualTo(0).Within(.00001f));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void SameTokenHandoffDrainsOldWalkAndResumesFromVisiblePose(bool alreadyReceived)
+    {
+        StartStream();
+        var source=pipe.Source;
+        var owner=new BodyControl();
+        var walk=new LocomotionIntent(Vector3.right*.36f,90,owner.Current.Epoch);
+        Assert.IsTrue(source.Submit(walk));
+        source.Advance(.02f);
+        Assert.AreEqual("walk",pipe.RequestedOperation);
+        if (alreadyReceived)
+        {
+            Reply();
+            source.Advance(.02f);
+        }
+        for(int i=0;i<6;i++) pipe.Feedback.Observe(Vector2.zero,.1f);
+        Assert.IsTrue(pipe.Feedback.Stable);
+        int frozen=pipe.Tick;
+        pipe.Suspend();
+        bridge.SwitchTo(original,0);
+        Assert.IsFalse(pipe.Feedback.Stable);
+        Assert.IsFalse(source.BodyState.IsValid);
+        Assert.IsFalse(source.Submit(walk));
+        Assert.IsFalse(pipe.Warmup());
+        if (!alreadyReceived)
+        {
+            Assert.IsFalse(pipe.TryResume(0));
+            Assert.AreEqual("walk",pipe.RequestedOperation);
+            Reply();
+        }
+        Assert.IsFalse(pipe.TryResume(0));
+        Assert.AreSame(original,bridge.Source);
+        Assert.AreEqual(1,pipe.Stale);
+        Assert.AreEqual(frozen,pipe.RequestedAt);
+        Assert.AreEqual(1,pipe.RequestedParent);
+        Assert.AreEqual("hold",pipe.RequestedOperation);
+        Assert.That(pipe.RequestedX,Is.EqualTo(.005f*frozen).Within(1e-5f));
+        StillReply();
+        Assert.IsTrue(pipe.TryResume(0));
+        Assert.AreEqual(frozen,pipe.Tick);
+        Vector3 seed=original.Current.Hips;
+        bridge.SwitchTo(source,0);
+        Assert.AreEqual(seed,source.Current.Hips);
+        Assert.AreEqual(3,pipe.PlanId);
+        Assert.AreEqual(pipe.RequestedGeneration,pipe.PublishedGeneration);
+        source.Advance(.02f);
+        Assert.That(source.Current.Translation.magnitude,Is.LessThan(.00001f));
+        Assert.That(source.BodyState.LinearVelocity.Value.magnitude,Is.LessThan(.00001f));
+    }
+
+    [Test]
+    public void NewAuthorityAndOrientationRevokePreparedResumeWithoutRevivingWrist()
+    {
+        StartStream();
+        pipe.SetGoal(new M18Goal(new M18Plan { Focus=M18Focus.Object, Side=1, Reach=.73f }));
+        pipe.Source.Advance(.02f);
+        Assert.AreEqual(1,pipe.RequestedSide);
+        pipe.Suspend();
+        bridge.SwitchTo(original,0);
+        Reply();
+        Assert.IsFalse(pipe.TryResume(12));
+        Assert.AreEqual(0,pipe.RequestedSide);
+        Assert.AreEqual(-12f,pipe.RequestedYaw);
+        StillReply();
+        Assert.IsFalse(pipe.TryResume(0));
+        Assert.AreEqual(0f,pipe.RequestedYaw);
+        StillReply();
+        var owner=new BodyControl();
+        Assert.IsTrue(owner.TryTakeControl(ControlAuthority.UserDirectCall));
+        pipe.Source.ObserveControl(owner.Current);
+        Assert.IsFalse(pipe.TryResume(0));
+        Assert.AreEqual(3,pipe.Stale);
+        Assert.AreSame(original,bridge.Source);
+        Assert.IsFalse(pipe.InFlight);
+        Assert.IsTrue(owner.TryRelease(owner.Current));
+        pipe.Source.ObserveControl(owner.Current);
+        Assert.IsFalse(pipe.TryResume(0));
+        Assert.IsFalse(pipe.InFlight);
+        Assert.IsTrue(owner.TryCompleteRecovery(owner.Current));
+        pipe.Source.ObserveControl(owner.Current);
+        Assert.IsFalse(pipe.TryResume(0));
+        Assert.AreEqual(0,pipe.RequestedSide);
+        StillReply();
+        Assert.IsTrue(pipe.TryResume(0));
+        bridge.SwitchTo(pipe.Source,0);
+        Assert.AreEqual(owner.Current.Epoch,pipe.Source.Current.ControlEpoch);
+        Assert.AreEqual(5,pipe.PlanId);
+    }
+
+    [Test]
+    public void DiscontinuousResumePacketCannotTakeOverTheLastGoodProvider()
+    {
+        StartStream();
+        pipe.Suspend();
+        bridge.SwitchTo(original,0);
+        Assert.IsFalse(pipe.TryResume(0));
+        StillReply(.04f);
+        Assert.Throws<InvalidDataException>(()=>pipe.TryResume(0));
+        Assert.AreSame(original,bridge.Source);
+        Assert.AreEqual(1,pipe.PlanId);
+    }
+
+    [Test]
+    public void PlantedWeightMovesHipsWithoutAdvancingTheDesktop()
+    {
+        StartStream();
+        var source=pipe.Source;
+        for(int i=0;i<20;i++) source.Advance(.02f);
+        float oldHip=source.Current.Hips.x;
+        for(int i=0;i<3;i++)
+        {
+            pipe.Balance.Observe(Vector3.zero,.1f*Vector3.right,.1f*Vector3.left,.25f);
+            pipe.Balance.Update(true,true,0,0,false,0);
+        }
+        Assert.IsTrue(pipe.Balance.Eligible);
+        for(int i=0;i<8;i++)
+        {
+            source.Advance(.02f);
+            Assert.That(source.Current.Translation.x,Is.EqualTo(0f).Within(.00001f));
+        }
+        Assert.That(source.Current.Hips.x-oldHip,Is.EqualTo(-.024f).Within(.0001f));
+        Assert.That(source.BodyState.LinearVelocity.Value.x,Is.EqualTo(.15f).Within(.0001f));
+        pipe.Balance.Update(false,false,0,0,false,0);
+        float previous=source.Current.Hips.x;
+        source.Advance(.02f);
+        float dx=source.Current.Translation.x;
+        Assert.That(dx,Is.InRange(.003f,.0051f),"No catch-up step on release");
+        Assert.That(source.Current.Hips.x-previous-dx,Is.EqualTo(-.003f).Within(.0001f));
+    }
+
+    [Test]
+    public void RawClockIsInterpolatedOnceAndDoesNotMoveOverlayRoot()
+    {
+        StartStream();
+        var source=pipe.Source;
+        float total=0;
+        for (int i=0;i<25;i++)
+        {
+            source.Advance(.02f);
+            total+=source.Current.Translation.x;
+            body.CommitPreparedFrame(bridge);
+        }
+        Assert.AreEqual(15,pipe.Tick);
+        Assert.That(total,Is.EqualTo(.075f).Within(.00001f));
+        Assert.IsTrue(source.BodyState.IsValid);
+        Assert.That(source.BodyState.LinearVelocity.Value.x,Is.EqualTo(.15f).Within(.0001f));
+        Assert.IsNull(source.BodyState.Support);
+        Assert.That(actor.transform.position.magnitude,Is.LessThan(.0001f));
+        Assert.That(body.Rig.GetBoneTransform(H.Hips).position.x,
+            Is.EqualTo(-bind[7]).Within(.0001f),"Planar travel was applied twice");
+    }
+
+    [Test]
+    public void M19ReservesTimeForAReplacementAfterDiscardingARenewal()
+    {
+        StartStream();
+        pipe.EnableResponseReserve();
+        for (int i=0; i<40 && !pipe.InFlight; ++i) pipe.Source.Advance(1f/30);
+        Assert.IsTrue(pipe.InFlight);
+        Assert.LessOrEqual(pipe.Tick, 16);
+        int before = pipe.Tick;
+        pipe.SetGoal(new M18Goal(new M18Plan { Focus = M18Focus.Object, Side = -1, Reach = .67f }));
+        for (int i=0; i<13; ++i) pipe.Source.Advance(1f/30);
+        Reply();
+        pipe.Source.Advance(1f/30);
+        Assert.IsTrue(pipe.InFlight);
+        Assert.AreEqual(-1, pipe.RequestedSide);
+        Assert.AreEqual(1, pipe.Stale);
+        Assert.Greater(pipe.RequestedAt, before + 13);
+        Reply();
+        for (int i=0; i<17; ++i) pipe.Source.Advance(1f/30);
+        Assert.AreEqual(3, pipe.PlanId);
+        Assert.AreEqual(pipe.RequestedGeneration, pipe.PublishedGeneration);
+    }
+
+    [Test]
+    public void DirectCallDiscardsPendingWalkAndAcknowledgesOnlyNewPlan()
+    {
+        StartStream();
+        var owner=new BodyControl();
+        var source=pipe.Source;
+        var walk=new LocomotionIntent(Vector3.right*.36f,90,owner.Current.Epoch);
+        Assert.IsTrue(source.Submit(walk));
+        source.Advance(.02f);
+        Reply();
+        Assert.IsTrue(owner.TryTakeControl(ControlAuthority.UserDirectCall));
+        source.ObserveControl(owner.Current);
+        Assert.IsFalse(source.Submit(walk));
+        source.Advance(.02f);
+        Assert.AreEqual(1,pipe.Stale);
+        Assert.AreEqual(1,pipe.PlanId);
+        Reply();
+        for (int i=0;i<9;i++) source.Advance(.02f);
+        Assert.AreEqual(3,pipe.PlanId);
+        Assert.AreEqual(owner.Current.Epoch,source.Current.ControlEpoch);
+    }
+
+    [Test]
+    public void HandGoalCanBeWithdrawnBeforeTheWorkerResponds()
+    {
+        StartStream();
+        var goal = new M18Goal(new M18Plan { Focus = M18Focus.Hand, Side = 1, Reach = .65f });
+        pipe.SetGoal(goal);
+        pipe.Source.Advance(.02f);
+        Assert.AreEqual(1, pipe.RequestedSide);
+        Assert.AreEqual(.65f, pipe.RequestedReach);
+        pipe.SetGoal(default);
+        Reply();
+        pipe.Source.Advance(.02f);
+        Assert.AreEqual(1, pipe.Stale);
+        Assert.AreEqual(1, pipe.PlanId);
+        Assert.AreEqual(0, pipe.RequestedSide);
+        Assert.AreEqual(0, pipe.RequestedReach);
+        Reply();
+        for (int i = 0; i < 9; ++i) pipe.Source.Advance(.02f);
+        Assert.AreEqual(3, pipe.PlanId);
+        Assert.IsNull(pipe.Source.BodyState.Support);
+    }
+
+    [Test]
+    public void SmallFluctuationsDoNotStarveAMovingPrediction()
+    {
+        StartStream();
+        var plan = new M18Plan { Focus = M18Focus.Cue, Side = -1, Reach = .7f };
+        pipe.SetGoal(new M18Goal(plan));
+        pipe.Source.Advance(.02f);
+        plan.Reach += .025f;
+        plan.Spread = .035f;
+        pipe.SetGoal(new M18Goal(plan));
+        Reply();
+        int at = pipe.RequestedAt;
+        for (int i = 0; i < 18 && pipe.Tick <= at; ++i) pipe.Source.Advance(.02f);
+        Assert.Greater(pipe.Tick, at);
+        Assert.AreEqual(2, pipe.PlanId);
+        Assert.AreEqual(0, pipe.Stale);
+        Assert.IsFalse(pipe.InFlight);
+    }
+
+    [Test]
+    public void NewGoalIsNotCreditedUntilItsBranchIsDisplayed()
+    {
+        StartStream();
+        var plan = new M18Plan { Focus = M18Focus.Object, Side = -1, Reach = .79f };
+        pipe.SetGoal(new M18Goal(plan));
+        int first = pipe.RequestedGeneration;
+        pipe.Source.Advance(.02f);
+        plan.Pair = .75f;
+        pipe.SetGoal(new M18Goal(plan));
+        int revised = pipe.RequestedGeneration;
+        Assert.Greater(revised, first);
+        Reply();
+        pipe.Source.Advance(.02f);
+        Assert.AreEqual(1, pipe.Stale);
+        Assert.Less(pipe.PublishedGeneration, first);
+        Reply();
+        int at = pipe.RequestedAt;
+        for (int i = 0; i < 16 && pipe.Tick <= at; ++i)
+        {
+            pipe.Source.Advance(.02f);
+            Assert.AreNotEqual(first, pipe.PublishedGeneration);
+        }
+        Assert.AreEqual(revised, pipe.PublishedGeneration);
+    }
+
+    [Test]
+    public void MeasuresOnlyTheNewWristDuringTheCommonHorizon()
+    {
+        StartStream();
+        Assert.AreEqual(-1, pipe.LeftDivergenceMm);
+        pipe.SetGoal(new M18Goal(new M18Plan { Focus = M18Focus.Hand, Side = 1, Reach = .63f }));
+        pipe.Source.Advance(.02f);
+        Reply(.03f);
+        for (int i = 0; i < 16; ++i) pipe.Source.Advance(.02f);
+        Assert.That(pipe.LeftDivergenceMm, Is.EqualTo(30f).Within(.01f));
+        Assert.That(pipe.RightDivergenceMm, Is.Zero);
+        for (int i = 0; i < 52 && !pipe.InFlight; ++i) pipe.Source.Advance(.02f);
+        Assert.IsTrue(pipe.InFlight);
+        Reply();
+        for (int i = 0; i < 17; ++i) pipe.Source.Advance(.02f);
+        Assert.AreEqual(-1, pipe.LeftDivergenceMm);
+    }
+
+    [Test]
+    public void WorkerTimeoutAllowsReturnToMatchingWithLastGoodPose()
+    {
+        StartStream();
+        Assert.Throws<TimeoutException>(() => {
+            for (int i=0;i<100;i++) pipe.Source.Advance(.02f);
+        });
+        Assert.AreEqual(BackendStatus.Faulted,pipe.Source.Status);
+        Vector3 last=pipe.Source.Current.Hips;
+        bridge.SwitchTo(original,pipe.Source.Current.Yaw);
+        Assert.AreSame(original,bridge.Source);
+        Assert.That(Vector3.Distance(last,original.Current.Hips),Is.LessThan(.0001f));
+    }
+
+    [Test]
+    public void InvalidCalibrationNeverTakesOver()
+    {
+        pipe=new M17TestChannel(body,original.Current.Bones,new float[174]);
+        Assert.Throws<InvalidDataException>(()=>pipe.Warmup());
+        Assert.AreSame(original,bridge.Source);
+    }
+}

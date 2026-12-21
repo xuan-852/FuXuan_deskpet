@@ -49,6 +49,9 @@ public static class DataPathConfig
 
     private static string ResolveDataRoot()
     {
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        return DailyMotion.Profile;
+#else
         var configured = Normalize(System.Environment.GetEnvironmentVariable("FU_XUAN_DATA"));
         if (!string.IsNullOrEmpty(configured) && System.IO.Directory.Exists(configured))
             return configured;
@@ -61,6 +64,7 @@ public static class DataPathConfig
             return legacyD;
 
         return string.IsNullOrEmpty(configured) ? Normalize(DefaultDataRoot) : configured;
+#endif
     }
 
     private static string Normalize(string value)

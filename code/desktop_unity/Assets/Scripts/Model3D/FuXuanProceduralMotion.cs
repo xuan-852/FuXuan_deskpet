@@ -252,10 +252,19 @@ public class FuXuanProceduralMotion : MonoBehaviour, IPoseSource
         SpreadHairRoot("側長髮_0_1.R", -spreadAxis, SideHairSpreadDeg);
     }
 
+    // The tailored waist curves up at the sides. The side seams meet the
+    // sleeves earlier than the rear centre does.
+    internal static int FittedSkirtRows(int column)
+    {
+        if (column == 7 || column == 13) return 3;
+        return column >= 8 && column <= 12 ? 4 : 0;
+    }
+
     private void ShapeSkirtBellChain(
         int col, Vector3 down, Vector3 outSide, Vector3 back,
         float outStart, float outEnd, float backStart, float backEnd, int maxSeg)
     {
+        int rows = FittedSkirtRows(col);
         for (int seg = 0; seg < maxSeg; seg++)
         {
             Transform tr = FindDressedBone($"裙_{seg}_{col}");
@@ -265,6 +274,11 @@ public class FuXuanProceduralMotion : MonoBehaviour, IPoseSource
             Vector3 curDir = (child.position - tr.position).normalized;
             if (curDir.sqrMagnitude < 1e-6f) continue;
             Vector3 targetDir = (down + outSide * Mathf.Lerp(outStart, outEnd, t) + back * Mathf.Lerp(backStart, backEnd, t)).normalized;
+            // The rear yoke is tailored around the pelvis in the authored bind
+            // pose. Shaping it from link zero collapses the waist clearance.
+            // Leave the fitted rows intact and ease into the free hem below.
+            if (seg < rows) continue;
+            if (rows > 0 && seg == rows) targetDir = Vector3.Slerp(curDir, targetDir, 0.5f);
             tr.rotation = Quaternion.FromToRotation(curDir, targetDir) * tr.rotation;
             RememberDressedRotation(tr);
         }

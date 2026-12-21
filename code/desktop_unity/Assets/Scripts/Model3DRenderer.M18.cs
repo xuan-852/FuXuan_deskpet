@@ -1,0 +1,333 @@
+﻿#if UNITY_EDITOR || FX_DAILY
+using System;
+using System.IO;
+using FuXuanPet.Core.Autonomy;
+using FuXuanPet.Core.M0;
+using FuXuanPet.Core.M2;
+using FuXuanPet.Core.M3;
+using FuXuanPet.Core.M4;
+using UnityEngine;
+using H = UnityEngine.HumanBodyBones;
+
+public partial class Model3DRenderer
+{
+    private M18Mind _m18;
+    private bool _guideHands;
+
+    private void ClearHandGuide()
+    {
+        if (_guideHands) _motionSynergy?.GuideHands(false, default, default, false, 0);
+    }
+    private M19Affect _m19;
+    private M19Attention _m19Attention;
+    private M18Plan _m18Plan;
+    private float _m18Left = -1, _m18Right = -1;
+    private bool _m18Flow, _m18Cancel, _m18Gaze;
+    private M22AttentionReceipt _m22Attention;
+    private int _m22AimFrame = -1;
+    private long _m22AimEpoch;
+    private Vector2 _m22Aim;
+    private M18Focus _m22Focus;
+    private int _m19Clearance;
+    private int M19Clearance => Mathf.Max(StageSafeClearance, _m19Clearance);
+
+    private void InitializeM18(string root, int seed)
+    {
+        if (!File.Exists(Path.Combine(root, ".m17_sample_free")))
+            throw new InvalidDataException("M18 needs the sample-free worker");
+        OpenM18Object();
+        _m19 = new M19Affect();
+        _m19Attention = new M19Attention();
+        _m18 = new M18Mind(seed, true) { Reading = new AstralField() };
+        _guideHands = true;
+        OpenLife(seed);
+        OpenField(root,seed);
+        _m22Attention = new M22AttentionReceipt();
+    }
+
+    private void ApplyM18Scale()
+    {
+        // Include both outstretched arms, ribbons and the moving lights.
+        _m19Clearance = Mathf.CeilToInt(.57f * FuXuan3DDefaults.BasePixelHeight * modelScale);
+        _pet.petX = StageSpace.InsideClamp(StageCenter, M19Clearance) - _pet.petWidth / 2;
+    }
+
+    private void DisposeM18()
+    {
+        CloseField();
+        _lifeScene?.Dispose();
+        _lifeScene = null;
+        _lifeWing.Clear();
+        _lifeEnabled = _lifeLit = _lifeQuiet = false;
+        _life = null;
+        _repose = null;
+        _lifeLight = 0;
+        ClearHandGuide();
+        _guideHands = false;
+        ReleaseM18Face();
+        CloseM18Object();
+        _m19Clearance = 0;
+        ResetM22Attention();
+        _m22Attention = null;
+        _m18Gaze = _m18Cancel = _m18Flow = false;
+        _m18 = null;
+        _m19 = null;
+        _m19Attention = null;
+        _m18Plan = default;
+    }
+
+    private void CancelM18()
+    {
+        if (_m18 == null) return;
+        if (_lifeEnabled)
+        {
+            _life.Pause(false);
+            _repose.Release();
+            _vigil.Leave(true);
+            HideLifeLight();
+            HideLifeScene();
+        }
+        if (_m17Drive != null && _m17Drive.HasSuspendedTravel)
+            _m17Drive.SuspendTravel();
+        ClearHandGuide();
+        _m18.Reading?.Interrupt();
+        _astralEngagement = _astralAccord = 0;
+        _m18Cancel = true;
+        _m17?.SetGoal(default);
+        _m18Plan = default;
+        _m19?.Clear();
+        _m19Attention?.Clear();
+        _observer?.Interrupt();
+        _inquiry?.Interrupt();
+        ResetM22Attention();
+    }
+
+    private void ResetM22Attention()
+    {
+        _m22Attention?.Reset();
+        _m22AimFrame = -1;
+        _m22Aim = default;
+        _m22Focus = M18Focus.None;
+        if (_m18Gaze && !ScreenOwnsPose) _motion?.SetGaze(null, true);
+        _m18Gaze = false;
+    }
+
+    // Feedback comes from the pose submitted to the avatar. A planned endpoint
+    // and an expired request are never treated as a successful movement.
+    private float ArmProgress(H upper, H lower, H wrist)
+    {
+        var a = _animator.GetBoneTransform(upper);
+        var b = _animator.GetBoneTransform(lower);
+        var c = _animator.GetBoneTransform(wrist);
+        if (a == null || b == null || c == null) return -1;
+        float length = Vector3.Distance(a.position, b.position) + Vector3.Distance(b.position, c.position);
+        return length < .01f ? -1 : Mathf.Clamp01(1 + (c.position.y - a.position.y) / length);
+    }
+
+    private void ObserveM18()
+    {
+        _m18Left = ArmProgress(H.LeftUpperArm, H.LeftLowerArm, H.LeftHand);
+        _m18Right = ArmProgress(H.RightUpperArm, H.RightLowerArm, H.RightHand);
+        MeasureM18Object();
+        PresentLifeScene();
+        AdvanceField();
+        var control = _screenAttention.CurrentControl;
+        if (_m22AimFrame == Time.frameCount && _m22AimEpoch == control.Epoch &&
+            control.Authority == ControlAuthority.Autonomous && _m18Gaze && !_m18Cancel &&
+            !DailyUserActive && !ScreenOwnsPose &&
+            _lookAtController != null && _lookAtController.isActiveAndEnabled &&
+            _lookAtController.HasExternalTarget && !_lookAtController.BenchmarkEyeOwned &&
+            (_m22Focus != M18Focus.Object || _m18Item.InSight))
+        {
+            if (_m22Focus==M18Focus.Horizon)
+                _observer?.Witness(Time.realtimeSinceStartupAsDouble, control.Epoch, _m22Aim,
+                    _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, _m18Plan.FollowWithHead);
+            _inquiry?.Witness(Time.realtimeSinceStartupAsDouble, control.Epoch, _m22Aim,
+                _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, _m18Plan.FollowWithHead);
+            _m22Attention.Commit(_m22Focus, _m18Plan.Side, control.Epoch, Time.realtimeSinceStartupAsDouble,
+                _m22Aim, _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg,
+                _m18Plan.FollowWithHead, new Vector2(_m18Plan.X, _m18Plan.Y));
+        }
+        else _m22Attention.Reset();
+        _inquiry?.Cloth(_springBone?.LeftSleeveMotion ?? 0f, _springBone?.RightSleeveMotion ?? 0f);
+        _m19Attention?.Sense(Time.unscaledDeltaTime,
+            _springBone?.LeftSleeveMotion ?? 0f, _springBone?.RightSleeveMotion ?? 0f);
+    }
+
+    private void ThinkM18(double now, float ppm)
+    {
+        if (_lifeEnabled && _m17.Declined)
+        {
+            // A guarded retreat is feedback. Repeating the same condition
+            // would make her alternately reach and pull back every second.
+            CancelM18();
+            _life.Pause(true);
+        }
+        var raw = NextM17Observation();
+        var s = new M14Sense(raw.Flow, raw.Cue, raw.Strength, _m17Call);
+        _m18Flow = s.Flow;
+        var attention = _screenAttention;
+        if (s.Flow && attention.Observing) attention.Cancel(now, "desktop suppressed");
+        bool free = attention.CurrentControl.Authority == ControlAuthority.Autonomous &&
+            !DailyUserActive && !ScreenOwnsPose && !_m17Call && !_m18Cancel;
+        var stage = StageSpace;
+        float x = ((stage.Left + stage.Right) * .5f - StageCenter) / ppm;
+        float viewer = -Mathf.Atan2(x * ppm, 1.1f * Screen.width) * Mathf.Rad2Deg;
+        _m17Drive.SetContext(viewer, BuildRtosDriveBias(), NightWeight(DateTime.Now.Hour));
+        var feedback = _m17.Feedback;
+        var support = _m17.Balance;
+        var chest = _animator.GetBoneTransform(H.Chest) ?? _animator.GetBoneTransform(H.Spine);
+        var actor = M0AnchorScreenPoint(chest.position);
+        float height = ppm * _modelHeightMeters;
+        float yaw = Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw);
+        float y = _m17Sense.CueY;
+        bool revoked = _m17Sense?.IsSuppressed ?? false;
+        bool away = _m17Sense?.IsAway ?? false;
+        var sensedItem = ReadM18Object();
+        var input = new M18Input
+        {
+            Sense = s, Item = sensedItem, ActorX = actor.x / Screen.width, ActorY = actor.y / Screen.height,
+            Aspect = (float)Screen.width / Screen.height, Height = height / Screen.height, CueY = y,
+            CellX = M15DesktopSense.CellX, CellY = M15DesktopSense.CellY,
+            Facing = -Mathf.Sin(yaw * Mathf.Deg2Rad), Speed = feedback.Speed,
+            LeftProgress = _m18Left, RightProgress = _m18Right,
+            GoalPending = _m17.RequestedGeneration != _m17.PublishedGeneration,
+            GoalLeadSeconds = Mathf.Clamp((float)_m17.InferenceMs * .001f + .10f, .25f, .70f),
+            Stable = feedback.Stable && _m17.Operation == "hold", Walking = M17Walking,
+            Free = free, Away = away, Revoked = revoked, Cancel = _m18Cancel,
+            Activity = _m17Drive.Activity, Drives = _m17Drive.Drives
+        };
+        var receipt = _m22Attention.Consume(input, attention.CurrentControl.Epoch, now);
+        PrepareLife(ref input, height);
+        var p = _m18.Tick(input);
+        _m18Cancel = false;
+        bool available = free && !s.Flow && !revoked;
+        if (_m19Attention != null && _observer==null)
+            _m19Attention.Offer(ref p, available && !_lifeQuiet && !s.Call && s.Strength <= .02f &&
+                !attention.Observing && !attention.Busy &&
+                !(_expressionController?.IsSpeaking ?? false),
+                _springBone?.LeftSleeveMotion ?? 0f, _springBone?.RightSleeveMotion ?? 0f,
+                _m18Left, _m18Right, input.Item, M17Walking);
+        ReflectLife(ref p, available, input, yaw);
+        if (_observer!=null) AttendField(ref p,input,available,now);
+        else ProposeInquiry(ref p,input,available,now);
+        _m18Plan = p;
+        _m19?.Assess(p, available);
+        AppraiseM18(p);
+        bool room = support.RoomToMove(s) && available;
+        if (receipt != M18Focus.None) _m17Drive.ObserveNovelty();
+        _m17Drive.Tick(s, x, feedback.Speed, feedback.Stable, attention.Observing ||
+            p.Look != M18Focus.None || !free, free, false, attention.Busy,
+            room && !p.HoldTravel, !available || away || s.Strength <= .02f);
+        // RoomToMove gates idle wandering after input has gone quiet. An
+        // approach requires the opposite evidence and an unobstructed step.
+        if (p.Step != 0 && available && !_lifeQuiet && !away && s.Strength > .02f &&
+            _m17.Operation == "hold" && feedback.Stable && !M17Walking && _m17Drive.Command == null)
+        {
+            int desired = StageCenter + Mathf.RoundToInt(p.Step * height);
+            int bounded = stage.LimitWalk(StageCenter, desired, null, out _, false, M19Clearance);
+            _m17Drive.Approach((bounded - StageCenter) / ppm, x);
+        }
+        if (p.Turn != 0 && available && (!_lifeQuiet || p.Motive == "remind") &&
+            _m17.Operation == "hold" && feedback.Stable && !M17Walking)
+            _m17Drive.Orient(yaw, p.Turn);
+        if (_m17Drive.Command != null) _m17Facing = _m17Drive.Facing;
+        bool holding = _m17.Operation == "hold" && !_m17Drive.Walking && !_m17Drive.Engaged;
+        // An undisturbed watch can continue across typing. Nothing else
+        // reaches, lights up, walks or tracks the cursor during focus. A
+        // suppression, call or control transfer always drops the goal.
+        bool vigil = QuietVigil && free && !revoked && !s.Call;
+        bool offering = _lifeEnabled && _lifeWing.Receiving && p.Look==M18Focus.Wing && !M17Walking;
+        _m17.SetGoal(holding && (available && (feedback.Stable || offering) || vigil)
+            ? new M18Goal(p) : default);
+        var d = _m17Drive.Drives;
+        support.Update(free && holding, feedback.Stable, d.RestDrive, d.Curiosity, s.Flow,
+            p.Focus == M18Focus.Cue ? s.Cue : 0);
+    }
+
+    private void PresentM18Gaze(bool available)
+    {
+        bool permitted = available && (!_m18Flow || QuietAttention) && !DailyUserActive && !ScreenOwnsPose &&
+            _screenAttention.CurrentControl.Authority == ControlAuthority.Autonomous;
+        bool lingering = permitted && (!_lifeEnabled || _life.Active) && _m19 != null && !M17Walking &&
+            _m19.CanLookAgain(_m18Plan, _m18Item.InSight);
+        bool item = _m18Plan.Look == M18Focus.Object || lingering;
+        if (!permitted || !lingering && _m18Plan.Look == M18Focus.None || item && !_m18Item.InSight)
+        {
+            ResetM22Attention();
+            return;
+        }
+        var head = _animator.GetBoneTransform(H.Head);
+        if (head == null) { ResetM22Attention(); return; }
+        Vector2 target = new Vector2(_m18Plan.X * Screen.width, _m18Plan.Y * Screen.height);
+        bool hand = _m18Plan.Look == M18Focus.Hand;
+        float yaw = Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw);
+        Vector3 toward;
+        if (_m18Plan.Look == M18Focus.Wing)
+        {
+            if (!_lifeWing.Seen) { ResetM22Attention(); return; }
+            Vector3 delta = isolatedWorldOrigin + _lifeWing.Point - head.position;
+            toward = new Vector3(delta.x, delta.y, Mathf.Min(-.39f,delta.z));
+        }
+        else if (_m18Plan.Look == M18Focus.Viewer)
+            toward = new Vector3(.07f, .11f, -.69f);
+        else if (hand || item)
+        {
+            var wrist = _animator.GetBoneTransform(_m18Plan.Side > 0 ? H.LeftHand : H.RightHand);
+            if (hand && wrist == null) { ResetM22Attention(); return; }
+            toward = (item ? _m18StarWorld : wrist.position) - head.position;
+            // At rest the hand can be directly underneath the eyes.
+            // Do not turn the head backwards as it crosses the shoulder.
+            Vector3 forward = Quaternion.Euler(0, yaw, 0) * Vector3.back;
+            float behind = Vector3.Dot(toward, forward);
+            if (behind < .13f) toward += forward * (.13f - behind);
+        }
+        else
+        {
+            Vector2 delta = (target - M0AnchorScreenPoint(head.position)) / (FuXuan3DDefaults.BasePixelHeight * modelScale);
+            toward = new Vector3(delta.x, -delta.y, -.65f);
+        }
+        float bearing = Mathf.Atan2(-toward.x, -toward.z) * Mathf.Rad2Deg;
+        float pitch = Mathf.Atan2(-toward.y, new Vector2(toward.x, toward.z).magnitude) * Mathf.Rad2Deg;
+        // Looking screen-right from Vector3.back is a negative turn about
+        // world up. The rig consumes a yaw, not a screen-space x offset.
+        var gaze = new Vector2(Mathf.Clamp(Mathf.DeltaAngle(yaw, bearing) / 25f, -1, 1),
+            Mathf.Clamp(pitch / 29f, -1, 1));
+        _m22Aim = ClampBoundaryGaze(gaze);
+        _m22AimFrame = _bodyPoseCommit.PresentingSeed ? -1 : Time.frameCount;
+        _m22AimEpoch = _screenAttention.CurrentControl.Epoch;
+        _m22Focus = item ? M18Focus.Object : _m18Plan.Look;
+        _motion.SetGaze(_m22Aim, _m18Plan.FollowWithHead);
+        if (_m18Plan.FollowWithHead && (hand || item)) _lookAtController?.SetNearElevation(pitch);
+        _m18Gaze = true;
+    }
+
+    private void PresentM18Activity()
+    {
+        bool user = DailyUserActive || DialogueActive ||
+            _screenAttention.CurrentControl.Authority == ControlAuthority.UserDirectCall;
+        var activity = user ? CompanionActivity.EngageUser :
+            _m18Plan.Focus == M18Focus.Hand || _m18Plan.Focus == M18Focus.Object ? CompanionActivity.SoloDivine :
+            _m18Plan.Focus == M18Focus.Cue ? CompanionActivity.QuietWatch : _m17Drive.Activity;
+        _lookAtController?.SetTravelLook(M17Walking && !user ?
+            new Vector2(.26f * Mathf.Sin(_m17Facing * Mathf.Deg2Rad), .06f) : Vector2.zero);
+        if (_motionSynergy == null) return;
+        if (_guideHands)
+        {
+            bool owned = M17Active && !user && (!_m18Flow || QuietVigil) && !_m18Cancel && !_m17Call &&
+                !ScreenOwnsPose && !_motion.HasPhysicalControl && !_bodyPoseCommit.PresentingSeed &&
+                _screenAttention.CurrentControl.Authority == ControlAuthority.Autonomous;
+            _motionSynergy.GuideHands(owned, _m18Plan, _m18StarWorld,
+                _m18Visible && _m18Item.InSight, Time.deltaTime, _lifeEnabled);
+        }
+        var finger = LabanEffort.SelectFingerSynergy(activity, _motion.HasPhysicalControl,
+            user || _motion.ResponseWeight > .25f);
+        _motionSynergy.UpdateAutonomousState(activity, LabanEffort.Evaluate(activity, _m17Drive.Drives, _m18Flow),
+            finger, _motion.HasPhysicalControl, _motion.UsesLocomotion, _motion.SeatSupport,
+            _motion.MaintainsPosture, _motion.ResponseWeight, Mathf.Min(.1f, Time.deltaTime));
+        // Only one owner of external facial tracks, including on handoff.
+        _motionSynergy.StepExpression(_expressionController, true);
+        PresentM18Face(user, activity, Mathf.Min(.1f, Time.deltaTime));
+    }
+}
+#endif

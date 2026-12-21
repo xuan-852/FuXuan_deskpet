@@ -1,0 +1,251 @@
+﻿#if UNITY_EDITOR || FX_DAILY
+using FuXuanPet.Core.Autonomy;
+using UnityEngine;
+
+namespace FuXuanPet.Core.M4
+{
+    // A standing character accumulates sleep pressure and shoulder stiffness
+    // separately. Only a change in the measured arms can satisfy either one.
+    // An offer is a direction and effort for the neural body, never a pose.
+    public sealed class LifeRepose
+    {
+        const float Dt = .25f;
+        float tired, stiff, breath, ease, since, refractory;
+        float leftLoad, rightLoad, cost, resistance, space;
+        float imbalance, strainBias;
+        int arm;
+        float tiredDelay, stiffDelay, extension, across, reached, peace;
+        float settle, carry, avoid, weight, depth;
+        int support;
+        public bool Composed => support != 0;
+        bool refined;
+        public int CoverSide => cover ? arm : 0;
+        public float Unwind => Active && !cover ? reached : 0;
+        bool cover;
+        public bool Active => arm != 0;
+        public float Drowsy => Active && cover ? Mathf.Clamp01(tired) : Mathf.Clamp01((tired-.72f)*2);
+        public float Breath => breath;
+        public float Relief => ease;
+        public int Recovered { get; private set; }
+
+        public LifeRepose(int seed)
+        {
+            var r = new System.Random(seed ^ 0x72ab9);
+            tired = .32f + (float)r.NextDouble()*.27f;
+            stiff = .21f + (float)r.NextDouble()*.35f;
+            resistance = .82f + (float)r.NextDouble()*.18f;
+        }
+
+        public void Release(bool revoke = false)
+        {
+            // A visible attempt has already used the arm even if it didn't
+            // relieve the need. Don't start the same response in every gap in
+            // typing. This is an inhibition, not evidence of a benefit.
+            if (Active)
+            {
+                float recovery = 42 + 58*reached + 24*Mathf.Clamp01(cost);
+                if (cover) tiredDelay = Mathf.Max(tiredDelay,recovery);
+                else stiffDelay = Mathf.Max(stiffDelay,recovery);
+                refractory = Mathf.Max(refractory, 17);
+                peace = 0;
+            }
+            arm = 0;
+            breath = since = cost = reached = 0;
+            if (revoke) imbalance = ease = 0;
+        }
+
+        public void Sense(M18Input s, float fatigue, bool occupied, bool free,
+            float leftRoom, float rightRoom, bool sharing = false)
+        {
+            ease = Mathf.MoveTowards(ease, 0, .14f*Dt);
+            refractory = Mathf.Max(0,refractory-Dt);
+            tiredDelay = Mathf.Max(0,tiredDelay-Dt);
+            stiffDelay = Mathf.Max(0,stiffDelay-Dt);
+            bool safe = s.Free && !s.Revoked && !s.Cancel && !s.Sense.Flow && !s.Sense.Call &&
+                s.Activity != CompanionActivity.EngageUser && s.Height > .01f && s.Aspect > .10f &&
+                s.LeftProgress >= 0 && s.RightProgress >= 0;
+            if (!safe || occupied)
+            {
+                peace = 0;
+                Release(s.Revoked);
+                return;
+            }
+            // A long asymmetry in real wrist use outlasts the last pose.
+            // This also shifts the next stretch after a one-handed task.
+            if (!Active)
+                imbalance = Mathf.Lerp(imbalance,s.LeftProgress-s.RightProgress,Dt*.025f);
+            bool quiet = s.Stable && !s.Walking && s.Sense.Strength <= .02f && free;
+            peace = quiet ? peace+Dt : 0;
+            float lift = Mathf.Max(s.LeftProgress,s.RightProgress);
+            if (!Active)
+            {
+                bool resting = s.Activity == CompanionActivity.PerchRest;
+                float rest = Mathf.Clamp01(s.Drives.RestDrive);
+                float demand = rest + .75f * Mathf.Clamp01(fatigue);
+                float absorption = Mathf.Clamp01(s.Drives.Absorption);
+                bool still = s.Stable && !s.Walking;
+                leftLoad = Mathf.MoveTowards(leftLoad,s.LeftProgress,Dt*.055f);
+                rightLoad = Mathf.MoveTowards(rightLoad,s.RightProgress,Dt*.055f);
+                // Standing idle late at night makes a yawn more likely.
+                // Walking relieves stiffness. Working the hands delays sleep.
+                float spent = Mathf.InverseLerp(.21f,.65f,lift);
+                float pace = Dt * (sharing ? .43f : 1);
+                tired = Mathf.Clamp01(tired + pace * (still ?
+                    .003f + .028f * demand + (resting ? .008f : 0) - .021f * spent : -.022f));
+                stiff = Mathf.Clamp01(stiff + pace * (still ?
+                    .016f + .009f * absorption - spent*.05f : -.047f));
+                float pressure = tiredDelay <= 0 ? tired : 0;
+                float strain = stiffDelay <= 0 && !sharing ? stiff : 0;
+                if (refractory>0 || peace < 5.5f || !free || !still || s.GoalPending || lift > .35f ||
+                    Mathf.Abs(s.Facing) > .64f || s.Activity == CompanionActivity.Relocate ||
+                    s.Sense.Strength>.02f || Mathf.Max(pressure,strain) < resistance) return;
+                cover = pressure >= strain;
+                bool left = leftRoom > .41f, right = rightRoom > .41f;
+                if (!left && !right) return;
+                arm = !left ? -1 : !right ? 1 :
+                    leftLoad-rightLoad + .18f*s.Facing < 0 ? 1 : -1;
+                strainBias = Mathf.InverseLerp(.004f,.065f,Mathf.Abs(imbalance));
+                if (left && right && strainBias>.1f)
+                {
+                    int used = imbalance>0 ? 1 : -1;
+                    arm = cover ? -used : used;
+                }
+                space = Mathf.InverseLerp(.40f,.88f,arm>0 ? leftRoom : rightRoom);
+                since = breath = cost = reached = 0;
+                refined = false;
+                extension = arm < 0 ? .27f : .36f;
+                across = -.81f;
+            }
+            if (!s.Stable || s.Walking || !free || s.Sense.Strength > .02f ||
+                (arm>0 ? leftRoom : rightRoom) < .36f)
+            {
+                Release();
+                return;
+            }
+            since += Dt;
+            float raised = arm>0 ? s.LeftProgress : s.RightProgress;
+            if (!cover) raised = Mathf.Min(raised, Mathf.Min(s.LeftProgress,s.RightProgress)*1.13f);
+            float actual = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.46f,.91f,raised));
+            reached = actual;
+            breath = cover ? actual * Mathf.Clamp01(tired+.21f) : 0;
+            if (!s.GoalPending) cost += Dt*actual;
+            if (cost >= (cover ? 1.36f : 1.65f))
+            {
+                ++Recovered;
+                if (cover)
+                {
+                    tired = 0;
+                    tiredDelay = 154 + 103 * resistance + 18 * Mathf.Min(14,Recovered);
+                }
+                else
+                {
+                    stiff = 0;
+                    imbalance *= .26f;
+                    stiffDelay = 103 + 67 * resistance + 32 * Mathf.Min(15,Recovered);
+                }
+                ease = .86f;
+                refractory = 14 + Mathf.Min(6,Recovered)*8;
+                Release();
+            }
+            else if (since > 4.75f)
+            {
+                // No successful response. Don't keep aiming for the same point.
+                resistance = 1;
+                Release();
+                refractory = 35;
+            }
+        }
+
+        // Quiet does not require attention at parade rest. Standing with
+        // no task puts some of the load on one leg and lets the hands come
+        // together. A transfer of travel or a new reason to reach always wins.
+        public void Compose(ref M18Plan p, M18Input s, bool allowed, bool sharing, float biasedLoad = 0)
+        {
+            avoid = Mathf.Max(0,avoid-Dt);
+            // Looking down at her own hands must not take the support
+            // away. In particular, a free sleeve moving during acquisition
+            // is a reason to look, not to put both hands straight back down.
+            bool watching = Composed && p.Look==M18Focus.Hand && p.Reach==0;
+            bool passive = allowed && s.Free && !s.Revoked && !s.Walking && s.Stable &&
+                !s.Sense.Call && !s.Sense.Flow && s.Sense.Strength<=.02f &&
+                s.Activity!=CompanionActivity.Relocate && s.Activity!=CompanionActivity.EngageUser &&
+                (p.Look==M18Focus.None || watching) && p.Reach==0 && !Active && Mathf.Abs(s.Facing)<.61f &&
+                s.LeftProgress>=0 && s.RightProgress>=0;
+            if (!passive)
+            {
+                if (Composed) avoid = 31;
+                support = 0;
+                settle = 0;
+                return;
+            }
+            if (!Composed)
+            {
+                if (avoid > 0 || s.GoalPending || Mathf.Max(s.LeftProgress,s.RightProgress)>.25f) return;
+                float rest = Mathf.Clamp01(s.Drives.RestDrive);
+                settle += Dt * (.067f + .058f*rest + (sharing ? .054f : 0));
+                if (settle < resistance) return;
+                // Pick a side once from the observed pelvis and the support
+                // line. Don't chase pressure as the new stance takes effect.
+                support = Mathf.Abs(biasedLoad) > .009f ? (biasedLoad>0 ? -1 : 1) :
+                    (s.Facing + .42f*(rightLoad-leftLoad) > 0 ? -1 : 1);
+                weight = Mathf.Clamp01(.41f + .62f*rest + .2f*stiff);
+                depth = Mathf.Clamp01(.15f + .6f*tired);
+                carry = 0;
+            }
+            // Don't repeatedly cycle through a display gesture. Release
+            // when the hands themselves have carried enough load.
+            carry += Dt*(.55f + Mathf.Max(s.LeftProgress,s.RightProgress));
+            if (carry > (sharing ? 58 : 23) + weight*17)
+            {
+                support = 0;
+                settle = 0;
+                avoid = 95;
+                return;
+            }
+            p = new M18Plan
+            {
+                Motive = "compose", Carrying = true, Result = "none", Focus = M18Focus.Hand, Side = support,
+                Look = watching ? M18Focus.Hand : M18Focus.None, FollowWithHead = watching && p.FollowWithHead,
+                Reach = .67f + .12f*weight, Depth = -.96f, Lift = -.54f - .15f*depth,
+                Spread = -.91f, Pair = .82f + .10f*depth, Offset = -.16f*support,
+                Bend = .33f + .16f*weight, Incline = .19f + .15f*depth
+            };
+        }
+
+        // Compare the submitted knuckle with the mouth in camera space.
+        // A single correction requests a new whole-body inference. The hand
+        // is never snapped to the face and cannot chase its own moving target.
+        public void SeenHand(Vector2 delta, bool pending)
+        {
+            if (CoverSide == 0 || refined || pending || since < .89f || reached < .52f ||
+                !(delta.sqrMagnitude < .0324f)) return;
+            refined = true;
+            if (Mathf.Abs(delta.y) > .023f)
+                extension = Mathf.Clamp(extension + delta.y * 5.8f,.08f,.57f);
+            if (Mathf.Abs(delta.x) > .031f)
+                across = Mathf.Clamp(across - arm * delta.x * 5f,-1,-.52f);
+        }
+
+        public bool Propose(ref M18Plan p, M18Input s)
+        {
+            if (!Active) return false;
+            float lift = arm>0 ? s.LeftProgress : s.RightProgress;
+            float need = cover ? tired : stiff;
+            float extent = Mathf.Clamp01(.43f*space + .57f*need);
+            p = new M18Plan {
+                Focus = M18Focus.Hand, Side = arm, Motive = cover ? "stifle" : "stretch",
+                Result = "none", HoldTravel = true, Look = M18Focus.Horizon,
+                X = Mathf.Clamp01(s.ActorX + (cover ? -.14f : -.09f)*arm*s.Height/s.Aspect),
+                Y = s.ActorY - s.Height*(cover ? .04f+.27f*breath : .25f+.18f*lift),
+                FollowWithHead = true, Reach = cover ? .93f : .92f+.06f*extent,
+                Spread = cover ? across : .74f+.26f*extent, Lift = cover ? extension : .98f,
+                Pair = cover ? 0 : .88f+.09f*extent-.075f*strainBias,
+                Offset = cover ? 0 : -(.19f+.26f*strainBias)*arm,
+                Depth = cover ? -.98f : -.90f, Bend = cover ? .12f : 0,
+                Incline = cover ? .26f : .14f + .09f*extent
+            };
+            return true;
+        }
+    }
+}
+#endif

@@ -63,7 +63,9 @@ namespace FuXuanPet.Core.M1
 
         public void SetOccupancy(MicroLifeOccupancy occupancy) => _occupancy = occupancy;
 
-        private void LateUpdate()
+        private void LateUpdate() => Step(Time.deltaTime);
+
+        internal void Step(float dt)
         {
             if (_signals == null) return;
             _poseBreath = _poseArmBreath = _poseSway = 0f;
@@ -77,7 +79,7 @@ namespace FuXuanPet.Core.M1
             MicroLifeOccupancy occupancy = _occupancy;
             if (_lookAt.HasExternalTarget)
                 occupancy |= MicroLifeOccupancy.Gaze;
-            _signals.Advance(Time.deltaTime, occupancy, active);
+            _signals.Advance(dt, occupancy, active);
             float weight = Mathf.SmoothStep(0f, 1f, _signals.GlobalWeight);
             if (_report && occupancy != _lastReported)
             {

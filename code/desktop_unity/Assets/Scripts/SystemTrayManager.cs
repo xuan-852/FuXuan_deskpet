@@ -103,6 +103,16 @@ public class SystemTrayManager : MonoBehaviour
     private const uint MENU_HELP = 1003;
     private const uint MENU_QUIT = 1004;
     private const uint MENU_SCREEN_REVOKE = 1008;
+#if UNITY_EDITOR || FX_DAILY
+    private const uint MENU_FOCUS = 1011;
+    private const uint MENU_LIGHT = 1012;
+    private const uint MENU_ROAM = 1013;
+    private const uint MENU_WINDOWS = 1014;
+    private const uint MENU_DAILY = 1015;
+    private const uint MENU_RISE = 1016;
+    private const uint MENU_RIPPLE = 1017;
+    private const uint MENU_DRIFT = 1018;
+#endif
 
     private const uint MF_STRING = 0;
     private const uint MF_CHECKED = 0x0008;
@@ -118,6 +128,9 @@ public class SystemTrayManager : MonoBehaviour
 
     [DllImport("shell32.dll", CharSet = CharSet.Auto)]
     private static extern bool Shell_NotifyIcon(uint dwMessage, ref NOTIFYICONDATA lpData);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint RegisterWindowMessage(string message);
 
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
     private static extern IntPtr CreateWindowEx(
@@ -231,6 +244,9 @@ public class SystemTrayManager : MonoBehaviour
     private IntPtr _mainWindowHandle = IntPtr.Zero; // Unity 主窗口句柄
     private IntPtr _hIcon = IntPtr.Zero;         // 托盘图标
     private bool _initialized = false;
+    private uint _taskbarCreated;
+    private int _trayAttempts;
+    private float _trayRetryAt;
     private bool _minimizedToTray = false;
     private bool _autoStartEnabled = false;
     private bool _showMenuRequested = false;     // 右键菜单请求（线程安全）
@@ -246,6 +262,8 @@ public class SystemTrayManager : MonoBehaviour
 
     /// <summary>是否已隐藏到托盘</summary>
     public bool IsMinimizedToTray => _minimizedToTray;
+    public static bool LifeHidden => DailyMotion.Enabled &&
+        _instance != null && _instance.IsMinimizedToTray;
 
     /// <summary>开机自启当前状态</summary>
     public bool AutoStartEnabled => _autoStartEnabled;
@@ -309,7 +327,7 @@ public class SystemTrayManager : MonoBehaviour
 
         // 旧版本曾把 REG_SZ 写成 UTF-8。读取兼容值后立即用正确的
         // UTF-16LE 重写，迁移不依赖窗口句柄或托盘初始化完成。
-        if (_autoStartEnabled)
+        if (_autoStartEnabled && !DailyMotion.Enabled)
             SetAutoStart(true);
     }
 
@@ -327,6 +345,8 @@ public class SystemTrayManager : MonoBehaviour
 
         try
         {
+            if (DailyMotion.Enabled)
+                _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
             CreateHiddenWindow();
             _hIcon = ExtractAppIcon();
             AddTrayIcon();
@@ -362,7 +382,7 @@ public class SystemTrayManager : MonoBehaviour
         _minimizedToTray = false;
 
         // 先显示窗口（SW_HIDE 后必须用 SW_SHOW 确保真正显示）
-        ShowWindow(_mainWindowHandle, SW_SHOW);
+        ShowWindow(_mainWindowHandle, DailyMotion.Enabled ? SW_SHOWNA : SW_SHOW);
 
         // ★ 恢复后重新应用 DWM 玻璃层透明 — SW_HIDE 会丢失 DWM 效果
         //    ApplyNow() 会重新设置 DWM 透明 + 移除边框 + 置顶
@@ -373,7 +393,7 @@ public class SystemTrayManager : MonoBehaviour
             _windowOverlay.ApplyNow();
         }
 
-        SetForegroundWindow(_mainWindowHandle);
+        if (!DailyMotion.Enabled) SetForegroundWindow(_mainWindowHandle);
         OnVisibilityChanged?.Invoke(true);
         Log("从托盘恢复");
     }
@@ -540,10 +560,11 @@ public class SystemTrayManager : MonoBehaviour
     /// <summary>
     /// 添加托盘图标
     /// </summary>
-    private void AddTrayIcon()
+    private void AddTrayIcon(bool restore = false)
     {
         if (_trayHwnd == IntPtr.Zero || _hIcon == IntPtr.Zero)
         {
+            if (DailyMotion.Enabled) throw new InvalidOperationException("Missing tray icon or window");
             LogError("添加托盘图标失败: 窗口句柄或图标为空");
             return;
         }
@@ -559,7 +580,9 @@ public class SystemTrayManager : MonoBehaviour
             szTip = trayTooltip
         };
 
-        bool ok = Shell_NotifyIcon(NIM_ADD, ref nid);
+        // Explorer can send the notification twice. Reuse the same HWND,
+        // icon and menu callback, including while the companion is hidden.
+        bool ok = (restore && Shell_NotifyIcon(NIM_MODIFY, ref nid)) || Shell_NotifyIcon(NIM_ADD, ref nid);
         if (!ok)
         {
             int err = Marshal.GetLastWin32Error();
@@ -602,6 +625,8 @@ public class SystemTrayManager : MonoBehaviour
         }
 
         _initialized = false;
+        _trayAttempts = 0;
+        _taskbarCreated = 0;
         Log("托盘图标已移除");
     }
 
@@ -614,6 +639,11 @@ public class SystemTrayManager : MonoBehaviour
     /// </summary>
     private IntPtr TrayWndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
+        if (msg != 0 && msg == _taskbarCreated)
+        {
+            ExecuteOnMainThread(() => { if (_initialized) { _trayAttempts=1; _trayRetryAt=0; } });
+            return IntPtr.Zero;
+        }
         if (msg == WM_TRAYICON)
         {
             uint mouseMsg = (uint)lParam;
@@ -657,6 +687,22 @@ public class SystemTrayManager : MonoBehaviour
             catch (Exception ex) { LogError($"执行待处理事件失败: {ex.Message}"); }
         }
 
+        if (_initialized && _trayAttempts>0 && Time.realtimeSinceStartup>=_trayRetryAt)
+        {
+            try { AddTrayIcon(true); _trayAttempts=0; }
+            catch (Exception)
+            {
+                // Keep the user's choice to stay hidden. A private trial
+                // without a control surface must not run invisibly forever.
+                _trayRetryAt=Time.realtimeSinceStartup+Mathf.Min(5,_trayAttempts++);
+                if (_trayAttempts>6)
+                {
+                    _trayAttempts=0;
+                    LogError("托盘恢复失败");
+                }
+            }
+        }
+
         // 处理右键菜单请求（必须在主线程调用 TrackPopupMenu）
         if (_showMenuRequested && _trayHwnd != IntPtr.Zero)
         {
@@ -686,14 +732,35 @@ public class SystemTrayManager : MonoBehaviour
 
         InsertMenu(hMenu, 1, MF_BYPOSITION | MF_SEPARATOR, 0, null);
 
-        InsertMenu(hMenu, 2, MF_BYPOSITION | MF_STRING |
-            (_autoStartEnabled ? MF_CHECKED : MF_UNCHECKED),
-            MENU_AUTOSTART, "开机自启 (A)");
+#if UNITY_EDITOR || FX_DAILY
+        if (DailyMotion.Enabled)
+        {
+            uint item = MF_BYPOSITION | MF_STRING | (LifeReminder.Active ? 0u : 1u);
+            InsertMenu(hMenu, 2, item, MENU_FOCUS, LifeReminder.Due ? "查看到期提醒" : "专注计时…");
+            InsertMenu(hMenu, 3, item | (LifeReminder.HideLight ? MF_UNCHECKED : MF_CHECKED), MENU_LIGHT, "星盘与纸蝶");
+            InsertMenu(hMenu, 4, item | (LifeReminder.StayNearby ? MF_UNCHECKED : MF_CHECKED), MENU_ROAM, "自由走动");
+            InsertMenu(hMenu, 5, item | (LifeReminder.CanObserveWindows ? MF_CHECKED : MF_UNCHECKED), MENU_WINDOWS, "留意窗口移动");
+            InsertMenu(hMenu, 6, MF_BYPOSITION | MF_SEPARATOR, 0, null);
+            uint current = MENU_DAILY + (uint)DailyMotion.Field;
+            uint choice = LifeReminder.HideLight ? item | 1u : item;
+            InsertMenu(hMenu, 7, item | (current == MENU_DAILY ? MF_CHECKED : 0u), MENU_DAILY, "自由日常");
+            InsertMenu(hMenu, 8, choice | (current == MENU_RISE ? MF_CHECKED : 0u), MENU_RISE, "观察流光 · 浮升");
+            InsertMenu(hMenu, 9, choice | (current == MENU_RIPPLE ? MF_CHECKED : 0u), MENU_RIPPLE, "观察流光 · 涟漪");
+            InsertMenu(hMenu, 10, choice | (current == MENU_DRIFT ? MF_CHECKED : 0u), MENU_DRIFT, "观察流光 · 漂游");
+            InsertMenu(hMenu, 11, MF_BYPOSITION | MF_SEPARATOR, 0, null);
+            InsertMenu(hMenu, 12, MF_BYPOSITION | MF_STRING | 0x0001, 0, "对话面板   F2");
+        }
+#endif
+        {
+            InsertMenu(hMenu, 2, MF_BYPOSITION | MF_STRING |
+                (_autoStartEnabled ? MF_CHECKED : MF_UNCHECKED),
+                MENU_AUTOSTART, "开机自启 (A)");
 
-        InsertMenu(hMenu, 3, MF_BYPOSITION | MF_SEPARATOR, 0, null);
-        InsertMenu(hMenu, 4, MF_BYPOSITION | MF_STRING, MENU_HELP, "使用帮助 (H)");
-        InsertMenu(hMenu, 5, MF_BYPOSITION | MF_SEPARATOR, 0, null);
-        InsertMenu(hMenu, 6, MF_BYPOSITION | MF_STRING, MENU_QUIT, "退出 (Q)");
+            InsertMenu(hMenu, 3, MF_BYPOSITION | MF_SEPARATOR, 0, null);
+            InsertMenu(hMenu, 4, MF_BYPOSITION | MF_STRING, MENU_HELP, "使用帮助 (H)");
+            InsertMenu(hMenu, 5, MF_BYPOSITION | MF_SEPARATOR, 0, null);
+            InsertMenu(hMenu, 6, MF_BYPOSITION | MF_STRING, MENU_QUIT, "退出 (Q)");
+        }
 
         var screenRenderer = GetComponent<Model3DRenderer>();
         if (screenRenderer != null)
@@ -719,6 +786,29 @@ public class SystemTrayManager : MonoBehaviour
             case MENU_SHOW:
                 ToggleVisibility();
                 break;
+#if UNITY_EDITOR || FX_DAILY
+            case MENU_FOCUS:
+                if (_minimizedToTray) RestoreFromTray();
+                LifeReminder.Tray("open");
+                break;
+            case MENU_DAILY:
+            case MENU_RISE:
+            case MENU_RIPPLE:
+            case MENU_DRIFT:
+                if (_minimizedToTray) RestoreFromTray();
+                DailyMotion.SelectField((int)(cmd - MENU_DAILY));
+                break;
+            case MENU_LIGHT:
+                DailyMotion.SelectField(0);
+                LifeReminder.Tray("light");
+                break;
+            case MENU_WINDOWS:
+                LifeReminder.Tray("windows");
+                break;
+            case MENU_ROAM:
+                LifeReminder.Tray("roam");
+                break;
+#endif
             case MENU_AUTOSTART:
                 SetAutoStart(!_autoStartEnabled);
                 break;

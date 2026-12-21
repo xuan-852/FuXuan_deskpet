@@ -255,11 +255,41 @@ public class WindowOverlay : MonoBehaviour
     private IntPtr _hwnd = IntPtr.Zero;
     public System.IntPtr WindowHandle => _hwnd;
     private bool _applied = false;
+    public bool RecoveringDisplay => _suspended && _rebuildPending;
     private bool _suspended = false;  // 睡眠挂起标记，阻止危险 Win32 调用
     private bool _rebuildPending = false; // 延迟重建已调度，防重复
     private int _origW;
     private int _origH;
     private WindowProcDelegate _windowProcDelegate;
+#if FX_DAILY && !UNITY_EDITOR
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW", ExactSpelling = true, SetLastError = true)]
+    private static extern IntPtr GetDailyWindowLong(IntPtr hwnd, int index);
+    private bool _dailyClosing;
+
+    private void OnApplicationQuit() => ReleaseDailyHook();
+    private void OnDestroy() => ReleaseDailyHook();
+
+    // The daily x86 player receives messages during native teardown,
+    // after managed delegates may no longer be callable. Restore the former
+    // procedure only while this instance is still the top subclass.
+    private void ReleaseDailyHook()
+    {
+        if (IntPtr.Size != 4 || !DailyMotion.Enabled) return;
+        _dailyClosing = true;
+        if (_windowProcDelegate == null || _hookedHwnd == IntPtr.Zero ||
+            _originalWndProc == IntPtr.Zero || !IsWindow(_hookedHwnd)) return;
+        var installed = Marshal.GetFunctionPointerForDelegate(_windowProcDelegate);
+        if (GetDailyWindowLong(_hookedHwnd, GWLP_WNDPROC) != installed) return;
+        if (SetWindowLongPtrCompat(_hookedHwnd, GWLP_WNDPROC, _originalWndProc) == IntPtr.Zero)
+        {
+            UnityEngine.Debug.LogWarning("[M19] Could not restore window procedure " + Marshal.GetLastWin32Error());
+            return;
+        }
+        _hookedHwnd = _originalWndProc = IntPtr.Zero;
+        _windowProcDelegate = null;
+        UnityEngine.Debug.Log("[M19] Restored window procedure.");
+    }
+#endif
     private IntPtr _originalWndProc = IntPtr.Zero;
     private IntPtr _hookedHwnd = IntPtr.Zero;
     private int _systemShutdownNotified;
@@ -298,7 +328,7 @@ public class WindowOverlay : MonoBehaviour
     /// </summary>
     private void Update()
     {
-        if (Application.isEditor || _suspended) return;
+        if (Application.isEditor || _suspended || SystemTrayManager.LifeHidden) return;
 
         float now = Time.unscaledTime;
         if (now < _nextTopMostRefreshRealtime) return;
@@ -469,6 +499,7 @@ public class WindowOverlay : MonoBehaviour
     /// </summary>
     public bool ApplyNow()
     {
+        if (SystemTrayManager.LifeHidden) return false;
         if (_hwnd == IntPtr.Zero)
         {
             LogError("ApplyNow: 窗口句柄为空");
@@ -545,6 +576,13 @@ public class WindowOverlay : MonoBehaviour
         // ---- 步骤3: 用 SetWindowPos 刷新窗口 ----
         int w = width > 0 ? width : screenW;
         int h = height > 0 ? height : screenH;
+#if FX_DAILY && !UNITY_EDITOR
+        // Windows can mark a screen-sized topmost host BUSY, even when
+        // every pixel is transparent. Only inset the disposable input host.
+        // The independent native character surface keeps its original scale.
+        bool inset = DailyMotion.Enabled && w == screenW && h == screenH && w > 4;
+        if (inset) w -= 3;
+#endif
 
         bool posResult = SetWindowPos(_hwnd, HWND_TOPMOST,
             screenX, screenY, w, h,
@@ -585,10 +623,21 @@ public class WindowOverlay : MonoBehaviour
             dragHandler.ResetClickState();
 
         // ★★★ 确保窗口能接收输入事件
-        ShowWindow(_hwnd, 5);
-        SetForegroundWindow(_hwnd);
-        SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, w, h,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+#if FX_DAILY && !UNITY_EDITOR
+        if (inset || DailyMotion.Enabled)
+        {
+            ShowWindow(_hwnd, 8); // SW_SHOWNA
+            SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, w, h,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | SWP_NOACTIVATE);
+        }
+        else
+#endif
+        {
+            ShowWindow(_hwnd, 5);
+            SetForegroundWindow(_hwnd);
+            SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, w, h,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+        }
 
         Log($"✅ 透明窗口已就绪: {w}x{h}, 句柄={_hwnd.ToInt64():X8}, 标题='{title}'");
         return true;
@@ -772,7 +821,7 @@ public class WindowOverlay : MonoBehaviour
     /// </summary>
     public void RefreshExternalWindowHole(bool enabled = true)
     {
-        if (_hwnd == IntPtr.Zero || !_applied || _suspended || !IsWindow(_hwnd)) return;
+        if (_hwnd == IntPtr.Zero || !_applied || _suspended || SystemTrayManager.LifeHidden || !IsWindow(_hwnd)) return;
 
         // 兼容旧版本运行时可能已经设置过的 region：进入/退出外置模式都清掉。
         if (_externalHoleApplied || !enabled)
@@ -988,6 +1037,9 @@ public class WindowOverlay : MonoBehaviour
     /// </summary>
     private void InstallHitTestHook()
     {
+#if FX_DAILY && !UNITY_EDITOR
+        if (_dailyClosing) return;
+#endif
         if (_hwnd == IntPtr.Zero || _hookedHwnd == _hwnd || !IsWindow(_hwnd)) return;
         _windowProcDelegate = WindowProc;
         IntPtr previous = SetWindowLongPtrCompat(_hwnd, GWLP_WNDPROC,

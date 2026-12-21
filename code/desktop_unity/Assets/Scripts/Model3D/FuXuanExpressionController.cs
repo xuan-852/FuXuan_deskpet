@@ -118,6 +118,7 @@ public class FuXuanExpressionController : MonoBehaviour
     // 外部 VMD 舞蹈原版面部 Morph 覆盖通道（零 SDEF 触碰）
     private readonly Dictionary<int, float> _externalMorphTargets = new Dictionary<int, float>();
     private float _externalMorphWeight;
+    private bool _allowNaturalBlink;
 
     private static readonly Dictionary<string, (string key, float weight)[]> BrowPresets =
         new Dictionary<string, (string key, float weight)[]>(StringComparer.OrdinalIgnoreCase)
@@ -439,8 +440,10 @@ public class FuXuanExpressionController : MonoBehaviour
         _syllableElapsed = 0f;
     }
 
-    public void SetExternalMorphFrame(string[] morphNames, float[] morphWeights, float weight)
+    public void SetExternalMorphFrame(string[] morphNames, float[] morphWeights, float weight,
+        bool allowNaturalBlink = false)
     {
+        _allowNaturalBlink = allowNaturalBlink;
         _externalMorphTargets.Clear();
         _externalMorphWeight = Mathf.Clamp01(weight);
         if (_externalMorphWeight <= 0.001f || morphNames == null || morphWeights == null)
@@ -570,6 +573,11 @@ public class FuXuanExpressionController : MonoBehaviour
                 if (shapeName == "口角上げ" && extVal < 1f)
                     extVal = 24f;
                 target = Mathf.Lerp(target, extVal, _externalMorphWeight);
+                // A daily expression may hold the eyes closed on purpose.
+                // Use the larger closure to keep spontaneous blinks independent
+                // of that intent, without competing with authored clip tracks.
+                if (_allowNaturalBlink && !suppressFullBlink && shapeName == "まばたき")
+                    target = Mathf.Max(target,blinkWeight);
             }
             else if (shapeName == "まばたき")
             {

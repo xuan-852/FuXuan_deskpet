@@ -66,12 +66,19 @@ public partial class Model3DRenderer
 
     public void RevokeScreenRegion()
     {
+#if UNITY_EDITOR || FX_DAILY
+        // Revocation also closes the lightweight desktop sampler for this session.
+        if (_m18 != null) _m17Sense?.Dispose();
+#endif
         BridgeRuntime.Instance?.Control("privacy_revoked");
         ClearScreenRegion();
     }
 
     private void ClearScreenRegion()
     {
+#if UNITY_EDITOR || FX_DAILY
+        CancelM18();
+#endif
         _screenInput?.ClearSelection();
         _screenChanges?.Revoke();
         _screenSpaceVersion++;
@@ -81,11 +88,15 @@ public partial class Model3DRenderer
 
     internal bool TryScreenRecall(string source)
     {
+        if (SystemTrayManager.LifeHidden) return false;
         if (_screenAttention == null || _pet == null || _pet.isDragging || _m0GrabProbe != null) return false;
         BridgeRuntime.Instance?.Control("recall");
         double now = Time.realtimeSinceStartupAsDouble;
         bool preempted = _screenAttention.Call(now, source);
         bool returningFromEdge = _stageSide != StageSide.Inside;
+#if UNITY_EDITOR || FX_DAILY
+        if (_m18 != null && M17Active) CancelM18();
+#endif
         bool dialogueStarted = BeginDialogueRecall(now, source, preempted, returningFromEdge);
         if (!preempted && !dialogueStarted && !returningFromEdge) return false;
         _desktopPerception?.RequestAssistant();
@@ -97,6 +108,9 @@ public partial class Model3DRenderer
 
     internal void ApplyBridgeInterruption(string reason)
     {
+#if UNITY_EDITOR || FX_DAILY
+        CancelM18();
+#endif
         InterruptDialogue(reason ?? "cross-client interruption");
         _screenAttention?.Cancel(Time.realtimeSinceStartupAsDouble, "cross-client interruption");
         _dialogueBubble?.Hide();
@@ -120,7 +134,10 @@ public partial class Model3DRenderer
             yaw, available);
 
         bool canObserve = available && !ScreenOwnsPose && !owned && !DialogueOwnsAttention;
-        if (owned || ScreenOwnsPose || DialogueOwnsAttention) _screenChanges.TryConsume(now, out _);
+#if UNITY_EDITOR || FX_DAILY
+        if (_m18 != null && DailyUserActive) canObserve = false;
+#endif
+        if (owned || ScreenOwnsPose || !canObserve) _screenChanges.TryConsume(now, out _);
         ScreenHotspot hit;
         bool ambient = TryConsumeAmbientHotspot(canObserve, now, out hit);
         if (ambient || (canObserve && _screenInput.MouseQuiet && _screenChanges.TryConsume(now, out hit)))
@@ -150,6 +167,9 @@ public partial class Model3DRenderer
         if (!ScreenOwnsPose || !available)
         {
             if (owned) _motion?.SetGaze(null, true);
+#if UNITY_EDITOR || FX_DAILY
+            if (_m18 != null && M17Active) PresentM18Gaze(available);
+#endif
             if (_screenFeet != null && _screenFeet.enabled) _screenFeet.enabled = false;
             return ordinaryYaw;
         }

@@ -1,4 +1,7 @@
-using FuXuanPet.Core.Autonomy;
+﻿using FuXuanPet.Core.Autonomy;
+#if UNITY_EDITOR || FX_DAILY
+using FuXuanPet.Core.M4;
+#endif
 using UnityEngine;
 
 /// <summary>
@@ -71,6 +74,28 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
     private HandAdjustment _leftHand, _rightHand;
     private float _handBlend, _divinerGate;
     private bool _hasOwnedExternalMorph;
+#if UNITY_EDITOR || FX_DAILY
+    private readonly AstralHand _astralLeft = new AstralHand(), _astralRight = new AstralHand();
+    private M18Plan _handPlan;
+    private Vector3 _handStar;
+    private bool _handVisible, _handLife;
+    private float _handDt;
+
+    internal void GuideHands(bool active, M18Plan plan, Vector3 starWorld, bool visible, float dt,
+        bool life = false)
+    {
+        _handDt = active ? Mathf.Min(dt, .1f) : 0;
+        _handPlan = active ? plan : default;
+        _handStar = starWorld;
+        _handVisible = active && visible;
+        _handLife = active && life;
+        if (!(active && dt > 0 && dt <= .12f))
+        {
+            _astralLeft.Reset();
+            _astralRight.Reset();
+        }
+    }
+#endif
 
     public LabanEffort CurrentEffort => _effort;
     public FingerSynergyId ActiveFingerSynergy => _targetSynergy;
@@ -249,6 +274,9 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
         float contact = SupportInfluence(surface, origin, palm.magnitude) * (1f - _grabGuardGate);
 
         float roll = SurfaceRoll(direction, inward, surface.SurfaceNormal) * contact;
+#if UNITY_EDITOR || FX_DAILY
+        float surfaceRoll = roll;
+#endif
         float lift = 0f;
         if (_divinerGate > .01f && frame.HasBone(HumanBodyBones.Hips) && frame.HasBone(HumanBodyBones.Chest))
         {
@@ -270,16 +298,47 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
             float nearChest = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2f, 5f, fromChest.magnitude / palm.magnitude));
             roll += SurfaceRoll(direction, inward, fromChest.normalized) * nearChest * _grabGuardGate * .55f;
         }
+#if UNITY_EDITOR || FX_DAILY
+        var astral = left ? _astralLeft : _astralRight;
+        var arm = left ? HumanBodyBones.LeftUpperArm : HumanBodyBones.RightUpperArm;
+        var forearm = left ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm;
+        bool guided = _handDt > 0 && _grabGuardGate < .01f && frame.HasBone(arm) && frame.HasBone(forearm);
+        if (guided)
+        {
+            astral.Observe(left, _handPlan, origin, Position(frame, arm), Position(frame, forearm),
+                palm, inward, _handStar, _handVisible, _handDt, _handLife);
+            // Keep M21's local plane authoritative during contact.
+            if (_handLife) roll = Mathf.Lerp(surfaceRoll, roll, astral.Engagement);
+            roll = Mathf.Lerp(roll, astral.Roll, (1f - contact) * astral.Engagement);
+        }
+        else astral.Reset();
+#endif
         adjustment.Roll = Mathf.Lerp(adjustment.Roll, roll, _handBlend);
         adjustment.Support = Mathf.Lerp(adjustment.Support, contact, _handBlend);
         frame.AddWorldRotation(wrist, direction, adjustment.Roll);
         inward = Quaternion.AngleAxis(adjustment.Roll, direction) * inward;
 
+#if UNITY_EDITOR || FX_DAILY
+        float free = guided ? 1f - contact : 0f;
+        if (free > 0f)
+        {
+            Vector3 flexAxis = Vector3.Cross(direction, inward).normalized;
+            frame.AddWorldRotation(wrist, flexAxis, free * astral.Bend);
+            direction = (Position(frame, proximal[1]) - origin).normalized;
+            knuckles = Position(frame, proximal[0]) - Position(frame, proximal[3]);
+            inward = Vector3.Cross(direction, knuckles).normalized * (left ? -1f : 1f);
+        }
+#endif
         float facing = Mathf.Clamp01(Vector3.Dot(inward, -surface.SurfaceNormal));
         float shapeLimit = _divinerGate * (1f - .22f * lift);
         for (int i = 0; i < proximal.Length; i++)
         {
             if (!frame.HasBone(proximal[i]) || !frame.HasBone(intermediate[i])) continue;
+#if UNITY_EDITOR || FX_DAILY
+            if (free > 0)
+                frame.AddWorldRotation(proximal[i], Vector3.Cross(direction, knuckles).normalized,
+                    free * astral.Fan(i));
+#endif
             Vector3 start = Position(frame, proximal[i]);
             Vector3 middle = Position(frame, intermediate[i]);
             bool hasDistal = frame.HasBone(distal[i]);
@@ -288,21 +347,61 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
             Vector3 hinge = Vector3.Cross(middle - start, inward).normalized;
             float openCurl = RelaxedFingerCurl(i, _effort) * (1f - .30f * lift);
             float curl = Mathf.Lerp(baseCurl[i], openCurl, shapeLimit) * _fingerGate;
+#if UNITY_EDITOR || FX_DAILY
+            if (guided)
+            {
+                float gesture = _handLife
+                    ? astral.FreeCurl(i, curl, openCurl * _fingerGate)
+                    : astral.Curl(i, curl);
+                curl = Mathf.Lerp(curl, gesture, free);
+            }
+#endif
             float clearance = Vector3.Dot(tip - surface.SurfacePoint, surface.SurfaceNormal);
             float safeCurl = ConformCurl(curl, clearance, Vector3.Distance(tip, start), contact * facing);
             adjustment.Curl[i] = Mathf.Lerp(adjustment.Curl[i], safeCurl - curl, _handBlend);
             curl = Mathf.Max(0f, curl + adjustment.Curl[i]);
-            frame.AddWorldRotation(proximal[i], hinge, curl * .72f);
-            frame.AddWorldRotation(intermediate[i], hinge, curl * .90f);
+            float knuckleCurl = curl * .72f, jointCurl = curl * .90f;
+#if UNITY_EDITOR || FX_DAILY
+            if (_handLife && free > 0f)
+            {
+                Vector3 first = (middle - start).normalized;
+                knuckleCurl = AstralHand.FreeJoint(knuckleCurl, Vector3.Dot(first, inward), free);
+                if (hasDistal)
+                {
+                    Vector3 second = (last - middle).normalized;
+                    jointCurl = AstralHand.FreeJoint(jointCurl, Vector3.Dot(Vector3.Cross(first, second), hinge), free);
+                }
+            }
+#endif
+            frame.AddWorldRotation(proximal[i], hinge, knuckleCurl);
+            frame.AddWorldRotation(intermediate[i], hinge, jointCurl);
             if (hasDistal) frame.AddWorldRotation(distal[i], hinge, curl * .25f);
         }
 
         var thumb = left ? HumanBodyBones.LeftThumbProximal : HumanBodyBones.RightThumbProximal;
         var thumbMiddle = left ? HumanBodyBones.LeftThumbIntermediate : HumanBodyBones.RightThumbIntermediate;
         if (!frame.HasBone(thumb) || !frame.HasBone(thumbMiddle)) return;
+#if UNITY_EDITOR || FX_DAILY
+        if (free > 0f)
+        {
+            Vector3 bone = Position(frame, thumbMiddle) - Position(frame, thumb);
+            Vector3 oppose = Vector3.Cross(bone, -knuckles).normalized;
+            frame.AddWorldRotation(thumb, oppose, astral.ThumbOpposition * free);
+            var end = left ? HumanBodyBones.LeftThumbDistal : HumanBodyBones.RightThumbDistal;
+            if (frame.HasBone(end))
+            {
+                Vector3 joint = Position(frame, thumbMiddle);
+                Vector3 jointAxis = Vector3.Cross(Position(frame, end) - joint, inward).normalized;
+                frame.AddWorldRotation(thumbMiddle, jointAxis, astral.ThumbFlexion * free);
+            }
+        }
+#endif
         Vector3 thumbAxis = Vector3.Cross(Position(frame, thumbMiddle) - Position(frame, thumb), inward).normalized;
         float thumbCurl = Mathf.Lerp(10f + 8f * _grabGuardGate, 4f, adjustment.Support);
         thumbCurl = Mathf.Lerp(thumbCurl, 2f + 2f * lift, _divinerGate);
+#if UNITY_EDITOR || FX_DAILY
+        if (_handLife) thumbCurl *= 1f - .60f * free;
+#endif
         frame.AddWorldRotation(thumb, thumbAxis, thumbCurl * _fingerGate);
     }
 

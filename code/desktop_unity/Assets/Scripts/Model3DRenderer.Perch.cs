@@ -15,8 +15,18 @@ public partial class Model3DRenderer
 
     private void UpdateCompanionAutonomy()
     {
+#if UNITY_EDITOR || FX_DAILY
+        if (_m18 != null && M17Active)
+        {
+            PresentM18Activity();
+            return;
+        }
+#endif
         bool review = _perchReview.HasValue;
         bool autonomous = !ChatManager.IsTestMode && !_v1ReviewHold && !_stageReview;
+#if UNITY_EDITOR || FX_DAILY
+        autonomous &= _m17 == null;
+#endif
         bool supported = (review || autonomous) && IsReady && _overlayOwnerActive && _motion != null && _brain != null &&
             _bodyPoseCommit != null && _pet.onGround && !_pet.isDragging && !_pet.isPaused &&
             _m0GrabProbe == null && _m0AttentionProbe == null && _m1LandingDemo == null && _m12Locomotion == null &&
@@ -192,6 +202,9 @@ public partial class Model3DRenderer
                 $"yaw={Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw):F2}");
             return true;
         }
+#if UNITY_EDITOR || FX_DAILY
+        if (command == "recall" && _m18 != null && M17Active) return TryScreenRecall("local shortcut");
+#endif
         if (command == "recall") return (_motion.MaintainsPosture || ScreenOwnsPose) && TryScreenRecall("local shortcut");
         if (command == "desktop-view" && _motion.MaintainsPosture)
         {

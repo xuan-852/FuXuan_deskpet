@@ -29,6 +29,9 @@ public class DragHandler : MonoBehaviour
     private static extern bool GetCursorPos(out POINT point);
 
     [DllImport("user32.dll")]
+    private static extern bool GetPhysicalCursorPos(out POINT point);
+
+    [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int key);
 
     private const int VK_LBUTTON = 0x01;
@@ -136,6 +139,7 @@ public class DragHandler : MonoBehaviour
             return;
         }
 #endif
+        if (SystemTrayManager.LifeHidden) return;
         // ★ 动态刷新 BallPanel / RightPanel 引用（可能在 Start 之后才被添加）
         if (_ballPanel == null)
         {
@@ -189,6 +193,20 @@ public class DragHandler : MonoBehaviour
             }
         }
 
+#if UNITY_EDITOR || FX_DAILY
+        // The small focus surface owns only its hit area. Never steal a drag.
+        if (LifeReminder.Active && !panelOpenNow && !HasPointerInteraction)
+        {
+            var at = GetMousePos();
+            if (LifeReminder.RoutePointer(at, IsPointInPet(at)))
+            {
+                _lastFramePanelOpen = true;
+                if (_window != null && _window.clickThrough) _window.SetClickThrough(false);
+                _mouseOverPet = false;
+                return;
+            }
+        }
+#endif
         // ========== 面板关闭检测：上一帧开着、本帧关了 → 强制重置穿透 ==========
         if (_lastFramePanelOpen && !panelOpenNow)
         {
@@ -719,6 +737,8 @@ public class DragHandler : MonoBehaviour
     {
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
         // The 3D overlay's crop and alpha buffer are presented in Win32 desktop pixels.
+        if (DailyMotion.Enabled && ActiveStageModel != null && GetPhysicalCursorPos(out POINT physical))
+            return new Vector2(physical.X, physical.Y);
         if (ActiveStageModel != null && GetCursorPos(out POINT cursor))
             return new Vector2(cursor.X, cursor.Y);
 #endif

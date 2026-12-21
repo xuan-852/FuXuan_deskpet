@@ -86,6 +86,8 @@ public class BuildScript
             locationPathName = buildPath,
             targetGroup = BuildTargetGroup.Standalone,
             target = BuildTarget.StandaloneWindows,
+            extraScriptingDefines = System.Environment.GetEnvironmentVariable("FU_XUAN_BUILD_DAILY") == "1"
+                ? new[] { "FX_DAILY" } : new string[0],
             options = BuildOptions.None
         };
 

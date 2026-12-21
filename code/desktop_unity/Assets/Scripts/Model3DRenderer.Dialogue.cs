@@ -114,7 +114,12 @@ public partial class Model3DRenderer
         anchor = default;
         if (!IsReady || !_overlayOwnerActive || _dialogueHead == null || _overlayCamera == null || _overlayDrawRect.width <= 1f)
             return false;
-        Vector3 crown = _overlayCamera.WorldToViewportPoint(_dialogueHead.position + Vector3.up * .135f);
+        float clearance = .135f;
+#if UNITY_EDITOR || FX_DAILY
+        if (_m21Fit != null && M17Active)
+            clearance = Mathf.Max(clearance, _m21Fit.CrownHeight);
+#endif
+        Vector3 crown = _overlayCamera.WorldToViewportPoint(_dialogueHead.position + Vector3.up * clearance);
         if (crown.z <= 0f) return false;
         anchor = new Vector2(
             _overlayDrawRect.x + crown.x * _overlayDrawRect.width,

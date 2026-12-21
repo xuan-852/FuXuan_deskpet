@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -39,6 +39,12 @@ namespace FuXuanPet.Core.M4
         internal float[] AuditNoise { get; private set; }
         internal float[] AuditPreviousDisplay { get; private set; }
         internal int AuditRevision => _jobRevision;
+        // Research-only observation. Never change acceptance or consume a job early.
+        internal int AuditStarts, AuditCompleted, AuditLate, AuditAccepted, AuditDiscarded;
+        internal double AuditLastMs;
+        internal float AuditMix => _blend;
+        internal float AuditArmMix => _blend * _idleArmWeight;
+        internal bool AuditHasFuture => _future != null;
         private float[] _auditInitialHistory;
         private float[][] _auditReplayNoise;
         private int _auditAcceptedBlocks;
@@ -188,6 +194,9 @@ namespace FuXuanPet.Core.M4
             if (_job != null && _job.IsCompleted)
             {
                 var result = _job.GetAwaiter().GetResult();
+                AuditCompleted++;
+                AuditLastMs = (result.Completed - _started) * 1000d / Stopwatch.Frequency;
+                if (_jobRevision != _revision) AuditLate++;
                 _job = null;
                 if (_jobRevision == _revision)
                 {
@@ -215,6 +224,7 @@ namespace FuXuanPet.Core.M4
                 _readyFeedback = null;
                 _frame = 0;
                 _presentedChunks++;
+                AuditAccepted++;
                 AuditChunk?.Invoke(_auditCondition, _future, _auditIntent);
                 if (_auditReplayNoise != null) _auditAcceptedBlocks++;
                 if (ChatManager.IsTestMode && _presentedChunks % 60 == 0)
@@ -374,6 +384,7 @@ namespace FuXuanPet.Core.M4
                 AuditPreviousDisplay = previousDisplay;
             }
             _jobRevision = _revision;
+            AuditStarts++;
             _started = Stopwatch.GetTimestamp();
             IntPtr model = _model;
             _job = Task.Run(() =>
@@ -467,6 +478,7 @@ namespace FuXuanPet.Core.M4
 
         private void Invalidate()
         {
+            if (_ready != null) AuditDiscarded++;
             _revision++;
             _future = null;
             _ready = null;

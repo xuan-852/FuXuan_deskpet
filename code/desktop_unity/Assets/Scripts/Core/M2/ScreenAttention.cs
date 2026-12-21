@@ -106,7 +106,8 @@ namespace FuXuanPet.Core.M2
             BeginReturn(now, cancelled);
         }
 
-        public void Tick(double now, float dt, Vector2 eyes, Vector2 head, float yaw, bool present = true)
+        public void Tick(double now, float dt, Vector2 eyes, Vector2 head, float yaw,
+            bool present = true, bool silentResponse = false)
         {
             float decay = Mathf.Exp(-_profile.fatigueDecayPerSecond * dt);
             for (int i = 0; i < _fatigue.Length; i++) _fatigue[i] *= decay;
@@ -131,7 +132,17 @@ namespace FuXuanPet.Core.M2
                 _faced = Log("Presentation", facing ? "user_facing" : "presentation_released", now,
                     facing ? "rendered body returned to front" : "body lease ended", _lastCommit, _controlEvent);
             }
-            if (_faced == null || (_responding && now - _returnAt < _profile.responseHoldSeconds)) return;
+            // A silent direct response can hand back to a body gesture as
+            // soon as the listener is looking forward. A natural stance may
+            // never cross the two-degree mark. This is not a body-facing receipt.
+            bool listening = silentResponse && _responding && present &&
+                _control.Current.Authority == ControlAuthority.UserDirectCall &&
+                now - _returnAt >= .32 && Mathf.Abs(yaw) <= 16f &&
+                head.sqrMagnitude < 92f && eyes.sqrMagnitude < 120f;
+            if (listening && _faced == null)
+                _faced = Log("Presentation", "listener_ready", now,
+                    "silent acknowledgement ready for gesture", _lastCommit, _controlEvent);
+            if (_faced == null || (_responding && !listening && now - _returnAt < _profile.responseHoldSeconds)) return;
             if (_responding && _control.TryRelease(_control.Current))
             {
                 _controlEvent = Log("Arbiter", "control_released", now, "UserDirectCall -> Recovering", _controlEvent, _faced);

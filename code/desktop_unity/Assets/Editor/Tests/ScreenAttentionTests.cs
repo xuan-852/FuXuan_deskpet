@@ -17,6 +17,33 @@ public sealed class ScreenAttentionTests
     public void DestroyProfile() => Object.DestroyImmediate(_profile);
 
     [Test]
+    public void OnlySilentCallsMayHandOffToAGestureFromNaturalStance()
+    {
+        var lines = new System.Collections.Generic.List<string>();
+        var attention = new ScreenAttention(_profile, lines.Add, 43);
+        var s = new ScreenChanges(_profile);
+        s.Authorize(_region, new Vector2Int(500,400));
+        s.TryBegin(out var ticket);
+        s.Submit(ticket,Frame(false),1);
+        s.Submit(ticket,Frame(true),1.5);
+        Assert.True(s.TryConsume(1.5,out var hit));
+        Assert.True(attention.Offer(hit,new StagePoint(Vector3.one,1),.8f,1.6,default,default,0));
+        Assert.True(attention.Call(1.65,"test"));
+        attention.Tick(1.85,.02f,default,default,9,true,true);
+        Assert.IsTrue(attention.Busy);
+        attention.Tick(2.05,.02f,default,default,9);
+        Assert.IsTrue(attention.Busy);
+        attention.Tick(2.1,.02f,default,default,64,true,true);
+        Assert.IsTrue(attention.Busy);
+        attention.Tick(2.15,.02f,new Vector2(16,8),default,9,true,true);
+        Assert.IsTrue(attention.Busy);
+        attention.Tick(2.2,.02f,default,default,9,true,true);
+        Assert.IsFalse(attention.Busy);
+        Assert.IsTrue(lines.Any(l=>l.Contains("listener_ready")));
+        Assert.IsFalse(lines.Any(l=>l.Contains("user_facing")));
+    }
+
+    [Test]
     public void RevocationDiscardsPendingHotspotAndInFlightFrameEvenAfterReauthorization()
     {
         var changes = new ScreenChanges(_profile);

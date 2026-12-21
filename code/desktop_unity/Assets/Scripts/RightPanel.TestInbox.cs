@@ -13,7 +13,8 @@ public partial class RightPanel
     /// </summary>
     private void CheckTestInbox()
     {
-        if (!ChatManager.IsTestMode && !ChatConfig.UseCloudBaseline && !ChatConfig.UseOllamaMode) return;
+        if (!ChatManager.IsTestMode && (DailyMotion.Enabled ||
+            (!ChatConfig.UseCloudBaseline && !ChatConfig.UseOllamaMode))) return;
         if (Time.time < _nextInboxCheck) return;
         _nextInboxCheck = Time.time + 0.25f;
 
@@ -154,6 +155,22 @@ public partial class RightPanel
         if (content.StartsWith("@@view:"))
         {
             string viewCmd = content.Substring("@@view:".Length).Trim();
+#if UNITY_EDITOR || FX_DAILY
+            if (ChatManager.IsTestMode && viewCmd.StartsWith("field:", StringComparison.Ordinal))
+            {
+                if (int.TryParse(viewCmd.Substring(6), out int choice) && (uint)choice <= 3u)
+                {
+                    DailyMotion.SelectField(choice);
+                    Debug.Log("[TestInbox] field selection " + choice);
+                }
+                return;
+            }
+            if (ChatManager.IsTestMode && viewCmd == "focus")
+            {
+                LifeReminder.Tray("open");
+                return;
+            }
+#endif
             HandleTestViewCommand(viewCmd);
             return;
         }
