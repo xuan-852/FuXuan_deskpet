@@ -6,11 +6,14 @@
 只看环境。想用 F9 对照角色时，请使用普通模式。
 .PARAMETER Study
 在手绘书阁中启用独立的无声互动。点击人物、案卷、灯或信匣。
+.PARAMETER Layout
+仅改变书阁初始摆放。exchange 交换两件物品，open 打开远处的匣盖。
 .PARAMETER Compare
 在同一窗口实时显示原版与三种美术方案。下排两格共用实体家具。
 #>
 [CmdletBinding()]
-param([switch]$EmptyRoom, [switch]$Compare, [switch]$Study)
+param([switch]$EmptyRoom, [switch]$Compare, [switch]$Study,
+    [ValidateSet('closed','open','exchange','exchange-open')][string]$Layout = 'open')
 
 $ErrorActionPreference = 'Stop'
 $entry = Join-Path $PSScriptRoot 'FuXuan.exe'
@@ -54,6 +57,7 @@ $settings = @{
     TMP = $profilePath
     FX_COURTYARD = '1'
     FX_COURTYARD_STUDY = [string][int]($Study.IsPresent -and !$Compare.IsPresent)
+    FX_STUDY_LAYOUT = if ($Study) { $Layout } else { [NullString]::Value }
     FX_COURTYARD_QUAD = [string][int]$Compare.IsPresent
     FX_COURTYARD_VACANT = [string][int]$EmptyRoom.IsPresent
     FX_R26_REVIEW = '1'
@@ -83,6 +87,6 @@ finally {
     }
 }
 Write-Host "独立预览账户 $profilePath"
-if ($Study -and !$Compare) { Write-Host '等角色动作就绪后，点击头部或胸前轻唤。点卷轴、灯或信匣改变物件。' }
+if ($Study -and !$Compare) { Write-Host '等角色动作就绪后，点击头部或胸前轻唤。点案面、灯或信匣改变物件。' }
 if ($Compare) { Write-Host '上排为原版与 A，下排为 B 和 C。点下排的灯、书案或信匣观察变化。' }
 Write-Host '左键试投光点。右键收回到桌面，F8 切换视角，F9 显隐角色，Shift + 右键退出预览。'

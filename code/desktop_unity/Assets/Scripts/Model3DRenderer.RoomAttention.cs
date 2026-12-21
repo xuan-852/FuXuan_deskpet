@@ -6,7 +6,7 @@ using UnityEngine;
 public partial class Model3DRenderer
 {
     long _roomCallEpoch=-1;
-    float _listeningBearing;
+    float _listeningBearing, _seenDetail;
     bool RoomListening => _court?.Study==true && _screenAttention.CurrentControl.Epoch==_roomCallEpoch &&
         _screenAttention.CurrentControl.Authority==ControlAuthority.UserDirectCall;
 
@@ -22,6 +22,7 @@ public partial class Model3DRenderer
         float yaw=Mathf.DeltaAngle(_frontFacingYaw,_smoothYaw);
         float effort=Mathf.Max(mind.Investment,_life.Focus);
         float load=Mathf.InverseLerp(.13f,.65f,Mathf.Max(_m18Left,_m18Right));
+        _court.Set.Release();
         mind.Interrupt(yaw,load,effort);
         _listeningBearing=mind.Carry.Yaw;
         _m17.Listen(_roomCallEpoch,_listeningBearing);
@@ -39,6 +40,7 @@ public partial class Model3DRenderer
         approach=0;
         var mind=_court?.Mind;
         if (mind==null) return;
+        _court.Set.Release();
         if (!_court.Study || s.Revoked || s.Away || _motion.HasPhysicalControl || _pet.isDragging)
         {
             mind.Clear();
@@ -47,21 +49,24 @@ public partial class Model3DRenderer
         bool attend=available && !_lifeQuiet && !_life.Responding && !_screenAttention.Busy &&
             !s.Sense.Call && !s.Sense.Flow && s.Sense.Strength<=.02f && !ViewingDesktop &&
             p.Look!=M18Focus.Viewer;
-        mind.Begin(.25f,attend,s.Drives.Curiosity);
+        mind.Begin(.25f,attend,s.Drives.Curiosity,mind.Target>=0 &&
+            _court.Set.Lift.Payload==mind.Target && mind.Finished);
         if (!attend || !(s.Height>0)) return;
         Vector2 actor=new Vector2(s.ActorX*Screen.width,s.ActorY*Screen.height);
         float height=s.Height*Screen.height;
         var set=_court.Set;
         if (mind.Target<0)
         {
-            if (M17Walking || _life.Active || _vigil.Active || _lifeWing.Flying || _repose.Active ||
+            if (set.Lift.Payload>=0 || M17Walking || _life.Active || _vigil.Active || _lifeWing.Flying || _repose.Active ||
                 p.Reach>0 || p.Step!=0 || _inquiry.Handling) return;
             bool motion=set.Motion(out var moving,out float weight);
             for (int i=0;i<set.Count;i++)
             {
+                if (!set.Visible(i)) continue;
                 var point=set.Anchor(i);
-                float range=Vector2.Distance(_court.World(point),actor)/height;
-                mind.Bid(i,point,range,motion && (moving-point).sqrMagnitude<.0025f ? weight:0);
+                float separation=Vector2.Distance(_court.World(point),actor)/height;
+                mind.Consider(i,point,separation,motion && (moving-point).sqrMagnitude<.0025f ? weight:0,
+                    set.Portable(i),s.Drives.Curiosity,s.Drives.Absorption,s.Drives.RestDrive);
             }
             if (mind.Choose()) Debug.Log($"[Room] bid t={_court.Clock:F2} id={mind.Target}");
         }
@@ -69,12 +74,17 @@ public partial class Model3DRenderer
         var control=_screenAttention.CurrentControl;
         bool fresh=!mind.Observed;
         float prior=mind.Expected;
-        if (mind.Observe(now,control.Epoch,set))
+        bool witnessed=mind.Observe(now,control.Epoch,set);
+        if (mind.Target<0) return;
+        if (witnessed)
         {
             if (fresh || Mathf.Abs(prior-mind.Expected)>.1f)
                 Debug.Log($"[Room] saw t={_court.Clock:F2} id={mind.Target} prior={prior:F2} now={mind.Expected:F2} delta={mind.Difference:F2} yaw={yaw:F1}");
         }
-        Vector2 at=_court.World(mind.Point);
+        var lift=set.Lift;
+        bool lifted=lift.Payload==mind.Target;
+        // Follow the real projected surface continuously. Do not sample its value here.
+        Vector2 at=_court.World(lifted ? set.Anchor(mind.Target) : mind.Point);
         Vector2 offset=(at-actor)/height;
         float bearing=Mathf.Atan2(-offset.x,.65f)*Mathf.Rad2Deg;
         float gap=Mathf.Abs(Mathf.DeltaAngle(yaw,bearing));
@@ -85,10 +95,18 @@ public partial class Model3DRenderer
         float social=mind.SocialBid*(1+s.Drives.SocialDrive);
         bool share=mind.PreferCompany(s.Drives.SocialDrive);
         facing=share ? Mathf.Clamp(yaw*.36f,-20,20) : Mathf.Clamp(bearing*.91f,-72,72);
+        if (lifted && !share) facing=null;
         float distance=Mathf.Abs(offset.x);
-        if (!share && mind.Observed && distance>1.12f && mind.Investment>.54f &&
+        bool study=mind.Investigating && !mind.Finished && mind.Observed;
+        if (fresh) _seenDetail=0;
+        if (witnessed && !lifted && study)
+            _seenDetail=set.FaceClarity(mind.Target,offset.magnitude);
+        float range=study ? mind.ComfortableRange(s.Drives.Curiosity,s.Drives.RestDrive) : 1.12f;
+        if (study && !share && !lifted && distance<range && Mathf.Abs(bearing)>53)
+            facing=Mathf.Sign(bearing)*50;
+        if (!share && !lifted && mind.Observed && distance>range && mind.Investment>.54f &&
             mind.Reconsider<.35f && !LifeReminder.StayNearby)
-            approach=Mathf.Sign(offset.x)*(distance-.78f);
+            approach=Mathf.Sign(offset.x)*(distance-Mathf.Max(.71f,range-.34f));
         if (share) _lifeSocial=Mathf.Max(_lifeSocial,Mathf.Clamp01(social));
         float intensity=mind.Interest*Mathf.InverseLerp(1.45f,.46f,offset.magnitude);
         float doubt=Mathf.Max(Mathf.Abs(mind.Difference),mind.Carry.Surprise);
@@ -96,8 +114,40 @@ public partial class Model3DRenderer
         // an outward reach. The same uncertainty contributes to self-support.
         float reserve=Mathf.Clamp01((doubt+.48f*mind.Reconsider)*mind.Investment);
         float reach=(.42f+.56f*intensity)*(1-.72f*doubt);
-        int side=offset.x>0 ? 1:-1;
-        bool offer=!share && mind.Observed && gap<32 && intensity>.08f && !M17Walking;
+        int side=lifted ? lift.Side : offset.x>0 ? 1:-1;
+        bool offer=study && !share && (lifted || _seenDetail<.55f && gap<26 && distance<=range) &&
+            mind.Investment>.6f && !M17Walking && mind.Reconsider<.35f;
+        float evidence=mind.Memory.Progress(mind.Target);
+        if (offer)
+        {
+            reach=.76f-.18f*evidence+.1f*s.Drives.Absorption;
+            set.Ask(mind.Target,side,reach,_court.Clock);
+        }
+        bool releasing=lifted && mind.Finished && !share;
+        if (releasing)
+        {
+            _lifeEase=Mathf.Max(_lifeEase,.88f);
+            reach=.24f+.37f*lift.Amount;
+            offer=lift.Amount>.16f;
+        }
+        if (!mind.Finished && witnessed && s.Stable && !share && !M17Walking)
+        {
+            float clarity=study ? (lifted ? lift.Stability : _seenDetail) :
+                Mathf.Clamp01(1.5f-offset.magnitude);
+            if (fresh || study && clarity>.5f)
+                Debug.Log($"[Detail] t={_court.Clock:F2} id={mind.Target} progress={evidence:F2} clarity={clarity:F2} move={lift.Amount:F2}");
+            mind.Examine(.25f,clarity,lifted,s.Drives.Absorption);
+            if (mind.Finished)
+            {
+                _lifeEase=Mathf.Max(.8f,_lifeEase);
+                Debug.Log($"[Detail] satisfied t={_court.Clock:F2} id={mind.Target} lifted={lifted} practice={mind.Practice:F2} distance={distance:F2}");
+            }
+        }
+        // An already legible face can be considered in place. The hand is
+        // self-directed, the point of regard remains on the visible surface.
+        bool consider=study && !lifted && !share && _seenDetail>.55f && evidence>.08f &&
+            s.Stable && !M17Walking && mind.Reconsider<.35f;
+        if (consider) reserve=.39f+.38f*Mathf.Sin(evidence*Mathf.PI);
         bool gather=!offer && reserve>.26f && s.Stable && !M17Walking;
         p=new M18Plan {
             Look=share ? M18Focus.Viewer : M18Focus.Horizon, X=at.x/Screen.width, Y=at.y/Screen.height,
@@ -105,13 +155,15 @@ public partial class Model3DRenderer
             Focus=offer ? M18Focus.Cue : gather ? M18Focus.Hand : M18Focus.None,
             Side=offer ? side : gather ? -side : 0,
             Reach=offer ? reach : gather ? .34f+.43f*reserve : 0,
-            Lift=gather ? .58f*reserve : Mathf.Clamp(.24f-offset.y*1.7f,-.75f,.83f),
+            Lift=gather ? .58f*reserve : releasing ? .36f*lift.Amount-.20f :
+                offer ? .31f-.38f*evidence : 0,
             Spread=gather ? -.64f*reserve : side*Mathf.Clamp((yaw-bearing)/65,-.7f,.7f),
-            Depth=gather ? .15f : .28f+.62f*intensity, Incline=.55f*intensity,
-            Bend=Mathf.Clamp01(.16f+.61f*doubt+.33f*reserve),
+            Depth=gather ? .15f : offer ? .69f-.24f*evidence : 0,
+            Incline=lifted ? .16f+.28f*Mathf.Sin(evidence*Mathf.PI) : .55f*intensity,
+            Bend=offer ? .14f+.31f*evidence : Mathf.Clamp01(.16f+.61f*doubt+.33f*reserve),
             Surprise=mind.Difference
         };
-        _lifeFocus=Mathf.Max(_lifeFocus,mind.Investment);
+        _lifeFocus=releasing ? .24f*lift.Amount : Mathf.Max(_lifeFocus,mind.Investment);
         _m18Alert=Mathf.Max(_m18Alert,doubt);
         _m18Concern=Mathf.Max(_m18Concern,mind.Reconsider*.68f);
     }

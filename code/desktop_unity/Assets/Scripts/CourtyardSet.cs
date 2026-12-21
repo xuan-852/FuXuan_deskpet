@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 /// The off-axis frustum places the stage origin on the shared foot line.</summary>
 public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
 {
-    readonly Mesh _stage, _light, _pool;
+    readonly Mesh _stage, _light, _pool, _aura;
     readonly Part _desk, _scroll, _lantern, _stand, _roof, _letter;
     readonly Material _paint;
     static readonly Vector3 Eye = new Vector3(0,4.35f,18);
@@ -90,10 +90,15 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
         _roof = new Part(b.Finish("Hinged lid",true));
         b.Letter();
         _letter = new Part(b.Finish("Sealed letter",true));
+        _toPost=Matrix4x4.TRS(_letter.Model.bounds.center, Quaternion.Euler(90,0,0), Vector3.one*.68f)
+            *Matrix4x4.Translate(-_scroll.Model.bounds.center);
+        _toDesk=_toPost.inverse;
         b.Halos();
         _light = b.Finish("Paper lantern glow");
         b.Pools();
         _pool = b.Finish("Reflected light");
+        b.Aura();
+        _aura = b.Finish("Lift shimmer");
     }
 
     static Matrix4x4 Tilt(Vector3 hinge,Vector3 axis,float angle)
@@ -107,7 +112,7 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
         return Mathf.SmoothStep(0,1,age/up)*(1-Mathf.SmoothStep(0,1,(age-hold)/(total-hold)));
     }
 
-    void Articulate(float now)
+    void Articulate(float now,bool withLift=true)
     {
         float t = Mathf.Max(0,now-_lampTime);
         _lantern.Pose = Tilt(new Vector3(-7.25f,1.52f,-1.20f),Vector3.forward,
@@ -128,6 +133,92 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
         float letter = Pulse(now-_postTime-.30f,.46f,.88f,1.34f);
         if (Persistent) letter = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.28f,1,_ajar));
         _letter.Pose = Matrix4x4.Translate(Vector3.up*(.63f*letter));
+        if (!Persistent) return;
+        if (_exchange)
+        {
+            var a=_scroll.Pose;
+            var b=_letter.Pose;
+            _scroll.Pose=b * _toPost;
+            _letter.Pose=a * _toDesk;
+        }
+        if (withLift && Lift.Payload>=0) PositionCargo();
+    }
+
+    // The mount supplies a frame, not an activity. Either mesh fits either mount.
+    readonly Matrix4x4 _toPost, _toDesk;
+    bool _exchange;
+    internal readonly FuXuanPet.Core.M4.StudyLift Lift = new FuXuanPet.Core.M4.StudyLift();
+    int _deskSlot=1, _boxSlot=2;
+    int _chosenSide;
+    float _advanceAt;
+    internal void ConfigureStudy(bool exchange,bool open)
+    {
+        Persistent=true;
+        _opened=open;
+        _ajar=_fromAjar=open ? 1 : 0;
+        _exchange=exchange;
+        _deskSlot=exchange ? 2 : 1;
+        _boxSlot=exchange ? 1 : 2;
+    }
+    Part Cargo(int slot) => slot==1 ? _scroll : _letter;
+    Vector3 Normal(int slot) => slot==1 ? Vector3.up : Vector3.forward;
+    internal bool Portable(int id) => id==_deskSlot || id==_boxSlot && _ajar>=.985f;
+    // A steeply foreshortened face offers less detail than an upright one.
+    // Called only with a current gaze receipt. The observed slot does not
+    // disclose its markings or lend its angle to another object.
+    internal float FaceClarity(int id,float distance)
+    {
+        if (!Portable(id)) return 0;
+        Part part=Cargo(id);
+        Vector3 at=part.Pose.MultiplyPoint3x4(part.Model.bounds.center);
+        float aspect=Vector3.Dot(part.Pose.MultiplyVector(Normal(id)).normalized,(Eye-at).normalized);
+        float projected=part.Model.bounds.size.x*part.Pose.lossyScale.x*(18f/(18-at.z));
+        float coverage=Mathf.InverseLerp(.26f,.68f,aspect)*Mathf.InverseLerp(.44f,.89f,projected);
+        return coverage*(1-Mathf.InverseLerp(.69f,1.19f,distance));
+    }
+    internal void Ask(int id,int side,float force,float time)
+    {
+        if (Lift.Payload>=0 && Lift.Payload!=id) return;
+        _requested=id;
+        _chosenSide=side;
+        Lift.Request(id,side,force,time);
+    }
+    internal void Advance(float t, Vector2 left,Vector2 right,Vector2 head,float leftArm,float rightArm,bool allowed)
+    {
+        float dt=t-_advanceAt;
+        _advanceAt=t;
+        if (!allowed) Lift.Release();
+        int id=Lift.Payload>=0 ? Lift.Payload : _requested;
+        if (id<0) return;
+        // Reset to the physical socket pose before integrating (not last frame's lifted pose).
+        Articulate(t,false);
+        Part part=Cargo(id);
+        Vector2 origin=Project(part.Pose.MultiplyPoint3x4(part.Model.bounds.center));
+        int side=Lift.Payload>=0 ? Lift.Side : _chosenSide;
+        Lift.Advance(t,dt,origin,side>0 ? left : right,head,side>0 ? leftArm : rightArm,
+            allowed && Portable(id));
+    }
+    int _requested=-1;
+    internal void Release()
+    {
+        Lift.Release();
+        _requested=-1;
+    }
+    void PositionCargo()
+    {
+        int id=Lift.Payload;
+        Part part=Cargo(id);
+        Vector2 uv=Lift.Position;
+        float a=Mathf.SmoothStep(0,1,Lift.Amount);
+        Vector3 center=part.Model.bounds.center;
+        var basePoint=part.Pose.MultiplyPoint3x4(center);
+        float depth=Mathf.Lerp(basePoint.z,.68f,a);
+        Vector3 point=Eye+new Vector3(16*uv.x-8,9*uv.y-5.826f,-18)*((18-depth)/18);
+        var face=Quaternion.FromToRotation(Normal(id),Vector3.forward);
+        var present=Quaternion.Euler(-11,-Lift.Side*(59+Lift.Turn),Lift.Roll)*face;
+        float size=Mathf.Lerp(part.Pose.lossyScale.x,1.11f/part.Model.bounds.size.x,a);
+        var rot=Quaternion.Slerp(part.Pose.rotation,present,a);
+        part.Pose=Matrix4x4.TRS(point,rot,Vector3.one*size)*Matrix4x4.Translate(-center);
     }
 
     public string Touch(Vector2 uv,float now)
@@ -137,9 +228,9 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
         Vector3 direction = new Vector3(uv.x*16-8,uv.y*9-5.826f,-18).normalized;
         float near = float.PositiveInfinity;
         string result = null;
-        if (_desk.Hit(direction,ref near) | _scroll.Hit(direction,ref near)) result="desk";
+        if (_desk.Hit(direction,ref near) | Cargo(_deskSlot).Hit(direction,ref near)) result="desk";
         if (_stand.Hit(direction,ref near) | _roof.Hit(direction,ref near) |
-            _letter.Hit(direction,ref near)) result="post";
+            Cargo(_boxSlot).Hit(direction,ref near)) result="post";
         if (_lantern.Hit(direction,ref near)) result="lamp";
         if (Persistent)
         {
@@ -186,7 +277,7 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
             Edge = Project(part.Pose.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents,end))),
             Light = radiance
         };
-        if (visible && dt>0 && dt<=.3f)
+        if (visible && !(Lift.Payload>=0 && part==Cargo(Lift.Payload)) && dt>0 && dt<=.3f)
         {
             Vector2 delta = next.Edge-old.Edge;
             delta.x *= 16f/9;
@@ -213,11 +304,11 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
         _weight=0;
         _target=default;
         Compare(_lantern,Vector3.up,fire,dt,ref _lampImage);
-        Compare(_scroll,Vector3.right,0,dt,ref _scrollImage);
+        Compare(Cargo(_deskSlot),Vector3.right,0,dt,ref _scrollImage);
         Compare(_roof,Vector3.forward,0,dt,ref _lidImage);
-        Bounds envelope = _letter.Model.bounds;
-        Compare(_letter,Vector3.up,0,dt,ref _letterImage,
-            _letter.Pose.MultiplyPoint3x4(envelope.center).y>2.46f);
+        var letter=Cargo(_boxSlot);
+        Compare(letter,Vector3.up,0,dt,ref _letterImage,
+            letter.Pose.MultiplyPoint3x4(letter.Model.bounds.center).y>2.46f);
         _sampleTime=time;
     }
 
@@ -230,10 +321,17 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
 
     // Positions and contrast come from the rendered props. The attention
     // controller can only sample the articulation it actually looked at.
-    public Vector2 Anchor(int slot) => slot == 0 ? _lampImage.Center :
-        slot == 1 ? _scrollImage.Center : _lidImage.Center;
-    public float Sample(int slot) => slot == 0 ? _lit : slot == 1 ? _rise : _ajar;
-    internal int Count => 3;
+    // The outside surface and its contents can never share an observation.
+    // Expose the insert only after the lid is clear. During travel its own
+    // transformed mesh stays visible until it actually returns.
+    const int Lid=3;
+    internal bool Visible(int slot) => slot==Lid ? _ajar<.985f :
+        slot!=_boxSlot || _ajar>=.985f || Lift.Payload==slot;
+    public Vector2 Anchor(int slot) => slot==0 ? _lampImage.Center :
+        slot==_deskSlot ? _scrollImage.Center : slot==Lid ? _lidImage.Center : _letterImage.Center;
+    public float Sample(int slot) => !Visible(slot) ? float.NaN :
+        slot==0 ? _lit : slot==_deskSlot ? _rise : _ajar;
+    internal int Count => 4;
 
     static readonly int Pose = Shader.PropertyToID("_Pose");
     bool _reported;
@@ -244,6 +342,15 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
         Graphics.DrawMeshNow(mesh,Matrix4x4.identity,0);
     }
     void DrawPart(Part item) => Render(item.Model,item.Pose,0);
+
+    static readonly int AuraPoint=Shader.PropertyToID("_AuraPoint");
+    static readonly int Field = Shader.PropertyToID("_Field");
+    void DrawCargo(int id)
+    {
+        if (Lift.Payload==id) _paint.SetFloat(Field,Lift.Intensity);
+        DrawPart(Cargo(id));
+        if (Lift.Payload==id) _paint.SetFloat(Field,0);
+    }
 
     public void Draw(float time,float wind,bool propsOnly=false)
     {
@@ -263,8 +370,17 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
             GL.LoadProjectionMatrix(_lens);
             if (propsOnly) Render(_pool,Matrix4x4.identity,2);
             else Render(_stage,Matrix4x4.identity,0);
-            DrawPart(_desk); DrawPart(_scroll); DrawPart(_lantern);
-            DrawPart(_stand); DrawPart(_roof); DrawPart(_letter);
+            DrawPart(_desk); DrawPart(_lantern);
+            DrawPart(_stand); DrawPart(_roof);
+            if (Lift.Payload>=0)
+            {
+                var part=Cargo(Lift.Payload);
+                var point=part.Pose.MultiplyPoint3x4(part.Model.bounds.center);
+                _paint.SetVector(AuraPoint,new Vector4(point.x,point.y,point.z,Lift.Intensity));
+                Render(_aura,Matrix4x4.Translate(point),3);
+            }
+            DrawCargo(1);
+            DrawCargo(2);
             Render(_light,Matrix4x4.identity,1);
             if (!propsOnly && !_reported)
             {
@@ -284,7 +400,7 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
     }
     public void Dispose()
     {
-        Free(_paint); Free(_stage); Free(_light); Free(_pool);
+        Free(_paint); Free(_stage); Free(_light); Free(_pool); Free(_aura);
         Free(_desk.Model); Free(_scroll.Model); Free(_lantern.Model);
         Free(_stand.Model); Free(_roof.Model); Free(_letter.Model);
     }
@@ -529,16 +645,57 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
         public void StandingLamp() => Lamp(-7.25f,1.52f,-1.20f,1);
         public void Scroll()
         {
-            // Open scroll with blue ink lines and bound silk edges.
-            Block(-6.18f,1.532f,-.84f,1.30f,.02f,.70f,Paper);
-            foreach(int side in Signs)
+            // Silk-mounted ephemeris. Ink is on the same mesh as its physical rollers.
+            const float x=-6.18f,z=-.84f;
+            var tea=new Color32(253,224,169,0);
+            var blue=new Color32(60,57,91,1);
+            var red=new Color32(175,64,77,0);
+            Block(x,1.532f,z,1.26f,.02f,.725f,tea);
+            void Stroke(float u,float v,float endU,float endV,float width,Color32 tone)
             {
-                float u=-6.18f+side*.595f;
-                Block(u,1.573f,-.84f,.108f,.099f,.72f,Paper);
-                Block(u,1.568f,-.84f,.059f,.059f,.87f,Bronze);
+                var a=new Vector3(x+u,1.548f,z+v);
+                var b=new Vector3(x+endU,1.548f,z+endV);
+                var n=Vector3.Cross(Y,b-a).normalized*(width*.5f);
+                Quad(a-n,b-n,b+n,a+n,tone);
             }
-            for (int j=0;j<7;j++)
-                Block(-6.58f+.116f*j,1.549f,-.83f,.033f,.011f,.3f+j%3*.069f,Lacquer);
+            foreach(int s in Signs)
+            {
+                float u=x+s*.61f;
+                Block(u,1.549f,z,.083f,.082f,.80f,blue);
+                Block(u,1.551f,z,.044f,.045f,.905f,Bronze);
+                foreach(int j in Signs)
+                {
+                    Block(u,1.55f,z+j*.376f,.092f,.09f,.048f,Gilt);
+                    Block(u,1.55f,z+j*.437f,.061f,.064f,.031f,Gilt);
+                }
+                Stroke(-.57f,s*.325f,.57f,s*.325f,.043f,red);
+                Stroke(-.54f,s*.275f,.54f,s*.275f,.009f,Bronze);
+                Stroke(.53f*s,-.31f,.53f*s,.31f,.017f,red);
+            }
+            // Linked stars, compass ring, seal and broken vertical strokes.
+            for (int j=0;j<32;j++)
+            {
+                float a=j*Mathf.PI/16, b=(j+1)*Mathf.PI/16;
+                Stroke(-.13f+.23f*Mathf.Cos(a),.23f*Mathf.Sin(a),
+                    -.13f+.23f*Mathf.Cos(b),.23f*Mathf.Sin(b),.012f,red);
+            }
+            var stars=new[]{new Vector2(-.38f,-.15f),new Vector2(-.26f,-.067f),
+                new Vector2(-.15f,-.12f),new Vector2(-.098f,-.02f),new Vector2(.037f,.018f),
+                new Vector2(.124f,.14f),new Vector2(-.018f,.185f)};
+            for (int i=0;i<stars.Length;i++)
+            {
+                var p=stars[i];
+                if(i>0) Stroke(stars[i-1].x,stars[i-1].y,p.x,p.y,.015f,blue);
+                Block(x+p.x,1.554f,z+p.y,.046f,.007f,.046f,i==3 ? red : blue);
+            }
+            for(int i=0;i<4;i++) for(int j=0;j<5-i%3;j++)
+            {
+                float u=.225f+.072f*i,v=-.198f+j*.093f;
+                Stroke(u,v,u+.006f,v+.06f,.013f,blue);
+                Stroke(u-.019f,v+.018f,u+.020f,v+.014f,.014f,blue);
+            }
+            Block(x-.436f,1.554f,z+.176f,.104f,.006f,.109f,red);
+            Block(x-.436f,1.56f,z+.176f,.045f,.005f,.053f,tea);
         }
 
         public void LetterStand()
@@ -614,9 +771,15 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
                 Block(6.41f+.201f*s,2.207f,-1.475f,.437f,.022f,.017f,Bronze,.429f*s);
                 Block(6.41f+.214f*s,2.005f,-1.475f,.385f,.015f,.018f,Bronze,-.521f*s);
             }
+            foreach (int s in Signs)
+            {
+                Block(6.41f,2.116f+s*.224f,-1.475f,.76f,.014f,.01f,Bronze);
+                Block(6.41f+s*.38f,2.116f,-1.475f,.011f,.448f,.01f,Bronze);
+            }
             Block(6.41f,2.116f,-1.46f,.132f,.132f,.026f,Rose,.7854f);
             Block(6.41f,2.116f,-1.443f,.065f,.065f,.023f,Gilt,.7854f);
         }
+        public void Aura() => Face(Vector3.zero,X*1.1f,Y*.86f,Jade);
         public void Pools() => Face(new Vector3(0,0,-.05f),Z*6.07f,X*13f,Floor);
         public void Halos()
         {

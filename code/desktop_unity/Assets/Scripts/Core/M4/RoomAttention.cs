@@ -14,6 +14,34 @@ namespace FuXuanPet.Core.M4
     // Selection never reads the live value. Only a pose receipt may do that.
     public sealed class RoomAttention
     {
+        public StudyMemory Memory { get; private set; }
+        public bool Finished => Memory!=null && Memory.Complete(Target);
+        public bool Investigating { get; private set; }
+        public void EnableStudy() => Memory=new StudyMemory(familiar.Length);
+        // A method can transfer. Knowledge of a particular surface cannot.
+        // Count an improvement only when an observed poor view was replaced by
+        // a steady view under the character's own control. A call is not a failure.
+        float practice, firstView = -1;
+        bool receipt;
+        public float Relief { get; private set; }
+        public float Practice => practice;
+        public float ComfortableRange(float curiosity,float restDrive) =>
+            1.06f + .16f*Mathf.Clamp01(curiosity) + practice*(1.24f-.18f*Mathf.Clamp01(restDrive));
+
+        public void Examine(float dt,float clarity,bool movingObject,float absorption)
+        {
+            if (!receipt || !Observed || Target<0 || Memory==null || Finished || Reconsider>=.35f ||
+                !(dt>0 && dt<=.35f && clarity>=0 && clarity<=1)) return;
+            receipt=false;
+            if (firstView<0 && !movingObject) firstView=clarity;
+            if (movingObject && firstView>=0 && clarity>.5f)
+            {
+                float gain=Mathf.Max(0,clarity-firstView);
+                practice=Mathf.MoveTowards(practice,gain,dt*.5f*gain);
+            }
+            if (clarity>.5f || movingObject) Memory.Study(Target,dt,clarity,absorption);
+            if (Finished) Relief=Investment;
+        }
         public int Target { get; private set; } = -1;
         public Vector2 Point { get; private set; }
         public float Investment { get; private set; }
@@ -48,6 +76,8 @@ namespace FuXuanPet.Core.M4
         {
             End();
             Carry.Clear();
+            Memory?.Clear();
+            practice=Relief=0;
             rest = need = recentCompany = 0;
             System.Array.Clear(familiar,0,familiar.Length);
         }
@@ -66,7 +96,13 @@ namespace FuXuanPet.Core.M4
 
         void End()
         {
-            if (Target>=0) familiar[Target] = 1;
+            if (Target>=0)
+            {
+                familiar[Target] = 1;
+                Memory?.Leave(Target);
+            }
+            Investigating=false;
+            firstView=-1;
             rest = Mathf.Lerp(1.5f,5f,1-Mathf.Abs(Difference));
             confidence=1;
             corroboration=0;
@@ -77,8 +113,12 @@ namespace FuXuanPet.Core.M4
             epoch = -1;
         }
 
-        public void Begin(float dt, bool available, float curiosity)
+        public void Begin(float dt, bool available, float curiosity,bool returning=false)
         {
+            receipt=false;
+            Relief*=Mathf.Exp(-dt/6);
+            Memory?.Tick(dt);
+            practice*=Mathf.Exp(-dt/48f);
             best = .56f;
             recentCompany*=Mathf.Exp(-dt*.105f);
             candidate = -1;
@@ -102,7 +142,9 @@ namespace FuXuanPet.Core.M4
                 scrutiny += dt*(.62f+.38f*(1-Expected)+.87f*Reconsider);
                 Investment = Mathf.MoveTowards(Investment,1,dt*.55f);
             }
-            if (patience<=0 || scrutiny>4.8f+Expected*1.4f) End();
+            bool satisfied=Observed && Finished && !returning;
+            bool exhausted=(!Investigating || Reconsider>.35f) && scrutiny>4.8f+Expected*1.4f;
+            if (patience<=0 || satisfied || exhausted) End();
         }
 
         public void Bid(int id, Vector2 point, float distance, float motion)
@@ -117,6 +159,23 @@ namespace FuXuanPet.Core.M4
             }
         }
 
+        bool proposedDetail;
+        // Evaluate information gained through a different vantage, independent of prop type.
+        public void Consider(int id,Vector2 point,float distance,float motion,bool portable,
+            float curiosity,float absorption,float restDrive)
+        {
+            if (Target>=0 || id<0 || id>=familiar.Length || rest>0 && motion<.5f) return;
+            float want=Memory.Want(id,curiosity,absorption,restDrive);
+            float effort=1+.44f*distance;
+            float value=(.12f+.84f*need)*want/effort + motion*.91f
+                + (portable ? .58f*want : -.03f) - familiar[id]*.41f;
+            if (value<=best) return;
+            best=value;
+            candidate=id;
+            proposedDetail=portable;
+            candidatePoint=point;
+        }
+
         public bool Choose()
         {
             if (Target<0 && candidate>=0)
@@ -125,7 +184,8 @@ namespace FuXuanPet.Core.M4
                 Point=candidatePoint;
                 Investment=Mathf.Clamp(best*.65f,.28f,.85f);
                 confidence=1;
-                patience=13;
+                Investigating=Memory!=null && proposedDetail;
+                patience=Investigating ? 23 : 13;
             }
             return Target>=0;
         }
@@ -143,20 +203,23 @@ namespace FuXuanPet.Core.M4
             if (Target<0 || epoch!=control || !gaze.TryConsume(now)) return false;
             gaze=default;
             float value=surface.Sample(Target);
+            if (!(value>=0 && value<=1)) { End(); rest=0; return false; }
             Vector2 position=surface.Anchor(Target);
             float delta=known ? value-Expected : 0;
             if (Mathf.Abs(delta)>.10f)
             {
                 Difference=Mathf.Clamp(Difference+delta,-1,1);
+                firstView=-1;
                 Investment*=1-.75f*Mathf.Abs(delta);
                 confidence*=1-Mathf.Abs(delta);
                 scrutiny*=.74f;
                 corroboration=0;
             }
             else corroboration=Mathf.Min(1,corroboration+.25f);
+            Memory?.Discover(Target,value);
             Point=position;
             Expected=Mathf.Clamp01(value);
-            known=Observed=true;
+            receipt=known=Observed=true;
             return true;
         }
     }

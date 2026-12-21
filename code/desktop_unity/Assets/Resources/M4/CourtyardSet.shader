@@ -11,6 +11,7 @@ Shader "Hidden/FuXuan/CourtyardSet"
         float4x4 _Pose;
         float4 _Air;
         float _Fire;
+        float _Field;
         float3 _Lantern;
 
         struct Vertex
@@ -226,6 +227,11 @@ Shader "Hidden/FuXuan/CourtyardSet"
                 c += _Air.w*wash(p.xy-float2(6.41,1.823),float2(.249,.18))*amber*.65;
                 c += float3(.081,.045,.025)*wash(p.xy-float2(-6.61,1.35),float2(2.1,.84));
                 c *= 1-.18*smoothstep(.16,.57,dot(c,float3(.36,.55,.09)))*step(mat,2.50);
+                // Light raised by the field on the actual moving surface.
+                float rim = pow(saturate(1-abs(dot(n,toward))),2);
+                float bandlight = .5+.5*cos(7*p.y-3*_Air.x+2*p.x);
+                c += _Field*(float3(.198,.139,.17)*swatch + float3(.52,.27,.57)*rim
+                    + float3(.074,.025,.071)*bandlight);
                 return half4(display(c),1);
             }
             ENDCG
@@ -284,6 +290,36 @@ Shader "Hidden/FuXuan/CourtyardSet"
                 c *= 1-.78*saturate(shade);
                 c += moon*.032*shade;
                 return half4(display(c),min(.89,shade));
+            }
+            ENDCG
+        }
+        Pass
+        {
+            Name "Suspension"
+            ZTest Always
+            ZWrite Off
+            Blend One One
+            ColorMask RGB
+            Cull Off
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment fieldLight
+            #pragma target 3.0
+            float4 _AuraPoint;
+            half4 fieldLight(Pixel i) : SV_Target
+            {
+                float2 p=i.p.xy-_AuraPoint.xy;
+                float2 local=(p+float2(0,.322))*float2(1,3.7);
+                float r=length(local);
+                float phi=atan2(local.y,local.x+.0001);
+                float beads=pow(max(0,cos(6*phi+_Air.x*1.32)),12);
+                float ripples=1-smoothstep(.006,.032,abs(r-.513));
+                float inside=1-smoothstep(.002,.021,abs(r-.441));
+                float glint=(1-smoothstep(.01,.078,abs(r-.51)))*beads;
+                float haze=exp2(-dot(p,p)*4.7);
+                float3 c=float3(.146,.076,.21)*haze+
+                    float3(1,.49,.77)*(.23*ripples+.20*inside+.82*glint);
+                return half4(display(c*_AuraPoint.w),0);
             }
             ENDCG
         }

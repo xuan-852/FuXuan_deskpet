@@ -360,6 +360,11 @@ public partial class Model3DRenderer
         var head = _animator.GetBoneTransform(H.Head);
         if (head == null) { ResetM22Attention(); return; }
         Vector2 target = new Vector2(_m18Plan.X * Screen.width, _m18Plan.Y * Screen.height);
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (_court?.Study==true && _m18Plan.Motive=="inspect" && _court.Mind.Target>=0 &&
+            _court.Set.Lift.Payload==_court.Mind.Target)
+            target=_court.World(_court.Set.Anchor(_court.Mind.Target));
+#endif
         bool hand = _m18Plan.Look == M18Focus.Hand;
         float yaw = Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw);
         Vector3 toward;

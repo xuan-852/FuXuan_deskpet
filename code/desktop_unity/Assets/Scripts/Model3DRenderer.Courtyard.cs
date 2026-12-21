@@ -130,8 +130,10 @@ public partial class Model3DRenderer
                     _grid=new CourtyardComparison();
                     if (_study)
                     {
-                        Set.Persistent=true;
+                        string layout=Environment.GetEnvironmentVariable("FX_STUDY_LAYOUT") ?? "";
+                        Set.ConfigureStudy(layout.Contains("exchange"), layout.Contains("open"));
                         Mind=new RoomAttention(Set.Count);
+                        Mind.EnableStudy();
                     }
                 }
                 catch { Dispose(); throw; }
@@ -153,6 +155,7 @@ public partial class Model3DRenderer
         {
             if (Open==active) return;
             Mind?.Clear();
+            if (_study) { Set.Release(); Set.Lift.Reset(); }
             Open = active;
             _looking = false;
             _pulse = -100;
@@ -277,6 +280,13 @@ public partial class Model3DRenderer
                     _origin = _grid==null || _study ? point : new Vector2(Mathf.Repeat(2*point.x,1),Mathf.Repeat(2*point.y,1));
                     _pulse = _time;
                 }
+            }
+            if (_study)
+            {
+                bool clear=Study && Mind.Target>=0 && !owner._pet.isDragging && !owner.DailyUserActive &&
+                    owner._screenAttention.CurrentControl.Authority==FuXuanPet.Core.M0.ControlAuthority.Autonomous;
+                Set.Advance(_time,Foot(HumanBodyBones.LeftHand),Foot(HumanBodyBones.RightHand),
+                    Foot(HumanBodyBones.Head),owner._m18Left,owner._m18Right,clear);
             }
             float age = _time - _pulse;
             float u = Mathf.SmoothStep(0,1,age/2.4f);

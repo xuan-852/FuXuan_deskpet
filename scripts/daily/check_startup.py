@@ -45,7 +45,7 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False,
         raise ValueError("Study requires an isolated, single room")
     root = LOOKS_ROOT if quad else COURTYARD_ROOT if courtyard else ROOT
     if study:
-        root = Path(r"E:\FuXuanLab\scratch\20261222-intent-r33")
+        root = Path(r"E:\FuXuanLab\scratch\20261222-purpose-r34")
     if account.parent != root or not (root / "MANIFEST.json").is_file():
         raise ValueError(f"Expected a direct isolated account under {root}")
     if not (10 <= seconds <= 60 and 0 < seed <= 2147483647) or (not courtyard and seconds != 10):
