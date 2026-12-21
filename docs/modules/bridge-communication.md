@@ -5,6 +5,12 @@
 > **开发历史迭代**: run#7 修复并发响应错位（请求串行锁）；8/5 认证失败（GATEWAY_TOKEN 自动轮换读取）；8/7 BOM 导致 JSON.parse 失败（strip BOM）；任务不可重试错误分类（烧 token 元凶修复）；2026-08-12 Phase A 新增 `/generate_office` 端点（Python 办公生成器链路）；2026-08-12 Phase B 任务可视化：实时事件订阅（tool/item/approval）→ steps 收集去重 + `GET /task/{id}` 返回 `steps`/`pendingApproval` + `POST /task/{id}/approve` 审批回执；2026-08-12 Phase C 并行化（per-session 锁）+ exec 审批打通（`exec.approval.resolve`）。
 > **编写注意事项**: ①新端点必须鉴权（x-bridge-token）+ 放 404 前 + 更新 404 文案；②返回统一 `{success:bool,...}` 或 `{success:false,error:"..."}`；③PM2 进程勿手动 kill/start，改桥接后 `pm2 restart openclaw-bridge --update-env`；④PS 5.1 写 JSON 带 BOM，Python 读文件用 `utf-8-sig`；⑤JS 2 空格缩进，请求体必须 `Buffer.concat` 收集（body += chunk 会截断中文）；⑥密钥不入库，日志禁含 Token。
 
+## 本机日用桥接启动（2026-12-21）
+
+仓库根目录沿用 CommonJS。Unity 子目录的 `package.json` 单独声明 ES 模块，供 `openclaw_bridge.js` 使用 `import.meta.url`。删除该声明会导致本机 Node 在连接网关前直接报语法错误。用 `node --check code/desktop_unity/openclaw_bridge.js` 复核。切换本机日用数据目录时先创建该账户的可写目录，确保 PM2 应用与日用 Player 指向同一目录。只更新 `openclaw-bridge` 的环境并定向重启，不改其他应用。
+
+本机实测健康接口的 connected 和 openclaw_ready 均为真，已鉴权的 GET /v1/session 返回 200。网关就绪不能代替 Unity 心跳或本地模型实际回答的验证。不把鉴权值、用户会话或环境转储写入说明。
+
 ---
 
 ## 一、文档作用
