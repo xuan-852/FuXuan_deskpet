@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src file:; base-uri 'none'; form-action 'none'">
+<title>月下书阁 · 同屏评审</title>
+<style>
+:root{color-scheme:dark;background:#101320;color:#f1eefb;font-family:system-ui,"Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:clamp(16px,3.5vw,60px);max-width:2100px}
+header,nav,footer,.tools,.legend{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding-bottom:22px;border-bottom:1px solid #333648}
+h1{font:normal clamp(22px,2.3vw,38px)/1.2 "STZhongsong","Songti SC",serif;letter-spacing:.15em;margin:4px 0 0}
+small,output{color:#b9b7ca;font-size:13px;font-variant-numeric:tabular-nums}
+.eyebrow{font-size:10px;letter-spacing:.24em;color:#edc997}
+nav{justify-content:flex-start;padding:20px 0;gap:8px}
+button{border:1px solid #393c50;color:#d8d7ee;background:#1a1d2e;padding:9px 16px;border-radius:6px;font:inherit;font-size:14px;cursor:pointer}
+button:hover,button:focus-visible{border-color:#e9daff}
+[aria-pressed=true]{background:#dfd4f6;color:#28223b}
+.legend{display:grid;grid-template-columns:1fr 1fr;color:#b7b6cc;text-align:center;font-size:12px;letter-spacing:.16em;margin:0 0 8px}
+#screen{position:relative;overflow:hidden;background:#080b16;aspect-ratio:32/9;outline:1px solid #3c3e52;border-radius:8px}
+video,canvas{display:block;width:100%;height:100%;object-fit:contain}
+canvas{display:none;cursor:pointer}
+#screen.close{aspect-ratio:8/3}
+#screen.single{aspect-ratio:16/9;max-height:66vh}
+#screen.single::after,.legend[hidden]{display:none}
+.close video{position:absolute;visibility:hidden}
+.close canvas{display:block}
+#seek{width:100%;accent-color:#dbbdf2;margin:15px 0 0}
+button{touch-action:manipulation}
+#screen::after{content:"";position:absolute;left:50%;inset-block:0;width:1px;background:#d3d0ed55;pointer-events:none}
+footer{margin:14px 0 22px}
+p{font-size:14px;line-height:1.8;color:#c1bfd0}
+details{border-top:1px solid #34364d;margin-top:22px;padding:18px 0}
+summary{cursor:pointer;font-size:14px;color:#dac7a9}
+#message{color:#ffb6ab}
+@media(max-width:620px){nav button{font-size:12px;padding:8px}footer button{font-size:12px;padding:7px}#screen{border-radius:3px}}
+</style>
+<header><div><div class="eyebrow">FX JOURNEY　／　R33</div><h1>月下书阁</h1></div><small>同屏对照与无声长镜头　·　30 fps</small></header>
+<nav aria-label="选择一组实机对照"></nav>
+<div class="legend"><span>左　A</span><span>右　B</span></div>
+<div id="screen"><video playsinline muted controls preload="auto"></video><canvas width="1280" height="480" aria-label="案前局部同屏"></canvas></div>
+<input type="range" min="0" max="18" step="0.03333333333" value="0" id="seek" hidden aria-label="时间位置">
+<p id="message" hidden></p>
+<footer><div class="tools"><button id="play">播放</button><button id="zoom" aria-pressed="false">案前放大</button><button id="again">从头播放</button><button id="prev">上一帧</button><button id="next">下一帧</button><button id="half" aria-pressed="false">半速</button></div><output>0.00 s</output></footer>
+<p>先看一遍，再试着在她转头时暂停。你觉得她接下来想做什么？</p>
+<details><summary>看完再展开　·　每组做了什么</summary><p id="notes"></p>
+<p>录制从角色首个就绪姿态开始，按提交时间保留整段。同屏时两侧为独立运行，起点对齐，未做补间、变速或表演拼接。画面只取桌宠窗口。输入来自私有 Windows 桌面内定向投递的窗口消息或隔离指令，拍摄期间没有移动桌面鼠标。半速仅影响此页回看。</p></details>
+<script>
+const groups=[
+ ['01　同一声招呼','Return','两边第 6 秒都点了她。右边第 7 秒改变案上的卷轴。留意她转回去之前和之后的差别。'],
+ ['02　另一个变化','Elsewhere','两边第 6 秒点她。第 7 秒左边动灯，右边动卷轴。两样东西挨得很近。'],
+ ['03　早一点，晚一点','Timing','左边约第 1 秒点她，右边约第 6 秒。两边随后都没有追加操作。'],
+ ['04　跨版本','Generations','左为 R32 四格的 B 原画面，右为 R33 独立书阁。两边约第 2 秒动灯、第 6 秒发出同样的隔离唤回指令、第 7 秒动信匣。此组美术与物件响应也有调整。'],
+ ['05　另一侧','Far','独立长镜头。换用另一个随机种子，约第 1 秒点右侧信匣，之后不再操作。'],
+ ['06　无人打扰','Alone','独立长镜头。全程没有输入。观察她如何分配时间，是否有重复及长时间的停顿。']
+];
+const $=v=>document.querySelector(v), video=$('video');
+const buttons=groups.map(([title],index)=>{
+ const b=document.createElement('button');b.textContent=title;
+ b.onclick=()=>pick(index);$('nav').appendChild(b);return b;
+});
+function pick(i){
+ video.pause();$('details').open=false;$('#message').hidden=true;
+ const single=i>=4;
+ if(single&&!seek.hidden)$('#zoom').click();
+ $('.legend').hidden=single;$('#zoom').hidden=single;
+ $('#screen').classList.toggle('single',single);
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ buttons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+ video.src='20261222-FX-R33-'+groups[i][1]+'.mp4';
+ $('#notes').textContent=groups[i][2];video.defaultPlaybackRate=video.playbackRate=1;$('#half').setAttribute('aria-pressed','false');
+}
+video.onerror=()=>{$('#message').hidden=false;$('#message').textContent='请将评审页与六段同名录像放在同一目录。'};
+const canvas=$('canvas'),ctx=canvas.getContext('2d'),seek=$('#seek');
+function draw(){
+ if(seek.hidden||video.readyState<2)return;
+ for(let i=0;i<2;i++)ctx.drawImage(video,1280*i,198,640,480,640*i,0,640,480);
+}
+function render(){if(!video.paused&&!seek.hidden){draw();requestAnimationFrame(render)}}
+video.onplay=()=>{$('#play').textContent='暂停';render()};
+video.onpause=()=>{$('#play').textContent='播放';draw()};
+video.onseeked=video.onloadeddata=draw;
+video.onloadedmetadata=()=>{seek.max=video.duration};
+seek.oninput=()=>video.currentTime=Number(seek.value);
+$('#zoom').onclick=()=>{
+ const close=$('#screen').classList.toggle('close');seek.hidden=!close;
+ $('#zoom').setAttribute('aria-pressed',String(close));
+ $('#zoom').textContent=close?'全景':'案前放大';draw();render();
+};
+$('#play').onclick=canvas.onclick=()=>video.paused?video.play():video.pause();
+video.ontimeupdate=()=>{$('output').textContent=video.currentTime.toFixed(2)+' s';seek.value=video.currentTime};
+$('#again').onclick=()=>{video.currentTime=0;video.play()};
+function step(n){video.pause();video.currentTime=Math.max(0,(Math.round(video.currentTime*30)+n)/30)}
+$('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);
+$('#half').onclick=()=>{video.defaultPlaybackRate=video.playbackRate=video.playbackRate===1 ? .5 : 1;$('#half').setAttribute('aria-pressed',video.playbackRate===.5)};
+pick(0);
+</script>
+</html>

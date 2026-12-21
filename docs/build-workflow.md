@@ -32,6 +32,12 @@
 
 日用完整构建自动调用 `frontend/launch_app.ps1 -StageOnly`，校验四个文件并放进 Player 旁的 `Chat` 新目录。目标已经存在或宿主缺失会使构建失败。前端 HTML、样式与脚本仍由本机 Bridge 提供。动作运行时另用 `scripts/daily/InstallMotion.ps1 -Source <已验收的运行包> -Destination <输出目录>\Motion` 逐项校验部署。两项均需检查，单独的 Player 不能证明已装好日用体验。
 
+### R33 书阁中的打断与重新观察
+
+独立日用构建沿用 R31 的隔离与 Motion 校验。将 `scripts/daily/CourtyardStudy.cmd` 和 `OpenCourtyard.ps1` 放到 `FuXuan.exe` 旁。完整解压本机专用的 `20261222-FX-R33-Study.zip`，双击 **CourtyardStudy.cmd**，等待约半分钟让动作进入就绪状态。不要单独运行 EXE。点人物头胸区域是无声呼唤，点灯、案卷和信匣会改变对应部件。只在 `FX_COURTYARD_STUDY=1` 且通过隔离书阁门禁时启用。F8、F9、退出方式和分发边界沿用 R31。
+
+录制使用 `python -B scripts/daily/room_review.py <构建绝对路径> <新账户绝对路径> --seconds 18 --seed 2831 --event 6,.295,.54 --event 7,.137,.705`。隔离根固定为带清单的 `E:\FuXuanLab\scratch\20261222-intent-r33`。每次用未创建的直接子路径，后续轮次需同步更新 `check_startup.py` 内 study 的根路径。仅在校验过的隔离桌面子进程窗口投递 WM_LBUTTONUP，参数为从首次采样开始的秒数与左上原点的归一化坐标。`--event 6,recall` 经终端隔离指令唤回。省略全部事件可录无输入长镜头。录制只采桌宠图层。每分钟原始数据约 9 GiB。对照用 `python -B scripts/daily/room_compare.py 左片.mp4 右片.mp4 输出.mp4`，左片来自 R32 四格时加 `--left-quad`。参见[实机证据与局限](evidence/desktop-attention.md)。
+
 ### R32 月下书阁同屏比较
 
 沿用下节日用版隔离构建。另将 `scripts/daily/CourtyardCompare.cmd` 与新版 `OpenCourtyard.ps1` 放在新构建的 `FuXuan.exe` 同目录。完整解压本机专用包 `20261222-FX-R32-Windows.zip`，运行 **`CourtyardCompare.cmd`**。此入口通过 `-Compare` 在隔离书阁上启用 `FX_COURTYARD_QUAD=1`，保留 R31 入口的单画面行为。存储、退出与依赖同下节。左下和右下共用家具状态，点灯、桌面或信匣可试触，空处仍可投光。上排保留原画景作对照。
