@@ -72,15 +72,15 @@ public partial class Model3DRenderer
         if (_pet != null && DataPathConfig.IsTestMode) _pet.QuitFromTestCommand();
     }
 
-    // The source and the HWND owner must BOTH be the actor. A timer or bubble
-    // shares the overlay type but is never a permissible recording source.
+    // Only the actor's HWND and its own submitted texture may be captured.
+    // A room take rejects even a single intervening bare actor frame.
     internal static void RecordLifeLayer(NativeLive2DOverlay surface, RenderTexture source, int[] raster,
         int x, int y, int width, int height, int left, int right)
     {
         var c = _lifeCapture;
         if (c == null || c.Closing || c.Error != null || c.Owner == null ||
             !c.Owner._overlayOwnerActive || !ReferenceEquals(c.Owner._nativeOverlay, surface) ||
-            source == null || !ReferenceEquals(c.Owner._overlayRT, source)) return;
+            source == null || !ReferenceEquals(CourtyardRequested ? c.Owner._court?.Output : c.Owner._overlayRT, source)) return;
         try { c.Submit(Time.realtimeSinceStartupAsDouble, raster, x, y, width, height, left, right); }
         catch (Exception error)
         {

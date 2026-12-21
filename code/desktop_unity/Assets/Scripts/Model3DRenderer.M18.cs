@@ -199,6 +199,10 @@ public partial class Model3DRenderer
         float height = ppm * _modelHeightMeters;
         float yaw = Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw);
         float y = _m17Sense.CueY;
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (free && !_m17Sense.IsSuppressed && !_m17Sense.IsAway && !_lifeQuiet &&
+            !attention.Observing && !attention.Busy) _court?.Offer(ref s, ref y);
+#endif
         bool revoked = _m17Sense?.IsSuppressed ?? false;
         bool away = _m17Sense?.IsAway ?? false;
         var sensedItem = ReadM18Object();
@@ -241,6 +245,11 @@ public partial class Model3DRenderer
         }
         bool room = support.RoomToMove(s) && available;
         float travel = ContinueLife(ref p,observation,available,room,height,yaw);
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        _court?.ObserveAir(ref p,available && !_lifeQuiet && !away && !s.Call &&
+            s.Strength <= .02f && !attention.Observing && !attention.Busy && !ViewingDesktop &&
+            !_life.Responding && !M17Walking && travel == 0, now);
+#endif
         if (_lifeEnabled && p.Look==M18Focus.Hand && p.Focus==M18Focus.Hand && p.Lift>0)
             ReserveSightline(ref p);
         _m18Plan = p;

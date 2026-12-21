@@ -79,6 +79,13 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     private int _clipLeft, _clipRight;
     private int _appliedClipLeft = -1, _appliedClipRight = -1;
     private int _presentedX, _presentedY;
+#if FX_DAILY && UNITY_STANDALONE_WIN
+    // An opaque opt-in preview must never pass clicks to a window behind it.
+    internal bool CourtyardView;
+    private static IntPtr s_courtyard;
+    internal static bool LeaveRoom, TapRoom;
+    internal static Vector2 TapPixels;
+#endif
 
     public void SetDesktopClip(int left, int right)
     {
@@ -94,6 +101,9 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
         alpha = 0;
         if ((_bgraBuffer == null && _dailyBgra == null) || _lastSuccessfulPresentAt < 0f || _hwnd == IntPtr.Zero) return false;
         int x = Mathf.FloorToInt(screenPoint.x) - _presentedX;
+#if FX_DAILY && UNITY_STANDALONE_WIN
+        if (CourtyardView) return false;
+#endif
         int y = Mathf.FloorToInt(screenPoint.y) - _presentedY;
         if (x < 0 || y < 0 || x >= _width || y >= _height) return false;
         int index = y * _width + x;
@@ -220,6 +230,10 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     private bool PresentBgra(int width, int height, long token)
     {
         EnsureWindow(width, height); if (_hwnd == IntPtr.Zero) return false;
+#if FX_DAILY && UNITY_STANDALONE_WIN
+        if (CourtyardView) s_courtyard = _hwnd;
+        else if (_hwnd == s_courtyard) s_courtyard = IntPtr.Zero;
+#endif
         if (_dailyBgra != null) Marshal.Copy(_dailyBgra, 0, _bits, _dailyBgra.Length);
         else Marshal.Copy(_bgraBuffer, 0, _bits, _bgraBuffer.Length);
         POINT destination = new POINT { X = Mathf.RoundToInt(_screenRect.x), Y = Mathf.RoundToInt(_screenRect.y) }; SIZE size = new SIZE { CX = width, CY = height }; POINT source = new POINT();
@@ -237,6 +251,10 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
         if (!_visibleDiagnosticLogged) { _visibleDiagnosticLogged = true; Debug.Log("[NativeLive2DOverlay] sync visible: rect=(" + destination.X + "," + destination.Y + "," + width + "," + height + "), targetFps=" + PresentationLimit + ", lastSuccess=" + _lastSuccessfulPresentAt.ToString("F2")); }
         SetWindowPos(_hwnd, HWND_TOPMOST, destination.X, destination.Y, width, height, 0x0010 | 0x0001 | 0x0002);
         if (G0SurfacePresented == null) return true;
+#if FX_DAILY && UNITY_STANDALONE_WIN
+        // The gallery is a separate projection, never a desktop support observation.
+        if (CourtyardView) { G0SurfacePresented.Invoke(0, default, default); return true; }
+#endif
         var dpi = WindowsDesktopState.UsePhysicalCoordinates();
         try
         {
@@ -288,6 +306,9 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     private void OnDestroy() { DisposeOverlay(); }
     private void DisposeWindow()
     {
+#if FX_DAILY && UNITY_STANDALONE_WIN
+        if (_hwnd == s_courtyard) s_courtyard = IntPtr.Zero;
+#endif
         if (_dc != IntPtr.Zero && _oldBitmap != IntPtr.Zero) SelectObject(_dc, _oldBitmap);
         if (_bitmap != IntPtr.Zero) DeleteObject(_bitmap);
         if (_dc != IntPtr.Zero) DeleteDC(_dc);
@@ -297,6 +318,20 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     }
     private static IntPtr WindowProc(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam)
     {
+#if FX_DAILY && UNITY_STANDALONE_WIN
+        if (hwnd == s_courtyard && hwnd != IntPtr.Zero)
+        {
+            if (message == WM_NCHITTEST) return new IntPtr(1); // HTCLIENT
+            if (message == 0x0205) { LeaveRoom = true; return IntPtr.Zero; } // WM_RBUTTONUP
+            if (message == 0x0202)
+            {
+                long xy = lParam.ToInt64();
+                TapPixels = new Vector2((short)xy, (short)(xy >> 16));
+                TapRoom = true;
+                return IntPtr.Zero;
+            }
+        }
+#endif
         if (message == WM_NCHITTEST) return new IntPtr(HTTRANSPARENT);
         if (message == WM_DESTROY) return IntPtr.Zero;
         return DefWindowProcW(hwnd, message, wParam, lParam);

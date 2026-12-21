@@ -19,7 +19,11 @@ public partial class Model3DRenderer
     private string _stageEvent;
     private float _stageObservationX;
     private StageBoundaryProfile BoundaryProfile => _stageReviewProfile != null ? _stageReviewProfile : stageBoundaryProfile;
-    private DesktopStageSpace StageSpace => new DesktopStageSpace(Screen.width, BoundaryProfile.leftEdge,
+    private DesktopStageSpace StageSpace =>
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        CourtyardRequested ? CourtyardProjection.Floor(Screen.width, FuXuan3DDefaults.BasePixelHeight * modelScale) :
+#endif
+        new DesktopStageSpace(Screen.width, BoundaryProfile.leftEdge,
         BoundaryProfile.rightEdge, BoundaryProfile.maxCrossDepth, BoundaryProfile.allowCrossing);
     private int StageCenter => _pet.petX + _pet.petWidth / 2;
     private int StageSafeClearance => _pet.petWidth / 2;

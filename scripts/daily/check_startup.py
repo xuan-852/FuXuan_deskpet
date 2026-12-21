@@ -19,6 +19,7 @@ import uuid
 
 
 ROOT = Path(r"E:\FuXuanLab\scratch\20261221-r30")
+COURTYARD_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-courtyard")
 H = W.HANDLE
 
 
@@ -33,24 +34,37 @@ class Process(C.Structure):
     _fields_ = [("process", H), ("thread", H), ("pid", W.DWORD), ("tid", W.DWORD)]
 
 
-def check(build, account):
+def check(build, account, *, courtyard=False, seconds=10, seed=6149):
     exe = build / "FuXuan.exe"
     player = build / "DesktopPet.exe"
     marker = account / ".test_mode"
-    if account.parent != ROOT or not (ROOT / "MANIFEST.json").is_file():
-        raise ValueError("Expected a direct isolated R30 account")
-    for file in (exe, player, marker):
+    root = COURTYARD_ROOT if courtyard else ROOT
+    if account.parent != root or not (root / "MANIFEST.json").is_file():
+        raise ValueError(f"Expected a direct isolated account under {root}")
+    if not (10 <= seconds <= 60 and 0 < seed <= 2147483647) or (not courtyard and seconds != 10):
+        raise ValueError("Invalid review duration or seed")
+    for file in (exe, player, root / "MANIFEST.json"):
         if (not file.is_absolute() or file.resolve(strict=True) != file or not file.is_file()
                 or any(p.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
                        for p in (file, *file.parents))):
             raise ValueError("Expected regular local files without redirects")
-    if list(account.iterdir()) != [marker] or marker.stat().st_size or marker.stat().st_nlink != 1:
+    if courtyard:
+        # Refuse existing accounts and paths normalized by Win32 before writing anything.
+        if (account.name in (".", "..") or account.name.rstrip(" .") != account.name
+                or ":" in account.name or account.resolve() != account):
+            raise ValueError("Expected a new local account name")
+        account.mkdir()
+        marker.touch(exist_ok=False)
+    if (marker.resolve(strict=True) != marker or not marker.is_file()
+            or any(p.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                   for p in (account, marker))
+            or list(account.iterdir()) != [marker] or marker.stat().st_size or marker.stat().st_nlink != 1):
         raise ValueError("Use a fresh account containing only a zero-byte .test_mode")
     with (account / "life-focus.json").open("x", encoding="ascii") as f:
         json.dump(dict(muteWindows=True, hideLight=True, stayNearby=False), f)
     os.environ.update(FU_XUAN_DATA=str(account), FU_XUAN_NO_CLOUD="1", TEMP=str(account),
-                      TMP=str(account), FX_R26_REVIEW="1", FX_R26_EMPTY="1", FX_R26_SECONDS="10",
-                      FX_R26_SEED="6149", FX_R27_GEOMETRY="0")
+                      TMP=str(account), FX_R26_REVIEW="1", FX_R26_EMPTY="1", FX_R26_SECONDS=str(seconds),
+                      FX_R26_SEED=str(seed), FX_R27_GEOMETRY="0", FX_COURTYARD="1" if courtyard else "0")
 
     u = C.WinDLL("user32", use_last_error=True)
     k = C.WinDLL("kernel32", use_last_error=True)
@@ -98,7 +112,7 @@ def check(build, account):
 
         hidden = set()
         pid = surface = visible = overlay = flags = None
-        while (elapsed := time.monotonic() - start) < 45:
+        while (elapsed := time.monotonic() - start) < seconds + 35:
             samples.clear()
             # A new desktop can have no windows on the first poll.
             C.set_last_error(0)
@@ -132,9 +146,9 @@ def check(build, account):
         # Other overlays use the same class. Confirm the actor via the capture footer only.
         with (account / "life.bin").open("rb") as capture:
             capture.seek(-9, os.SEEK_END)
-            seen, seconds, complete = struct.unpack("<ii?", capture.read(9))
+            seen, requested, complete = struct.unpack("<ii?", capture.read(9))
         ok = (surface in hidden and flags & required == required and overlay is not None
-              and seen > 0 and seconds == 10 and complete)
+              and seen > 0 and requested == seconds and complete)
         print(json.dumps(dict(ok=ok, pid=pid, first_visible_s=visible, first_overlay_s=overlay,
                               first_exstyle=hex(flags) if flags is not None else None)))
         return 0 if ok else 1

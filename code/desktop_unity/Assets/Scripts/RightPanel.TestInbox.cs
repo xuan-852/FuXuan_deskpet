@@ -29,6 +29,15 @@ public partial class RightPanel
         try { System.IO.File.WriteAllText(inboxPath, ""); }
         catch { return; }
 
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (content.StartsWith("@@courtyard:", StringComparison.Ordinal))
+        {
+            if (ChatManager.IsTestMode)
+                FindObjectOfType<Model3DRenderer>()?.TestCourtyard(content.Substring(12));
+            return;
+        }
+#endif
+
         // ★ AI 调试运行时输入：@@sim / @@input 只在 .test_mode 下模拟桌宠内部输入，
         //    不移动开发者真实鼠标；必须在普通聊天和 UI 命令前消费。
         // 收件箱允许测试脚本一次写入多条命令；按行消费，避免后一条命令

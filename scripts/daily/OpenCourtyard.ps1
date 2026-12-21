@@ -1,0 +1,80 @@
+﻿#requires -Version 5.1
+<#
+.SYNOPSIS
+打开独立洞天预览。右键画面收回到桌面，F8 切换视角，F9 显隐角色。
+.PARAMETER EmptyRoom
+只看环境。想用 F9 对照角色时，请使用普通模式。
+#>
+[CmdletBinding()]
+param([switch]$EmptyRoom)
+
+$ErrorActionPreference = 'Stop'
+$entry = Join-Path $PSScriptRoot 'FuXuan.exe'
+$scratch = 'E:\FuXuanLab\scratch'
+foreach ($file in @($entry, (Join-Path $PSScriptRoot 'DesktopPet.exe'))) {
+    if (-not [IO.File]::Exists($file) -or
+        ([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::ReparsePoint)) {
+        throw '请从完整解压的洞天预览目录启动。'
+    }
+}
+if (-not [IO.Directory]::Exists((Join-Path $PSScriptRoot 'Motion'))) {
+    throw '预览包缺少 Motion 目录。'
+}
+for ($dir = [IO.DirectoryInfo]::new($scratch); $null -ne $dir; $dir = $dir.Parent) {
+    if (-not $dir.Exists -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw '找不到未重定向的本机隔离目录 E:\FuXuanLab\scratch。'
+    }
+}
+
+$now = Get-Date
+$day = $now.ToString('yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture)
+$id = [guid]::NewGuid().ToString('N').Substring(0, 12)
+$profilePath = Join-Path $scratch "$day-courtyard-view-$id"
+$null = New-Item -ItemType Directory -Path $profilePath
+$utf8 = [Text.UTF8Encoding]::new($false)
+$manifest = [ordered]@{
+    owner = 'BlueLake'
+    task = 'Isolated courtyard preview'
+    created = $now.ToString('s')
+    expires = $now.AddDays(7).ToString('s')
+}
+[IO.File]::WriteAllText((Join-Path $profilePath 'MANIFEST.json'), ($manifest | ConvertTo-Json), $utf8)
+$null = New-Item -ItemType File -Path (Join-Path $profilePath '.test_mode')
+[IO.File]::WriteAllText((Join-Path $profilePath 'life-focus.json'),
+    '{"muteWindows":true,"hideLight":true,"stayNearby":false}', $utf8)
+
+$settings = @{
+    FU_XUAN_DATA = $profilePath
+    FU_XUAN_NO_CLOUD = '1'
+    TEMP = $profilePath
+    TMP = $profilePath
+    FX_COURTYARD = '1'
+    FX_COURTYARD_VACANT = [string][int]$EmptyRoom.IsPresent
+    FX_R26_REVIEW = '1'
+    FX_R26_EMPTY = '1'
+    FX_R26_SEED = [string](Get-Random -Minimum 1 -Maximum 2147483646)
+    FX_R26_SECONDS = [NullString]::Value
+    FX_R26_BASELINE = '0'
+    FX_R27_GEOMETRY = '0'
+    FX_R27_CONTROL = '0'
+}
+$original = @{}
+try {
+    foreach ($key in $settings.Keys) {
+        $previous = [Environment]::GetEnvironmentVariable($key, 'Process')
+        # Preserve absence even on PowerShell versions that distinguish it from "".
+        if ($null -eq $previous) { $previous = [NullString]::Value }
+        $original[$key] = $previous
+        [Environment]::SetEnvironmentVariable($key, $settings[$key], 'Process')
+    }
+    $log = Join-Path $profilePath 'player.log'
+    Start-Process -FilePath $entry -WorkingDirectory $PSScriptRoot -WindowStyle Hidden `
+        -ArgumentList ('--no-cloud --ollama -logFile "' + $log + '"')
+}
+finally {
+    foreach ($key in $original.Keys) {
+        [Environment]::SetEnvironmentVariable($key, $original[$key], 'Process')
+    }
+}
+Write-Host "独立预览账户 $profilePath"
+Write-Host '左键试投光点。右键收回到桌面，F8 切换视角，F9 显隐角色，Shift + 右键退出预览。'

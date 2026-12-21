@@ -851,6 +851,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 #if !UNITY_EDITOR
         if (_nativeOverlay != null && BoundaryProfile != null)
             _nativeOverlay.SetDesktopClip(StageSpace.Left, StageSpace.Right);
+#if FX_DAILY && UNITY_STANDALONE_WIN
+        if (PresentCourtyard(footScreenX, projectedFootY, targetHeightPx)) return;
+#endif
         // Native readback precedes camera rendering. Leave the last layered
         // image on screen until the replacement texture holds a rendered frame.
         if (Time.frameCount >= _overlayTextureReadyFrame)
@@ -1139,6 +1142,11 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     private float GetRTScale()
     {
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (CourtyardRequested && (_court == null || _court.Open) && !_courtFailed)
+            return Mathf.Clamp(CourtyardProjection.Width(Screen.width,Screen.height)*9f/16 *
+                CourtyardProjection.Body / Mathf.Max(1,BasePixelHeight*modelScale),1f,1.55f);
+#endif
         var pm = _pet != null ? _pet.GetPerformanceMonitor() : null;
         return pm != null ? Mathf.Clamp(pm.rtResolutionScale, 0.5f, 1.0f) : 1.0f;
     }
@@ -1169,6 +1177,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     private void OnDestroy()
     {
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        CloseCourtyard();
+#endif
 #if UNITY_EDITOR || FX_DAILY
         EndM17(null, quitting: true);
 #endif

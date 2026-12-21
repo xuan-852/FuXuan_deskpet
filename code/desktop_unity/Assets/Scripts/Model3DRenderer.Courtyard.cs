@@ -1,0 +1,271 @@
+﻿#if UNITY_EDITOR || FX_DAILY
+using System;
+using UnityEngine;
+using FuXuanPet.Core.M4;
+using FuXuanPet.Core.M3;
+
+// One isotropic projection for the actor, the two foot contacts and incoming
+// points. Source pixels are top-down Win32. Gallery coordinates are bottom-up UV.
+public readonly struct CourtyardProjection
+{
+    public const float Body = .427f;
+    public const float Centre = .524f;
+    public static DesktopStageSpace Floor(int width, float height)
+    {
+        float span = height * 16 / (9 * Body);
+        // Reserve the desk and the post stand before locomotion plans a step.
+        // The walking controller already includes one arm's clearance on both sides.
+        return new DesktopStageSpace(width,.5f - .365f * span / width,
+            .5f + .365f * span / width,0,false);
+    }
+    internal readonly Vector2 Origin, Scale;
+    public CourtyardProjection(Vector2 anchor, Vector2 landing, float bodyPixels, float bodyFraction)
+    {
+        Origin = anchor;
+        float k = bodyFraction / Mathf.Max(1, bodyPixels);
+        Scale = new Vector2(k * 9f / 16, -k);
+        Target = landing;
+    }
+    internal readonly Vector2 Target;
+    public Vector2 Project(Vector2 p) => Target + Vector2.Scale(p - Origin, Scale);
+    public Vector2 ToDesktop(Vector2 uv) =>
+        Origin + new Vector2((uv.x-Target.x)/Scale.x,(uv.y-Target.y)/Scale.y);
+    public static int Width(int w, int h) =>
+        32 * Mathf.Clamp(Mathf.FloorToInt(Mathf.Min(w*.82f/32, h*.82f/18)), 1, 48);
+}
+
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+public partial class Model3DRenderer
+{
+    // Never opt the ordinary installed account into the experiment.
+    static bool CourtyardRequested => CourtRoom.Requested;
+    CourtRoom _court;
+    bool _courtFailed;
+
+    internal void TestCourtyard(string command)
+    {
+        if (CourtyardRequested && DataPathConfig.IsTestMode && _court != null)
+            _court.Control(command);
+    }
+    bool PresentCourtyard(float x, float y, float height)
+    {
+        if (!CourtyardRequested || _courtFailed || !_nativeOverlay) return false;
+        try
+        {
+            if (_court == null) _court = new CourtRoom();
+            _court.Poll();
+            if (!_court.Open) { _nativeOverlay.CourtyardView = false; return false; }
+            if (Time.frameCount < _overlayTextureReadyFrame) return true;
+            _court.Draw(this, x, y, height);
+            _nativeOverlay.CourtyardView = true;
+            _nativeOverlay.ClearDesktopClip();
+            _nativeOverlay.SetSource(_court.Output, _court.Frame, true);
+            return true;
+        }
+        catch (Exception error)
+        {
+            _courtFailed = true;
+            CloseCourtyard();
+            Debug.LogError("[Courtyard] returning to desktop: " + error);
+            return false;
+        }
+    }
+
+    void CloseCourtyard()
+    {
+        if (_nativeOverlay) _nativeOverlay.CourtyardView = false;
+        _court?.Dispose();
+        _court = null;
+    }
+
+    sealed class CourtRoom : IDisposable
+    {
+        internal static readonly bool Requested = LifeReview.Empty &&
+            Environment.GetEnvironmentVariable("FX_COURTYARD") == "1";
+        internal RenderTexture Output { get; private set; }
+        internal Rect Frame { get; private set; }
+        internal bool Open { get; private set; } = true;
+        readonly CourtyardBreeze _breeze;
+        readonly Material _room;
+        readonly bool _empty = Environment.GetEnvironmentVariable("FX_COURTYARD_VACANT") == "1";
+        bool _f8, _f9, _hide, _aligned;
+        bool _looking;
+        double _observedAt;
+        float _familiar;
+        float _start = -1, _time, _pulse = -100;
+        Vector2 _origin, _glint;
+        float _notice;
+        CourtyardProjection _map;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern short GetAsyncKeyState(int key);
+        static bool Pressed(int vk, ref bool prev)
+        {
+            bool down = (GetAsyncKeyState(vk) & 0x8000) != 0;
+            bool pressed = down && !prev;
+            prev = down;
+            return pressed;
+        }
+        internal CourtRoom()
+        {
+            var paint = Resources.Load<Texture2D>("M4/CourtyardMoon");
+            var post = Resources.Load<Texture2D>("M4/CourtyardPost");
+            var shader = Resources.Load<Shader>("M4/Courtyard");
+            if (!paint || !post || !shader || !shader.isSupported) throw new InvalidOperationException("Missing moon gallery");
+            _breeze = new CourtyardBreeze();
+            _room = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            _room.SetTexture("_Sky",paint);
+            _room.SetTexture("_Post",post);
+            Debug.Log("[Courtyard] Moon archive loaded");
+        }
+        internal void Poll()
+        {
+            if (Pressed(0x77,ref _f8) || NativeLive2DOverlay.LeaveRoom)
+            {
+                if (NativeLive2DOverlay.LeaveRoom && (GetAsyncKeyState(0x10) & 0x8000)!=0)
+                    Application.Quit();
+                NativeLive2DOverlay.LeaveRoom = false;
+                ChangeView(!Open);
+            }
+            if (Pressed(0x78,ref _f9)) _hide = !_hide;
+        }
+        void ChangeView(bool active)
+        {
+            if (Open==active) return;
+            Open = active;
+            _looking = false;
+            _pulse = -100;
+            _notice = 0;
+            NativeLive2DOverlay.TapRoom = false;
+            Debug.Log("[Courtyard] view=" + (active ? "room" : "desktop"));
+        }
+        internal void Control(string command)
+        {
+            if (command=="room" || command=="desktop") { ChangeView(command=="room"); return; }
+            if (command=="empty" || command=="actor") _hide=command=="empty";
+            else if (command.StartsWith("point:",StringComparison.Ordinal))
+            {
+                var parts=command.Split(':');
+                if (!Open || parts.Length!=3 || !int.TryParse(parts[1],out int x) ||
+                    !int.TryParse(parts[2],out int y) || x<0 || x>=Frame.width || y<0 || y>=Frame.height) return;
+                NativeLive2DOverlay.TapPixels=new Vector2(x,y);
+                NativeLive2DOverlay.TapRoom=true;
+            }
+            else return;
+            Debug.Log("[Courtyard] isolated probe " + command.Split(':')[0]);
+        }
+        internal void Offer(ref M14Sense sense, ref float cueY)
+        {
+            if (!Open || _hide || _empty || sense.Flow || sense.Call ||
+                sense.Strength > .02f || !_aligned) return;
+            Vector2 target = _glint;
+            float salience = _notice;
+            if (salience < .02f) return;
+            Vector2 point = _map.ToDesktop(target);
+            if (point.x < 0 || point.x > Screen.width || point.y < 0 || point.y > Screen.height) return;
+            // Only the existing perception auction can choose to act.
+            sense = new M14Sense(false, 1 - 2 * point.x / Screen.width, salience);
+            cueY = point.y / Screen.height;
+        }
+
+        // Ambient motion may bid for free gaze only. Feeding it into the user's
+        // cue channel repeatedly cancelled ongoing activity in the initial study.
+        internal void ObserveAir(ref M18Plan plan, bool free, double now)
+        {
+            float dt = Mathf.Clamp((float)(now-_observedAt),0,1);
+            _observedAt = now;
+            _familiar *= Mathf.Exp(-dt/34);
+            bool ongoing = _looking;
+            _looking = false;
+            if (!Open || !_aligned || _hide || _empty || !free || plan.Look!=M18Focus.None ||
+                plan.Focus!=M18Focus.None || plan.Step!=0 || plan.Turn!=0 || plan.Reach>0 ||
+                !_breeze.TryNotice(_map.Target,out Vector2 point,out float value)) return;
+            if (value < (ongoing ? .32f : .55f) + .56f*_familiar) return;
+            Vector2 at = _map.ToDesktop(point);
+            if (at.x < 0 || at.x >= Screen.width || at.y < 0 || at.y >= Screen.height) return;
+            plan.Look = M18Focus.Horizon;
+            plan.X = at.x / Screen.width;
+            plan.Y = at.y / Screen.height;
+            plan.FollowWithHead = ongoing && value > .55f;
+            _looking = true;
+            _familiar = Mathf.Min(1,_familiar+dt*value*.53f);
+        }
+
+        void Resize()
+        {
+            int width = CourtyardProjection.Width(Screen.width,Screen.height);
+            int height = width * 9 / 16;
+            Frame = new Rect((Screen.width-width)/2,(Screen.height-height)/2,width,height);
+            if (Output && Output.width == width) return;
+            Release();
+            Output = new RenderTexture(width,height,24,RenderTextureFormat.ARGB32)
+            { name = "Moon archive", useMipMap = false, hideFlags = HideFlags.HideAndDontSave };
+            if (!Output.Create()) throw new InvalidOperationException("Room texture unavailable");
+        }
+
+        internal void Draw(Model3DRenderer owner, float x, float y, float height)
+        {
+            Resize();
+            float clock = Time.realtimeSinceStartup;
+            if (_start < 0) _start = clock;
+            _time = clock - _start;
+            float wind = .48f*Mathf.Sin(.78f*_time) + .32f*Mathf.Sin(1.83f*_time) + .20f*Mathf.Sin(.34f*_time);
+            const float body = CourtyardProjection.Body;
+            _aligned = true;
+            float step = body*9f/(16*height);
+            float center = CourtyardProjection.Centre + (x - Screen.width*.5f)*step;
+            _map = new CourtyardProjection(new Vector2(x,y),new Vector2(center,.164f),height,body);
+            Rect bounds = owner._overlayDrawRect;
+            var bl = _map.Project(new Vector2(bounds.xMin,bounds.yMax));
+            var tr = _map.Project(new Vector2(bounds.xMax,bounds.yMin));
+            Vector2 Foot(HumanBodyBones joint)
+            {
+                Transform bone = owner._animator.GetBoneTransform(joint);
+                return bone ? _map.Project(owner.M0AnchorScreenPoint(bone.position)) : _map.Target;
+            }
+            var left = Foot(HumanBodyBones.LeftFoot);
+            var right = Foot(HumanBodyBones.RightFoot);
+            _room.SetVector("_Actor",new Vector4(bl.x,bl.y,tr.x-bl.x,tr.y-bl.y));
+            _room.SetVector("_Soles",new Vector4(left.x,left.y,right.x,right.y));
+            _room.SetVector("_Place",new Vector4(center,_map.Target.y,_hide || _empty ? 0 : 1,wind));
+            _room.SetFloat("_Clock",_time);
+
+            // A local tap is a light in the room. No message, tool call or read receipt.
+            if (NativeLive2DOverlay.TapRoom)
+            {
+                NativeLive2DOverlay.TapRoom = false;
+                var pos = NativeLive2DOverlay.TapPixels;
+                _origin = new Vector2(Mathf.Clamp01(pos.x/Frame.width),Mathf.Clamp01(1-pos.y/Frame.height));
+                _pulse = _time;
+            }
+            float age = _time - _pulse;
+            float u = Mathf.SmoothStep(0,1,age/2.4f);
+            _glint = Vector2.Lerp(_origin,new Vector2(.877f,.422f),u);
+            _glint.y += 4*u*(1-u)*Mathf.Min(.15f,1-Mathf.Max(.422f,_origin.y));
+            _notice = .93f*(1-Mathf.SmoothStep(0,1,(age-1.6f)/1.1f));
+            _room.SetVector("_Letter",new Vector4(_glint.x,_glint.y,age,_notice));
+
+            var prev = RenderTexture.active;
+            try
+            {
+                Graphics.Blit(owner._overlayRT,Output,_room);
+                RenderTexture.active = Output;
+                GL.Clear(true,false,Color.clear);
+                _breeze.Draw(_time,wind);
+            }
+            finally { RenderTexture.active = prev; }
+        }
+        void Release()
+        {
+            if (Output) { Output.Release(); Destroy(Output); Output = null; }
+        }
+        public void Dispose()
+        {
+            Release();
+            _breeze.Dispose();
+            if (_room) Destroy(_room);
+        }
+    }
+}
+#endif
+#endif
