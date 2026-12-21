@@ -49,8 +49,18 @@ main{max-width:1320px;margin:auto;padding:4vw}
 #vision .v-row p{font-size:15px}
 #vision .v-foot{font-size:14px;color:var(--sub);padding:22px 1%}
 #vision .v-foot p+p{margin-top:10px}
+#vision .v-letter{display:grid;grid-template-columns:1.15fr 1fr;gap:clamp(16px,3vw,38px);align-items:center;margin:23px 0 28px}
+#vision .v-letter .v-map{background:#211e38}
+#vision .v-letter .v-choice{font-size:15px}
+#vision .v-letter .v-choice p+p{margin-top:12px}
+#vision .v-letter .v-outcome{min-height:9em}
+#v-reach:checked~.v-reach,#v-busy:checked~.v-busy,#v-away:checked~.v-away{display:block}
+#vision .v-letter:has(#v-reach:checked) .v-travel{opacity:.32}
+#vision .v-letter:has(:is(#v-busy,#v-away):checked) .v-near{opacity:.28}
+#vision .v-letter:has(:is(#v-busy,#v-away):checked) .v-at-box{fill:#ffdc94}
 @media(max-width:900px){
- #vision .v-hero,#vision .v-case{grid-template-columns:1fr;gap:22px}
+ #vision .v-hero,#vision .v-case,#vision .v-letter{grid-template-columns:1fr;gap:22px}
+ #vision .v-letter .v-outcome{min-height:0}
  #vision .v-intro{max-width:none}
  #vision .v-map{width:min(100%,540px);justify-self:center}
  #vision .v-cols,#vision .v-pair{grid-template-columns:1fr;gap:18px}
@@ -78,7 +88,7 @@ main{max-width:1320px;margin:auto;padding:4vw}
     <div class="v-over">设计共识　/　2026 年 12 月 21 日</div>
     <h1>她有自己的生活，<br>也记得答应你的事。</h1>
     <p class="v-intro">符玄是多角色平台的第一位主角。动漫番剧级的表演让人停下来看，自发的日常让人熟悉她，可靠的电脑管家能力让人放心托付。</p>
-    <div class="v-jump"><a href="#vision-handoff">动作的交接</a><a href="#vision-turn">转身时的双手</a><a href="#vision-desktop">身后的桌面</a><a href="#vision-continuity">连续的自主日常</a><a href="#vision-principles">六项顶层设计</a><a href="#vision-open">未知刺激实验</a><a href="#vision-world">地面与长台</a><a href="#vision-work">一次托付</a><a href="#vision-motion">工程判断</a><a href="#vision-check">怎样评审</a></div>
+    <div class="v-jump"><a href="#vision-courtyard">洞天与来信</a><a href="#vision-handoff">动作的交接</a><a href="#vision-turn">转身时的双手</a><a href="#vision-desktop">身后的桌面</a><a href="#vision-continuity">连续的自主日常</a><a href="#vision-principles">六项顶层设计</a><a href="#vision-open">未知刺激实验</a><a href="#vision-world">地面与长台</a><a href="#vision-work">一次托付</a><a href="#vision-motion">工程判断</a><a href="#vision-check">怎样评审</a></div>
   </div>
   <figure class="v-map">
     <svg viewBox="0 0 500 293" role="img" aria-label="斜视示意。后方是有进深的长台顶面，前方是地面。两层之间有直立台壁，虚线单独表示画面裁切。">
@@ -113,6 +123,64 @@ main{max-width:1320px;margin:auto;padding:4vw}
     <figcaption>同一空间，两处都能生活。屏幕只是观察窗口。示意图不代表实机比例或已验证的承重能力。</figcaption>
   </figure>
 </div>
+
+<article class="v-block" id="vision-courtyard" aria-labelledby="v-court-title">
+  <div class="v-over">洞天设想　/　2026.12.21　·　尚未实装</div>
+  <h2 id="v-court-title">窗口收起后，信去了哪里？</h2>
+  <p>你在 F2 按下发送，一点光从按键上脱开，掠过她身侧，消失在窗口背后。等你收起窗口，书房长台上的信匣里，正亮着同一种暖光。她刚才往那边看的那一眼，忽然有了来由。</p>
+  <div class="v-letter">
+    <figure class="v-map">
+      <svg viewBox="0 0 530 265" role="img" aria-label="空间草图。来信从左下角的发送键飞入洞天，可在途中被接住，也能落入右侧长台上的信匣。">
+        <defs>
+          <linearGradient id="v-dusk" x2="0" y2="1"><stop stop-color="#33294f"/><stop offset="1" stop-color="#aa7790"/></linearGradient>
+          <radialGradient id="v-halo"><stop stop-color="#ffd887" stop-opacity=".74"/><stop offset="1" stop-color="#ffda90" stop-opacity="0"/></radialGradient>
+        </defs>
+        <rect width="530" height="211" fill="url(#v-dusk)"/>
+        <circle cx="111" cy="68" r="63" fill="url(#v-halo)" opacity=".36"/>
+        <circle cx="111" cy="68" r="24" fill="#f8dfbc"/>
+        <path d="M0 116L46 90L69 98L129 73L175 104L228 91L292 120L420 86L530 109V222H0Z" fill="#73567d"/>
+        <path d="M0 114L57 134L99 106L147 127L211 103L262 119L357 84L424 112L506 66L530 85V222H0Z" fill="#514265"/>
+        <path d="M0 169L80 143L140 162L250 128L342 159L433 115L530 136V222H0Z" fill="#3b3356"/>
+        <g stroke="#28233f" fill="none"><path d="M28 0V198M501 0V198M0 15H530" stroke-width="12"/><path d="M42 0V198M488 0V198M0 30H530M71 27V69" stroke-width="3"/></g>
+        <path d="M0 185H530V224H0Z" fill="#251f3e"/>
+        <path d="M142 201L190 169H530V201Z" fill="#76607a" stroke="#bf9e95"/>
+        <path d="M142 202H530V227H142Z" fill="#483956"/><path d="M142 207H530" stroke="#ba9288"/>
+        <g fill="#fff1d4" font-size="17" text-anchor="middle">
+          <rect x="24" y="202" width="104" height="37" rx="18" fill="#f9e7ca"/>
+          <text x="76" y="226" fill="#342544">F2 发送</text>
+          <text x="265" y="71">她够得到的地方</text>
+          <text x="426" y="135">信匣</text>
+          <text x="346" y="248" fill="#cbbddc" font-size="16" letter-spacing="3">长台 · 书房一侧</text>
+        </g>
+        <path d="M113 204Q179 110 259 108" fill="none" stroke="#ffe2a7" stroke-width="2.3" stroke-dasharray="3 6"/>
+        <g class="v-near"><circle cx="265" cy="108" r="39" fill="url(#v-halo)"/><path d="M265 89Q267 106 282 108Q268 110 265 127Q262 110 248 108Q263 106 265 89Z" fill="#fff4c1"/></g>
+        <path class="v-travel" d="M282 108Q347 106 404 154" fill="none" stroke="#ffe2a7" stroke-width="2.3" stroke-dasharray="3 6"/>
+        <g stroke="#e5b787" stroke-width="1.5" fill="#422f50"><rect x="401" y="155" width="50" height="26" rx="3"/><rect x="397" y="149" width="58" height="9" rx="3"/><path class="v-at-box" d="M426 151L434 159L426 167L418 159Z"/></g>
+      </svg>
+      <figcaption>同一封信，两处可能的落点。星光只表示来信的去向，信匣亮起也不能证明她已经读过。</figcaption>
+    </figure>
+    <fieldset class="v-choice">
+      <legend>换个时机，再寄同一句话</legend>
+      <input type="radio" id="v-reach" name="letter" checked><label for="v-reach">手边有空</label>
+      <input type="radio" id="v-busy" name="letter"><label for="v-busy">正忙着</label>
+      <input type="radio" id="v-away" name="letter"><label for="v-away">已经错过</label>
+      <div class="v-outcome v-reach"><h3>她想碰一下，还是接住它？</h3><p>光点从手边经过。轻点一下，它就偏了方向。若她想留住它，掌心、指尖和目光得一起接住这点分量。碰空了，光仍会往前走。</p></div>
+      <div class="v-outcome v-busy"><h3>她可以只抬一下眼睛。</h3><p>书页刚翻到一半，另一只手还压着纸。她也许只追了一小段，就让光落进匣子里。等到这一页读完，先前那一眼还可能影响她往哪儿看。</p></div>
+      <div class="v-outcome v-away"><h3>回来时，已经有东西在等她。</h3><p>她没有看见飞行的过程。信匣的变化留在原处，等她路过才有机会发现。若已处理，回来时就不用再演一遍收信。</p></div>
+    </fieldset>
+  </div>
+  <div class="v-cols">
+    <div><h3>工作时，留出桌面</h3><p>沿用透明桌宠。键盘发送也从聊天框出发，收起聊天框后信可以继续走。关掉飞行动效，聊天、提醒和真实委托照常运转。</p></div>
+    <div><h3>窗口收起，露出洞天</h3><p>任务栏附近的<a href="#vision-world">长台</a>延伸进书房。地面、台面和半高的台壁提供不同的视野与距离。收信点放在哪儿，会改变她从哪里先看到来信。</p></div>
+    <div><h3>闲置时，镜头退远</h3><p>从陪伴近景退到书房全景。竹影移过桌面，她仍在读刚才那一页。回来后立刻让出屏幕，目光和手里的事可以接着走。始终只有一个她，一段时间。</p></div>
+  </div>
+  <div class="v-row" style="margin-top:24px"><b>一点经营的乐趣</b><div><p>你替她挪一盏灯、换个信匣的位置，她慢慢选出偏爱的角落。物件保留上次被使用后的样子，也能引出下一件事。哪怕半小时没人发消息，屋里仍有值得她留心的变化。离开几天也没有签到债或惩罚。</p></div></div>
+  <div class="v-row"><b>把选择留给她</b><div><p>从发送键的屏幕位置进入三维空间，飞行有方向、远近和遮挡，接近落点时慢下来。她能感知物体从哪来、能否够到、碰了以后有什么变化。兴趣、姿态和未完的事决定是否干预。图里的反应只作表演参考。</p><p>角色包可把来信表现为星星、纸笺或别的物件，并指定收信处。同一套感知也要能处理从没见过的物体。换成流萤，保留空间和投递规则，允许她有自己的偏好和拿法。</p></div></div>
+  <div class="v-row"><b>聊天有自己的回执</b><div><p>发送、回复、工具执行以实际结果为准，无须等她伸手。失败或取消要能辨认，连发可以合并光点，不能漏消息。回复可沿原路回到气泡。壁纸和屏保只见抽象变化，隐藏正文、文件名和提醒内容，支持静音、减弱或关闭。</p></div></div>
+  <div class="v-row"><b>小红车放在哪里</b><div><p>Wallpaper Engine（小红车）是动态壁纸的候选载体。独立桌宠、桌面背景、闲置观景和 Windows 系统屏保需分别验证。能否单独分发、怎样避免双重渲染与状态错位，都还待定。锁屏与解锁交给系统。</p></div></div>
+  <div class="v-row"><b>先看一封信</b><div><p>先留一段长台、一个信匣。用同一条真实消息，分别打断空闲和专注的她。按桌宠日常尺寸连续录下发送、关聊天框、露出书房、返回工作。遮去文字后，旁观者能否指出信去了哪儿、她为什么接或没接、后来还记不记得？</p><p>再挪动信匣，关掉特效，试一次连发和失败。核对空间变化能影响选择，聊天结果始终准确，切换时无白闪、分身或站姿重置。坐台和翻越沿用<a href="#vision-motion">单独的研究验收</a>。</p></div></div>
+  <p class="v-caption"><a href="#vision">回到定位 ↑</a>　·　<a href="#vision-continuity">连续的自主日常</a>　·　<a href="#vision-handoff">看已有的实机对照 ↓</a></p>
+</article>
 
 <div class="v-block" id="vision-handoff">
   <div class="v-over">R29　/　手里的事，眼里的事　·　2026 年 12 月 21 日</div>
@@ -221,7 +289,7 @@ main{max-width:1320px;margin:auto;padding:4vw}
     <div><h3>她能给自己找事做</h3><p>无输入时，精力、兴趣、经历和身体反馈仍会变化。一次转身带起衣摆，她可能好奇能否再现，也可能毫无兴趣。看到什么、上回试过什么，都会改变下一次选择。</p></div>
     <div><h3>注意力会改变全身</h3><p>想象她托腮休息，终于想通一件事。先停下的也许是晃动的小腿，随后目光聚拢，头才离开手掌。静音时也应看得出态度。这里给出审美参考，动作次序保留给角色。</p></div>
   </div>
-  <p class="v-caption">她可以安静、离开视野、偏爱同一个角落。两次回到同一处，未完的事和已经玩腻的事应该有不同的后续。洞天与屏保保留为未来视角，共用同一条生活时间线。</p>
+  <p class="v-caption">她可以安静、离开视野、偏爱同一个角落。两次回到同一处，未完的事和已经玩腻的事应该有不同的后续。<a href="#vision-courtyard">洞天、来信与闲置观景</a>共用同一条生活时间线，仍是设计设想。</p>
 </div>
 <div class="v-block v-case" id="vision-work">
   <div>
