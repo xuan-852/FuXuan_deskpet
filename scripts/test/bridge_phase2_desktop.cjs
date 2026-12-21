@@ -16,6 +16,10 @@ const host = process.argv[3] && path.resolve(process.argv[3]);
 const out = process.argv[4] && path.resolve(process.argv[4]);
 const verifyEngineInEdge = process.argv.includes('--edge');
 const verifyNativeLaunchOnly = process.argv.includes('--native-probe');
+const dailyWebChat = process.argv.includes('--daily-webchat');
+const localOllama = process.argv.includes('--local-ollama');
+const chatModel = process.argv.includes('--compact-chat') ? 'qwen2.5:3b' : 'qwen3:8b';
+if (localOllama && !dailyWebChat) throw new Error('Local smoke requires --daily-webchat.');
 if (!player || !host || !out) throw new Error('Usage: node bridge_phase2_desktop.cjs <DesktopPet.exe> <FuXuan.WebView.exe> <new report dir>');
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -104,6 +108,11 @@ async function connectDebug(port, appUrl, testToken) {
 }
 
 async function main() {
+    if (dailyWebChat) {
+        assert.ok(/^E:\\FuXuanLab\\scratch\\/i.test(out), 'Daily smoke needs an isolated scratch account');
+        assert.equal(host, path.join(path.dirname(player), 'Chat', 'FuXuan.WebView.exe'));
+        assert.ok(fs.existsSync(host));
+    }
     fs.mkdirSync(out);
     const stage = path.join(out, 'stage');
     const bridgeDir = path.join(stage, 'bridge');
@@ -172,7 +181,18 @@ async function main() {
         motionAgentEnabled: false, activityCategoryTrackingEnabled: false, weatherUpdateInterval: 0,
         localApiUrl: 'http://127.0.0.1:' + modelPort + '/v1', localModel: 'synthetic-local', chatLocalModel: 'synthetic-local',
     }));
+    if (localOllama) {
+        if (!process.argv.includes('--default-ollama'))
+            fs.writeFileSync(path.join(data, 'ollama-cpu.flag'), '');
+        fs.writeFileSync(path.join(data, 'pet_config.json'), JSON.stringify({
+            motionAgentEnabled: false, activityCategoryTrackingEnabled: false, weatherUpdateInterval: 0,
+            localApiUrl: 'http://127.0.0.1:11434/v1', localModel: 'qwen2.5:3b', chatLocalModel: chatModel,
+        }));
+    }
     const baseEnv = { ...process.env, BRIDGE_TOKEN: bridgeToken, FU_XUAN_DATA: data };
+    delete baseEnv.OPENCLAW_GATEWAY_TOKEN;
+    delete baseEnv.GATEWAY_TOKEN;
+    delete baseEnv.FU_XUAN_PLAYER_PID;
     Object.assign(baseEnv, {
         FU_XUAN_STORAGE: sqlite ? 'sqlite' : 'json', FU_XUAN_HISTORY: sqlite ? '1' : '0',
         FU_XUAN_PROFILE_ID: 'isolated', FU_XUAN_CHARACTER_ID: 'fuxuan',
@@ -221,10 +241,54 @@ async function main() {
 
         const unity = run(player, ['--ollama', '--no-cloud', '-logFile', path.join(out, 'unity.log')], {
             ...baseEnv, FU_XUAN_PHASE2_TEST_URL: bridgeUrl, FU_XUAN_NO_CLOUD: '1', FU_XUAN_VISUAL_CAPTURE: '0',
-            FU_XUAN_LOCAL_MODEL: 'synthetic-local', FU_XUAN_LOCAL_CHAT_MODEL: 'synthetic-local', FU_XUAN_BENCHMARK: '0',
+            FU_XUAN_LOCAL_MODEL: localOllama ? 'qwen2.5:3b' : 'synthetic-local',
+            FU_XUAN_LOCAL_CHAT_MODEL: localOllama ? chatModel : 'synthetic-local', FU_XUAN_BENCHMARK: '0',
         }, 'player-start');
         await until(async () => (await call('GET', '/v1/session')).unityReady, 'Unity heartbeat');
         await until(() => fs.readFileSync(path.join(out, 'unity.log'), 'utf8').includes('[V1] desktop actions ready'), '3D ready');
+        if (dailyWebChat) {
+            // Exercise the Player-owned host without enabling a remote debugger or touching user input.
+            const inbox = path.join(data, 'inbox.txt');
+            const playerLog = () => fs.readFileSync(path.join(out, 'unity.log'), 'utf8');
+            async function toggle(expected) {
+                fs.writeFileSync(inbox, '@@view:webchat');
+                await until(() => playerLog().includes('[WebChat] ' + expected), expected);
+            }
+            try {
+                await until(() => playerLog().includes('[DailyMotion] MotionBricks pose committed'), 'daily pose');
+                await pause(5000);
+                await toggle('host window visible');
+                await until(() => fs.readFileSync(path.join(out, 'bridge.log'), 'utf8').includes('sse-response 200'),
+                    'Player-owned WebView2 authenticates events');
+                await pause(5500);
+                await toggle('minimized');
+                await pause(900);
+                await toggle('restored');
+                assert.equal((playerLog().match(/\[WebChat\] opening bundled host/g) || []).length, 1);
+                console.log('[PASS] Player opened, minimized and restored one authenticated native WebView2 window');
+                const text = localOllama ? '早上好。用一句话向我问好。' : '请点点头';
+                const start = Date.now();
+                await call('POST', '/v1/session', { origin: 'webview', text });
+                const turn = await until(async () => (await call('GET', '/v1/session')).turns.find(t =>
+                    t.text === text && ['completed', 'failed', 'cancelled'].includes(t.status)), 'isolated reply', 98000);
+                assert.equal(turn.status, 'completed');
+                assert.ok(turn.reply?.trim());
+                if (localOllama) {
+                    assert.ok(playerLog().includes('离线回退成功'), 'local inference confirmation missing');
+                    assert.equal(countedInference, 0);
+                }
+                console.log('[PASS] isolated ' + (localOllama ? 'local Ollama' : 'session') + ' reply, ms=' +
+                    (Date.now() - start) + ', chars=' + turn.reply.length);
+                await pause(5500);
+                assert.ok(!playerLog().includes('[WebChat] native chat unavailable'));
+            } finally {
+                if (unity.exitCode === null) {
+                    fs.writeFileSync(inbox, '@@test:quit');
+                    await until(() => unity.exitCode !== null, 'clean Player exit', 12000);
+                }
+            }
+            return;
+        }
         let shell;
         if (verifyEngineInEdge) {
             run(host, ['--headless=new', '--no-proxy-server', '--disable-gpu', '--no-first-run',

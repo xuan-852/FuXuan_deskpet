@@ -156,6 +156,15 @@ public partial class RightPanel
         {
             string viewCmd = content.Substring("@@view:".Length).Trim();
 #if UNITY_EDITOR || FX_DAILY
+            if (viewCmd == "webchat")
+            {
+                if (DailyMotion.Enabled && ChatManager.IsTestMode && Time.frameCount != _hotkeyFrame)
+                {
+                    _hotkeyFrame = Time.frameCount;
+                    ToggleWebChat(true);
+                }
+                return;
+            }
             if (ChatManager.IsTestMode && viewCmd.StartsWith("field:", StringComparison.Ordinal))
             {
                 if (int.TryParse(viewCmd.Substring(6), out int choice) && (uint)choice <= 3u)

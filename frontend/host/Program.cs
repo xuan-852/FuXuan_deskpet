@@ -27,9 +27,29 @@ internal static class Program
             return;
         }
 
+        // Keep the bridge credential in this host only, outside the WebView subprocess environment.
+        Environment.SetEnvironmentVariable("BRIDGE_TOKEN", null);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new DesktopWindow(port, width, height, args[3], args[4], token));
+        using var window = new DesktopWindow(port, width, height, args[3], args[4], token);
+        string? playerId = Environment.GetEnvironmentVariable("FU_XUAN_PLAYER_PID");
+        if (string.IsNullOrWhiteSpace(playerId))
+        {
+            Application.Run(window); // Also supports the stand-alone launcher.
+            return;
+        }
+        if (!int.TryParse(playerId, out int pid) || pid <= 0) return;
+        System.Diagnostics.Process owner;
+        try { owner = System.Diagnostics.Process.GetProcessById(pid); }
+        catch (ArgumentException) { return; }
+        using (owner)
+        using (var watch = new Timer { Interval = 2000 })
+        {
+            if (owner.HasExited) return;
+            watch.Tick += (_, _) => { if (owner.HasExited) window.Close(); };
+            watch.Start();
+            Application.Run(window);
+        }
     }
 }
 

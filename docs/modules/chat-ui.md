@@ -1,4 +1,10 @@
-# 对话界面 UI — IMGUI 界面与像素化优化
+# 对话界面 UI — 日用 WebView2 与经典面板
+
+## 2026-12-21 日用版的对话入口
+
+- 日用 Player 使用 F2 打开自带的 WebView2 聊天窗。再按 F2 最小化或恢复同一窗口，保留当前草稿。直接关闭窗口后重开不保证保留未发送文字。Shift + ~ 仍打开经典面板，可访问原有设置和审批功能。其他构建沿用既有热键。
+- `RightPanel.WebChat.cs` 只启动同目录下的 `Chat/FuXuan.WebView.exe`。宿主退出时解除关联，Player 退出时关闭宿主。缺少组件或宿主报告初始化失败时退回经典面板。页面由本机 Bridge 服务，窗口参数不含令牌。背景画布聚焦时按约 30 Hz 绘制，离焦时约 15 Hz，隐藏后暂停。这项限制仅作用于装饰。
+- `scripts/test/bridge_phase2_desktop.cjs <Player> <宿主> <新隔离目录> --daily-webchat` 使用临时回环端口、合成数据和 `@@view:webchat`，核对开启、认证事件流、最小化与恢复。加 `--local-ollama --default-ollama` 时通过同一会话接口提交合成问候，核对真实的本地推理回包。单独运行无选项的原生宿主套件验证页面交互。两者均不等同于物理 F2 验收。
 
 > **2026-08-16 验证记录**：审批弹窗现统一在 `DrawPanelContent` 的视图分发之后绘制，因此会覆盖会话列表、设置、便签、报告和消耗等外置视图；`ExternalChatWindow.Shutdown()` 通过窗口线程消息执行 `DestroyWindow`，并用 `PostQuitMessage` 结束消息循环，避免 Unity 主线程跨线程销毁窗口。`WindowOverlay` 会按 `FuXuanChatWindowClass` 排除外置窗口，防止延迟重试误加全屏透明置顶样式。`build.ps1 -Quick`、完整构建、EditMode 测试 78/78 和隔离冒烟测试已通过；真实退出崩溃仍需后续运行时观察。
 

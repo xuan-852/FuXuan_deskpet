@@ -95,10 +95,17 @@
     startLoop() {
       if (this.rafId || !this.enabled || document.hidden) return;
       this.lastTs = performance.now();
+      // Don't repaint a full high-DPI canvas at the monitor's gaming refresh rate.
+      // Only the decorative layer uses this clock. Input and scrolling stay native.
+      let nextFrame = this.lastTs;
       const tick = (now) => {
-        const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTs) / 1000));
-        this.lastTs = now;
-        this.renderFrame(dt);
+        if (now + 0.5 >= nextFrame) {
+          const period = 1000 / (document.hasFocus() ? 30 : 15);
+          const dt = Math.min(0.1, Math.max(0.001, (now - this.lastTs) / 1000));
+          this.lastTs = now;
+          nextFrame = Math.max(nextFrame + period, now + period * 0.5);
+          this.renderFrame(dt);
+        }
         if (this.enabled && !document.hidden) {
           this.rafId = requestAnimationFrame(tick);
         } else {

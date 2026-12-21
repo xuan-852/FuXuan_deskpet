@@ -91,7 +91,7 @@ public partial class RightPanel : MonoBehaviour
     // ==================== 子面板字段/方法已拆分至 RightPanel.SubPanels.cs（2026-08-14）====================
 
     // ==================== 鼠标跟踪 ====================
-    private int _hotkeyFrame = 0;       // 防止同一帧内 toggle 多次
+    private int _hotkeyFrame = -1;      // 防止同一帧内 toggle 多次
 
     // ==================== 样式 ====================
     private GUIStyle _panelStyle;
@@ -654,18 +654,20 @@ public partial class RightPanel : MonoBehaviour
 
         // 0. 测试收件箱注入：测试模式或纯云端质量基线模式下，外部脚本向 InboxFile 写入一行
         //    → 本帧检测到即作为用户消息发送（绕过 UI 点击，窗口位置无关，适合自动化测试）
+        PollWebChat();
         CheckTestInbox();
 
         // 1. 热键切换 — 兼容中文键盘（`·~` 键、F2、\ 均可）
         // ★ 输入框聚焦时不响应热键（否则聊天打字输入 ~、\ 会误触面板收起）
         bool inputFocused = GUI.GetNameOfFocusedControl() == "rightPanelInput";
+        bool localF2 = Input.GetKeyDown(KeyCode.F2);
         bool togglePressed = !inputFocused && (Input.GetKeyDown(toggleKey)
-            || Input.GetKeyDown(KeyCode.F2)
+            || localF2
             || Input.GetKeyDown(KeyCode.Backslash));
         if (togglePressed && Time.frameCount != _hotkeyFrame)
         {
             _hotkeyFrame = Time.frameCount;
-            ToggleHotkeyPanel();
+            HandleChatHotkey(localF2);
         }
 
         // 1b. 全局热键 Shift+~（任意窗口焦点下均可触发）
@@ -979,7 +981,7 @@ public partial class RightPanel : MonoBehaviour
             _hotkeyFrame = Time.frameCount;
             // 全局热键的关闭语义必须是幂等 Close；Toggle 在淡出期间会取消关闭，
             // 导致用户按一次 ~ 后面板仍然停留或重新出现。
-            ToggleHotkeyPanel();
+            HandleChatHotkey(f2Pressed);
         }
         _globalTildeWasDown = tildeDown;
         _globalF2WasDown = f2Down;
@@ -2570,6 +2572,7 @@ public partial class RightPanel : MonoBehaviour
 
     void OnDestroy()
     {
+        CloseWebChat();
         ReleaseTrayHelpSubscription();
         // 全局热键为轮询模式，无需注销（GetAsyncKeyState 无资源占用）
         if (_bgTex != null) Destroy(_bgTex);
