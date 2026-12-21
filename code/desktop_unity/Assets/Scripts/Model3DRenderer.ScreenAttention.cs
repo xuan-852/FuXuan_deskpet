@@ -80,6 +80,9 @@ public partial class Model3DRenderer
 #if UNITY_EDITOR || FX_DAILY
         CancelM18();
 #endif
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        _court?.Mind?.Clear();
+#endif
         _screenInput?.ClearSelection();
         _screenChanges?.Revoke();
         _screenSpaceVersion++;
@@ -91,6 +94,9 @@ public partial class Model3DRenderer
     {
         if (SystemTrayManager.LifeHidden) return false;
         if (_screenAttention == null || _pet == null || _pet.isDragging || _m0GrabProbe != null) return false;
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (_court?.Study==true) return CallInRoom();
+#endif
         BridgeRuntime.Instance?.Control("recall");
         double now = Time.realtimeSinceStartupAsDouble;
         bool preempted = _screenAttention.Call(now, source);
@@ -112,6 +118,9 @@ public partial class Model3DRenderer
 #if UNITY_EDITOR || FX_DAILY
         CancelM18();
 #endif
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        _court?.Mind?.Clear();
+#endif
         InterruptDialogue(reason ?? "cross-client interruption");
         _screenAttention?.Cancel(Time.realtimeSinceStartupAsDouble, "cross-client interruption");
         _dialogueBubble?.Hide();
@@ -132,7 +141,11 @@ public partial class Model3DRenderer
         bool owned = ScreenOwnsPose;
         if (!available) _screenAttention.Cancel(now, "body occupied");
         _screenAttention.Tick(now, dt, _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg,
-            yaw, available);
+            yaw, available
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            , silentResponse: RoomListening
+#endif
+            );
 
         bool canObserve = available && !ScreenOwnsPose && !owned && !DialogueOwnsAttention;
 #if UNITY_EDITOR || FX_DAILY
@@ -180,6 +193,13 @@ public partial class Model3DRenderer
 
         if (!_screenAttention.Target.HasValue)
         {
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if (RoomListening)
+            {
+                _motion?.SetGaze(new Vector2(Mathf.Clamp(-yaw/25,-1,1),0),true);
+                return _court.Mind.Carry.Yaw;
+            }
+#endif
             _motion?.SetGaze(Vector2.zero, true);
             return 0f;
         }

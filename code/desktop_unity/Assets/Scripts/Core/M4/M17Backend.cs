@@ -302,6 +302,16 @@ namespace FuXuanPet.Core.M4
             Status = BackendStatus.Ready;
         }
 
+        // One bounded physical heading may survive the local user's attention
+        // transfer. Never retain a moving command, prop target or autonomous goal.
+        long listeningEpoch = -1;
+        float listeningYaw;
+        internal void Listen(long epoch,float visibleYaw)
+        {
+            listeningEpoch=epoch;
+            listeningYaw=Mathf.Clamp(visibleYaw,-36,36);
+        }
+
         public void ObserveControl(ControlToken token)
         {
             if (token.Epoch < control.Epoch) throw new InvalidDataException("M17 stale authority");
@@ -309,7 +319,13 @@ namespace FuXuanPet.Core.M4
             {
                 control = token;
                 if (Suspended) generation++;
-                else { goal=default; Change("face",0,0); }
+                else
+                {
+                    goal=default;
+                    bool local = token.Epoch==listeningEpoch && token.Authority==ControlAuthority.UserDirectCall;
+                    Change("face",local ? listeningYaw : 0,0);
+                }
+                listeningEpoch=-1;
             }
         }
 

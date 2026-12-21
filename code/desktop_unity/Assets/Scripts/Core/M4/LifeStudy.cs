@@ -81,7 +81,7 @@ namespace FuXuanPet.Core.M4
         // A real click/recall takes the control lease immediately. Only keep
         // the social significance during that lease. Holding a point on the
         // screen or releasing the mouse does not prolong her response.
-        public void Call(bool occupied, float left, float right, int openSide)
+        public void Call(bool occupied, float left, float right, int openSide, float investment = 0)
         {
             float load = Mathf.Max(Mathf.Max(0,left),Mathf.Max(0,right));
             // Interrupting an invested effort can leave a trace after the
@@ -89,6 +89,7 @@ namespace FuXuanPet.Core.M4
             greeting = 0;
             interrupted = Mathf.Max(engaged ? Mathf.Clamp01(.27f+.43f*work+.49f*load) : 0,
                 Mathf.InverseLerp(.15f,.91f,interruption)*.76f);
+            interrupted = Mathf.Max(interrupted, Mathf.Clamp01(investment));
             welcome = occupied || engaged || working || due || recall > 0 ? 0 :
                 Mathf.Clamp01(1 - 1.3f*interruption - .65f*fatigue - .78f*load);
             freeHand = Mathf.Abs(left-right) <= .12f ? (openSide < 0 ? -1 : 1) : left < right ? 1 : -1;

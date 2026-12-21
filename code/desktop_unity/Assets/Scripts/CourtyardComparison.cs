@@ -59,6 +59,7 @@ internal sealed class CourtyardComparison : IDisposable
         }
     }
 
+    internal CourtyardSet Set => _set;
     internal CourtyardComparison()
     {
         try
@@ -126,13 +127,13 @@ internal sealed class CourtyardComparison : IDisposable
         Drop(ref _normals);
     }
 
-    void Size(RenderTexture output)
+    void Size(RenderTexture output,bool single)
     {
-        int w=output.width/2,h=output.height/2;
-        if (_background && _background.width==w && _background.height==h) return;
+        int w=single?output.width:output.width/2,h=single?output.height:output.height/2;
+        if (_views[2] && _views[2].width==w && _views[2].height==h) return;
         ReleaseViews();
-        for (int i=0;i<4;i++) _views[i]=Make("Courtyard • panel "+i,w,h);
-        _background = Make("Courtyard • painted room",w,h);
+        for (int i=0;i<4;i++) if (!single || i==2) _views[i]=Make("Courtyard • panel "+i,w,h);
+        if (!single) _background = Make("Courtyard • painted room",w,h);
         // Bilinear resolve of the 2x set softens railings and gilding without
         // downsampling the already resolved character a second time.
         _architecture = Make("Courtyard • pavilion",2*w,2*h);
@@ -143,9 +144,9 @@ internal sealed class CourtyardComparison : IDisposable
     }
 
     internal void Draw(Material room, CourtyardBreeze breeze, RenderTexture source,
-        Camera camera, SkinnedMeshRenderer actor, RenderTexture output, float seconds, float wind)
+        Camera camera, SkinnedMeshRenderer actor, RenderTexture output, float seconds, float wind, bool single=false)
     {
-        Size(output);
+        Size(output,single);
         Bind(camera,actor,source.width,source.height);
         Vector4 place=room.GetVector(Place);
         _look.SetVector(Place,place);
@@ -155,9 +156,9 @@ internal sealed class CourtyardComparison : IDisposable
         _look.SetFloat(Clock,seconds);
         try
         {
-            Graphics.Blit(source,_views[0],room);
+            if (!single) Graphics.Blit(source,_views[0],room);
             room.SetVector(Place,new Vector4(place.x,place.y,0,place.w));
-            for (int i=1;i<=3;i++)
+            for (int i=single?2:1;i<=(single?2:3);i++)
             {
                 _look.SetFloat("_Variant",i);
                 if (i>=2)
@@ -185,11 +186,13 @@ internal sealed class CourtyardComparison : IDisposable
         }
         for (int i=0;i<4;i++)
         {
+            if (!_views[i]) continue;
             RenderTexture.active=_views[i];
             GL.Clear(true,false,Color.clear);
             breeze.Draw(seconds,wind);
         }
-        Graphics.Blit(_views[0],output,_look,1);
+        if (single) Graphics.Blit(_views[2],output);
+        else Graphics.Blit(_views[0],output,_look,1);
     }
 
     static void Drop(ref RenderTexture rt)

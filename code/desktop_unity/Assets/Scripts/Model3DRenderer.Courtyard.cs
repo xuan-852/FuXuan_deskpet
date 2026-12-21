@@ -87,6 +87,12 @@ public partial class Model3DRenderer
         internal bool Open { get; private set; } = true;
         readonly CourtyardBreeze _breeze;
         readonly CourtyardComparison _grid;
+        readonly bool _study = Environment.GetEnvironmentVariable("FX_COURTYARD_STUDY")=="1";
+        internal bool Study => Open && _study && _aligned && !_hide && !_empty;
+        internal CourtyardSet Set => _grid.Set;
+        internal Vector2 World(Vector2 uv) => _map.ToDesktop(uv);
+        internal RoomAttention Mind { get; private set; }
+        internal float Clock => _time;
         readonly Material _room;
         readonly bool _empty = Environment.GetEnvironmentVariable("FX_COURTYARD_VACANT") == "1";
         bool _f8, _f9, _hide, _aligned;
@@ -117,9 +123,17 @@ public partial class Model3DRenderer
             _room = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
             _room.SetTexture("_Sky",paint);
             _room.SetTexture("_Post",post);
-            if (Environment.GetEnvironmentVariable("FX_COURTYARD_QUAD") == "1")
+            if (_study || Environment.GetEnvironmentVariable("FX_COURTYARD_QUAD") == "1")
             {
-                try { _grid=new CourtyardComparison(); }
+                try
+                {
+                    _grid=new CourtyardComparison();
+                    if (_study)
+                    {
+                        Set.Persistent=true;
+                        Mind=new RoomAttention(Set.Count);
+                    }
+                }
                 catch { Dispose(); throw; }
             }
             Debug.Log("[Courtyard] Moon archive loaded");
@@ -138,6 +152,7 @@ public partial class Model3DRenderer
         void ChangeView(bool active)
         {
             if (Open==active) return;
+            Mind?.Clear();
             Open = active;
             _looking = false;
             _pulse = -100;
@@ -166,7 +181,7 @@ public partial class Model3DRenderer
                 sense.Strength > .02f || !_aligned) return;
             Vector2 target = _glint;
             float salience = _notice;
-            _grid?.Observe(ref target,ref salience);
+            if (!_study) _grid?.Observe(ref target,ref salience);
             if (salience < .02f) return;
             Vector2 point = _map.ToDesktop(target);
             if (point.x < 0 || point.x > Screen.width || point.y < 0 || point.y > Screen.height) return;
@@ -200,7 +215,7 @@ public partial class Model3DRenderer
 
         void Resize()
         {
-            int width = _grid == null ? CourtyardProjection.Width(Screen.width,Screen.height)
+            int width = _grid == null || _study ? CourtyardProjection.Width(Screen.width,Screen.height)
                 : CourtyardComparison.Width(Screen.width,Screen.height);
             int height = width * 9 / 16;
             Frame = new Rect((Screen.width-width)/2,(Screen.height-height)/2,width,height);
@@ -238,15 +253,28 @@ public partial class Model3DRenderer
             _room.SetVector("_Place",new Vector4(center,_map.Target.y,_hide || _empty ? 0 : 1,wind));
             _room.SetFloat("_Clock",_time);
 
-            // A local tap is a light in the room. No message, tool call or read receipt.
+            // The isolated room accepts only local attention and prop input.
             if (NativeLive2DOverlay.TapRoom)
             {
                 NativeLive2DOverlay.TapRoom = false;
                 var pos = NativeLive2DOverlay.TapPixels;
                 var point = new Vector2(Mathf.Clamp01(pos.x/Frame.width),Mathf.Clamp01(1-pos.y/Frame.height));
-                if (_grid==null || !_grid.Touch(point,_time))
+                bool handled=false;
+                if (Study)
                 {
-                    _origin = _grid==null ? point : new Vector2(Mathf.Repeat(2*point.x,1),Mathf.Repeat(2*point.y,1));
+                    // A forgiving hit region follows the actual projected head and sternum.
+                    Vector2 Delta(Vector2 pt) => Vector2.Scale(point-pt,new Vector2(16f/9,1));
+                    Vector2 chest=Foot(HumanBodyBones.Chest);
+                    Vector2 head=Foot(HumanBodyBones.Head);
+                    if (Delta(head).magnitude < body*.155f || Delta(chest).magnitude < body*.18f)
+                    {
+                        owner.CallInRoom();
+                        handled=true;
+                    }
+                }
+                if (!handled && (_grid==null || !_grid.Touch(_study ? point*.5f : point,_time)))
+                {
+                    _origin = _grid==null || _study ? point : new Vector2(Mathf.Repeat(2*point.x,1),Mathf.Repeat(2*point.y,1));
                     _pulse = _time;
                 }
             }
@@ -262,7 +290,7 @@ public partial class Model3DRenderer
             {
                 if (_grid != null)
                 {
-                    _grid.Draw(_room,_breeze,owner._overlayRT,owner._overlayCamera,owner._meshRenderer,Output,_time,wind);
+                    _grid.Draw(_room,_breeze,owner._overlayRT,owner._overlayCamera,owner._meshRenderer,Output,_time,wind,_study);
                     return;
                 }
                 Graphics.Blit(owner._overlayRT,Output,_room);

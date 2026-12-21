@@ -35,13 +35,17 @@ class Process(C.Structure):
     _fields_ = [("process", H), ("thread", H), ("pid", W.DWORD), ("tid", W.DWORD)]
 
 
-def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False):
+def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False, study=False, poll=None):
     exe = build / "FuXuan.exe"
     player = build / "DesktopPet.exe"
     marker = account / ".test_mode"
     if quad and not courtyard:
         raise ValueError("The comparison requires a private courtyard")
+    if study and (not courtyard or quad):
+        raise ValueError("Study requires an isolated, single room")
     root = LOOKS_ROOT if quad else COURTYARD_ROOT if courtyard else ROOT
+    if study:
+        root = Path(r"E:\FuXuanLab\scratch\20261222-intent-r33")
     if account.parent != root or not (root / "MANIFEST.json").is_file():
         raise ValueError(f"Expected a direct isolated account under {root}")
     if not (10 <= seconds <= 60 and 0 < seed <= 2147483647) or (not courtyard and seconds != 10):
@@ -68,7 +72,7 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False)
     os.environ.update(FU_XUAN_DATA=str(account), FU_XUAN_NO_CLOUD="1", TEMP=str(account),
                       TMP=str(account), FX_R26_REVIEW="1", FX_R26_EMPTY="1", FX_R26_SECONDS=str(seconds),
                       FX_R26_SEED=str(seed), FX_R27_GEOMETRY="0", FX_COURTYARD="1" if courtyard else "0",
-                      FX_COURTYARD_QUAD="1" if quad else "0")
+                      FX_COURTYARD_QUAD="1" if quad else "0", FX_COURTYARD_STUDY="1" if study else "0")
 
     u = C.WinDLL("user32", use_last_error=True)
     k = C.WinDLL("kernel32", use_last_error=True)
@@ -116,7 +120,7 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False)
 
         hidden = set()
         pid = surface = visible = overlay = flags = None
-        while (elapsed := time.monotonic() - start) < seconds + 35:
+        while (elapsed := time.monotonic() - start) < seconds + 55:
             samples.clear()
             # A new desktop can have no windows on the first poll.
             C.set_last_error(0)
@@ -141,6 +145,8 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False)
                         surface, visible, flags = hwnd, round(elapsed, 4), style
                 if cls == "FuXuanNativeLive2DOverlay" and shown and overlay is None:
                     overlay = round(elapsed, 4)
+                if study and poll and shown and cls == "FuXuanNativeLive2DOverlay":
+                    poll(u, H(hwnd), account)
             if exited(launch.process) and child and exited(child):
                 break
             time.sleep(.001 if visible is None else .025)

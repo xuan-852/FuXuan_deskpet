@@ -6,7 +6,7 @@ using Object = UnityEngine.Object;
 
 /// <summary>A miniature moonlit study. One immutable mesh in set coordinates.
 /// The off-axis frustum places the stage origin on the shared foot line.</summary>
-public sealed class CourtyardSet : IDisposable
+public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
 {
     readonly Mesh _stage, _light, _pool;
     readonly Part _desk, _scroll, _lantern, _stand, _roof, _letter;
@@ -64,6 +64,12 @@ public sealed class CourtyardSet : IDisposable
         }
     }
 
+    // The single study keeps physical settings until the next interaction.
+    // Classic comparison mode retains R32's momentary prop tests.
+    internal bool Persistent;
+    bool _dim, _raised, _opened;
+    float _lit = 1, _rise, _ajar, _fromLit = 1, _fromRise, _fromAjar;
+
     public CourtyardSet()
     {
         Shader source = Resources.Load<Shader>("M4/CourtyardSet");
@@ -107,10 +113,20 @@ public sealed class CourtyardSet : IDisposable
         _lantern.Pose = Tilt(new Vector3(-7.25f,1.52f,-1.20f),Vector3.forward,
             -6*Mathf.Sin(9*t)*Mathf.Exp(-2.85f*t));
         float lift = Pulse(now-_deskTime,.32f,.48f,1.08f);
-        _scroll.Pose = Tilt(new Vector3(-6.83f,1.526f,-.84f),Vector3.forward,9*lift);
+        if (Persistent)
+        {
+            _lit = Mathf.SmoothStep(_fromLit,_dim ? .075f : 1f,t/.38f);
+            _rise = Mathf.SmoothStep(_fromRise,_raised ? 1 : 0,(now-_deskTime)/.46f);
+            _ajar = Mathf.SmoothStep(_fromAjar,_opened ? 1 : 0,(now-_postTime)/.65f);
+        }
+        _scroll.Pose = Persistent
+            ? Tilt(new Vector3(-6.18f,1.52f,-.49f),Vector3.right,55*_rise)
+            : Tilt(new Vector3(-6.83f,1.526f,-.84f),Vector3.forward,9*lift);
         float open = Pulse(now-_postTime,.36f,1.66f,2.08f);
+        if (Persistent) open = _ajar;
         _roof.Pose = Tilt(new Vector3(6.41f,2.46f,-2.35f),Vector3.right,-46*open);
         float letter = Pulse(now-_postTime-.30f,.46f,.88f,1.34f);
+        if (Persistent) letter = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.28f,1,_ajar));
         _letter.Pose = Matrix4x4.Translate(Vector3.up*(.63f*letter));
     }
 
@@ -125,6 +141,13 @@ public sealed class CourtyardSet : IDisposable
         if (_stand.Hit(direction,ref near) | _roof.Hit(direction,ref near) |
             _letter.Hit(direction,ref near)) result="post";
         if (_lantern.Hit(direction,ref near)) result="lamp";
+        if (Persistent)
+        {
+            if (result=="lamp") { _fromLit=_lit; _dim=!_dim; _lampTime=now; }
+            if (result=="desk") { _fromRise=_rise; _raised=!_raised; _deskTime=now; }
+            if (result=="post") { _fromAjar=_ajar; _opened=!_opened; _postTime=now; }
+            return result;
+        }
         // Repeated taps within one motion never snap a hinge back to rest.
         if (result=="lamp" && now-_lampTime>=1.8f) _lampTime=now;
         if (result=="desk" && now-_deskTime>=1.08f) _deskTime=now;
@@ -205,6 +228,13 @@ public sealed class CourtyardSet : IDisposable
         return weight>0;
     }
 
+    // Positions and contrast come from the rendered props. The attention
+    // controller can only sample the articulation it actually looked at.
+    public Vector2 Anchor(int slot) => slot == 0 ? _lampImage.Center :
+        slot == 1 ? _scrollImage.Center : _lidImage.Center;
+    public float Sample(int slot) => slot == 0 ? _lit : slot == 1 ? _rise : _ajar;
+    internal int Count => 3;
+
     static readonly int Pose = Shader.PropertyToID("_Pose");
     bool _reported;
     void Render(Mesh mesh, Matrix4x4 pose, int pass)
@@ -220,10 +250,11 @@ public sealed class CourtyardSet : IDisposable
         Articulate(time);
         float fire=1+.039f*Mathf.Sin(time*2.7f)+.017f*Mathf.Sin(time*5.48f)+
             .053f*wind+.56f*Pulse(time-_lampTime,.14f,.36f,1.42f);
+        if (Persistent) fire *= _lit;
         LampLevel=fire;
         Observe(time,fire);
         _paint.SetFloat(Fire,fire);
-        _paint.SetVector(Air,new Vector4(time,wind,0,Pulse(time-_postTime,.22f,1.58f,2.2f)));
+        _paint.SetVector(Air,new Vector4(time,wind,0,Persistent?_ajar:Pulse(time-_postTime,.22f,1.58f,2.2f)));
         _paint.SetVector(Lantern,_lantern.Pose.MultiplyPoint3x4(Flame));
         GL.PushMatrix();
         try

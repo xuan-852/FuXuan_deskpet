@@ -89,6 +89,9 @@ public partial class Model3DRenderer
 
     private void SuspendM17()
     {
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        _court?.Mind?.Clear();
+#endif
         CancelM18();
         ReleaseM18Face();
         _m17Drive.SuspendTravel(_pet != null && _pet.isPaused && M22CanRetainTravel());

@@ -152,6 +152,11 @@ public partial class Model3DRenderer
                 (_m18Plan.Side>0 ? _m18Left : _m18Right)>.42f)
                 _continuity.Witness(Time.realtimeSinceStartupAsDouble, _m22Aim,
                     _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg);
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if (_m22Focus==M18Focus.Horizon && _court?.Study==true && _m18Plan.Motive=="inspect")
+                _court.Mind.Witness(Time.realtimeSinceStartupAsDouble,control.Epoch,_m22Aim,
+                    _lookAtController.CurrentEyeAnglesDeg,_lookAtController.CurrentHeadAnglesDeg,_desktopResidual);
+#endif
             if (_m22Focus==M18Focus.Horizon)
                 _observer?.Witness(Time.realtimeSinceStartupAsDouble, control.Epoch, _m22Aim,
                     _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, _m18Plan.FollowWithHead);
@@ -244,6 +249,9 @@ public partial class Model3DRenderer
             _continuity?.Attend();
         }
         bool room = support.RoomToMove(s) && available;
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        LookInRoom(ref p,observation,available,now,yaw,out float? roomFacing,out float approach);
+#endif
         float travel = ContinueLife(ref p,observation,available,room,height,yaw);
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
         _court?.ObserveAir(ref p,available && !_lifeQuiet && !away && !s.Call &&
@@ -269,6 +277,19 @@ public partial class Model3DRenderer
                 (Mathf.Abs(_m17Drive.Facing)<16 || _m17Drive.FacePoint(_m17Drive.Facing,0)))
                 _desktopLook.YieldFacing();
         }
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (RoomListening && _m17Drive.Recall) _m17Drive.RebaseFacing(_listeningBearing);
+        if (roomFacing.HasValue && !M17Walking && _m17.Settled && available)
+        {
+            if (approach!=0 && feedback.Stable && _m17Drive.Command==null)
+            {
+                int desired=StageCenter+Mathf.RoundToInt(approach*height);
+                int bounded=stage.LimitWalk(StageCenter,desired,null,out _,false,M19Clearance);
+                _m17Drive.Approach(Mathf.Clamp((bounded-StageCenter)/ppm,-1.55f,1.55f),x,true);
+            }
+            _m17Drive.FacePoint(yaw,roomFacing.Value);
+        }
+#endif
         if (_desktopLook?.RequestedFacing is float desiredYaw && available && !M17Walking && _m17.Settled &&
             _m17Drive.FacePoint(yaw,desiredYaw))
             _desktopLook.Committed(desiredYaw,now);
@@ -383,7 +404,8 @@ public partial class Model3DRenderer
         _m22AimEpoch = _screenAttention.CurrentControl.Epoch;
         _m22Focus = item ? M18Focus.Object : _m18Plan.Look;
         _motion.SetGaze(_m22Aim, _m18Plan.FollowWithHead);
-        if (_m18Plan.FollowWithHead && (hand || item)) _lookAtController?.SetNearElevation(pitch);
+        if (_m18Plan.FollowWithHead && (hand || item || _m18Plan.Motive=="inspect" && _m18Plan.Look==M18Focus.Horizon))
+            _lookAtController?.SetNearElevation(pitch);
         _m18Gaze = true;
     }
 
