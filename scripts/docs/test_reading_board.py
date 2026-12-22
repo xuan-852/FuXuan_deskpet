@@ -81,6 +81,12 @@ class AcceptanceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.states()
 
+    def test_review_link_is_local(self):
+        for present in (False, True):
+            with patch.object(Path, "is_file", return_value=present):
+                html = board.render(self.data)
+                self.assertEqual(html.count('href="reading-01-review.html"'), int(present))
+
     def test_untrusted_text(self):
         self.data["mission"] = "</script><script>bad()"
         html = board.render(self.data)

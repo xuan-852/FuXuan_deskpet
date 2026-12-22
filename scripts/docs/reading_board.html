@@ -118,7 +118,7 @@ textarea{width:100%;margin:12px 0;font-size:13px}
 <main class="wrap">
 <header class="bar">
  <div class="brand"><span class="seal" aria-hidden="true">✧</span><b>符玄 · 项目验收</b><small id="asof"></small></div>
- <nav class="nav"><a href="index.html#vision-balance">研发纪要</a><a href="file:///D:/Unity/projects/Desktop_per_pro/docs/site/dist/index.html">项目站</a><button id="export">复制交接记录</button></nav>
+ <nav class="nav"><!--LOCAL-REVIEW--><a href="index.html#vision-balance">研发纪要</a><a href="file:///D:/Unity/projects/Desktop_per_pro/docs/site/dist/index.html">项目站</a><button id="export">复制交接记录</button></nav>
 </header>
 <section class="hero" aria-label="共读进度">
  <svg width="340" height="300" viewBox="0 0 340 300" fill="none" stroke="currentColor" stroke-width=".7" aria-hidden="true">
@@ -171,7 +171,7 @@ const data=JSON.parse($('payload').textContent);
 const tasks=data.tasks, jobs=tasks.filter(t=>!t.gate), gates=tasks.filter(t=>t.gate);
 const byId=id=>tasks.find(t=>t.id===id);
 const labels={ready:'可派发',assigned:'已派发',submitted:'待复核',returned:'需返工',accepted:'已验收',blocked:'等前置'};
-const filters={all:'全部',ready:'可派发',active:'进行中',review:'待复核',gates:'联调',accepted:'已验收'};
+const filters={all:'全部',ready:'可派发',active:'进行中',returned:'需返工',review:'待复核',gates:'联调',accepted:'已验收'};
 const elem=(tag,txt,cls)=>{
   const e=document.createElement(tag);
   if(txt!=null)e.textContent=txt;
@@ -223,6 +223,7 @@ function topLine(){
   $('stats').replaceChildren();
   for(const [name,count,total] of [
     ['可派发',jobs.filter(ready).length],
+    ['需返工',jobs.filter(t=>state(t)==='returned').length],
     ['待复核',jobs.filter(t=>state(t)==='submitted').length],
     ['任务已验收',jobs.filter(t=>t.status==='accepted').length,jobs.length],
     ['联调通过',gates.filter(t=>t.status==='accepted').length,gates.length]
@@ -252,7 +253,7 @@ function matches(t){
   if(filter==='gates')return t.gate;
   if(filter==='ready')return ready(t);
   if(filter==='review')return s==='submitted';
-  if(filter==='active')return ['assigned','returned'].includes(s);
+  if(filter==='active')return s==='assigned';
   return s===filter;
 }
 function list(){
@@ -282,6 +283,7 @@ function details(t){
   back.id='up';back.href='#list';back.onclick=e=>{e.preventDefault();$('list').scrollIntoView();};
   $('heading').textContent=t.title;
   $('brief').hidden=t.gate||!['ready','assigned','returned'].includes(state(t));
+  $('brief').textContent=t.status==='returned'?'复制返工单':'复制任务书';
   $('intro').textContent=t.job;
   $('criteria').textContent=t.criteria;
   $('spec').replaceChildren();
@@ -299,9 +301,11 @@ function details(t){
   const records=$('records');
   records.replaceChildren();
   if(t.missing.length)records.append(elem('p','等待 '+t.missing.join('、')+' 验收通过后解锁。','warn'));
+  if(t.status==='returned')records.append(elem('div',t.history.at(-1).note,'note warn'));
   if(t.history.length)records.append(elem('b','正式进度'));
   for(const e of t.history){
-    const p=elem('p',e.at+' · '+e.owner+' · '+labels[e.status]+'　'+e.note);
+    const note=t.status==='returned'&&e===t.history.at(-1)?'详见上方复现步骤':e.note;
+    const p=elem('p',e.at+' · '+e.owner+' · '+labels[e.status]+'　'+note);
     for(const [k,label] of Object.entries({ref:'版本',evidence:'证据',recording:'实机',trial:'试用包',fallback:'回退',reviewer:'复核'})){
       if(e[k])p.append(elem('br'),elem('small',label+'　'+e[k]));
     }
@@ -315,6 +319,7 @@ function details(t){
   $('owner').readOnly=!!t.owner;
   $('receipt').value=draft?.receipt||'';
   $('receipt').required=!!t.owner;
+  $('receipt').placeholder=t.owner?'请填修订版本和复测证据':'提交号或补丁位置、测试证据';
   $('save').textContent=draft?.receipt?'更新交付':t.owner?'登记交付':draft?'更新登记':'登记派发';
 }
 function openTask(t,focus=false){
@@ -333,12 +338,13 @@ function openTask(t,focus=false){
 }
 function brief(t){
   const deps=t.depends.map(id=>id+' @ '+byId(id).history.at(-1).ref);
+  const previous=t.history.filter(e=>e.status==='submitted').at(-1);
   const relevant=data.contract.filter(c=>!c.forTasks.length||c.forTasks.includes(t.id));
   return [
     '符玄桌面助手 / '+data.version+' / '+t.id+' '+t.title,
     data.mission,
     '仓库 D:\\Unity\\projects\\Desktop_per_pro',
-    '起点 '+data.base+'。建议分支 codex/reading-'+t.id.toLowerCase()+'。',
+    (previous?'从上轮交付 '+previous.ref+' 继续修复，保留原提交。':'起点 '+data.base+'。')+'建议分支 codex/reading-'+t.id.toLowerCase()+'。',
     deps.length?'开工前必须包含已验收版本 '+deps.join('，'):'无前置依赖，可独立交付。',
     '唯一可改范围 '+t.scope,
     '任务　'+t.job,'接口　'+t.api,'验收　'+t.criteria,'必须交回　'+t.proof,
@@ -382,7 +388,7 @@ for(const [id,label] of Object.entries(filters)){
   $('filters').append(b);
 }
 $('find').oninput=list;
-function route(){openTask(byId(location.hash.slice(1))||jobs.find(ready)||tasks[0]);}
+function route(){openTask(byId(location.hash.slice(1))||jobs.find(t=>state(t)==='returned')||jobs.find(ready)||tasks[0]);}
 window.addEventListener('hashchange',route);
 window.addEventListener('storage',()=>{topLine();list();if(!$('draft').contains(document.activeElement))details(current);});
 route();

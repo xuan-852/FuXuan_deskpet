@@ -18,6 +18,14 @@
 4. 运行 `python -B scripts/docs/test_reading_board.py` 和 `python -B scripts/docs/reading_board.py`。通过后运行 `python -B scripts/docs/reading_board.py --install` 刷新本地正式快照和两个现有研发入口。生成器只在研发版加入入口。Git 中的任务数据、生成逻辑和模板可用于恢复快照，本机网站宿主仍单独维护。不可将含本机路径的研发页作为分发手册。
 5. 网站显示任务和联调各自的已验收数量。首轮最终通过需 IN03 留存实机、可回退试用包及未解决问题。若后续发现回归，单开关联返修项并重新验收受影响范围，保留原版验收事实。
 
+## 2026-12-22 首轮复核
+
+四项均以 eb3e2b9a 为共同父提交，分别从提交抽取任务目录核查。执行者按本机任务清单与提交署名补登，派发时间未另行采集。原分支保持不变。通过 RD01、RD03，退回 RD02、RD04。RD06、RD07 可开始，RD05 等两处返工复核。未进行原生宿主、Unity 或最终试用验收。
+
+本轮实测在研发版「首轮实测」留存。屏幕点由浏览器设备缩放 1、1.25、1.5 和注入原点 (-1920,-360) 计算。选段为浏览器 Range。用清单所列版本和哈希校验的本机缓存仅在隔离环境补齐阅读器，未更改提交。
+
+后续 RD05 以实际文本层的 UTF-16 选区为准。样书生成器的换行符与 PDF.js 的换行元素有差异，不能直接当成浏览器 Anchor。使用 Array.from(range.getClientRects()) 将矩形列表转换后送入 project。原文内容变化时更新 revision。对 RD06 只发送已确认的选段与锚点。
+
 ## 正式事件
 
 下方是唯一的任务与进度数据源。每项事件包含 `id`、本机时间 `at`（YYYY-MM-DD HH:MM）、`owner`、`status`、简短结论 `note`。不要写入密钥、未授权文档正文或私人数据。
@@ -318,6 +326,111 @@
       "proof": "同构建连续录像、真实键鼠与注入分列、版本时间、试用包校验值、回退办法和观感评语。"
     }
   ],
-  "events": []
+  "events": [
+    {
+      "id": "RD01",
+      "owner": "RedHarbor",
+      "at": "2026-12-22 22:07",
+      "status": "assigned",
+      "note": "依据交付记录补登，时间取提交时刻。"
+    },
+    {
+      "id": "RD01",
+      "owner": "RedHarbor",
+      "at": "2026-12-22 22:07",
+      "status": "submitted",
+      "ref": "22fa4155",
+      "note": "提交两页样书生成器、文字与矩形真值、自测。",
+      "evidence": "scripts/test/reading/fixture/README.md、TRUTH.md、selftest.py"
+    },
+    {
+      "id": "RD02",
+      "owner": "RedHarbor",
+      "at": "2026-12-22 22:16",
+      "status": "assigned",
+      "note": "依据交付记录补登，时间取提交时刻。"
+    },
+    {
+      "id": "RD02",
+      "owner": "RedHarbor",
+      "at": "2026-12-22 22:16",
+      "status": "submitted",
+      "ref": "27290c3a",
+      "note": "提交 PDF 阅读区、离线依赖清单和浏览器测试。",
+      "evidence": "frontend/reading/source/DEPENDENCIES.md、selftest/run-browser-test.mjs"
+    },
+    {
+      "id": "RD03",
+      "owner": "GreenCastle",
+      "at": "2026-12-22 22:52",
+      "status": "assigned",
+      "note": "依据交付记录补登，时间取提交时刻。"
+    },
+    {
+      "id": "RD03",
+      "owner": "GreenCastle",
+      "at": "2026-12-22 22:52",
+      "status": "submitted",
+      "ref": "4a8236a6",
+      "note": "提交页内锚点与原文复位。",
+      "evidence": "frontend/reading/anchor/anchor.test.mjs、sample-anchor.json"
+    },
+    {
+      "id": "RD04",
+      "owner": "OpenCode",
+      "at": "2026-12-22 22:52",
+      "status": "assigned",
+      "note": "依据交付记录补登，时间取提交时刻。"
+    },
+    {
+      "id": "RD04",
+      "owner": "OpenCode",
+      "at": "2026-12-22 22:52",
+      "status": "submitted",
+      "ref": "0113ac04",
+      "note": "提交屏幕坐标换算、可见性计算和真值表。",
+      "evidence": "frontend/reading/geometry/README.md、selftest.mjs"
+    },
+    {
+      "id": "RD01",
+      "owner": "RedHarbor",
+      "at": "2026-12-22 23:17",
+      "status": "accepted",
+      "ref": "22fa4155",
+      "reviewer": "Codex",
+      "note": "两处同文可区分，翻页、分栏、跨行和取消选择均有判据。通过范围为 PDF 样书。阅读器必须根据真实选区重新计算偏移。",
+      "evidence": "9/9 自测，Poppler 逐页目检。样书计入换行，第二处为 [50,68)，浏览器 textContent 为 [48,66)。"
+    },
+    {
+      "id": "RD02",
+      "owner": "RedHarbor",
+      "at": "2026-12-22 23:17",
+      "status": "returned",
+      "ref": "27290c3a",
+      "reviewer": "Codex",
+      "note": "干净检出缺 vendor/pdfjs/build 下的 pdf.min.mjs、pdf.worker.min.mjs，命中 .gitignore 的 [Bb]uild/。须在允许目录内补齐并从纯提交复跑。另让 A.arrayBuffer() 等待，在同一 root 打开 B 并显示，再放行 A。当前 B 被 DISPOSED。须以最后一次打开为准，释放过期会话，补并发换书回归。",
+      "evidence": "原提交 ERR_MODULE_NOT_FOUND。缓存补齐且核对两文件摘要后浏览器 20/20。独立换书反例在三档缩放均重现。"
+    },
+    {
+      "id": "RD03",
+      "owner": "GreenCastle",
+      "at": "2026-12-22 23:17",
+      "status": "accepted",
+      "ref": "4a8236a6",
+      "reviewer": "Codex",
+      "note": "真实文本层上重复句和三行选区可复位。跳到另一页拒绝旧锚点，回原页可恢复，换书后作废。正文变化时宿主须更新 revision。",
+      "evidence": "Node 6/6。Edge 三档设备缩放各跑两页，第二处均为 [48,66)。阅读器用临时补齐依赖的 RD02。"
+    },
+    {
+      "id": "RD04",
+      "owner": "OpenCode",
+      "at": "2026-12-22 23:17",
+      "status": "returned",
+      "ref": "0113ac04",
+      "reviewer": "Codex",
+      "note": "选中第 1 页三行交接班文字，滚至首行只剩 0.297 CSS 像素、次行完整。当前指向 y=0.148，肉眼看不到目标。请优先选可读的完整行，全部只剩残边时释放指向。补跨行和遮挡回归。另请支持 DOMRectList 或明确要求调用方先转数组，避免静默丢失目标。",
+      "evidence": "Node 19/19。Edge 在 1、1.25、1.5 倍下，命中首行残片高度分别约 0.297、0.371、0.445 物理像素。"
+    }
+  ]
 }
 ~~~
