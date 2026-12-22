@@ -10,17 +10,23 @@
 仅改变书阁初始摆放。exchange 交换两件物品，open 打开远处的匣盖。
 .PARAMETER Threshold
 在书阁中央透出下方的真实桌面，不读取屏幕像素。
+.PARAMETER Wings
+将书阁分置于桌面两侧。
+.PARAMETER East
+从右侧书阁开始。只改变出生位置，不改变活动选择。
 .PARAMETER Observe
 仅搭配 Threshold。授权这个隔离实例根据本机窗口的粗略位置变化产生兴趣。
 .PARAMETER Compare
 在同一窗口实时显示原版与三种美术方案。下排两格共用实体家具。
 #>
 [CmdletBinding()]
-param([switch]$EmptyRoom, [switch]$Compare, [switch]$Study, [switch]$Threshold, [switch]$Observe,
+param([switch]$EmptyRoom, [switch]$Compare, [switch]$Study, [switch]$Threshold, [switch]$Observe, [switch]$Wings, [switch]$East,
     [ValidateSet('closed','open','exchange','exchange-open')][string]$Layout = 'open')
 
 $ErrorActionPreference = 'Stop'
 if ($Threshold -and (!$Study -or $Compare -or $EmptyRoom)) { throw '观景窗需要单幅书阁 -Study。' }
+if ($East -and !$Wings) { throw '右侧起步需要 -Wings。' }
+if ($Wings -and !$Threshold) { throw '两侧书阁需要 -Threshold。' }
 if ($Observe -and !$Threshold) { throw '窗口位置权限仅适用于 -Threshold。' }
 $entry = Join-Path $PSScriptRoot 'FuXuan.exe'
 $scratch = 'E:\FuXuanLab\scratch'
@@ -72,6 +78,8 @@ $settings = @{
     FX_R26_SECONDS = [NullString]::Value
     FX_R26_BASELINE = '0'
     FX_COURTYARD_THRESHOLD = [string][int]$Threshold.IsPresent
+    FX_R36_EAST = [string][int]$East.IsPresent
+    FX_R36_WINGS = [string][int]$Wings.IsPresent
     FX_R35_PRIVATE_DESKTOP = [NullString]::Value
     FX_R27_GEOMETRY = [string][int]$Observe.IsPresent
     FX_R27_CONTROL = '0'

@@ -19,6 +19,8 @@ internal static class LifeReview
         Environment.GetEnvironmentVariable("FX_COURTYARD") == "1" &&
         Environment.GetEnvironmentVariable("FX_COURTYARD_STUDY") == "1" &&
         Environment.GetEnvironmentVariable("FX_COURTYARD_THRESHOLD") == "1";
+    internal static readonly bool Wings = Threshold && Environment.GetEnvironmentVariable("FX_R36_WINGS")=="1";
+    internal static readonly bool East = Wings && Environment.GetEnvironmentVariable("FX_R36_EAST")=="1";
     internal static readonly bool Control = Geometry && Environment.GetEnvironmentVariable("FX_R27_CONTROL") == "1";
     internal static readonly bool Baseline = Enabled && Environment.GetEnvironmentVariable("FX_R26_BASELINE") == "1";
     internal static int Seed(int fallback) => Enabled &&

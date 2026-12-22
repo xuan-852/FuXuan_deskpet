@@ -156,6 +156,8 @@ internal sealed class CourtyardComparison : IDisposable
         _look.SetFloat(Clock,seconds);
         bool opening=single && LifeReview.Threshold;
         _look.SetFloat("_Opening",opening ? 1 : 0);
+        _look.SetVector("_Wing",new Vector4(single && LifeReview.Wings ? 1 : 0,
+            FuXuanPet.Core.M4.WingSpace.Bottom,FuXuanPet.Core.M4.WingSpace.Span,FuXuanPet.Core.M4.WingSpace.Opening));
         try
         {
             if (!single) Graphics.Blit(source,_views[0],room);

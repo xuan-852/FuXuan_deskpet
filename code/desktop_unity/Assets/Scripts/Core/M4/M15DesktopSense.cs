@@ -75,7 +75,7 @@ namespace FuXuanPet.Core.M4
                 dpi = WindowsDesktopState.UsePhysicalCoordinates();
 #if FX_DAILY && !UNITY_EDITOR
                 if (LifeReview.Threshold && LifeReview.Geometry && privateDesktop!=null)
-                    return ReadFixture();
+                    return LifeReview.Wings ? Suppress("conflicting-source") : ReadFixture();
 #endif
                 // Use the existing desktop-wide privacy check, never ReadInput (buttons,
                 // clipboard). Keep window metadata and the native title buffer local.

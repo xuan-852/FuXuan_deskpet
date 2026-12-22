@@ -29,6 +29,11 @@ namespace FuXuanPet.Core.M4
             return Mathf.Abs(distance)>.077f && weight*Mathf.Clamp01(overlap)>cost ? distance : 0;
         }
 
+        public float Association(float x,float span)
+        {
+            if (!(span>0 && x>=0 && x<=1)) return 0;
+            return weight*(1-Mathf.SmoothStep(0,1,Mathf.Abs(perch-x)/span));
+        }
         public void Depart() => weight=0;
     }
 

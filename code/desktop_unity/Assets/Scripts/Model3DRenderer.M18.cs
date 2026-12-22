@@ -47,9 +47,15 @@ public partial class Model3DRenderer
 
     private void ApplyM18Scale()
     {
+        if (LifeReview.Wings && Screen.width>0)
+        {
+            float unit=FuXuan3DDefaults.BasePixelHeight;
+            modelScale=WingSpace.Fit(Screen.width,unit*modelScale)/unit;
+        }
         // Include both outstretched arms, ribbons and the moving lights.
         _m19Clearance = Mathf.CeilToInt(.57f * FuXuan3DDefaults.BasePixelHeight * modelScale);
-        int center = LifeReview.Threshold && !_reviewPlaced ? StageSpace.Left + M19Clearance :
+        int center = LifeReview.Threshold && !_reviewPlaced ?
+            (LifeReview.East ? StageSpace.Right - M19Clearance : StageSpace.Left + M19Clearance) :
             LifeReview.Geometry && !_reviewPlaced ? (StageSpace.Left+StageSpace.Right)/2 : StageCenter;
         _reviewPlaced=true;
         _pet.petX = StageSpace.InsideClamp(center, M19Clearance) - _pet.petWidth / 2;
@@ -365,7 +371,7 @@ public partial class Model3DRenderer
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
         if (_court?.Study==true && _m18Plan.Motive=="inspect" && _court.Mind.Target>=0 &&
             _court.Set.Lift.Payload==_court.Mind.Target)
-            target=_court.World(_court.Set.Anchor(_court.Mind.Target));
+            target=_court.World(_court.At(_court.Mind.Target));
 #endif
         bool hand = _m18Plan.Look == M18Focus.Hand;
         float yaw = Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw);
@@ -400,6 +406,20 @@ public partial class Model3DRenderer
             DesktopAttention.Bearing(toward.x,DesktopDepth,yaw) : Mathf.Atan2(-toward.x, -toward.z) * Mathf.Rad2Deg;
         _desktopResidual = Mathf.DeltaAngle(yaw,bearing);
         float pitch = Mathf.Atan2(-toward.y, new Vector2(toward.x, toward.z).magnitude) * Mathf.Rad2Deg;
+        // The gaze rig adds local rotation to a body which may already be
+        // leaning. Read its actual inclination, independent of the stimulus.
+        if (LifeReview.Wings && !item && _m18Plan.FollowWithHead &&
+            _m18Plan.Look==M18Focus.Horizon && _m18Plan.Motive=="inspect")
+        {
+            var hips=_animator.GetBoneTransform(H.Hips);
+            if (hips!=null)
+            {
+                var axis=head.position-hips.position;
+                var ahead=Quaternion.Euler(0,yaw,0)*Vector3.back;
+                float tilt=Mathf.Atan2(Vector3.Dot(axis,ahead),Mathf.Max(.1f,axis.y))*Mathf.Rad2Deg;
+                pitch-=Mathf.Clamp((tilt-3f)*1.65f,0,18);
+            }
+        }
         // Looking screen-right from Vector3.back is a negative turn about
         // world up. The rig consumes a yaw, not a screen-space x offset.
         var gaze = new Vector2(Mathf.Clamp(Mathf.DeltaAngle(yaw, bearing) / 25f, -1, 1),

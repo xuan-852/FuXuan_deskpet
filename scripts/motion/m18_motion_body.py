@@ -4,6 +4,7 @@ All geometry here is on model inputs. No skeletal output is corrected here.
 The pinned rig's mass distribution approximates quiet balance. It does not
 measure the desktop character's contacts, ground forces or clothing.
 """
+import os
 from functools import lru_cache
 from xml.etree import ElementTree
 
@@ -15,6 +16,8 @@ from m18_motion import close_weight, guide, overhead_weight
 from rig47 import _MODEL
 from runtime import STAGE_SCALE
 from stance import mul, swing, unit
+
+_FREE_LEAN = os.environ.get('FX_MOTION_FREE_LEAN') == '1'
 
 
 @lru_cache(maxsize=1)
@@ -106,7 +109,12 @@ def condition(engine, stance, angle, req):
     frame = turn(angle)
     forward = frame[:, 2]
     lateral = (1.-pair)*side*(.5+.5*spread) + pair*offset
-    shoulder = frame @ np.array([.030*lateral, 0., .065]) * incline
+    # A free arm allows a deeper look over the supporting foot. Keep
+    # loaded reaches unchanged. This shifts the predictor's destination,
+    # never a played joint. The normal contact and balance checks remain.
+    free = max(0., 1. - 3. * req["reach"]) * (1. - pair)
+    look = .19 * free * incline**2 if _FREE_LEAN else 0.
+    shoulder = frame @ np.array([.030*lateral, 0., .065 + look]) * incline
     # The shared target may lie across the leading arm. Give the chest
     # a continuous lateral load only outside the central workspace.
     bearing = (1.-pair)*side*max(spread, 0.) + pair*offset

@@ -8,6 +8,93 @@ public class PassingInterestTests
     static readonly Vector2 a=new Vector2(.4f,.6f);
     static readonly Vector2 b=new Vector2(.64f,.6f);
 
+    sealed class Page : IStudySurface
+    {
+        public Vector2 Anchor(int id) => a;
+        public float Sample(int id) => 1;
+    }
+
+    [Test]
+    public void BookmarkKeepsEvidenceAndRequiresAFreshChoice()
+    {
+        var m=new RoomAttention(4);
+        m.EnableStudy();
+        m.Begin(.25f,true,.7f);
+        m.Consider(1,a,.25f,1,true,.7f,.4f,0);
+        Assert.True(m.Choose());
+        Assert.False(m.ReconsiderWork(1,1,0));
+        for (int i=0;i<5;i++)
+            m.Witness(i*.035,1,Vector2.right,Vector2.right*11,Vector2.right*13.5f,12);
+        Assert.True(m.Observe(.15,1,new Page()));
+        m.Examine(.25f,1,true,.8f);
+        var before=m.Memory.Progress(1);
+        Assert.Greater(before,0);
+        Assert.False(m.ReconsiderWork(.1f,0,1));
+        Assert.True(m.ReconsiderWork(1,1,0));
+        Assert.AreEqual(1,m.Unfinished);
+        Assert.AreEqual(-1,m.Target);
+        Assert.AreEqual(before,m.Memory.Progress(1));
+        m.Begin(.25f,true,.7f);
+        m.Begin(.25f,true,.7f);
+        m.Consider(1,a,.25f,0,true,.7f,.4f,0,1);
+        m.Consider(2,b,1,1,false,.7f,.4f,0);
+        Assert.True(m.Choose());
+        m.Retire(2);
+        for (int i=0;i<8;i++) m.Begin(.25f,true,.7f);
+        Assert.False(m.Choose());
+        m.Consider(1,a,.25f,0,true,.7f,.4f,0,.7f);
+        Assert.True(m.Choose());
+        Assert.AreEqual(1,m.Target);
+        Assert.Greater(m.Memory.Progress(1),0);
+        m.Clear();
+        Assert.AreEqual(-1,m.Unfinished);
+        Assert.Zero(m.Memory.Progress(1));
+    }
+
+    [TestCase(2560,1528)]
+    [TestCase(1920,1032)]
+    [TestCase(1366,728)]
+    public void WingsLeaveTheWorkAreaOpenAndKeepBothSocketsAligned(int w,int floor)
+    {
+        var rect=WingSpace.Frame(w,floor);
+        float height=WingSpace.Fit(w,294);
+        var stage=WingSpace.Stage(w,height);
+        int clear=Mathf.CeilToInt(.57f*height);
+        float span=height*16/(9*CourtyardProjection.Body);
+        float west=1+(stage.Left+clear-w*.5f)/span;
+        float east=1+(stage.Right-clear-w*.5f)/span;
+        Assert.Less(Mathf.Abs(west-WingSpace.Opening),.022f);
+        Assert.Less(Mathf.Abs(east-(2-WingSpace.Opening)),.022f);
+        var screen=new Vector2(w,floor+36);
+        Assert.AreEqual(floor,rect.yMax);
+        Assert.AreEqual(0,(int)rect.height%2);
+        Assert.True(WingSpace.Visible(rect,screen,new Vector2(.5f,.71f)));
+        Assert.False(WingSpace.Visible(rect,screen,new Vector2(.04f,.82f)));
+        Assert.False(WingSpace.Visible(rect,screen,new Vector2(.93f,.82f)));
+        Assert.True(WingSpace.Visible(rect,screen,new Vector2(.04f,.21f)));
+        foreach(var uv in new[]{new Vector2(.12f,.4f),new Vector2(.88f,.41f)})
+        {
+            var wing=WingSpace.ToWing(uv);
+            var xy=new Vector2(wing.x*.5f,(wing.y-WingSpace.Bottom)/WingSpace.Span);
+            var point=new Vector2(xy.x,(rect.yMax-xy.y*rect.height)/screen.y);
+            Assert.Less((WingSpace.Local(WingSpace.Landmark(rect,screen,point))-uv).magnitude,.001f);
+        }
+    }
+
+    [Test]
+    public void NearLookKeepsTheEyesFreeAndWillNotClaimLoadedHands()
+    {
+        var p=new M18Plan { Look=M18Focus.Horizon, X=.5f,Y=.32f };
+        Assert.True(WingSpace.Lean(ref p,1,.8f,.2f,.12f));
+        Assert.AreEqual(M18Focus.Horizon,p.Look);
+        Assert.AreEqual(.5f,p.X);
+        Assert.Greater(new M18Goal(p).Incline,.8f);
+        Assert.Less(p.Reach,.1f);
+        Assert.False(WingSpace.Lean(ref p,-1,1,0,.25f));
+        Assert.AreEqual(1,p.Side);
+        Assert.Less(WingSpace.InspectRange(1,0,0),WingSpace.InspectRange(.4f,.7f,0));
+    }
+
     [Test]
     public void ChangeWaitsForStillnessAndExpires()
     {

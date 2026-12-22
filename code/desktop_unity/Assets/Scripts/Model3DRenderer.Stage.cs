@@ -21,6 +21,7 @@ public partial class Model3DRenderer
     private StageBoundaryProfile BoundaryProfile => _stageReviewProfile != null ? _stageReviewProfile : stageBoundaryProfile;
     private DesktopStageSpace StageSpace =>
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        LifeReview.Wings && _court?.Open!=false ? FuXuanPet.Core.M4.WingSpace.Stage(Screen.width, FuXuan3DDefaults.BasePixelHeight * modelScale) :
         CourtyardRequested ? CourtyardProjection.Floor(Screen.width, FuXuan3DDefaults.BasePixelHeight * modelScale) :
 #endif
         new DesktopStageSpace(Screen.width, BoundaryProfile.leftEdge,

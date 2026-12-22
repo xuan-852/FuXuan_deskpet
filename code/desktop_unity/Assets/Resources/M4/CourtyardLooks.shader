@@ -21,7 +21,7 @@ Shader "Hidden/FuXuan/CourtyardLooks"
         #include "UnityCG.cginc"
 
         sampler2D _MainTex,_Back,_Normals;
-        float4 _Actor,_Place,_Soles,_Letter;
+        float4 _Actor,_Place,_Soles,_Letter,_Wing;
         float _Clock,_Variant,_LampLevel,_Opening;
         float falloff(float2 p,float2 axes)
         {
@@ -67,7 +67,7 @@ Shader "Hidden/FuXuan/CourtyardLooks"
             float unlit=dot(n,normalize(float3(-1,.02,-.26)));
             float flicker=_Variant<1.5 ? 1+.045*sin(_Clock*2)+.018*sin(_Clock*4.87)+.032*sin(_Clock*.57) : _LampLevel;
             float lamp=falloff(uv-float2(.075,.423),float2(.266,.35))*flicker;
-            float post=falloff(uv-float2(.88,.405),float2(.15,.245));
+            float post=falloff(uv-float2(.88+_Wing.x,.405),float2(.15,.245));
             float high=smoothstep(.01,.38,q.y);
             float flatness=_Variant<1.5 ? .23:.043;
             float plane=smoothstep(.29-flatness,.29+flatness,key);
@@ -95,7 +95,7 @@ Shader "Hidden/FuXuan/CourtyardLooks"
             if(_Opening>.5)
             {
                 // A colder fill on the open span, feathered across both jambs.
-                float sky=smoothstep(.286,.42,uv.x)*(1-smoothstep(.684,.8,uv.x));
+                float sky=smoothstep(.245,.375,uv.x)*(1-smoothstep(.684+_Wing.x,.8+_Wing.x,uv.x));
                 pigment*=lerp(float3(1.02,.992,.981),float3(1.018,1.08,1.128),sky);
                 pigment+=sky*high*float3(.12,.166,.22)*(.13+beam*.61+.24*rim)*(1-.54*face);
             }
@@ -143,11 +143,38 @@ Shader "Hidden/FuXuan/CourtyardLooks"
             frame=lerp(frame,wood*.83,foot);
             return lerp(frame,rail,band);
         }
+        // The pavilion ends at each carved jamb. The open work area
+        // remains alpha zero except where the actual actor crosses it.
+        float4 alcove(float2 uv,float3 paint)
+        {
+            float2 p=float2(min(uv.x,2-uv.x)*1.777778,uv.y-_Wing.y);
+            float2 edge=p-float2(_Wing.w*1.777778,_Wing.z-.012);
+            float r=.18;
+            float2 e=edge+r;
+            float d=length(max(e,0))+min(max(e.x,e.y),0)-r;
+            if(d>.002) return 0;
+            float3 brass=lerp(float3(.99,.733,.443),float3(.853,.634,.483),saturate(uv.x));
+            float3 plum=float3(.156,.102,.185)+float3(.124,.072,.068)*smoothstep(.005,.027,-d);
+            plum+=.026*sin(p.y*64+p.x*19);
+            float rim=strip(d+.004,.00155)+.59*strip(d+.011,.00084)+.85*strip(d+.032,.00136);
+            float diamond=abs(p.y-.321)+abs(d+.021);
+            float inlay=strip(diamond-.014,.0016)+strip(diamond,.005);
+            plum=lerp(plum,brass,saturate(rim+inlay));
+            float3 inside=paint*(1-.53*exp2(-max(-d-.036,0)*39));
+            float3 frame=lerp(plum,inside,smoothstep(.035,.039,-d));
+            float band=strip(p.y-.014,.014);
+            frame=lerp(frame,float3(.125,.087,.15)+brass*strip(p.y-.023,.0013)*.76,band);
+            float a=1-smoothstep(-.0009,.0009,d);
+            return float4(frame*a,a);
+        }
         float4 frag(v2f_img i):SV_Target
         {
             float2 uv=i.uv;
-            float3 c=tex2D(_Back,uv).rgb;
-            float2 d=uv-.5;
+            if(_Wing.x>.5) uv=float2(uv.x*2,_Wing.y+uv.y*_Wing.z);
+            float2 local=uv;
+            if(_Wing.x>.5 && uv.x>1) local.x-=1;
+            float3 c=tex2D(_Back,local).rgb;
+            float2 d=local-.5;
             if (_Variant<1.5)
             {
                 // Preserve the painted room, compress the brightest lights.
@@ -164,7 +191,13 @@ Shader "Hidden/FuXuan/CourtyardLooks"
                 c=lerp(c,float3(.217,.180,.340),.065);
             c*=1-.255*dot(d,d);
             float opacity=1;
-            if (_Opening>.5)
+            if (_Wing.x>.5)
+            {
+                float4 portal=alcove(uv,c);
+                c=portal.rgb;
+                opacity=portal.a;
+            }
+            else if (_Opening>.5)
             {
                 float d=sill(uv);
                 opacity=smoothstep(-.00075,.00075,d);

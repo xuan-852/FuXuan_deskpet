@@ -25,6 +25,24 @@ namespace FuXuanPet.Core.M4
         bool receipt;
         public float Relief { get; private set; }
         public float Practice => practice;
+        // A competing observation may be worth a short interruption. A bookmark
+        // preserves only a place in the work, never the next command or pose.
+        int bookmark=-1;
+        float commitment;
+        public int Unfinished => commitment>.08f ? bookmark : -1;
+        public bool ReconsiderWork(float change, float curiosity, float absorption)
+        {
+            if (!Observed || !Investigating || Finished || Memory==null || Unfinished>=0 ||
+                !(change>0 && change<=1)) return false;
+            float p=Memory.Progress(Target);
+            if (p<=.04f || p>=.94f || change+.25f*curiosity <
+                .45f+.29f*absorption+.36f*p+.08f*Investment) return false;
+            bookmark=Target;
+            commitment=.74f+.26f*p;
+            End(true);
+            rest=.45f;
+            return true;
+        }
         public float ComfortableRange(float curiosity,float restDrive) =>
             1.06f + .16f*Mathf.Clamp01(curiosity) + practice*(1.24f-.18f*Mathf.Clamp01(restDrive));
 
@@ -77,6 +95,8 @@ namespace FuXuanPet.Core.M4
             End();
             Carry.Clear();
             Memory?.Clear();
+            bookmark=-1;
+            commitment=0;
             practice=Relief=0;
             rest = need = recentCompany = 0;
             System.Array.Clear(familiar,0,familiar.Length);
@@ -94,10 +114,11 @@ namespace FuXuanPet.Core.M4
             Difference = 0;
         }
 
-        void End()
+        void End(bool paused=false)
         {
-            if (Target>=0)
+            if (Target>=0 && !paused)
             {
+                if (Target==bookmark) { bookmark=-1; commitment=0; }
                 familiar[Target] = 1;
                 Memory?.Leave(Target);
             }
@@ -119,7 +140,10 @@ namespace FuXuanPet.Core.M4
             Relief*=Mathf.Exp(-dt/6);
             Memory?.Tick(dt);
             practice*=Mathf.Exp(-dt/48f);
+            commitment*=Mathf.Exp(-dt/75f);
+            if (Unfinished>=0 && Target<0) rest=Mathf.Min(rest,1.25f);
             best = .56f;
+            urgent=false;
             recentCompany*=Mathf.Exp(-dt*.105f);
             candidate = -1;
             Carry.Step(dt,available ? 0 : .65f,Mathf.Abs(Difference));
@@ -153,6 +177,7 @@ namespace FuXuanPet.Core.M4
         {
             if (id<0 || id>=familiar.Length) return;
             if (Target==id) End();
+            if (bookmark==id) { bookmark=-1; commitment=0; }
             if (candidate==id) candidate=-1;
             familiar[id]=0;
             Memory?.Forget(id);
@@ -171,17 +196,26 @@ namespace FuXuanPet.Core.M4
             }
         }
 
-        bool proposedDetail;
+        bool proposedDetail, urgent;
         // Evaluate information gained through a different vantage, independent of prop type.
         public void Consider(int id,Vector2 point,float distance,float motion,bool portable,
-            float curiosity,float absorption,float restDrive)
+            float curiosity,float absorption,float restDrive,float association=0)
         {
             if (Target>=0 || id<0 || id>=familiar.Length || rest>0 && motion<.5f) return;
             float want=Memory.Want(id,curiosity,absorption,restDrive);
             float effort=1+.44f*distance;
             float value=(.12f+.84f*need)*want/effort + motion*.91f
                 + (portable ? .58f*want : -.03f) - familiar[id]*.41f;
-            if (value<=best) return;
+            // Previously occupied places have nearby unfinished business.
+            // A settled surface has zero want, even in a familiar place.
+            value+=Mathf.Clamp01(association)*want*(.74f+.45f*Memory.Progress(id))/effort;
+            if (id==Unfinished && portable && Memory.Progress(id)>.01f)
+                value+=commitment*want*(1+.55f*Memory.Progress(id))/Mathf.Sqrt(effort);
+            // A live interruption outranks reopening the work it displaced.
+            // If the change has gone there is no reservation for it.
+            bool pressing=Unfinished>=0 && id!=Unfinished && motion>=.5f && value>.56f;
+            if (urgent==pressing ? value<=best : !pressing) return;
+            urgent=pressing;
             best=value;
             candidate=id;
             proposedDetail=portable;

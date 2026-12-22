@@ -100,19 +100,39 @@ public partial class Model3DRenderer
         {
             if (!LifeReview.Threshold) return;
             float x=_map.Target.x;
+            if (LifeReview.Wings)
+            {
+                familiar.Visit(.5f*x,x<WingSpace.Opening+.026f || x>2-WingSpace.Opening-.026f,
+                    stable && engaged && Mind.Investigating,.25f);
+                return;
+            }
             familiar.Visit(x,x<.318f || x>.771f,stable && engaged,.25f);
         }
+        internal float Familiarity(Vector2 point) =>
+            LifeReview.Wings ? familiar.Association(.5f*point.x,.285f) : 0;
         internal float PreferSide(float rest)
         {
             if (!LifeReview.Threshold) return 0;
             float x=_map.Target.x;
+            if (LifeReview.Wings)
+            {
+                float cover=Mathf.InverseLerp(.008f,.09f,Mathf.Min(x,2-x)-WingSpace.Opening);
+                return familiar.Prefer(x*.5f,cover,rest)*32/(9*CourtyardProjection.Body);
+            }
             float overlap=Mathf.InverseLerp(0,.06f,Mathf.Min(x-.324f,.768f-x));
             float toward=familiar.Prefer(x,overlap,rest);
             return toward*16/(9*CourtyardProjection.Body);
         }
-        internal void LeftPosition() => familiar.Depart();
+        internal void LeftPosition() { if (!LifeReview.Wings) familiar.Depart(); }
         internal int Patch => Set.Count;
-        Vector2 IStudySurface.Anchor(int id) => id==Patch ? outside.Point : Set.Anchor(id);
+        internal Vector2 At(int id)
+        {
+            if (id==Patch) return LifeReview.Wings ? WingSpace.Landmark(Frame,
+                new Vector2(Screen.width,Screen.height),outside.Point) : outside.Point;
+            var uv=Set.Anchor(id);
+            return LifeReview.Wings ? WingSpace.ToWing(uv) : uv;
+        }
+        Vector2 IStudySurface.Anchor(int id) => At(id);
         float IStudySurface.Sample(int id) => id!=Patch ? Set.Sample(id) :
             outside.Settled ? 1f : float.NaN;
 
@@ -137,8 +157,9 @@ public partial class Model3DRenderer
             }
             bool changed=w.Strength>0 && !w.Gone;
             var screen=new Vector2(Screen.width,Screen.height);
-            Vector2 point=default;
-            bool inside=changed && PassingInterest.TryProject(Frame,screen,new Vector2(w.X,w.Y),out point);
+            Vector2 point=new Vector2(w.X,w.Y);
+            bool inside=changed && (LifeReview.Wings ? WingSpace.Visible(Frame,screen,point) :
+                PassingInterest.TryProject(Frame,screen,point,out point));
             outside.Tick(.25f,visible || inside);
             if (pending && (!outside.Pending || inside)) Mind.Retire(Patch);
             if (inside)
@@ -149,13 +170,22 @@ public partial class Model3DRenderer
             else if (!outside.Pending) rectangle=default;
         }
 
+        internal float CompetingChange(float curiosity,float rest)
+        {
+            float pressure=outside.Value(curiosity,rest);
+            if (Set.Motion(out var moving,out float value) &&
+                (moving-Set.Anchor(Mind.Target)).sqrMagnitude>.0064f)
+                pressure=Mathf.Max(pressure,Mathf.Clamp01(value));
+            return pressure;
+        }
         internal void OfferView(Vector2 actor,float height,float curiosity,float rest)
         {
             if (!LifeReview.Threshold) return;
             float value=outside.Value(curiosity,rest);
             if (value<.46f) return;
-            float distance=Vector2.Distance(World(outside.Point),actor)/height;
-            Mind.Consider(Patch,outside.Point,distance,value,false,curiosity,0,rest);
+            Vector2 point=At(Patch);
+            float distance=Vector2.Distance(World(point),actor)/height;
+            Mind.Consider(Patch,point,distance,value,false,curiosity,0,rest);
         }
 
         internal void Looked()
@@ -293,13 +323,19 @@ public partial class Model3DRenderer
             _familiar = Mathf.Min(1,_familiar+dt*value*.53f);
         }
 
-        void Resize()
+        void Resize(int floor)
         {
             int width = _grid == null || _study ? CourtyardProjection.Width(Screen.width,Screen.height)
                 : CourtyardComparison.Width(Screen.width,Screen.height);
             int height = width * 9 / 16;
             Frame = new Rect((Screen.width-width)/2,(Screen.height-height)/2,width,height);
-            if (Output && Output.width == width) return;
+            if (LifeReview.Wings)
+            {
+                Frame=WingSpace.Frame(Screen.width,floor);
+                width=(int)Frame.width;
+                height=(int)Frame.height;
+            }
+            if (Output && Output.width == width && Output.height==height) return;
             Release();
             Output = new RenderTexture(width,height,24,RenderTextureFormat.ARGB32)
             { name = "Moon archive", useMipMap = false, hideFlags = HideFlags.HideAndDontSave };
@@ -308,7 +344,7 @@ public partial class Model3DRenderer
 
         internal void Draw(Model3DRenderer owner, float x, float y, float height)
         {
-            Resize();
+            Resize(LifeReview.Wings ? owner._pet.GetGroundFloor() : Screen.height);
             float clock = Time.realtimeSinceStartup;
             if (_start < 0) _start = clock;
             _time = clock - _start;
@@ -316,7 +352,7 @@ public partial class Model3DRenderer
             const float body = CourtyardProjection.Body;
             _aligned = true;
             float step = body*9f/(16*height);
-            float center = CourtyardProjection.Centre + (x - Screen.width*.5f)*step;
+            float center = (LifeReview.Wings ? 1 : CourtyardProjection.Centre) + (x - Screen.width*.5f)*step;
             _map = new CourtyardProjection(new Vector2(x,y),new Vector2(center,.164f),height,body);
             Rect bounds = owner._overlayDrawRect;
             var bl = _map.Project(new Vector2(bounds.xMin,bounds.yMax));
@@ -339,6 +375,7 @@ public partial class Model3DRenderer
                 NativeLive2DOverlay.TapRoom = false;
                 var pos = NativeLive2DOverlay.TapPixels;
                 var point = new Vector2(Mathf.Clamp01(pos.x/Frame.width),Mathf.Clamp01(1-pos.y/Frame.height));
+                if (LifeReview.Wings) point=WingSpace.FromFrame(point);
                 bool handled=false;
                 if (Study)
                 {
@@ -352,6 +389,11 @@ public partial class Model3DRenderer
                         handled=true;
                     }
                 }
+                if (LifeReview.Wings)
+                {
+                    if (point.x>WingSpace.Opening && point.x<2-WingSpace.Opening) handled=true;
+                    point=WingSpace.Local(point);
+                }
                 if (!handled && (_grid==null || !_grid.Touch(_study ? point*.5f : point,_time)))
                 {
                     _origin = _grid==null || _study ? point : new Vector2(Mathf.Repeat(2*point.x,1),Mathf.Repeat(2*point.y,1));
@@ -362,8 +404,14 @@ public partial class Model3DRenderer
             {
                 bool clear=Study && Mind.Target>=0 && !owner._pet.isDragging && !owner.DailyUserActive &&
                     owner._screenAttention.CurrentControl.Authority==FuXuanPet.Core.M0.ControlAuthority.Autonomous;
-                Set.Advance(_time,Foot(HumanBodyBones.LeftHand),Foot(HumanBodyBones.RightHand),
-                    Foot(HumanBodyBones.Head),owner._m18Left,owner._m18Right,clear);
+                Vector2 RoomJoint(HumanBodyBones bone)
+                {
+                    var p=Foot(bone);
+                    if (LifeReview.Wings && center>1) p.x-=1;
+                    return p;
+                }
+                Set.Advance(_time,RoomJoint(HumanBodyBones.LeftHand),RoomJoint(HumanBodyBones.RightHand),
+                    RoomJoint(HumanBodyBones.Head),owner._m18Left,owner._m18Right,clear);
             }
             float age = _time - _pulse;
             float u = Mathf.SmoothStep(0,1,age/2.4f);

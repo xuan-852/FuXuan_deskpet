@@ -95,7 +95,7 @@ internal sealed class M13Link : IDisposable
         Verify("sample", "LICENSE.txt", "8576bac1dc9f045837d8f2d43286f255a85e85200cbc0841afa642ea31b9998a");
         Verify("sample", "stance.json", "6cff6d0128028f61e5021c18242b2cd291a718c14382564a8d0569f2a2f022c2");
         Verify("worker", "m18_motion.py", "81d046991eea537f05577fb2b018586550c8996e53d941a44a94a1f140b7b9da");
-        Verify("worker", "m18_motion_body.py", "45ebab829dca87c0cb66280ebbaa09795e8f34427ef8df1718742df9120fdf2b");
+        Verify("worker", "m18_motion_body.py", "2381e234b19ef9953cef91906cff75154700d2aa71b18f210abd3c3c43af60f6");
         Verify("worker", "m18_motion_pair.py", "5c0015fa2ba3265016828096b50be93efe396f27b6e75504fc2de32317ed1310");
         Verify("worker", "m21_windows.py", "2e06c0c8730d1211d52b88998f8940af1be9d19a41ed929f2f5323a6f22ea67c");
         Verify("worker", "m21_windows_requirements.txt", "8c6d6a7233be83d9e26ca5b4a08aace5eb61d7807a639391512d5845a43f2403");
@@ -131,6 +131,8 @@ internal sealed class M13Link : IDisposable
         env["SystemDrive"] = Path.GetPathRoot(windows).TrimEnd('\\');
         env["PATH"] = Path.Combine(windows,"System32") + ";" + windows;
         env["OS"] = "Windows_NT";
+        // Only the isolated two-wing study opts into the larger unloaded reach.
+        if (LifeReview.Wings) env["FX_MOTION_FREE_LEAN"]="1";
         env["PROCESSOR_ARCHITECTURE"] = "AMD64";
         env["NUMBER_OF_PROCESSORS"] = Environment.ProcessorCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
         child = Process.Start(spec) ?? throw new InvalidOperationException("Failed to launch motion runtime");

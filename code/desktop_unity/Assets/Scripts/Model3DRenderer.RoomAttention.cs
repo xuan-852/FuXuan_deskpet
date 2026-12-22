@@ -6,7 +6,7 @@ using UnityEngine;
 public partial class Model3DRenderer
 {
     long _roomCallEpoch=-1;
-    float _listeningBearing, _seenDetail;
+    float _listeningBearing, _seenDetail, _initialSeparation;
     bool RoomListening => _court?.Study==true && _screenAttention.CurrentControl.Epoch==_roomCallEpoch &&
         _screenAttention.CurrentControl.Authority==ControlAuthority.UserDirectCall;
 
@@ -57,6 +57,10 @@ public partial class Model3DRenderer
             _court.Set.Lift.Payload==mind.Target && mind.Finished);
         if (outside && mind.Target<0) _court.Looked();
         if (!attend || !(s.Height>0)) return;
+        if (LifeReview.Wings && mind.Investigating && s.Stable && !M17Walking &&
+            mind.ReconsiderWork(_court.CompetingChange(s.Drives.Curiosity,s.Drives.RestDrive),
+                s.Drives.Curiosity,s.Drives.Absorption))
+            Debug.Log($"[Room] paused work id={mind.Unfinished} progress={mind.Memory.Progress(mind.Unfinished):F2}");
         Vector2 actor=new Vector2(s.ActorX*Screen.width,s.ActorY*Screen.height);
         float height=s.Height*Screen.height;
         var set=_court.Set;
@@ -65,13 +69,14 @@ public partial class Model3DRenderer
             if (set.Lift.Payload>=0 || M17Walking || _life.Active || _vigil.Active || _lifeWing.Flying || _repose.Active ||
                 p.Reach>0 || p.Step!=0 || _inquiry.Handling) return;
             bool motion=set.Motion(out var moving,out float weight);
+            if (LifeReview.Wings) moving=WingSpace.ToWing(moving);
             for (int i=0;i<set.Count;i++)
             {
                 if (!set.Visible(i)) continue;
-                var point=set.Anchor(i);
+                var point=_court.At(i);
                 float separation=Vector2.Distance(_court.World(point),actor)/height;
                 mind.Consider(i,point,separation,motion && (moving-point).sqrMagnitude<.0025f ? weight:0,
-                    set.Portable(i),s.Drives.Curiosity,s.Drives.Absorption,s.Drives.RestDrive);
+                    set.Portable(i),s.Drives.Curiosity,s.Drives.Absorption,s.Drives.RestDrive,_court.Familiarity(point));
             }
             _court.OfferView(actor,height,s.Drives.Curiosity,s.Drives.RestDrive);
             if (mind.Choose()) Debug.Log($"[Room] bid t={_court.Clock:F2} id={mind.Target}");
@@ -103,7 +108,7 @@ public partial class Model3DRenderer
         var lift=set.Lift;
         bool lifted=lift.Payload==mind.Target;
         // Follow the real projected surface continuously. Do not sample its value here.
-        Vector2 at=_court.World(lifted ? set.Anchor(mind.Target) : mind.Point);
+        Vector2 at=_court.World(lifted ? _court.At(mind.Target) : mind.Point);
         Vector2 offset=(at-actor)/height;
         bool through=LifeReview.Threshold && mind.Target==_court.Patch;
         float bearing=through ? DesktopAttention.Bearing(offset.x*_modelHeightMeters,DesktopDepth,yaw)
@@ -120,12 +125,18 @@ public partial class Model3DRenderer
         if (lifted && !share) facing=null;
         float distance=Mathf.Abs(offset.x);
         bool study=mind.Investigating && !mind.Finished && mind.Observed;
-        if (fresh) _seenDetail=0;
+        if (fresh) { _seenDetail=0; _initialSeparation=distance; }
+        // Reassess after a clear change of vantage. Looking should not
+        // require walking right up to every non-manipulable surface.
+        float gain=LifeReview.Wings && !mind.Investigating ? Mathf.Max(0,_initialSeparation-distance) : 0;
         if (witnessed && !lifted && study)
             _seenDetail=set.FaceClarity(mind.Target,offset.magnitude);
-        float range=study ? mind.ComfortableRange(s.Drives.Curiosity,s.Drives.RestDrive) : 1.12f;
+        float range=study ? mind.ComfortableRange(s.Drives.Curiosity,s.Drives.RestDrive) :
+            LifeReview.Wings ? WingSpace.InspectRange(mind.Investment,s.Drives.RestDrive,mind.Memory.Progress(mind.Target)) : 1.12f;
         if (study && !share && !lifted && distance<range && Mathf.Abs(bearing)>53)
             facing=Mathf.Sign(bearing)*50;
+        if (LifeReview.Wings && study) range=Mathf.Min(1.03f,range);
+        if (gain>.55f) range=Mathf.Max(range,distance);
         if (!share && !lifted && mind.Observed && distance>range && mind.Investment>.54f &&
             mind.Reconsider<.35f && !LifeReminder.StayNearby)
             approach=Mathf.Sign(offset.x)*(distance-Mathf.Max(.71f,range-.34f));
@@ -155,6 +166,7 @@ public partial class Model3DRenderer
         if (!mind.Finished && witnessed && s.Stable && !share && !M17Walking)
         {
             float clarity=study ? (lifted ? lift.Stability : _seenDetail) :
+                LifeReview.Wings ? Mathf.Clamp01(1.02f-.115f*offset.magnitude+.09f*gain) :
                 Mathf.Clamp01(1.5f-offset.magnitude);
             if (fresh || study && clarity>.5f)
                 Debug.Log($"[Detail] t={_court.Clock:F2} id={mind.Target} progress={evidence:F2} clarity={clarity:F2} move={lift.Amount:F2}");
@@ -185,6 +197,9 @@ public partial class Model3DRenderer
             Bend=offer ? .14f+.31f*evidence : Mathf.Clamp01(.16f+.61f*doubt+.33f*reserve),
             Surprise=mind.Difference
         };
+        if (LifeReview.Wings && mind.Observed && !mind.Investigating && !mind.Finished && !share &&
+            !M17Walking && s.Stable && approach==0 && distance<=Mathf.Min(range,1.38f) && !s.Cancel)
+            WingSpace.Lean(ref p,-side,s.Drives.Curiosity,s.Drives.RestDrive,evidence);
         _lifeFocus=releasing ? .24f*lift.Amount : Mathf.Max(_lifeFocus,mind.Investment);
         _m18Alert=Mathf.Max(_m18Alert,doubt);
         _m18Concern=Mathf.Max(_m18Concern,mind.Reconsider*.68f);
