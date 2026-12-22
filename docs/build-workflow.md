@@ -32,6 +32,22 @@
 
 日用完整构建自动调用 `frontend/launch_app.ps1 -StageOnly`，校验四个文件并放进 Player 旁的 `Chat` 新目录。目标已经存在或宿主缺失会使构建失败。前端 HTML、样式与脚本仍由本机 Bridge 提供。动作运行时另用 `scripts/daily/InstallMotion.ps1 -Source <已验收的运行包> -Destination <输出目录>\Motion` 逐项校验部署。两项均需检查，单独的 Player 不能证明已装好日用体验。
 
+### R36 书阁两翼
+
+在本机将 `20261222-FX-R36-Trial.zip` 完整解压到可写目录。三个入口都走防闪宿主 `FuXuan.exe`，保留默认安装和自启。
+
+| 双击入口 | 开场 | 本次窗口感知 |
+| --- | --- | --- |
+| `Wings.cmd` | 左侧书案 | 关闭 |
+| `WingsWatch.cmd` | 左侧书案 | 开启 |
+| `WingsEast.cmd` | 右侧开匣 | 开启 |
+
+等动作加载完，在主屏移动普通小窗，停在两阁之间。可以试着在她还没读完星图和已经收卷之后各移动一次。区域透明处仍可操作下方桌面，角色、两阁会遮挡局部。右键点两阁收起，F8 切换，F9 隐显角色，Shift + 右键点两阁退出。全屏、系统忙碌、隐私过滤或候选过多时可能没有反应。完整书阁仍从 `CourtyardStudy.cmd` 进入。
+
+按 R33 的隔离日用构建方式生成 Player。用 `scripts/daily/InstallMotion.ps1` 安装匹配此版本校验值的 Motion，把上述三个入口和 `CourtyardStudy.cmd`、`OpenCourtyard.ps1` 放到宿主旁。每次在 `E:\FuXuanLab\scratch` 下新建独立账户。试用入口没有测试小窗、限时或录制。只供本机评审，未验证干净 Windows，勿转发角色、权重和程序。
+
+复核用 `python -B scripts/daily/wings_review.py <构建绝对路径> <新账户绝对路径> --seconds 38 --seed 7951 --scenario move`。会在当前主屏临时显示两翼与自建小窗，先确认用户同意并且桌面空闲。可选 `near`、`move`、`gone`、`late`、`still-end`，加 `--east` 切换起点、开匣、镜像小窗。采录只用独立 Player 提交图层和自建窗口位置。每次约需 6 GB 中间存储。复录要在 scratch 建带清单的新根，同步脚本的 `ROOT` 和清单检查，构建放在根内，账户是尚不存在的直接子目录。详见[实机记录](evidence/desktop-attention.md#r36--探出书阁)。
+
 ### R35 两界之间
 
 本机专用的 `20261222-FX-R35-Trial.zip` 完整解压后，双击 `Threshold.cmd` 可以只看洞天。双击 `ThresholdWatch.cmd` 则仅在这次运行时允许观察窗口的粗略位置变化。两者均以关匣开场。先等约半分钟，在主屏把一个普通小窗从开口左部移往右部，让窗心留在开口内，停下等她处理完手里的事。窗口可能被隐私过滤、全屏、系统忙碌或候选数量限制排除。不会强制她作出反应。右键点书阁两侧收阁，F8 切换，F9 隐显，Shift + 右键点两侧退出。完整书阁仍从 `CourtyardStudy.cmd` 进入。
