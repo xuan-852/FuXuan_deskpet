@@ -46,6 +46,8 @@ public partial class Model3DRenderer
         readonly ReadingIntentController controller;
         readonly bool gazeOnly = Environment.GetEnvironmentVariable("FX_READING_GAZE_ONLY") == "1";
         readonly bool mirror = Environment.GetEnvironmentVariable("FX_READING_RIGHT") == "1";
+        readonly int ownerPid;
+        double nextOwnerCheck;
         Packet packet;
         Rect client;
         int space = 1;
@@ -64,6 +66,7 @@ public partial class Model3DRenderer
         public ReadingGuide(Model3DRenderer owner, string dir)
         {
             r = owner;
+            int.TryParse(Environment.GetEnvironmentVariable("FX_READING_OWNER_PID"), out ownerPid);
             path = Path.Combine(dir, "reading.json");
             targets = new ReadingTargetAdapter(Map, Snapshot);
             controller = new ReadingIntentController(targets);
@@ -139,6 +142,27 @@ public partial class Model3DRenderer
         public void Tick(float dt)
         {
             now = Time.realtimeSinceStartupAsDouble;
+            // QuietStart may detach before the game exits. Only the explicitly
+            // paired, disposable Player follows its WebView host's lifetime.
+            if (ownerPid > 0 && now >= nextOwnerCheck)
+            {
+                nextOwnerCheck = now + .5;
+                bool running = false;
+                try
+                {
+                    using var host = System.Diagnostics.Process.GetProcessById(ownerPid);
+                    running = !host.HasExited;
+                }
+                catch (ArgumentException) { }
+                catch (InvalidOperationException) { }
+                catch (System.ComponentModel.Win32Exception) { }
+                if (!running)
+                {
+                    nextOwnerCheck = double.PositiveInfinity;
+                    r._pet.QuitFromTestCommand();
+                    return;
+                }
+            }
             Poll();
             if (!r.M17Active) { live=false; return; }
             var token = r._screenAttention.CurrentControl;
