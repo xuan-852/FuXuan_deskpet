@@ -1,0 +1,305 @@
+{
+  "scope": "Isolated B room on Windows, recorded layers only. Local-time fixtures. No independent input trace. Only summary and review movie retained.",
+  "reviews": [
+    {
+      "id": "pre",
+      "ok": false,
+      "changed_keys": [
+        "sky"
+      ],
+      "unexpected_changes": [],
+      "same_dll": true,
+      "takes": [
+        {
+          "id": "probeA",
+          "declared_version": "P1",
+          "artifact_sha256": "118d9928c8dd6d3142612a67814614559e41935ba18af82badf74939e9520711",
+          "variables": {
+            "sky": "08",
+            "seed": 7951,
+            "layout": "closed",
+            "mode": "balance"
+          },
+          "input_source": "none",
+          "failure_codes": [
+            "frame_gap"
+          ],
+          "unverifiable_codes": [
+            "source_unverified"
+          ],
+          "fps": 30.0,
+          "duration_s": 10.0,
+          "capture": {
+            "valid": true,
+            "complete": true,
+            "duration_s": 10.0,
+            "first_timestamp": 27.124733100000004,
+            "stop_timestamp": 37.1247331,
+            "samples": 218,
+            "sample_opportunities": 218,
+            "footer_lost": 0,
+            "index_missing": 0,
+            "max_gap_ms": 104.181,
+            "gaps_over_two_frames": 24,
+            "fps": 30.0
+          },
+          "movie": {
+            "checked": true,
+            "frames": 300,
+            "duration_s": 10.0
+          },
+          "checksums": {
+            "recording": "68d884aaa3a16c5eaa9624e9b48b0ba483dd27382e3fef8862517e557c3581d0",
+            "movie": "131779011d179841ae4ca535c230b0a5dd9664cfb3fd35e60065c1e12edf6fba"
+          }
+        },
+        {
+          "id": "probeB",
+          "declared_version": "P1",
+          "artifact_sha256": "118d9928c8dd6d3142612a67814614559e41935ba18af82badf74939e9520711",
+          "variables": {
+            "sky": "21",
+            "seed": 7951,
+            "layout": "closed",
+            "mode": "balance"
+          },
+          "input_source": "none",
+          "failure_codes": [
+            "frame_gap"
+          ],
+          "unverifiable_codes": [
+            "source_unverified"
+          ],
+          "fps": 30.0,
+          "duration_s": 10.0,
+          "capture": {
+            "valid": true,
+            "complete": true,
+            "duration_s": 10.0,
+            "first_timestamp": 26.7992878,
+            "stop_timestamp": 36.7992878,
+            "samples": 214,
+            "sample_opportunities": 214,
+            "footer_lost": 0,
+            "index_missing": 0,
+            "max_gap_ms": 106.301,
+            "gaps_over_two_frames": 28,
+            "fps": 30.0
+          },
+          "movie": {
+            "checked": true,
+            "frames": 300,
+            "duration_s": 10.0
+          },
+          "checksums": {
+            "recording": "1a219f79dc2728ee3ae416b04629a38840ecc2140620a5cfd70439d17cdf3b73",
+            "movie": "78e65971b57e452bb8c02b822f427c333eb626dca7eefa64b1e88a370fe9eb69"
+          }
+        }
+      ]
+    },
+    {
+      "id": "size",
+      "ok": false,
+      "changed_keys": [
+        "width"
+      ],
+      "unexpected_changes": [],
+      "same_dll": true,
+      "takes": [
+        {
+          "id": "sun",
+          "declared_version": "P2",
+          "artifact_sha256": "82d5f09db2622f81fca70cfae189b8473a1fd4f050be99ae7b00d6ce7f7c0460",
+          "variables": {
+            "start": 8,
+            "rate": 0.7,
+            "width": 1536,
+            "seed": 7951,
+            "layout": "closed",
+            "mode": "balance"
+          },
+          "input_source": "none",
+          "failure_codes": [
+            "frame_gap"
+          ],
+          "unverifiable_codes": [
+            "source_unverified"
+          ],
+          "fps": 30.0,
+          "duration_s": 16.0,
+          "capture": {
+            "valid": true,
+            "complete": true,
+            "duration_s": 16.0,
+            "first_timestamp": 26.844436500000004,
+            "stop_timestamp": 42.8444365,
+            "samples": 321,
+            "sample_opportunities": 321,
+            "footer_lost": 0,
+            "index_missing": 0,
+            "max_gap_ms": 109.315,
+            "gaps_over_two_frames": 51,
+            "fps": 30.0
+          },
+          "movie": {
+            "checked": true,
+            "frames": 480,
+            "duration_s": 16.0
+          },
+          "checksums": {
+            "recording": "1757b9637a43974217dcd8ca44eec124de06b6a11613b3fb800a8df979eccbd0",
+            "movie": "2f6ac798ce9665f0167901c1b733dcbdb7d42b3b78d69a6c17ab3c31dff004bd"
+          }
+        },
+        {
+          "id": "short",
+          "declared_version": "P2",
+          "artifact_sha256": "82d5f09db2622f81fca70cfae189b8473a1fd4f050be99ae7b00d6ce7f7c0460",
+          "variables": {
+            "start": 8,
+            "rate": 0.7,
+            "width": 1024,
+            "seed": 7951,
+            "layout": "closed",
+            "mode": "balance"
+          },
+          "input_source": "none",
+          "failure_codes": [
+            "frame_gap"
+          ],
+          "unverifiable_codes": [
+            "source_unverified"
+          ],
+          "fps": 30.0,
+          "duration_s": 16.0,
+          "capture": {
+            "valid": true,
+            "complete": true,
+            "duration_s": 16.0,
+            "first_timestamp": 26.030634199999998,
+            "stop_timestamp": 42.030634199999994,
+            "samples": 377,
+            "sample_opportunities": 377,
+            "footer_lost": 0,
+            "index_missing": 0,
+            "max_gap_ms": 102.54,
+            "gaps_over_two_frames": 24,
+            "fps": 30.0
+          },
+          "movie": {
+            "checked": true,
+            "frames": 480,
+            "duration_s": 16.0
+          },
+          "checksums": {
+            "recording": "bd86ee9257d4b10cb163258f30750200d75d3434ffd29ffaaa59cb7086c7a47c",
+            "movie": "e9d93e0cc3fda7de2844e8d2c72043f54ab7153be459ed62847cdfb7e2fec5d8"
+          }
+        }
+      ]
+    },
+    {
+      "id": "light",
+      "ok": false,
+      "changed_keys": [
+        "rate"
+      ],
+      "unexpected_changes": [],
+      "same_dll": true,
+      "takes": [
+        {
+          "id": "still",
+          "declared_version": "P2",
+          "artifact_sha256": "82d5f09db2622f81fca70cfae189b8473a1fd4f050be99ae7b00d6ce7f7c0460",
+          "variables": {
+            "start": 8,
+            "rate": 0,
+            "width": 1024,
+            "seed": 7951,
+            "layout": "closed",
+            "mode": "balance"
+          },
+          "input_source": "none",
+          "failure_codes": [
+            "frame_gap"
+          ],
+          "unverifiable_codes": [
+            "source_unverified"
+          ],
+          "fps": 30.0,
+          "duration_s": 16.0,
+          "capture": {
+            "valid": true,
+            "complete": true,
+            "duration_s": 16.0,
+            "first_timestamp": 26.4205982,
+            "stop_timestamp": 42.4205982,
+            "samples": 370,
+            "sample_opportunities": 370,
+            "footer_lost": 0,
+            "index_missing": 0,
+            "max_gap_ms": 94.834,
+            "gaps_over_two_frames": 30,
+            "fps": 30.0
+          },
+          "movie": {
+            "checked": true,
+            "frames": 480,
+            "duration_s": 16.0
+          },
+          "checksums": {
+            "recording": "3f2121041d57120428d44b7de1437d1b2fc10017eb6d68f4bcded8572a6f6a97",
+            "movie": "f210d13de9638faffd81ec2ee96f9d1070aaaed811558662498841897a0430f8"
+          }
+        },
+        {
+          "id": "short",
+          "declared_version": "P2",
+          "artifact_sha256": "82d5f09db2622f81fca70cfae189b8473a1fd4f050be99ae7b00d6ce7f7c0460",
+          "variables": {
+            "start": 8,
+            "rate": 0.7,
+            "width": 1024,
+            "seed": 7951,
+            "layout": "closed",
+            "mode": "balance"
+          },
+          "input_source": "none",
+          "failure_codes": [
+            "frame_gap"
+          ],
+          "unverifiable_codes": [
+            "source_unverified"
+          ],
+          "fps": 30.0,
+          "duration_s": 16.0,
+          "capture": {
+            "valid": true,
+            "complete": true,
+            "duration_s": 16.0,
+            "first_timestamp": 26.030634199999998,
+            "stop_timestamp": 42.030634199999994,
+            "samples": 377,
+            "sample_opportunities": 377,
+            "footer_lost": 0,
+            "index_missing": 0,
+            "max_gap_ms": 102.54,
+            "gaps_over_two_frames": 24,
+            "fps": 30.0
+          },
+          "movie": {
+            "checked": true,
+            "frames": 480,
+            "duration_s": 16.0
+          },
+          "checksums": {
+            "recording": "bd86ee9257d4b10cb163258f30750200d75d3434ffd29ffaaa59cb7086c7a47c",
+            "movie": "e9d93e0cc3fda7de2844e8d2c72043f54ab7153be459ed62847cdfb7e2fec5d8"
+          }
+        }
+      ]
+    }
+  ],
+  "review_movie_sha256": "02d83b552e750cd6a503b0923f76db47852edc31428965a09d233fbdc8ec8feb"
+}
