@@ -968,6 +968,57 @@ RD02 与 RD04 复测通过，开放 RD05 阅读器接线和 RD08 讲解面板。
       "ackAt": "2026-12-23 01:28",
       "replyId": 1002,
       "note": "排在 RD10 交回后。复核 #1000 横向错位、非有限值、测试服务范围和旧配置保护。尚未交回。"
+    },
+    {
+      "id": "RD10",
+      "status": "submitted",
+      "owner": "GreenCastle",
+      "at": "2026-12-23 01:30",
+      "ref": "f7bdc3aa",
+      "mailId": 1003,
+      "note": "重排隐藏帧处理，重新核验映射期间的授权与宿主状态。",
+      "evidence": "20261223-rd10-rework/verify，补丁 01:30:08。"
+    },
+    {
+      "id": "RD12",
+      "status": "submitted",
+      "owner": "GreenCastle",
+      "at": "2026-12-23 01:32",
+      "ref": "95f50e33",
+      "mailId": 1004,
+      "note": "补充横向和非有限值校验，限制测试服务文件范围和临时配置清理。",
+      "evidence": "20261223-rd12-rework/out，补丁 01:32:11。"
+    },
+    {
+      "id": "RD10",
+      "status": "accepted",
+      "owner": "GreenCastle",
+      "at": "2026-12-23 01:34",
+      "ref": "f7bdc3aa",
+      "reviewer": "Codex",
+      "note": "隐藏坏框的第 3 帧清除旧目标，第 2 帧迟到被拒。映射时撤权后返回失败。",
+      "evidence": "01:33:59 重新从 Git 提取并独立编译 C#，简化向量类型，11 项用例和两个原始反例均通过。未验 Unity。"
+    },
+    {
+      "id": "RD12",
+      "status": "accepted",
+      "owner": "GreenCastle",
+      "at": "2026-12-23 01:34",
+      "ref": "95f50e33",
+      "reviewer": "Codex",
+      "note": "同一行横偏 500、纵偏 40 和非有限值均拦截。无关文件与非本机 Host 被拒，已有配置标记仍在。",
+      "evidence": "01:33:54 在当前联调版复跑 Node 与无头 Edge 场景 9/9。隔离副本只调整根目录定位，另测中心命中与四个反例。"
+    },
+    {
+      "id": "RD11",
+      "status": "assigned",
+      "owner": "GreenCastle",
+      "at": "2026-12-23 01:34",
+      "mailId": 1005,
+      "thread": "fx-reading-20261223-b",
+      "note": "接入可撤销阅读意图。换行、左右互换、手忙与叫停均需复测。最终由 Codex 在隔离 Player 隐藏讲解与所有定位提示后盲辨原句。",
+      "ackAt": "2026-12-23 01:34",
+      "replyId": 1006
     }
   ]
 }
