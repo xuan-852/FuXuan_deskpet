@@ -18,6 +18,8 @@
 
 合计 205 个文件，约 4.89 MiB（5,125,670 字节）。全部通过相对 `import.meta.url` 同源加载，无 CDN、无外网回源。
 
+仓库根 `.gitignore` 的 `[Bb]uild/` 会忽略 `vendor/pdfjs/build/`。本目录的 `.gitignore` 仅对该子目录及其两个 `.mjs` 做例外，确保 `pdf.min.mjs` 与 `pdf.worker.min.mjs` 随 Git 提交交付，干净检出无需另行下载或借用缓存。两份文件的 SHA-256 与上级清单及 `pdfjs-dist@6.5.438` tarball（SHA-1 `e7f8986ec4ea04057b5d9d2f0e5b63ea94d2303f`，SHA-256 `7461aefcd27c4ef0dd76f9ca5760f09466eb6b3f934432670c12132e7b3d6faa`）一致；`vendor/pdfjs/LICENSE` 与 tarball 内 `LICENSE` 逐字节一致。
+
 ### 随包第三方许可文件
 
 - `vendor/pdfjs/LICENSE` — Apache License 2.0（PDF.js）

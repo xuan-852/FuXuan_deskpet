@@ -781,6 +781,172 @@ async function main() {
       disposed,
     );
 
+    // --- Concurrent openPdf race: last open wins; a late earlier open cannot dispose B ---
+    const concurrentFixtureBytes = {
+      sample: fs.readFileSync(path.join(FIXTURES, "sample-text.pdf")).toString("base64"),
+      other: fs.readFileSync(path.join(FIXTURES, "other-book.pdf")).toString("base64"),
+    };
+    const concurrentOpen = await evaluate(`(async () => {
+      const { openPdf } = await import("../index.mjs");
+      const reader = document.getElementById("reader");
+      const decode = (b64) => {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+        return bytes;
+      };
+      const sampleBytes = decode(${JSON.stringify(concurrentFixtureBytes.sample)});
+      const otherBytes = decode(${JSON.stringify(concurrentFixtureBytes.other)});
+      const makeFile = (bytes, name) => new File([bytes], name, { type: "application/pdf" });
+
+      // A starts first and stalls inside file.arrayBuffer().
+      let releaseA;
+      const gate = new Promise((resolve) => { releaseA = resolve; });
+      const slowA = makeFile(sampleBytes, "late-earlier-A.pdf");
+      Object.defineProperty(slowA, "arrayBuffer", {
+        value: async () => {
+          await gate;
+          return sampleBytes.slice().buffer;
+        },
+      });
+      let firstOutcome = "pending";
+      const first = openPdf(slowA, reader).then(
+        (session) => { firstOutcome = "resolved"; return session; },
+        (error) => { firstOutcome = error?.code || error?.name || String(error); return null; },
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      // B opens on the same root and displays while A is still held.
+      const winnerB = await openPdf(makeFile(sampleBytes, "winner-B.pdf"), reader);
+      const pageB1 = await winnerB.showPage(1);
+      const regionB = reader.querySelector("[data-rd02-region]");
+      const beforeRelease = {
+        aStillPending: firstOutcome === "pending",
+        regionCount: reader.querySelectorAll("[data-rd02-region]").length,
+        docMatchesB: regionB?.getAttribute("data-doc-id") === winnerB.docId,
+        page: pageB1?.getAttribute("data-page"),
+        firstPageVisible: (pageB1?.textContent || "").includes("First page unique sentence"),
+      };
+
+      // Release A's deferred arrayBuffer only after B is already shown.
+      releaseA();
+      const firstResult = await first;
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      const regionAfterRelease = reader.querySelector("[data-rd02-region]");
+      const layerAfterRelease = regionAfterRelease?.querySelector(".textLayer");
+      const afterRelease = {
+        firstOutcome,
+        firstReturnedSession: firstResult !== null,
+        regionCount: reader.querySelectorAll("[data-rd02-region]").length,
+        sameBRegion: regionAfterRelease === regionB,
+        bStillConnected: regionB?.isConnected === true && pageB1?.isConnected === true,
+        docUnchanged: regionAfterRelease?.getAttribute("data-doc-id") === winnerB.docId,
+        textStillB: (layerAfterRelease?.textContent || "").includes("First page unique sentence") &&
+          (layerAfterRelease?.textContent || "").includes("阅读测试"),
+      };
+
+      // B remains fully operable and can turn pages after the stale A has rejected.
+      const pageB2 = await winnerB.showPage(2);
+      const afterTurn = {
+        page: pageB2?.getAttribute("data-page"),
+        regionPage: regionAfterRelease?.getAttribute("data-page"),
+        secondPageVisible: (pageB2?.textContent || "").includes("阅读测试 · 第二页"),
+        repeatedLineVisible: (pageB2?.textContent || "").includes("The quick brown fox jumps over the lazy dog."),
+        oldPageReleased: pageB1?.isConnected === false,
+        pageElementCount: regionAfterRelease?.querySelectorAll(".rd02-page").length,
+        docUnchanged: pageB2?.getAttribute("data-doc-id") === winnerB.docId,
+      };
+      await winnerB.dispose();
+      const rootEmpty = reader.querySelectorAll("[data-rd02-region]").length === 0 && reader.children.length === 0;
+      return { beforeRelease, afterRelease, afterTurn, rootEmpty };
+    })()`);
+    check(
+      "deferred earlier open cannot replace or dispose displayed newer B",
+      concurrentOpen.beforeRelease.aStillPending &&
+        concurrentOpen.beforeRelease.regionCount === 1 &&
+        concurrentOpen.beforeRelease.docMatchesB &&
+        concurrentOpen.beforeRelease.firstPageVisible &&
+        concurrentOpen.afterRelease.firstOutcome === "SUPERSEDED" &&
+        concurrentOpen.afterRelease.firstReturnedSession === false &&
+        concurrentOpen.afterRelease.regionCount === 1 &&
+        concurrentOpen.afterRelease.sameBRegion &&
+        concurrentOpen.afterRelease.bStillConnected &&
+        concurrentOpen.afterRelease.docUnchanged &&
+        concurrentOpen.afterRelease.textStillB &&
+        concurrentOpen.rootEmpty,
+      {
+        staleEarlierOpen: "rejected:SUPERSEDED and releases own resources",
+        newerB: "same region/session stays connected",
+        regionCount: 1,
+      },
+      concurrentOpen,
+    );
+    check(
+      "newer B continues paging after stale earlier open is released",
+      concurrentOpen.afterTurn.page === "2" &&
+        concurrentOpen.afterTurn.regionPage === "2" &&
+        concurrentOpen.afterTurn.secondPageVisible &&
+        concurrentOpen.afterTurn.repeatedLineVisible &&
+        concurrentOpen.afterTurn.oldPageReleased &&
+        concurrentOpen.afterTurn.pageElementCount === 1 &&
+        concurrentOpen.afterTurn.docUnchanged,
+      { page: "2", secondPageVisible: true, oldPageReleased: true, docUnchanged: true },
+      concurrentOpen.afterTurn,
+    );
+
+    // An earlier open already past arrayBuffer()/in parse must cancel its worker when B wins.
+    const inFlightOpen = await evaluate(`(async () => {
+      const { openPdf } = await import("../index.mjs");
+      const reader = document.getElementById("reader");
+      const decode = (b64) => {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+        return bytes;
+      };
+      const sampleBytes = decode(${JSON.stringify(concurrentFixtureBytes.sample)});
+      const otherBytes = decode(${JSON.stringify(concurrentFixtureBytes.other)});
+      const makeFile = (bytes, name) => new File([bytes], name, { type: "application/pdf" });
+      const earlier = makeFile(otherBytes, "in-flight-earlier-A.pdf");
+      Object.defineProperty(earlier, "arrayBuffer", { value: async () => otherBytes.slice().buffer });
+      let earlierOutcome = "pending";
+      const first = openPdf(earlier, reader).then(
+        (session) => { earlierOutcome = "resolved"; return session; },
+        (error) => { earlierOutcome = error?.code || error?.name || String(error); return null; },
+      );
+      for (let i = 0; i < 4; i += 1) await Promise.resolve();
+      const winner = await openPdf(makeFile(sampleBytes, "newer-winner-B.pdf"), reader);
+      const page = await winner.showPage(1);
+      const firstResult = await first;
+      const region = reader.querySelector("[data-rd02-region]");
+      const result = {
+        earlierOutcome,
+        earlierReturnedSession: firstResult !== null,
+        regionCount: reader.querySelectorAll("[data-rd02-region]").length,
+        docMatchesWinner: region?.getAttribute("data-doc-id") === winner.docId,
+        winnerTextVisible: (page?.textContent || "").includes("阅读测试") &&
+          (page?.textContent || "").includes("First page unique sentence"),
+        earlierTextAbsent: !(page?.textContent || "").includes("换书测试"),
+        page: page?.getAttribute("data-page"),
+      };
+      await winner.dispose();
+      result.rootEmpty = reader.querySelectorAll("[data-rd02-region]").length === 0 && reader.children.length === 0;
+      return result;
+    })()`);
+    check(
+      "in-flight earlier open is cancelled and cleaned without displacing the newest book",
+      inFlightOpen.earlierOutcome === "SUPERSEDED" &&
+        inFlightOpen.earlierReturnedSession === false &&
+        inFlightOpen.regionCount === 1 &&
+        inFlightOpen.docMatchesWinner &&
+        inFlightOpen.winnerTextVisible &&
+        inFlightOpen.earlierTextAbsent &&
+        inFlightOpen.page === "1" &&
+        inFlightOpen.rootEmpty,
+      { staleEarlierOpen: "rejected:SUPERSEDED", regionCount: 1, winnerPage: "1" },
+      inFlightOpen,
+    );
+
     // --- Network audit: only same-origin vendored/demo assets, never fixture PDFs ---
     const externalNetwork = networkUrls.filter((url) => {
       if (url.startsWith(`${origin}/`)) return false;

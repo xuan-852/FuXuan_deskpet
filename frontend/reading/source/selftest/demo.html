@@ -73,33 +73,30 @@
       }
     }
 
-    async function openFile(file) {
-      if (state.session) {
-        try {
-          await state.session.dispose();
-        } catch {
-          // The previous region is detached synchronously by dispose().
-        }
-        state.session = null;
-        state.pageRoot = null;
-        setPageLabel(0, 0);
-      }
+    async function openFile(file, mySeq) {
       state.error = null;
       state.pageRoot = null;
       message.textContent = "";
       try {
         const session = await openPdf(file, reader);
+        if (mySeq !== state.seq) {
+          // A newer picker selection owns the root; release only this stale session.
+          await session.dispose();
+          return;
+        }
         state.session = session;
         const pageRoot = await session.showPage(1);
+        if (mySeq !== state.seq) return;
         state.pageRoot = pageRoot;
         setPageLabel(1, session.pageCount);
       } catch (error) {
+        if (mySeq !== state.seq) return;
         state.error = { code: error?.code || error?.name || "ERROR", message: error?.message || String(error) };
         state.session = null;
         message.textContent = state.error.message;
         setPageLabel(0, 0);
       } finally {
-        state.settled = true;
+        if (mySeq === state.seq) state.settled = true;
       }
     }
 
@@ -107,8 +104,10 @@
       const file = picker.files && picker.files[0];
       if (!file) return;
       state.seq += 1;
+      const mySeq = state.seq;
+      state.session = null;
       state.settled = false;
-      state.ready = openFile(file);
+      state.ready = openFile(file, mySeq);
     });
 
     prev.addEventListener("click", async () => {

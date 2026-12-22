@@ -43,7 +43,7 @@ const MESSAGES = {
   OPEN_FAILED: "无法打开这份 PDF：读取或解析失败。",
   OUT_OF_RANGE: "页码超出范围。",
   DISPOSED: "阅读区已经关闭。",
-  SUPERSEDED: "这次翻页已被更新的翻页请求取代。",
+  SUPERSEDED: "这次请求已被更新的请求取代。",
   RENDER_FAILED: "这一页渲染失败。",
 };
 
@@ -67,8 +67,18 @@ function makeDocId() {
   return `doc-${random}`;
 }
 
-// One live session per root: opening a new book in the same region disposes the old one.
-const sessionsByRoot = new WeakMap();
+// One live session per root, and one winning open request. Every open claims a
+// generation before its first await; only the latest generation may commit.
+const roots = new WeakMap();
+
+function rootState(root) {
+  let state = roots.get(root);
+  if (!state) {
+    state = { generation: 0, session: null, cancelPending: null };
+    roots.set(root, state);
+  }
+  return state;
+}
 
 function installRegionStyle(region) {
   const style = document.createElement("style");
@@ -217,12 +227,31 @@ export async function openPdf(file, root) {
     throw makeError("INVALID_ARGUMENT");
   }
 
+  // Claim this open synchronously before awaiting anything. A newer open on the
+  // same root immediately invalidates older pending work; old sessions stay
+  // visible until a newer open is fully validated.
+  const state = rootState(root);
+  const myGeneration = ++state.generation;
+  const stale = () => state.generation !== myGeneration;
+  const staleError = (cause = undefined) => makeError("SUPERSEDED", cause);
+  if (state.cancelPending) {
+    const cancel = state.cancelPending;
+    state.cancelPending = null;
+    try {
+      cancel();
+    } catch {
+      // The stale loading task may already have finished or been destroyed.
+    }
+  }
+
   let bytes;
   try {
     bytes = new Uint8Array(await file.arrayBuffer());
   } catch (error) {
+    if (stale()) throw staleError(error);
     throw makeError("OPEN_FAILED", error);
   }
+  if (stale()) throw staleError();
   if (bytes.byteLength === 0) {
     throw makeError("INVALID_PDF");
   }
@@ -244,15 +273,34 @@ export async function openPdf(file, root) {
     verbosity: VerbosityLevel.ERRORS,
   });
 
+  const clearPending = () => {
+    if (state.cancelPending === cancelPending) state.cancelPending = null;
+  };
+  let destroyPromise = null;
+  const discardLoadingTask = () => {
+    clearPending();
+    if (!destroyPromise) {
+      destroyPromise = (async () => {
+        try {
+          await loadingTask.destroy();
+        } catch {
+          // Ignore cleanup errors while reporting the original open error.
+        }
+      })();
+    }
+    return destroyPromise;
+  };
+  const cancelPending = () => {
+    void discardLoadingTask();
+  };
+  state.cancelPending = cancelPending;
+
   let pdfDocument;
   try {
     pdfDocument = await loadingTask.promise;
   } catch (error) {
-    try {
-      await loadingTask.destroy();
-    } catch {
-      // Ignore cleanup errors while reporting the original open error.
-    }
+    await discardLoadingTask();
+    if (stale()) throw staleError(error);
     if (error instanceof PasswordException || error?.name === "PasswordException") {
       throw makeError("PASSWORD_REQUIRED", error);
     }
@@ -261,14 +309,26 @@ export async function openPdf(file, root) {
     }
     throw makeError("OPEN_FAILED", error);
   }
+  if (stale()) {
+    await discardLoadingTask();
+    throw staleError();
+  }
 
   // Reject files without a usable text layer (for example image-only scans).
   let hasText = false;
   try {
     const pageCount = pdfDocument.numPages;
     for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
+      if (stale()) {
+        await discardLoadingTask();
+        throw staleError();
+      }
       const page = await pdfDocument.getPage(pageNumber);
       try {
+        if (stale()) {
+          await discardLoadingTask();
+          throw staleError();
+        }
         const textContent = await page.getTextContent();
         const text = (textContent.items || [])
           .map((item) => (typeof item?.str === "string" ? item.str : ""))
@@ -286,31 +346,33 @@ export async function openPdf(file, root) {
       }
     }
   } catch (error) {
-    try {
-      await loadingTask.destroy();
-    } catch {
-      // Ignore cleanup errors while reporting the original open error.
-    }
+    await discardLoadingTask();
+    if (stale()) throw staleError(error);
     throw makeError("INVALID_PDF", error);
   }
 
+  if (stale()) {
+    await discardLoadingTask();
+    throw staleError();
+  }
   if (!hasText) {
-    try {
-      await loadingTask.destroy();
-    } catch {
-      // Ignore cleanup errors while reporting the original open error.
-    }
+    await discardLoadingTask();
     throw makeError("NO_TEXT_LAYER");
   }
 
   // Opening a new book in the same region switches books and releases the old one.
-  const previousSession = sessionsByRoot.get(root);
+  // A newer open that arrives while the old session disposes wins this comparison.
+  const previousSession = state.session;
   if (previousSession) {
     try {
       await previousSession.dispose();
     } catch {
       // Continue; the old region is already detached synchronously.
     }
+  }
+  if (stale()) {
+    await discardLoadingTask();
+    throw staleError();
   }
 
   const doc = root.ownerDocument;
@@ -348,8 +410,8 @@ export async function openPdf(file, root) {
     current = null;
     const released = releaseEntry(entry);
     region.remove();
-    if (sessionsByRoot.get(root) === session) {
-      sessionsByRoot.delete(root);
+    if (state.session === session) {
+      state.session = null;
     }
     disposePromise = (async () => {
       await released;
@@ -502,6 +564,11 @@ export async function openPdf(file, root) {
     }
   }
 
+  if (stale()) {
+    await discardLoadingTask();
+    throw staleError();
+  }
+
   root.append(region);
 
   const session = {
@@ -513,7 +580,8 @@ export async function openPdf(file, root) {
     showPage,
     dispose,
   };
-  sessionsByRoot.set(root, session);
+  clearPending();
+  state.session = session;
   return session;
 }
 
