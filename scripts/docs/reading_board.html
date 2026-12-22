@@ -1,0 +1,391 @@
+<!doctype html>
+<!-- fx-reading-board -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>项目验收 · 符玄与我共读</title>
+<style>
+:root{color-scheme:light;--ink:#2c2438;--muted:#716a78;--line:#e6e0df;--plum:#714170;--rose:#f4ecf1;--sheet:#fffefc;--serif:"Noto Serif SC","Songti SC",SimSun,serif}
+*{box-sizing:border-box}
+body{margin:0;background:#f6f4f1;color:var(--ink);font:14px/1.65 "Segoe UI","Microsoft YaHei UI",sans-serif}
+a,button{cursor:pointer;color:var(--plum);text-decoration:none}
+a:hover{text-decoration:underline}
+button,input,textarea{font:inherit;border:1px solid var(--line);border-radius:7px;background:var(--sheet);padding:6px 12px;color:inherit}
+button{font-weight:550}
+button:hover,.filter[aria-pressed=true]{color:var(--plum);background:var(--rose);border-color:#cdbacf}
+button.main{background:var(--plum);color:white;border-color:transparent;padding:8px 16px}
+button.main:hover{background:#532952}
+:focus-visible{outline:3px solid #c69748;outline-offset:2px}
+[hidden]{display:none!important}
+h1,h2,h3,p{margin:0}
+h1,h2{font-family:var(--serif);line-height:1.4}
+h1{font-size:clamp(24px,2.25vw,34px);letter-spacing:1px}
+h2{font-size:23px}
+small,.secondary{font-size:12px;color:var(--muted)}
+code,.mono{font:13px/1.6 Consolas,monospace;letter-spacing:.03em}
+code{overflow-wrap:anywhere;color:var(--plum)}
+.wrap{width:min(1392px,94%);margin:auto}
+.bar,.row,.tools,.tags,.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar{min-height:58px;justify-content:space-between;gap:4px}
+.brand{display:flex;align-items:center;font-size:15px;gap:10px}
+.seal{color:var(--plum);font-size:22px}
+.nav{gap:18px;font-size:13px}
+.hero{isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:22px;background:linear-gradient(104deg,#292138,#493255 63%,#392847);padding:24px 30px;border-radius:16px;color:#fffaf4;position:relative}
+.hero svg{position:absolute;right:26%;top:50%;transform:translateY(-50%);opacity:.52;color:#e9c698;z-index:-1}
+.over{font-size:12px;letter-spacing:.16em;font-weight:600;color:#edcda7;margin-bottom:4px}
+.hero p{color:#e6dce9;margin-top:7px;font-size:13px}
+.stats{display:flex;align-items:center;gap:24px}
+.stat{display:flex;flex-direction:column;font-size:12px;color:#eadfeb;white-space:nowrap;text-align:center}
+.stat strong{color:#fff;font-size:29px;line-height:1.3;font-weight:500;font-variant-numeric:tabular-nums}
+.stat:first-child strong{color:#f7d99e}
+.stat em{font-weight:400;font-size:16px;color:#d4c8d9;font-style:normal}
+.gates{display:flex;align-items:center;gap:14px;padding:13px 4px;font-size:13px;flex-wrap:wrap}
+.gates a{display:inline-flex;align-items:center;gap:7px;color:#514357}
+.gates a:last-child{margin-left:auto;color:var(--plum)}
+.dot{height:9px;width:9px;border-radius:50%;border:1px solid #9b899f;background:transparent;display:inline-block}
+.dot.pass{background:#34705d;border-color:#34705d}
+.grid{display:grid;grid-template-columns:minmax(400px,42fr) minmax(0,58fr);gap:18px;align-items:start;padding-bottom:32px}
+.sheet{background:var(--sheet);border-radius:14px;border:1px solid var(--line);box-shadow:0 5px 22px #34233605;min-width:0}
+.list{padding:16px 14px;position:sticky;top:10px}
+.list .row{padding:0 4px;justify-content:space-between}
+.list strong{font-size:16px}
+#find{width:min(57%,236px);font-size:13px;padding:5px 9px;background:#faf9f7}
+.tools{gap:3px;margin:12px 0 6px}
+.filter{padding:4px 9px;border-color:transparent;color:var(--muted);font-size:13px}
+#queue{max-height:max(348px,calc(100vh - 393px));overflow:auto;scrollbar-width:thin;scrollbar-color:#d6cad3 transparent;scroll-padding:5px}
+#queue h3{font-size:12px;font-weight:550;color:#847283;letter-spacing:.1em;margin:14px 7px 4px}
+#queue h3 span{float:right;letter-spacing:0;color:var(--muted);font-weight:400}
+.job{display:grid;grid-template-columns:48px 1fr auto;align-items:center;gap:6px;padding:11px 9px;border:1px solid transparent;border-bottom-color:#efece9;color:var(--ink);border-radius:7px;overflow-wrap:anywhere}
+.job[aria-current=true]{background:#f6eef4;border-color:#e4d1df;box-shadow:inset 3px 0 var(--plum);font-weight:600}
+.job:hover{background:#f9f5f8;text-decoration:none}
+.job .mono{color:#80697d}
+.job small{display:block;font-weight:400}
+.badge{font-size:12px;font-weight:500;padding:2px 8px;color:#716b77;border-radius:5px;background:#efedee;white-space:nowrap}
+.ready,.accepted{background:#e0f1e9;color:#23604c}
+.assigned{background:#e6edf9;color:#3a5882}
+.submitted{background:#fcf0d9;color:#82551a}
+.returned{background:#fbe8e3;color:#963c2b}
+.gate{color:#805830;background:#f8efe6}
+.sheetFoot{padding:11px 5px 0;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+#detail{padding:22px 26px 25px;overflow-wrap:anywhere;scroll-margin:12px}
+.tags{font-size:13px;color:var(--muted);gap:9px}
+#heading{flex:1;min-width:160px}
+#titlebar{justify-content:space-between;margin:8px 0 10px}
+#intro{font-size:15px;color:#4a4253}
+.note{padding:13px 15px;border-radius:9px;background:#f6f3ed;margin:16px 0}
+.note h3{font-size:13px;color:#795631;margin-bottom:4px}
+.spec{display:grid;grid-template-columns:74px 1fr;gap:10px 14px;margin:16px 0}
+.spec dt{font-size:13px;color:var(--muted);line-height:1.8}
+.spec dd{margin:0;min-width:0}
+.spec a{display:inline-block;margin-right:10px}
+details{border-top:1px solid var(--line);margin-top:12px}
+summary{cursor:pointer;color:var(--plum);font-size:13px;font-weight:600;padding:11px 0 2px}
+details p{font-size:13px;margin:7px 0}
+label{font-size:13px;color:#55445a;display:block}
+.draft{border-top:1px solid var(--line);padding-top:15px;margin-top:14px}
+.draft .row{justify-content:space-between}
+.fields{display:grid;grid-template-columns:minmax(85px,1fr) minmax(130px,2fr) auto;align-items:end;gap:8px;margin:10px 0}
+.fields input{margin-top:4px;width:100%;font-size:13px}
+.link{border:none;color:var(--plum);padding:2px 0;font-size:12px}
+.warn{color:#914729}
+#records p{padding-left:12px;border-left:2px solid #dfc7d7}
+#notice{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#362542;color:#fff;padding:10px 20px;border-radius:10px;box-shadow:0 8px 30px #0002;max-width:92%;z-index:4}
+dialog{max-width:min(650px,94%);border:1px solid var(--line);border-radius:15px;padding:20px;color:var(--ink)}
+dialog::backdrop{background:#230d264f}
+textarea{width:100%;margin:12px 0;font-size:13px}
+#up{display:none}
+@media(max-width:1080px){
+  .wrap{width:96%}.grid{grid-template-columns:minmax(345px,42fr) minmax(0,58fr);gap:12px}
+  .hero{padding:18px}.stats{gap:14px}#detail{padding:17px}.list{padding:12px 8px}
+  .fields{grid-template-columns:1fr 1.5fr}.fields button{grid-column:span 2}
+  .filter{padding:3px 6px}.job{font-size:13px;grid-template-columns:40px 1fr auto}
+}
+@media(max-width:860px){
+  .wrap{width:94%}.hero{align-items:start;flex-direction:column;gap:12px}.hero svg{right:-90px}
+  .stats{width:100%;justify-content:space-between;gap:5px}.stat strong{font-size:23px}.stat em{font-size:13px}
+  .grid{display:flex;flex-direction:column}.list,#detail{width:100%;position:static}
+  #queue{max-height:276px}.gates{gap:8px 15px}.gates a:last-child{margin:0}
+  .bar{padding:9px 0}.nav{gap:12px}.brand{font-size:14px}.sheetFoot{font-size:12px}
+  #up{display:inline;margin-left:auto}.spec{grid-template-columns:58px 1fr;gap:9px}
+  .fields{grid-template-columns:1fr}.fields button{grid-column:auto}
+  #heading{min-width:100%;font-size:21px}.job .badge{padding:2px 5px}
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header class="bar">
+ <div class="brand"><span class="seal" aria-hidden="true">✧</span><b>符玄 · 项目验收</b><small id="asof"></small></div>
+ <nav class="nav"><a href="index.html#vision-balance">研发纪要</a><a href="file:///D:/Unity/projects/Desktop_per_pro/docs/site/dist/index.html">项目站</a><button id="export">复制交接记录</button></nav>
+</header>
+<section class="hero" aria-label="共读进度">
+ <svg width="340" height="300" viewBox="0 0 340 300" fill="none" stroke="currentColor" stroke-width=".7" aria-hidden="true">
+  <g opacity=".44"><circle cx="175" cy="149" r="128"/><circle cx="175" cy="149" r="116"/><ellipse cx="175" cy="149" rx="182" ry="81" transform="rotate(-34 175 149)"/><path d="M69 194L107 91L166 138L195 108L250 87L290 133M166 138L190 201L238 227M175 20V277"/></g>
+  <g fill="currentColor"><circle cx="107" cy="91" r="2.7"/><circle cx="69" cy="194" r="2"/><circle cx="195" cy="108" r="2.5"/><circle cx="250" cy="87" r="3"/><circle cx="190" cy="201" r="2"/><circle cx="238" cy="227" r="2"/><path d="M166 121Q166 138 180 138Q166 138 166 155Q166 138 152 138Q166 138 166 121"/></g>
+ </svg>
+ <div><div class="over">桌面助手　/　首轮体验</div><h1>和符玄一起读一页书</h1><p id="mission"></p></div>
+ <div class="stats" id="stats"></div>
+</section>
+<nav class="gates" id="gates" aria-label="联调关卡"></nav>
+<div class="grid">
+ <aside class="sheet list" id="list">
+  <div class="row"><strong>任务清单</strong><input id="find" type="search" aria-label="搜索任务" placeholder="编号、任务或负责人"></div>
+  <div class="tools" id="filters"></div>
+  <div id="queue"></div>
+  <div class="sheetFoot">你分配任务，执行者交回证据，Codex 复核并联调。<br>带 * 的记录仅存于本机浏览器，正式验收以台账为准。</div>
+ </aside>
+ <article class="sheet" id="detail" aria-labelledby="heading">
+  <div class="tags" id="tags"></div>
+  <div class="row" id="titlebar"><h2 id="heading" tabindex="-1"></h2><button class="main" id="brief">复制任务书</button></div>
+  <p id="intro"></p>
+  <div class="note"><h3>通过条件</h3><p id="criteria"></p></div>
+  <dl class="spec" id="spec"></dl>
+  <div id="records"></div>
+  <form class="draft" id="draft">
+   <div class="row"><b>本机登记</b><button class="link" type="button" id="discard">撤销本机登记</button></div>
+   <div class="fields">
+    <label>执行者<input id="owner" required maxlength="60" placeholder="模型或负责人"></label>
+    <label>交付凭据 · 派发时可留空<input id="receipt" maxlength="500" placeholder="提交号或补丁位置、测试证据"></label>
+    <button id="save">登记派发</button>
+   </div>
+   <small id="hint">只做登记，不会自动发消息。交付后复制交接记录给 Codex。请勿填写隐私或密钥。</small>
+  </form>
+  <details><summary>统一接口与工作边界</summary><div id="contract"></div></details>
+  <details><summary>本轮范围与既有证据</summary>
+   <p>先验证本地可选文字的 PDF，保留选段、追问、中断和退出。接管其他应用、全屏感知、图表操作与跨日跟进留在候选池。</p>
+   <p>本轮建表时，日用自启为 R30。R38 是洞天研究版，已留存日常和打断录像，打断使用了测试入口。旧录像仅作对照，本轮须重新验证原文定位、讲解和原生键鼠。</p>
+   <p><a href="file:///E:/_FuXuan_Archive/20261222-FX-R38-Review.html">R38 评审页 ↗</a>　<a href="file:///D:/Unity/projects/Desktop_per_pro/docs/decisions/2026-12-22-reading-workspace.md">正式台账 ↗</a></p>
+  </details>
+ </article>
+</div>
+</main>
+<div id="notice" role="status" hidden></div>
+<dialog id="fallback"><b>浏览器未允许自动复制，请手动复制下方内容</b><textarea id="manual" rows="14" readonly aria-label="交接文本"></textarea><button id="close">关闭</button></dialog>
+<script type="application/json" id="payload">@@LEDGER@@</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const data=JSON.parse($('payload').textContent);
+const tasks=data.tasks, jobs=tasks.filter(t=>!t.gate), gates=tasks.filter(t=>t.gate);
+const byId=id=>tasks.find(t=>t.id===id);
+const labels={ready:'可派发',assigned:'已派发',submitted:'待复核',returned:'需返工',accepted:'已验收',blocked:'等前置'};
+const filters={all:'全部',ready:'可派发',active:'进行中',review:'待复核',gates:'联调',accepted:'已验收'};
+const elem=(tag,txt,cls)=>{
+  const e=document.createElement(tag);
+  if(txt!=null)e.textContent=txt;
+  if(cls)e.className=cls;
+  return e;
+};
+let filter='all',current,toast;
+function notify(msg){
+  clearTimeout(toast);
+  $('notice').textContent=msg;
+  $('notice').hidden=false;
+  toast=setTimeout(()=>$('notice').hidden=true,3100);
+}
+async function copy(text){
+  try{await navigator.clipboard.writeText(text);notify('已复制，请粘贴到对应对话');}
+  catch{$('manual').value=text;$('fallback').showModal();$('manual').select();}
+}
+$('close').onclick=()=>$('fallback').close();
+const key=t=>'fx-reading:'+data.base+':'+data.version+':'+t.id+':'+t.history.length;
+function local(t){
+  if(t.gate||!['ready','assigned','returned'].includes(t.status))return null;
+  try{
+    const draft=JSON.parse(localStorage.getItem(key(t)));
+    if(draft&&typeof draft.owner==='string'&&draft.owner.trim()&&typeof draft.receipt==='string'&&
+       (!t.owner||draft.owner===t.owner)&&typeof draft.at==='string')return draft;
+  }catch{}
+  return null;
+}
+const owner=t=>local(t)?.owner||t.owner;
+const state=t=>local(t)?(local(t).receipt?'submitted':'assigned'):t.status;
+const ready=t=>!t.gate&&state(t)==='ready';
+function status(t){
+  const s=state(t);
+  const text=t.gate&&s==='ready'?'待联调':t.gate&&s==='assigned'?'联调中':labels[s];
+  return elem('span',text+(local(t)?' *':''),'badge '+(t.gate&&s==='ready'?'gate':s));
+}
+function link(t,text,cls){
+  const a=elem('a',text,cls);
+  a.href='#'+t.id;
+  a.onclick=e=>{
+    if(e.metaKey||e.ctrlKey||e.shiftKey)return;
+    e.preventDefault();
+    if(location.hash!==a.hash)history.pushState(null,'',a.hash);
+    openTask(t,true);
+  };
+  return a;
+}
+function topLine(){
+  $('stats').replaceChildren();
+  for(const [name,count,total] of [
+    ['可派发',jobs.filter(ready).length],
+    ['待复核',jobs.filter(t=>state(t)==='submitted').length],
+    ['任务已验收',jobs.filter(t=>t.status==='accepted').length,jobs.length],
+    ['联调通过',gates.filter(t=>t.status==='accepted').length,gates.length]
+  ]){
+    const node=elem('div',null,'stat'),n=elem('strong',count);
+    if(total)n.append(elem('em',' / '+total));
+    node.append(n,name);
+    $('stats').append(node);
+  }
+  $('gates').replaceChildren(elem('b','联调'));
+  for(const t of gates){
+    const a=link(t,t.id+'　'+t.title.split(' · ').pop());
+    a.prepend(elem('i',null,'dot'+(t.status==='accepted'?' pass':'')));
+    a.title=labels[t.status];
+    $('gates').append(a);
+  }
+  const last=tasks.filter(t=>t.history.length).sort((a,b)=>a.history.at(-1).at.localeCompare(b.history.at(-1).at)).pop();
+  const next=jobs.find(ready);
+  if(last)$('gates').append(link(last,'最近更新 '+last.id+' · '+labels[last.status]+' →'));
+  else if(next)$('gates').append(link(next,'下一项可派发 '+next.id+' →'));
+}
+function matches(t){
+  const s=state(t);
+  const q=$('find').value.trim().toLowerCase();
+  if(![t.id,t.title,t.role,t.scope,owner(t),labels[s]].join(' ').toLowerCase().includes(q))return false;
+  if(filter==='all')return true;
+  if(filter==='gates')return t.gate;
+  if(filter==='ready')return ready(t);
+  if(filter==='review')return s==='submitted';
+  if(filter==='active')return ['assigned','returned'].includes(s);
+  return s===filter;
+}
+function list(){
+  for(const b of $('filters').children)b.setAttribute('aria-pressed',b.dataset.filter===filter);
+  $('queue').replaceChildren();
+  data.stages.forEach((name,i)=>{
+    const all=tasks.filter(t=>t.stage===i+1),visible=all.filter(matches);
+    if(!visible.length)return;
+    const head=elem('h3','0'+(i+1)+'　'+name);
+    head.append(elem('span',all.filter(t=>t.status==='accepted').length+' / '+all.length+' 已验'));
+    $('queue').append(head);
+    for(const t of visible){
+      const a=link(t,null,'job');
+      a.setAttribute('aria-current',t===current);
+      const label=elem('span',t.title);
+      if(owner(t)&&!t.gate)label.append(elem('small',owner(t)));
+      a.append(elem('span',t.id,'mono'),label,status(t));
+      $('queue').append(a);
+    }
+  });
+  if(!$('queue').children.length)$('queue').append(elem('p','暂无匹配任务。可切换到「全部」或清空搜索。','note'));
+}
+function details(t){
+  $('tags').replaceChildren(elem('b',t.id,'mono'),status(t),elem('span',t.role),
+    elem('span',t.gate?'联调负责人 · Codex':owner(t)||'尚未分配'),link(t,'↑ 清单'));
+  const back=$('tags').lastChild;
+  back.id='up';back.href='#list';back.onclick=e=>{e.preventDefault();$('list').scrollIntoView();};
+  $('heading').textContent=t.title;
+  $('brief').hidden=t.gate||!['ready','assigned','returned'].includes(state(t));
+  $('intro').textContent=t.job;
+  $('criteria').textContent=t.criteria;
+  $('spec').replaceChildren();
+  for(const [label,value] of [['前置任务',null],[t.gate?'联调范围':'可改目录',t.scope],['接口约定',t.api],['交付证据',t.proof]]){
+    const dd=elem('dd');
+    if(value===null){
+      if(!t.depends.length)dd.textContent='无，可独立完成';
+      for(const id of t.depends){
+        const dep=byId(id);
+        dd.append(link(dep,id+(dep.status==='accepted'?' ✓':' · '+labels[state(dep)])));
+      }
+    }else dd.append(elem(value===t.scope&&!t.gate?'code':'span',value));
+    $('spec').append(elem('dt',label),dd);
+  }
+  const records=$('records');
+  records.replaceChildren();
+  if(t.missing.length)records.append(elem('p','等待 '+t.missing.join('、')+' 验收通过后解锁。','warn'));
+  if(t.history.length)records.append(elem('b','正式进度'));
+  for(const e of t.history){
+    const p=elem('p',e.at+' · '+e.owner+' · '+labels[e.status]+'　'+e.note);
+    for(const [k,label] of Object.entries({ref:'版本',evidence:'证据',recording:'实机',trial:'试用包',fallback:'回退',reviewer:'复核'})){
+      if(e[k])p.append(elem('br'),elem('small',label+'　'+e[k]));
+    }
+    records.append(p);
+  }
+  const draft=local(t);
+  if(draft)records.append(elem('p','本机记录 *　'+draft.at+'　'+draft.owner+'　'+(draft.receipt||'等待交付'),'secondary'));
+  $('draft').hidden=t.gate||!['ready','assigned','returned'].includes(t.status);
+  $('discard').hidden=!draft;
+  $('owner').value=owner(t);
+  $('owner').readOnly=!!t.owner;
+  $('receipt').value=draft?.receipt||'';
+  $('receipt').required=!!t.owner;
+  $('save').textContent=draft?.receipt?'更新交付':t.owner?'登记交付':draft?'更新登记':'登记派发';
+}
+function openTask(t,focus=false){
+  current=t;
+  if(!matches(t)){filter='all';$('find').value='';}
+  topLine();list();details(t);
+  const node=$('queue').querySelector('[aria-current="true"]');
+  if(node){
+    const box=node.getBoundingClientRect(),panel=$('queue').getBoundingClientRect();
+    if(box.bottom>panel.bottom||box.top<panel.top)$('queue').scrollTop+=box.top-panel.top-45;
+  }
+  if(focus){
+    $('heading').focus({preventScroll:true});
+    if(matchMedia('(max-width:860px)').matches||$('detail').getBoundingClientRect().top<0)$('detail').scrollIntoView();
+  }
+}
+function brief(t){
+  const deps=t.depends.map(id=>id+' @ '+byId(id).history.at(-1).ref);
+  const relevant=data.contract.filter(c=>!c.forTasks.length||c.forTasks.includes(t.id));
+  return [
+    '符玄桌面助手 / '+data.version+' / '+t.id+' '+t.title,
+    data.mission,
+    '仓库 D:\\Unity\\projects\\Desktop_per_pro',
+    '起点 '+data.base+'。建议分支 codex/reading-'+t.id.toLowerCase()+'。',
+    deps.length?'开工前必须包含已验收版本 '+deps.join('，'):'无前置依赖，可独立交付。',
+    '唯一可改范围 '+t.scope,
+    '任务　'+t.job,'接口　'+t.api,'验收　'+t.criteria,'必须交回　'+t.proof,
+    ...t.history.filter(e=>e.status==='returned').slice(-1).map(e=>'上次退回　'+e.note),
+    '相关约定',...relevant.map(c=>c.text),'执行规则',...data.rules
+  ].join('\n');
+}
+$('brief').onclick=()=>copy(brief(current));
+$('export').onclick=()=>{
+  const lines=jobs.filter(local).map(t=>{
+    const d=local(t);
+    return [t.id,t.title,d.owner,d.at,d.receipt?'交付待复核':'已派发',d.receipt].filter(Boolean).join(' | ');
+  });
+  if(!lines.length){notify('当前没有本机登记的派发或交付');return;}
+  copy(['请 Codex 核对以下共读登记，逐项复核，更新正式台账。',data.version+' / '+data.base,...lines].join('\n'));
+};
+$('receipt').oninput=()=>{
+  $('save').textContent=$('receipt').value.trim()||current.owner?'登记交付':'登记派发';
+};
+$('draft').onsubmit=e=>{
+  e.preventDefault();
+  const who=$('owner').value.trim(),receipt=$('receipt').value.trim();
+  if(!who||(!receipt&&current.owner)){notify('请补齐执行者或交付凭据');return;}
+  const draft={owner:who,receipt,at:new Date().toLocaleString('zh-CN',{hour12:false})};
+  try{localStorage.setItem(key(current),JSON.stringify(draft));}
+  catch{notify('浏览器未允许保存，请手动保留交接信息');return;}
+  openTask(current);notify('已登记在本机，尚未计入正式验收');
+};
+$('discard').onclick=()=>{
+  if(!confirm('清除本机的 '+current.id+' 登记？正式记录会保留。'))return;
+  try{localStorage.removeItem(key(current));openTask(current);}
+  catch{notify('无法访问本机记录');}
+};
+$('mission').textContent=data.mission;
+$('asof').textContent=data.version+'　·　'+data.updated;
+for(const rule of [...data.contract.map(c=>c.text),...data.rules])$('contract').append(elem('p',rule));
+for(const [id,label] of Object.entries(filters)){
+  const b=elem('button',label,'filter');
+  b.dataset.filter=id;
+  b.onclick=()=>{filter=id;list();};
+  $('filters').append(b);
+}
+$('find').oninput=list;
+function route(){openTask(byId(location.hash.slice(1))||jobs.find(ready)||tasks[0]);}
+window.addEventListener('hashchange',route);
+window.addEventListener('storage',()=>{topLine();list();if(!$('draft').contains(document.activeElement))details(current);});
+route();
+</script>
+</body>
+</html>

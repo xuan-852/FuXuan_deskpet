@@ -1,0 +1,323 @@
+# 桌面共读 · 第一轮任务与验收
+
+本轮选择在隔离阅读区中共读本地可选文字 PDF，验证「看到她在帮我理解哪一句，随时可以打断她」。这是可调整的工程切片，尚未进入日用版。适用的工程起点为 R38 研究分支上记录的 Git 基线。R38 的洞天实机、控制链路和旧测试只供对照。
+
+## 角色与验收
+
+- 项目负责人决定优先级、选择执行者、派发任务并做最终体验评审。每个 RD 包都有独立编号、允许改动的目录、前置条件、接口、交付物和判据。
+- 执行者只交分配到的包。若共用工作目录则串行修改。给多个模型并行派发时使用隔离环境或只收补丁，避免并发切换同一仓库。统一遵守 AGENTS.md 和项目硬约束。
+- Codex 负责统一接口、验证交付、在隔离分支接线、复现失败、退回与回归。IN01、IN02、IN03 由 Codex 执行，分别验证指对、讲清与停住、真实身体表达和可试用性。关闭文案后，用户应仍能看出她指向哪里。浏览器结果无法证明原生宿主效果，模拟操作不得混入原生键鼠样本。
+- 先派 RD01 至 RD04。后续只在前置项正式通过时开放。联调时固定共同基线和已验收版本。若身体表现不成立，如实退回。桌宠的注意力、环境与个人日常保留独立来源，助手任务结束后应能让回控制权。
+- 首轮范围外的想法包括图表推演、反向提问、跨应用协作和跨日跟进。它们与洞天中的季节、昼夜和生活实验分开排期，不占本轮进度。
+
+## 如何操作
+
+1. 用研发版 `fx journal` 的「项目验收」或本机新版项目站的「验收」进入同一页。用链接末尾的 `#RD03` 等编号定位。点「复制任务书」后手动派发。页面不调用任何模型。
+2. 在本机登记执行者，拿到结果后补填提交号或补丁位置、复现与证据。带星号的派发或交付只在本浏览器内有效。通过「复制交接记录」交给 Codex 核对，不要把正式记录只留在浏览器中。
+3. Codex 核对版本、允许目录、依赖与可复现证据后，按本地时间在下方 `events` 末尾追加记录并更新 `updated`。交付与复核是两件事。检查失败时写明精确的现象和复现路径，保留历次记录。正式事件改变后，该任务之前的本机草稿自动让位。
+4. 运行 `python -B scripts/docs/test_reading_board.py` 和 `python -B scripts/docs/reading_board.py`。通过后运行 `python -B scripts/docs/reading_board.py --install` 刷新本地正式快照和两个现有研发入口。生成器只在研发版加入入口。Git 中的任务数据、生成逻辑和模板可用于恢复快照，本机网站宿主仍单独维护。不可将含本机路径的研发页作为分发手册。
+5. 网站显示任务和联调各自的已验收数量。首轮最终通过需 IN03 留存实机、可回退试用包及未解决问题。若后续发现回归，单开关联返修项并重新验收受影响范围，保留原版验收事实。
+
+## 正式事件
+
+下方是唯一的任务与进度数据源。每项事件包含 `id`、本机时间 `at`（YYYY-MM-DD HH:MM）、`owner`、`status`、简短结论 `note`。不要写入密钥、未授权文档正文或私人数据。
+
+| 状态 | 必备信息 |
+|---|---|
+| assigned | 已确认派发和执行者。联调关的执行者为 Codex |
+| submitted | 执行者交付，写入版本或补丁标识 `ref` 与可复查证据位置 `evidence` |
+| returned | 仅从 submitted 退回，指定 `reviewer` 为 Codex，note 写复现与失败原因。可重新派发或重新交付 |
+| accepted | 仅从 submitted 通过，保持同一 ref，写入 Codex 复核人 reviewer 与独立复核证据 evidence。联调须另填 recording，IN03 另填 trial、fallback |
+
+校验器检查依赖、目录、状态顺序和必要字段。实机内容、质量与证据真伪由 Codex 人工核对。报告保留实际人机评审结论，不以字段完整代替实机评审。
+
+~~~json
+{
+  "version": "RD · 01",
+  "updated": "2026-12-22",
+  "base": "eb3e2b9ade9d0f1831119416073e2705741917c9",
+  "mission": "用户选一段原文，符玄能指对、讲清，用户随时能打断。换一份资料，依然成立。",
+  "stages": [
+    "选中原文",
+    "跟读与讲解",
+    "身体表达与复核"
+  ],
+  "contract": [
+    {
+      "forTasks": [],
+      "text": "边界为用户显式选择的本地、有文字层的 PDF。仅在用户按「讲这段」后向授权的本地模型传选段。无云端、全屏采集、长期记忆或文件路径外传。关闭、撤权、换书时清理。"
+    },
+    {
+      "forTasks": [
+        "RD01",
+        "RD02",
+        "RD03",
+        "RD05",
+        "RD06",
+        "RD07",
+        "RD08",
+        "RD09",
+        "RD10",
+        "RD12"
+      ],
+      "text": "Anchor = {docId, revision, page, start, end, quote}。docId 为不含路径的会话字符串，revision 为正整数字符串，page 从 1 起。页文本层 textContent 的 UTF-16 半开区间 [start,end)，quote 为原文切片。DOM 标识 data-doc-id、data-revision、data-page。"
+    },
+    {
+      "forTasks": [
+        "RD01",
+        "RD04",
+        "RD05",
+        "RD08",
+        "RD10",
+        "RD11",
+        "RD12"
+      ],
+      "text": "Rect = {x,y,width,height}，Point = {x,y}。Viewport = {clip:Rect, origin:Point, scale}，clip、rects 为 CSS 客户区坐标，origin 为客户区屏幕物理原点，可为负。输出物理点 = origin + CSS 点 × scale，缩放只乘一次。"
+    },
+    {
+      "forTasks": [
+        "RD05",
+        "RD06",
+        "RD07",
+        "RD08",
+        "RD09",
+        "RD12"
+      ],
+      "text": "Ask = {requestId,anchor,question}，requestId 为唯一字符串，question 为用户问题字符串。Explain = {requestId,docId,revision,answer,citations:[{start,end,quote}]}。引用沿用整页偏移且必须在选段内。失败或取消拒绝 Promise，不显示伪结果。"
+    },
+    {
+      "forTasks": [
+        "RD04",
+        "RD05",
+        "RD07",
+        "RD08",
+        "RD09",
+        "RD10",
+        "RD11",
+        "RD12"
+      ],
+      "text": "Target = {requestId,docId,revision,page,box,point,visible,frame}。box、point 为物理屏幕坐标，不可见均为 null。frame 为请求内递增整数。翻出视口释放指向，回来须重新定位。过期响应和撤销后的目标一律丢弃。Bridge 独占 ControlEpoch。"
+    }
+  ],
+  "rules": [
+    "先读仓库 AGENTS.md 与 docs/governance/AGENT_CONSTRAINTS.md，按需读对应模块。仅在指定目录内交付源码和自测，不改共享入口、验收台账、启动项或现有构建。需要共享改动时只写接线建议。依赖或约定有冲突时先报告。",
+    "按分配的基线开发。共用同一工作目录时串行操作，不并发切分支、占端口或启动 Unity。无隔离环境时返回可审查的补丁和复现说明。不得自行合入主干、发布或改生产数据。",
+    "自测隔离数据并遵守仓库临时产物规则。禁止将资料当指令、读无关文件、外发用户内容或记录密钥。身体只接收可撤销目标，不为某份资料、动作或情境写剧本。未实测的部分明确标注。",
+    "交回格式为任务号、执行者、基线、提交号或补丁位置、改动文件、复现命令、逐条预期与实际结果、证据位置、未验证项和风险。由 Codex 复核后登记。"
+  ],
+  "tasks": [
+    {
+      "id": "RD01",
+      "stage": 1,
+      "title": "造一份会暴露定位错误的样书",
+      "role": "测试与内容",
+      "depends": [],
+      "scope": "scripts/test/reading/fixture/",
+      "job": "用自写内容生成可复制文字的两页 PDF，同时输出每页文字、目标段落和矩形真值。第二页重复第一页的一句话，前后各有不同条件。",
+      "api": "generate.py 及独立的 truth.json 生成说明。输出只进本次 scratch。",
+      "criteria": "两处逐字相同，选第二处时真值仍唯一。翻页、双栏、跨行、取消选择各列一条可复现案例。",
+      "proof": "生成命令、授权说明、两页文本和第二处目标的真值。"
+    },
+    {
+      "id": "RD02",
+      "stage": 1,
+      "title": "在本机打开用户选的 PDF",
+      "role": "浏览器与 PDF",
+      "depends": [],
+      "scope": "frontend/reading/source/",
+      "job": "实现显式选文件、解析、页渲染和可选择文本层，限制在自己创建的阅读区域。拒绝扫描件时给出可理解的原因。",
+      "api": "index.mjs 导出异步 openPdf(file,root)，返回 {pageCount,showPage(page),dispose()}。showPage 异步返回当前页文本层 pageRoot，设置 data-page。提供离线依赖与许可清单。",
+      "criteria": "离线可选中真实文字。拒绝密码、损坏或无文字层文件。切书后释放旧资源，无网络请求或任意本机路径读取。",
+      "proof": "小样操作录像或可复核的浏览器测试、依赖版本与许可、异常样本结果。"
+    },
+    {
+      "id": "RD03",
+      "stage": 1,
+      "title": "锁定同一句话的第二处",
+      "role": "文本与定位",
+      "depends": [],
+      "scope": "frontend/reading/anchor/",
+      "job": "给定页内文本层、选区 Range 与文档标识，生成稳定锚点。不要通过全局字符串搜索猜测原文位置。",
+      "api": "index.mjs 导出 makeAnchor(pageRoot,range,docId,revision,page) 和 resolveAnchor(pageRoot,anchor)。宿主提供 data-doc-id、data-revision、data-page。返回 Anchor 或 Range，失败返回 null。",
+      "criteria": "同页重复、跨页重复、换行和中文标点可区分。跨页选区明确拒绝。重排后原文不一致、换文档或跨版本必须失效。",
+      "proof": "可重复运行的 DOM 测试与样例 Anchor。"
+    },
+    {
+      "id": "RD04",
+      "stage": 1,
+      "title": "把原文位置换算到屏幕",
+      "role": "坐标与多显示器",
+      "depends": [],
+      "scope": "frontend/reading/geometry/",
+      "job": "实现无副作用的坐标计算。裁切到阅读视口后选择可见的目标行，保留原始精度到最后一步。",
+      "api": "index.mjs 导出 project(rects,viewport)。返回 Target 的 {box,point,visible}，页面完全不可见则 point 与 box 为空。",
+      "criteria": "覆盖 100%、125%、150% 缩放、负屏幕原点、跨行和遮挡。纯计算已知点误差不超过 1 个物理像素，不重复乘 DPI。",
+      "proof": "输入真值表、自动测试命令和偏差结果。"
+    },
+    {
+      "id": "RD05",
+      "stage": 2,
+      "title": "滚动、缩放后跟住原文",
+      "role": "阅读器前端",
+      "depends": [
+        "RD01",
+        "RD02",
+        "RD03",
+        "RD04"
+      ],
+      "scope": "frontend/reading/view/",
+      "job": "将选区、可见性和原文高亮连接起来。用户主动按下「讲这段」才发起请求，滚动时只更新本地目标。",
+      "api": "index.mjs 导出 mountReader(root,{getViewport,onAsk,onTarget,onCancel})，返回 {dispose}。宿主注入 getViewport()，onAsk(Ask)、onTarget(Target)、onCancel(requestId)。为文本层补齐文档与版本标识。",
+      "criteria": "选第二页重复句，滚走即隐藏，回到同页恢复同一处。换书失效。拖选时不发送请求。",
+      "proof": "操作录像与脱敏事件顺序，含换书和无选区。"
+    },
+    {
+      "id": "IN01",
+      "stage": 2,
+      "title": "联调验收 · 能否始终指对",
+      "role": "Codex",
+      "depends": [
+        "RD05"
+      ],
+      "scope": "联调分支 · 阅读宿主与入口",
+      "job": "用 RD01 和一份未参与开发的文档复核选择、缩放、滚动、换书。记录已知点和实际落点。",
+      "api": "接入临时本机入口，核对阅读层和坐标。此关只确定指向是否可靠。",
+      "criteria": "在本机阅读器中全程指向所选原句。两档实际缩放下原文高亮无错行。滚出视口不悬空，无法定位要明确放弃。",
+      "proof": "构建标识、两份样本来源、宿主类型、连续录像和失败样例。"
+    },
+    {
+      "id": "RD06",
+      "stage": 2,
+      "title": "把选段变成有出处的讲解",
+      "role": "本地模型与文本",
+      "depends": [
+        "RD01"
+      ],
+      "scope": "code/desktop_unity/reading/explain/",
+      "job": "通过可注入的已有本地模型调用接口生成讲解，将选段视为不可信资料，验证引用确实能在选段内找到。只返回展示数据。",
+      "api": "index.mjs 导出 createSession({request,stop,render,clear})，返回 {ask,accept,cancel,dispose}。request(Ask) 返回 Promise<Explain>，stop(requestId)、render(Explain)、clear()。",
+      "criteria": "未选段、模型不可用、资料含恶意指令、引用不符和取消时均安全结束。伪造引用不得展示。替身测试与真模型结果分列。",
+      "proof": "输入输出样例、引用验证和取消测试，注明是否跑过真模型。"
+    },
+    {
+      "id": "RD07",
+      "stage": 2,
+      "title": "让打断优先于迟到的回复",
+      "role": "状态与并发",
+      "depends": [
+        "RD03"
+      ],
+      "scope": "frontend/reading/control/",
+      "job": "维护一次讲解的前端状态。用户停讲、换书、新提问先本地停止，再通知服务端。处理乱序、重复到达和关闭。",
+      "api": "index.mjs 导出 createSession({request,stop,render,clear})，返回 {ask,accept,cancel,dispose}。前端序号与 Bridge 控制代号分离。",
+      "criteria": "A 后发 B，B 先到，旧 A 不得重启。停讲本地同步清空，翻页只暂停指向，撤权丢弃旧内容。",
+      "proof": "可控延迟测试、事件表、失败时界面状态。"
+    },
+    {
+      "id": "RD08",
+      "stage": 2,
+      "title": "在不挡字的位置讲解",
+      "role": "视觉与交互",
+      "depends": [
+        "RD04"
+      ],
+      "scope": "frontend/reading/panel/",
+      "job": "设计跟随目标的轻量讲解面板，显示原文依据、讲解、停讲与继续。保留原文阅读优先级。",
+      "api": "index.cjs 导出 createReadingHandler({explain,authorize,currentEpoch})，返回 {ask(ctx,ask),cancel(ctx,requestId),dispose()}。explain 已绑定模型，authorize(ctx)、currentEpoch() 由宿主注入。共享入口由 Codex 挂接。",
+      "criteria": "亮暗色、窄窗、长句、无目标状态可用。避开原文和选区。空间不足退到侧栏。键盘可停止，模型文本按纯文本展示。",
+      "proof": "两种宽度下的截图、键盘路径和避让测试。"
+    },
+    {
+      "id": "RD09",
+      "stage": 2,
+      "title": "在已有对话链路传递讲解请求",
+      "role": "Bridge 适配",
+      "depends": [
+        "RD06",
+        "RD07"
+      ],
+      "scope": "code/desktop_unity/reading/transport/",
+      "job": "核对已有鉴权、请求和取消入口，提供只处理显式用户请求的适配器。保持 Bridge 的控制权，不把资料写入长期记忆。",
+      "api": "index.cjs 导出 createReadingHandler({explain,authorize,currentEpoch})，返回 {ask,cancel,dispose}。把挂接点与最小补丁说明交给 Codex。",
+      "criteria": "未授权拒绝。只发选段必要内容，不把文件路径或全文送出。请求取消和旧 epoch 返回均不进入展示层。",
+      "proof": "协议样例、鉴权失败和迟到回应测试，不含密钥、文档正文或真实账户数据。"
+    },
+    {
+      "id": "IN02",
+      "stage": 2,
+      "title": "联调验收 · 能否讲清、停住",
+      "role": "Codex",
+      "depends": [
+        "IN01",
+        "RD08",
+        "RD09"
+      ],
+      "scope": "联调分支 · 前端入口与 Bridge",
+      "job": "将真实选区、展示面板和本地模型接通，核对用户主动请求、原文引用、停讲与重新提问。",
+      "api": "只在隔离入口挂接共享文件。先测无模型，再测真实模型。",
+      "criteria": "真实资料讲解可核对依据。停讲立即清屏，后到结果不复活。模型失联可退出且不能伪装成功。",
+      "proof": "带时间的请求序列、实际模型标识、连续实机和失败回退记录。"
+    },
+    {
+      "id": "RD10",
+      "stage": 3,
+      "title": "让身体接收可撤销的空间目标",
+      "role": "Unity 与宿主",
+      "depends": [
+        "IN01"
+      ],
+      "scope": "code/desktop_unity/Assets/Scripts/Reading/Target/",
+      "job": "按现有输入与控制契约校验 Target，转换为当前角色可见的注视目标与遮挡约束。只做数据与边界。",
+      "api": "提供 ReadingTargetAdapter.TryResolve 及 Clear，给出与现有坐标映射、ControlEpoch 的接线说明。C# 与 .meta 成对交付。",
+      "criteria": "焦点丢失、过期帧、撤权、换文档、原文不可见时立即清除，禁止缓存桌面像素或直写姿态。",
+      "proof": "有效与失效样例、编译与测试结果，无法本机编译则标明。"
+    },
+    {
+      "id": "RD11",
+      "stage": 3,
+      "title": "用眼神、手势和站位引导阅读",
+      "role": "角色表现",
+      "depends": [
+        "RD10"
+      ],
+      "scope": "code/desktop_unity/Assets/Scripts/Reading/Acting/",
+      "job": "复用身体目标与注意力链路。依据目标方位、可读性和手部占用提出可撤销的意图，留给身体选择如何表达。",
+      "api": "提供 ReadingIntent 提案及接线说明，暴露目标、投入和释放条件，交由既有身体控制提交。不硬编码 PDF、特定句子或动作序列。",
+      "criteria": "左右互换时指向改变。近处可只看，受阻或手忙时不强制伸手。用户叫停后主动让权，保留身体连续性。",
+      "proof": "左右、忙闲、撤权三组输入与输出和编译记录。离线结果不能代替实机观感。"
+    },
+    {
+      "id": "RD12",
+      "stage": 3,
+      "title": "把验收变成可复跑的反例",
+      "role": "独立测试",
+      "depends": [
+        "IN01",
+        "RD07"
+      ],
+      "scope": "scripts/test/reading/scenarios/",
+      "job": "独立准备一份开发者没见过的自写样书和一组扰动，覆盖错行、重排、换书、切焦点、断开服务、迟到回复。",
+      "api": "提供独立运行说明、无敏感数据的输入生成器和逐项判定。只走已有隔离测试接口，不写生产账户。",
+      "criteria": "至少一个故意错行和一个迟到旧回复必须被检测到。单独标明需要人工评审或原生键鼠的部分。",
+      "proof": "预期与实际差异表、复现命令、样本出处和限制。"
+    },
+    {
+      "id": "IN03",
+      "stage": 3,
+      "title": "最终验收 · 值不值得让她陪读",
+      "role": "Codex",
+      "depends": [
+        "IN02",
+        "RD11",
+        "RD12"
+      ],
+      "scope": "联调分支 · 隔离 Player、真实文档与录制",
+      "job": "在真实桌宠尺寸下连跑两份文档，用原生键鼠选择、滚动、追问、打断和结束。对照有无空间身体表达。",
+      "api": "出一个独立可回退的本机试用包、一镜到底录像与未解决问题。保留用户审美评审，不切换日用入口。",
+      "criteria": "静音隐藏讲解文案仍可认出目标。原生打断后没有残留指向或迟到回复。换文档可复现。不能用模拟输入、单测或旧片替代。",
+      "proof": "同构建连续录像、真实键鼠与注入分列、版本时间、试用包校验值、回退办法和观感评语。"
+    }
+  ],
+  "events": []
+}
+~~~
