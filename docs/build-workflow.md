@@ -32,6 +32,22 @@
 
 日用完整构建自动调用 `frontend/launch_app.ps1 -StageOnly`，校验四个文件并放进 Player 旁的 `Chat` 新目录。目标已经存在或宿主缺失会使构建失败。前端 HTML、样式与脚本仍由本机 Bridge 提供。动作运行时另用 `scripts/daily/InstallMotion.ps1 -Source <已验收的运行包> -Destination <输出目录>\Motion` 逐项校验部署。两项均需检查，单独的 Player 不能证明已装好日用体验。
 
+### R37 发呆时，想起了什么
+
+[本机试用包](file:///E:/_FuXuan_Archive/20261222-FX-R37-Trial.zip)完整解压到可写目录。先试 `Reverie.cmd`，不操作，等她把手里的东西放回去。选择只在本次运行生效。R36 的对照入口仍随包提供。右键书阁收起，F8 切换，F9 隐显，Shift + 右键点书阁退出。
+
+| 入口 | 起点 | 桌面窗口感知 |
+| --- | --- | --- |
+| `Reverie.cmd` | 左阁 | 关 |
+| `ReverieSwap.cmd` | 左阁，交换两件物品 | 关 |
+| `ReverieEast.cmd` | 右阁，开匣 | 关 |
+| `ReveriePlain.cmd` | 左阁，不显示回想光迹 | 关 |
+| `ReverieWatch.cmd` | 左阁，允许本次读取窗口粗位置 | 开 |
+
+用 R36 隔离日用构建说明，另外将 `scripts/daily/Reverie*.cmd` 放到宿主旁，并使用本分支的 `OpenCourtyard.ps1`。只在测试账户、双翼书阁及 `-Reverie` 同时启用。仅本机体验，保留 R36 的权限与分发限制。
+
+无输入复核用 `python -B scripts/daily/reverie_review.py <构建绝对路径> <新账户绝对路径> --seconds 45 --seed 7951`。可选 `--exchange`、`--east`、`--plain`、`--baseline`。在隔离的 Windows 桌面运行，没有探针或输入注入。每次约 7 GB 中间存储。重录要为新根设置清单并同步 `check_startup.REVERIE_ROOT` 和校验。真实主屏外部变化试验另走 `wings_review.py --reverie`，遵循 R36 的同意和空闲条件，并把两个路径改到新根。见[实机观察记录](evidence/desktop-attention.md#r37--发呆时想起了什么)。
+
 ### R36 书阁两翼
 
 在本机将 `20261222-FX-R36-Trial.zip` 完整解压到可写目录。三个入口都走防闪宿主 `FuXuan.exe`，保留默认安装和自启。
