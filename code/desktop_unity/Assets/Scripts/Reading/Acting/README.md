@@ -23,6 +23,8 @@
    - 当停讲、失焦、撤权、换书、`ControlEpoch` 抢占或用户直接呼唤/抓取发生时：
      - `EvaluateFrame` 立即切换至 `Releasing` 并阻断新的 `TryBuildObservationProposal`，同时保持最后的视线/引导目标方向随 `VisualBlendWeight` 平滑衰减至 `0`，避免骨骼一帧跳变，由既有 `BodyPoseCommit.LateUpdate()` 统一收口提交最终姿态。
 
-## 独立编译与离线测试限制
+## 隔离实机接线与证据边界
 
-本目录通过 `.NET` `csc.exe` 与离线模拟 `BodyControl`/目标夹具完成方向辨识、邻行区隔、手忙/近距/遮挡降级及抢占连续释放逻辑单测；**离线单测不能代替隔离 Player 与真实盲评实机录像**，完整 Unity 编译、真实身体表达连续性及静音去高亮场景下人眼辨识具体句子仍须后续隔离 Player 实机验证。
+2026-12-23 的接线以 `Model3DRenderer.Reading.cs` 为准。只有测试账户且 `FX_READING_STAGE_DIR` 与隔离 Profile 一致时启用。上文 :19876 仅为原接入设想。实测使用隔离 loopback 会话，按当前选段首行的实际可见矩形映射到相机空间，过期、失焦或停止时解除指引。经 `ScreenAttention` 接受后由既有视线、M17 及 `BodyPoseCommit` 处理，手臂方向约束仅用于本次对照。手势中立对照保留眼神与转向。
+
+离线 C# 独立验证只覆盖意图边界。隔离 P3 的两组实机对照与 P4 启停复核、操作步骤、版本及剩余范围见[共读验收记录](../../../../../../docs/decisions/2026-12-22-reading-workspace.md)。尚未完成真人首看与原生键鼠验收。

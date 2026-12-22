@@ -124,7 +124,7 @@ def render(data):
     template = TEMPLATE.read_text(encoding="utf-8")
     require(template.count(SLOT) == 1 and MARK in template, "Invalid board template")
     blob = json.dumps(snapshot(data), ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
-    reports = [("reading-04-review.html", "原生复验"), ("reading-speed.html", "本机测速"),
+    reports = [("reading-05-review.html", "指向盲评"), ("reading-04-review.html", "原生复验"), ("reading-speed.html", "本机测速"),
                ("reading-03-review.html", "三轮联调"),
                ("reading-02-review.html", "二轮复测"), ("reading-01-review.html", "首轮实测")]
     link = "".join(f'<a href="{name}">{label} ↗</a>' for name, label in reports

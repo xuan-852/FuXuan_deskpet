@@ -18,6 +18,14 @@
 4. 运行 `python -B scripts/docs/test_reading_board.py` 和 `python -B scripts/docs/reading_board.py`。通过后运行 `python -B scripts/docs/reading_board.py --install` 刷新本地正式快照和两个现有研发入口。生成器只在研发版加入入口。Git 中的任务数据、生成逻辑和模板可用于恢复快照，本机网站宿主仍单独维护。不可将含本机路径的研发页作为分发手册。
 5. 网站显示任务和联调各自的已验收数量。首轮最终通过需 IN03 留存实机、可回退试用包及未解决问题。若后续发现回归，单开关联返修项并重新验收受影响范围，保留原版验收事实。
 
+## 2026-12-23 IN03 指向盲评与本地试用
+
+- GreenCastle 的 #1007（87470c88）交回 RD11。联调分支以 61d4dabb 修正过期控制权、错误空间版本和清空后的撤权。离线 C# 独立复核原 5 项及新增 3 项，Node 定向 55 项。未跑 Unity EditMode。
+- d8f802a1 接通隔离阅读器和真实 Player。01:51:29 的 P3 以 920 × 718 窗口、约 294 像素角色、两份四行 PDF 做两组同屏。原生 WebView2 内脚本划句与提问，真实 Qwen3 8B 回答，每次答完注入 Esc。每栏独立连续 16 秒，窗口与透明角色按原坐标和时钟合成。左栏仅视线与转向，右栏加手势，无讲解、选区、高亮、指示点或光标提示。源画面只取应用。
+- 本机验收台「指向盲评」为 reading-05-review.html。首看 AI 抽帧记录按 2、6、10、13 秒依次为 4/3/3/2 与 1/2/4/3，均与目标一致。两次最低行信心较低。两组同屏 reading-05-pair.mp4、reading-05-reverse.mp4 生成于 01:54:48、01:55:47。真人首看尚待评审，密排多行及原生键鼠滚动、追问、生成中打断未验。IN03 仍在进行。
+- 启动复测发现 P3 仍发起旧天气查询，且静默启动器提前退出后窗口生命周期可能脱节。12411a3f 隔离天气并绑定阅读宿主。P4 Player 和程序集 02:02:27，关闭试用阅读窗后退出，日用 R30 未动。reading-05-verify.mp4 于 02:03:46 另验同一 P4 的左侧四次提问。
+- 本机私用 reading-05-trial.zip，SHA-256 为 `dff67b389b85c25fe782e28aa8f30f933eaf798fd776bd2c6e6eb4e99bcf7804`。解压到本机短路径，需 Node 22+、WebView2、Ollama qwen3:8b、现有 scratch。用 `node scripts/test/reading/paired.cjs` 启动，加 `--blind`、`--right`、`--gaze` 复验。关闭阅读窗退出，未安装、未更改自启、未做分发授权或干净机验收。
+
 ## 2026-12-23 共读隔离联调复核
 
 - 从当前联调分支根目录运行 `node scripts/test/reading/preview.cjs`。本机 Windows 需有 Node 22+、已构建的 WebView2 宿主和 Ollama qwen3:8b。用「打开 PDF」选有文字层的文档，划句并点「讲这段」，Esc 停讲。命令行实际启动并退出成功，临时配置清理完成。无需改自启、F2 或生产服务。
@@ -1019,6 +1027,52 @@ RD02 与 RD04 复测通过，开放 RD05 阅读器接线和 RD08 讲解面板。
       "note": "接入可撤销阅读意图。换行、左右互换、手忙与叫停均需复测。最终由 Codex 在隔离 Player 隐藏讲解与所有定位提示后盲辨原句。",
       "ackAt": "2026-12-23 01:34",
       "replyId": 1006
+    },
+    {
+      "id": "RD11",
+      "owner": "GreenCastle",
+      "status": "submitted",
+      "at": "2026-12-23 01:38",
+      "mailId": 1007,
+      "ref": "87470c88",
+      "evidence": "提交 01:37:47，含 RD10、RD12。独立 C# 复跑 5 项通过。",
+      "note": "左右、邻行、手部占用与交权。等待复核跨帧失效。"
+    },
+    {
+      "id": "RD11",
+      "owner": "GreenCastle",
+      "status": "returned",
+      "at": "2026-12-23 01:40",
+      "ref": "87470c88",
+      "reviewer": "Codex",
+      "note": "另测旧帧换控制代次、换空间、清除后提交，均能恢复旧目标。由 Codex 在联调分支直接修复。",
+      "evidence": "01:40:31 三个反例均返回 True。"
+    },
+    {
+      "id": "RD11",
+      "owner": "GreenCastle",
+      "status": "submitted",
+      "at": "2026-12-23 01:42",
+      "ref": "61d4dabb",
+      "note": "保留 GreenCastle 原交付，Codex 补上计划与提交两次有效性检查。",
+      "evidence": "01:40:48 从修订源码重编，三项额外反例全为 False，原 5 项通过。"
+    },
+    {
+      "id": "RD11",
+      "owner": "GreenCastle",
+      "status": "accepted",
+      "at": "2026-12-23 01:42",
+      "ref": "61d4dabb",
+      "reviewer": "Codex",
+      "note": "仅通过意图契约。能否看懂哪一句由 IN03 单独评审。",
+      "evidence": "独立复编与控制权回归通过，主工程 Quick 编译成功。未等同于 Unity 测试或实机表现。"
+    },
+    {
+      "id": "IN03",
+      "owner": "Codex",
+      "status": "assigned",
+      "at": "2026-12-23 01:42",
+      "note": "接入真实桌宠尺寸和原生窗口。静音、隐藏选区与指向提示后辨认目标句。"
     }
   ]
 }
