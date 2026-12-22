@@ -687,6 +687,48 @@ RD02 与 RD04 复测通过，开放 RD05 阅读器接线和 RD08 讲解面板。
       "mailId": 977,
       "note": "滚走和滚回都正确。但同书从第 2 页翻到第 1 页会直接取消，回第 2 页不再指向。按翻页只暂停的共用约定退回。",
       "evidence": "Edge 850×650 和 480×590。区间 48–66，第 1、2、3 帧可见、隐藏、恢复。showPage(1) 误发取消，showPage(2) 无事件。已发 #977。"
+    },
+    {
+      "id": "RD05",
+      "owner": "RedHarbor",
+      "at": "2026-12-23 00:54",
+      "status": "assigned",
+      "mailId": 978,
+      "thread": "fx-reading-20261223-a",
+      "ackAt": "2026-12-23 00:54:33",
+      "replyId": 980,
+      "note": "确认返工 #977，同书翻页只暂停，回页核对锚点并续帧。"
+    },
+    {
+      "id": "RD08",
+      "owner": "GreenCastle",
+      "at": "2026-12-23 00:54",
+      "status": "assigned",
+      "mailId": 979,
+      "thread": "fx-reading-20261223-b",
+      "ackAt": "2026-12-23 00:54:38",
+      "replyId": 981,
+      "note": "确认返工 #974，保护多行选区，强制清空关闭前的内容。"
+    },
+    {
+      "id": "RD08",
+      "owner": "GreenCastle",
+      "at": "2026-12-23 00:57",
+      "status": "submitted",
+      "mailId": 982,
+      "ref": "5091ba12",
+      "note": "按同帧可见选区行框布局，关闭时清空内容。",
+      "evidence": "panel/panel.test.mjs"
+    },
+    {
+      "id": "RD08",
+      "owner": "GreenCastle",
+      "at": "2026-12-23 00:58",
+      "status": "accepted",
+      "reviewer": "Codex",
+      "ref": "5091ba12",
+      "note": "两档窄窗均保护了全部三行。保留旧目标和回答的关闭操作也会清屏，Esc 不再被拦截。",
+      "evidence": "组件 6/6。独立 Edge 840、480、390 三档宽度下，短答和长答重叠行框数均为零。两档窄窗的面板上缘从 237 移至 269 CSS 像素。"
     }
   ]
 }
