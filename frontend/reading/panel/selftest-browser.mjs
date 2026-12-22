@@ -65,15 +65,17 @@ function startStaticServer(panelDir) {
       line-height: 1.7;
     }
     .target-line {
-      display: inline-block;
-      padding: 3px 6px;
-      border-radius: 4px;
+      display: inline;
+      padding: 1px 0;
+      border-radius: 3px;
       background: rgba(37, 99, 235, 0.16);
-      outline: 2px solid #2563eb;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+      border-bottom: 2px solid #2563eb;
     }
     #stage[data-theme="dark"] .target-line {
       background: rgba(96, 165, 250, 0.24);
-      outline-color: #60a5fa;
+      border-bottom-color: #60a5fa;
     }
     .fx-reading-panel {
       transition: none !important;
@@ -83,9 +85,9 @@ function startStaticServer(panelDir) {
 <body>
   <main id="stage" data-theme="light">
     <article class="page-col">
-      <p class="line">第一段：在双屏高分屏环境下，视口原点可能位于主屏左上方（例如 -1920, -360），且缩放可能为 125% 或 150%。</p>
-      <p class="line"><span id="target-span" class="target-line">观测本身不会改变结论，但未经校验的坐标换算会遮挡这句正在阅读的原文内容。</span></p>
-      <p class="line">第三段：无论面板停靠在右侧、下方还是侧栏，都不应压住被高亮的这行正文，且用户可随时用键盘停讲、继续或关闭。</p>
+      <p class="line" style="margin-bottom: 110px;">第一段：在双屏高分屏环境下，视口原点可能位于主屏左上方（例如 -1920, -360），且缩放可能为 125% 或 150%。</p>
+      <p class="line"><span id="target-span" class="target-line">交接班时，必须当面核对前序记录与未完成的提醒项，避免下一位接手时遗漏临界状态变化或把过时提示当作有效结论。</span></p>
+      <p class="line">第三段：无论面板停靠在右侧、下方还是侧栏，都不应压住被高亮的多行正文，且用户可随时用键盘停讲、继续或关闭。</p>
     </article>
   </main>
   <script type="module">
@@ -111,39 +113,62 @@ function startStaticServer(panelDir) {
       onClose() { window.__rd08Events.push('close'); },
     });
 
+    function getSelectionRangeRects() {
+      const range = document.createRange();
+      range.selectNodeContents(targetSpan);
+      return Array.from(range.getClientRects()).filter((r) => r.width > 1 && r.height > 1);
+    }
+
     window.__rd08Harness = {
-      renderScenario({ origin, scale, theme, state, explain, targetVisible = true }) {
+      renderScenario({ origin, scale, theme, state, explain, targetVisible = true, passSelectionRects = true }) {
         currentOrigin = origin;
         currentScale = scale;
         stage.setAttribute('data-theme', theme);
+        const lineRects = getSelectionRangeRects();
+        const firstLine = lineRects[0] || targetSpan.getBoundingClientRect();
         let target = { visible: false, box: null, point: null };
         if (targetVisible) {
-          const r = targetSpan.getBoundingClientRect();
+          // 模拟 RD04.project 只提供可读首行，面板依赖 selectionRects 保护整段多行
           target = {
             visible: true,
             box: {
-              x: origin.x + r.left * scale,
-              y: origin.y + r.top * scale,
-              width: r.width * scale,
-              height: r.height * scale,
+              x: origin.x + firstLine.left * scale,
+              y: origin.y + firstLine.top * scale,
+              width: firstLine.width * scale,
+              height: firstLine.height * scale,
             },
             point: {
-              x: origin.x + (r.left + r.width / 2) * scale,
-              y: origin.y + (r.top + r.height / 2) * scale,
+              x: origin.x + (firstLine.left + firstLine.width / 2) * scale,
+              y: origin.y + (firstLine.top + firstLine.height / 2) * scale,
             },
           };
         }
-        const updateRes = panel.update({ target, explain, state });
-        const tRect = targetSpan.getBoundingClientRect();
+        const updateRes = panel.update({
+          target,
+          explain,
+          state,
+          ...(passSelectionRects ? { selectionRects: lineRects } : {}),
+        });
         const panelEl = stage.querySelector('.fx-reading-panel');
         const pRect = panelEl.getBoundingClientRect();
-        const overlapX = Math.max(0, Math.min(tRect.right, pRect.right) - Math.max(tRect.left, pRect.left));
-        const overlapY = Math.max(0, Math.min(tRect.bottom, pRect.bottom) - Math.max(tRect.top, pRect.top));
+        let maxLineOverlapArea = 0;
+        const lineRectSnapshots = lineRects.map((r) => {
+          const ox = Math.max(0, Math.min(r.right, pRect.right) - Math.max(r.left, pRect.left));
+          const oy = Math.max(0, Math.min(r.bottom, pRect.bottom) - Math.max(r.top, pRect.top));
+          const area = panelEl.hidden ? 0 : ox * oy;
+          if (area > maxLineOverlapArea) maxLineOverlapArea = area;
+          return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+        });
         return {
           updateRes,
-          targetDomRect: { left: tRect.left, top: tRect.top, right: tRect.right, bottom: tRect.bottom, width: tRect.width, height: tRect.height },
+          lineCount: lineRectSnapshots.length,
+          lineRects: lineRectSnapshots,
           panelDomRect: { left: pRect.left, top: pRect.top, right: pRect.right, bottom: pRect.bottom, width: pRect.width, height: pRect.height },
-          domOverlapArea: overlapX * overlapY,
+          domOverlapArea: maxLineOverlapArea,
+          panelHidden: panelEl.hidden,
+          quoteText: stage.querySelector('.fx-rp-quote')?.textContent || '',
+          answerText: stage.querySelector('.fx-rp-answer')?.textContent || '',
+          noteText: stage.querySelector('.fx-rp-target-note')?.textContent || '',
           horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
         };
       },
@@ -428,7 +453,8 @@ async function main() {
       theme: 'dark',
       state: { status: 'waiting', theme: 'dark' },
       explain: null,
-      targetVisible: false
+      targetVisible: false,
+      passSelectionRects: false
     })`);
     assert.equal(waitingRes.updateRes.status, 'waiting');
     assert.equal(waitingRes.updateRes.placement, 'sidebar');
@@ -440,12 +466,101 @@ async function main() {
     const waitingShotPath = path.join(outDir, 'narrow-420-waiting-notarget.png');
     fs.writeFileSync(waitingShotPath, Buffer.from(waitingShot.data, 'base64'));
 
+    // 场景 4（#974 回归 ①）：390x530, scale=1.5, origin=(-1920,-360)，真实 Range 跨 3+ 行（首行仅作 target），严禁遮挡后两行
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 530,
+      deviceScaleFactor: 1.5,
+      mobile: false,
+    });
+    const multiline390 = await cdp.evalJson(`window.__rd08Harness.renderScenario({
+      origin: { x: -1920, y: -360 },
+      scale: 1.5,
+      theme: 'light',
+      state: { status: 'ready', theme: 'light' },
+      explain: {
+        requestId: 'rework-390',
+        docId: 'rd01',
+        revision: '1',
+        answer: '390x530 @ 1.5x 多行真实 Range 避让复测：虽 target 仅含首行，面板依据 selectionRects 整体避让至选区外侧，三行选区无一像素重叠。',
+        citations: [{ start: 0, end: 12, quote: '交接班时，必须当面核对前序记录' }]
+      },
+      targetVisible: true,
+      passSelectionRects: true
+    })`);
+    assert.ok(multiline390.lineCount >= 3, `应选中至少 3 行真实 DOM 行框，实际=${multiline390.lineCount}`);
+    assert.equal(multiline390.domOverlapArea, 0, '390x530 多行选区不得有任何行被面板遮挡');
+    assert.equal(multiline390.noteText, '已避开选区原文');
+    const shot390 = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    const shot390Path = path.join(outDir, 'rework-390x530-multiline.png');
+    fs.writeFileSync(shot390Path, Buffer.from(shot390.data, 'base64'));
+
+    // 场景 5（#974 回归 ①）：480x600, scale=1.25, origin=(-1920,-360)，真实 Range 多行暗色避让
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 480,
+      height: 600,
+      deviceScaleFactor: 1.25,
+      mobile: false,
+    });
+    const multiline480 = await cdp.evalJson(`window.__rd08Harness.renderScenario({
+      origin: { x: -1920, y: -360 },
+      scale: 1.25,
+      theme: 'dark',
+      state: { status: 'ready', theme: 'dark' },
+      explain: {
+        requestId: 'rework-480',
+        docId: 'rd01',
+        revision: '1',
+        answer: '480x600 @ 1.25x 暗色多行选区联合避让复测：面板完整避开整段选中文字。',
+        citations: [{ start: 0, end: 12, quote: '交接班时，必须当面核对前序记录' }]
+      },
+      targetVisible: true,
+      passSelectionRects: true
+    })`);
+    assert.ok(multiline480.lineCount >= 2);
+    assert.equal(multiline480.domOverlapArea, 0, '480x600 多行选区不得有任何行被面板遮挡');
+    const shot480 = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    const shot480Path = path.join(outDir, 'rework-480x600-multiline.png');
+    fs.writeFileSync(shot480Path, Buffer.from(shot480.data, 'base64'));
+
+    // 场景 6（#974 回归 ②）：closed 带旧 target/explain 必优先隐藏清文且不再吃 Esc
+    const closedRes = await cdp.evalJson(`window.__rd08Harness.renderScenario({
+      origin: { x: -1920, y: -360 },
+      scale: 1.25,
+      theme: 'dark',
+      state: 'closed',
+      explain: {
+        requestId: 'rework-480',
+        docId: 'rd01',
+        revision: '1',
+        answer: '这段旧正文必须被彻底清掉',
+        citations: [{ start: 0, end: 12, quote: '这段旧引文也必须被彻底清掉' }]
+      },
+      targetVisible: true,
+      passSelectionRects: true
+    })`);
+    assert.equal(closedRes.panelHidden, true);
+    assert.equal(closedRes.quoteText, '');
+    assert.equal(closedRes.answerText, '');
+    await cdp.evalJson('window.__rd08Harness.resetEvents()');
+    await pressEscape();
+    assert.deepEqual(await cdp.evalJson('window.__rd08Harness.getEvents()'), []);
+
     const evidence = {
       wideRes,
       narrowRes,
       waitingRes,
-      keyboardSequence: ['Enter(stop)->focus->resume', 'Enter(resume)', 'Escape(close)', 'Escape(interrupt-waiting)'],
-      screenshots: [wideShotPath, narrowShotPath, waitingShotPath],
+      multiline390,
+      multiline480,
+      closedRes,
+      keyboardSequence: [
+        'Enter(stop)->focus->resume',
+        'Enter(resume)',
+        'Escape(close)',
+        'Escape(interrupt-waiting)',
+        'closed(clear+ignore-Escape)',
+      ],
+      screenshots: [wideShotPath, narrowShotPath, waitingShotPath, shot390Path, shot480Path],
     };
     fs.writeFileSync(path.join(outDir, 'avoidance-evidence.json'), JSON.stringify(evidence, null, 2) + '\n', 'utf8');
     console.log(JSON.stringify(evidence, null, 2));

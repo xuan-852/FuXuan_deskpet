@@ -377,3 +377,146 @@ test('等待可打断 + 键盘路径：Escape / 停讲 -> 焦点迁至继续 -> 
 
   panel.dispose();
 });
+
+test('#974 回归 ① · 多行 selectionRects 联合避让与缺失/放不下如实提示', () => {
+  const { root } = createMockDom();
+  const origin = { x: -1920, y: -360 };
+  let vp = { clip: { x: 0, y: 0, width: 390, height: 530 }, origin, scale: 1.5 };
+
+  const panel = mountPanel(root, {
+    getViewport: () => vp,
+    onStop: () => {},
+    onResume: () => {},
+    onClose: () => {},
+  });
+
+  // RD04.project 只返回首行 (y=212)，另有第 2/3 行在 y=228, 244（高度 16）
+  const firstLineCss = { x: 24, y: 212, width: 330, height: 16 };
+  const targetFirstLine = {
+    visible: true,
+    box: {
+      x: origin.x + firstLineCss.x * vp.scale,
+      y: origin.y + firstLineCss.y * vp.scale,
+      width: firstLineCss.width * vp.scale,
+      height: firstLineCss.height * vp.scale,
+    },
+    point: {
+      x: origin.x + (firstLineCss.x + 165) * vp.scale,
+      y: origin.y + (firstLineCss.y + 8) * vp.scale,
+    },
+  };
+  const selectionRects = [
+    { x: 24, y: 212, width: 330, height: 16 },
+    { x: 24, y: 228, width: 330, height: 16 },
+    { x: 24, y: 244, width: 210, height: 16 },
+  ];
+  const explain = {
+    requestId: 'r-ml-1',
+    docId: 'rd01',
+    revision: '1',
+    answer: '多行避让测试正文。',
+    citations: [{ start: 0, end: 9, quote: '交接班时……' }],
+  };
+
+  // 1) 390x530 scale=1.5 传入 selectionRects -> 面板须放到 y >= 260 + 12 = 272，零覆盖三行
+  const r390 = panel.update({ target: targetFirstLine, explain, state: 'ready', selectionRects });
+  assert.equal(r390.occludesTarget, false);
+  assert.equal(r390.avoidanceStatus, 'clear');
+  for (const line of selectionRects) {
+    assert.equal(rectsOverlap(r390.panelRect, line), false);
+  }
+  assert.ok(r390.panelRect.y >= 272);
+  const noteEl = findByClass(root, 'fx-rp-target-note');
+  assert.equal(noteEl.textContent, '已避开选区原文');
+
+  // 2) 480x600 scale=1.25 传入 selectionRects -> 同样不覆盖三行
+  vp = { clip: { x: 0, y: 0, width: 480, height: 600 }, origin, scale: 1.25 };
+  const target480 = {
+    visible: true,
+    box: {
+      x: origin.x + firstLineCss.x * vp.scale,
+      y: origin.y + firstLineCss.y * vp.scale,
+      width: firstLineCss.width * vp.scale,
+      height: firstLineCss.height * vp.scale,
+    },
+    point: null,
+  };
+  const r480 = panel.update({ target: target480, explain, state: 'ready', selectionRects });
+  assert.equal(r480.occludesTarget, false);
+  assert.equal(r480.avoidanceStatus, 'clear');
+  for (const line of selectionRects) {
+    assert.equal(rectsOverlap(r480.panelRect, line), false);
+  }
+
+  // 3) 缺失 selectionRects（只传首行 target）-> 如实显示“仅避开首行（未传选区行框）”
+  const rMissing = panel.update({ target: target480, explain, state: 'ready' });
+  assert.equal(rMissing.avoidanceStatus, 'target-only');
+  assert.equal(noteEl.textContent, '仅避开首行（未传选区行框）');
+
+  // 4) 整个视口几乎被选区占满（放不下）-> 如实标记 occludesTarget=true 与“空间不足 · 可能遮挡原文”
+  const fullSelection = [{ x: 16, y: 16, width: 448, height: 560 }];
+  const rConstrained = panel.update({
+    target: target480,
+    explain,
+    state: 'ready',
+    selectionRects: fullSelection,
+  });
+  assert.equal(rConstrained.occludesTarget, true);
+  assert.equal(rConstrained.avoidanceStatus, 'constrained');
+  assert.equal(noteEl.textContent, '空间不足 · 可能遮挡原文');
+
+  panel.dispose();
+});
+
+test('#974 回归 ② · state=closed 带旧 target/explain 时优先隐藏清空并停止吃 Esc', () => {
+  const { root } = createMockDom();
+  const calls = [];
+  const panel = mountPanel(root, {
+    onStop: () => calls.push('stop'),
+    onResume: () => calls.push('resume'),
+    onClose: () => calls.push('close'),
+  });
+
+  const staleTarget = { visible: true, box: { x: 40, y: 100, width: 240, height: 18 }, point: null };
+  const staleExplain = {
+    requestId: 'r-close-1',
+    docId: 'rd01',
+    revision: '1',
+    answer: '旧讲解正文应当在 closed 后被清空',
+    citations: [{ start: 0, end: 8, quote: '旧引文依据' }],
+  };
+
+  panel.update({ target: staleTarget, explain: staleExplain, state: 'ready' });
+  const panelEl = findByClass(root, 'fx-reading-panel');
+  const quoteEl = findByClass(panelEl, 'fx-rp-quote');
+  const answerEl = findByClass(panelEl, 'fx-rp-answer');
+  assert.equal(panelEl.hidden, false);
+  assert.equal(quoteEl.textContent, '依据：旧引文依据');
+
+  // closed 且同时带着上次的 target / explain
+  const closeRes = panel.update({ state: 'closed', target: staleTarget, explain: staleExplain });
+  assert.equal(closeRes.visible, false);
+  assert.equal(closeRes.status, 'closed');
+  assert.equal(panelEl.hidden, true);
+  assert.equal(panelEl.getAttribute('aria-hidden'), 'true');
+  assert.equal(quoteEl.textContent, '');
+  assert.equal(quoteEl.hidden, true);
+  assert.equal(answerEl.textContent, '');
+
+  // 关闭后不得继续吞掉 Esc
+  panelEl.dispatchEvent({ type: 'keydown', key: 'Escape' });
+  root.dispatchEvent({ type: 'keydown', key: 'Escape' });
+  assert.deepEqual(calls, []);
+
+  // 重新显示后再用清空输入关闭也应彻底清干净
+  panel.update({ target: staleTarget, explain: staleExplain, state: 'ready' });
+  const clearClose = panel.update({ state: 'idle', target: null, explain: null });
+  assert.equal(clearClose.visible, false);
+  assert.equal(panelEl.hidden, true);
+  assert.equal(quoteEl.textContent, '');
+  assert.equal(answerEl.textContent, '');
+  panelEl.dispatchEvent({ type: 'keydown', key: 'Escape' });
+  assert.deepEqual(calls, []);
+
+  panel.dispose();
+});

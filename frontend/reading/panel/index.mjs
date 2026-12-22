@@ -5,11 +5,13 @@
  * - mountPanel(root, options, maybeGetViewport?)
  *   options = { onStop, onResume, onClose, getViewport? }
  *   兼容两种传参：getViewport 可放在第二参数对象内（与 RD05 同风格），或作为第三参数传入。
- *   返回 { update({ target, explain, state }), dispose }
+ *   返回 { update({ target, explain, state, selectionRects? }), dispose }
  * - Target 坐标为物理屏幕坐标：{ box, point, visible, ... }
  *   使用 Viewport = { clip, origin, scale } 按 origin/scale 仅换算一次回 CSS 客户区坐标：
  *   css = (physical - origin) / scale
- * - 避让原则：优先放选区右侧/左侧，其次下方/上方，空间不足退到侧栏；不遮挡 Target 文本行。
+ * - selectionRects 为可选的同帧可见选区 CSS 客户区行框数组（不重复换算，只供布局避让）。
+ * - 避让原则：优先放选区右侧/左侧，其次下方/上方，覆盖全段多行行框；空间不足退到侧栏；缺失或放不下时如实显示状态。
+ * - 关闭铁律：state === 'closed' 优先隐藏并清空旧引文、正文与状态残留，不再拦截 Esc。
  * - 安全渲染：所有模型正文、引文与错误提示严格通过 textContent 纯文本渲染，绝不注入 HTML。
  */
 
@@ -27,10 +29,69 @@ function isFiniteNumber(value) {
 
 function normalizeRect(rect) {
   if (!rect || typeof rect !== 'object') return null;
-  const { x, y, width, height } = rect;
+  let { x, y, width, height } = rect;
+  if (!isFiniteNumber(x) && isFiniteNumber(rect.left)) x = rect.left;
+  if (!isFiniteNumber(y) && isFiniteNumber(rect.top)) y = rect.top;
+  if (!isFiniteNumber(width) && isFiniteNumber(rect.left) && isFiniteNumber(rect.right)) {
+    width = rect.right - rect.left;
+  }
+  if (!isFiniteNumber(height) && isFiniteNumber(rect.top) && isFiniteNumber(rect.bottom)) {
+    height = rect.bottom - rect.top;
+  }
   if (![x, y, width, height].every(isFiniteNumber)) return null;
   if (width < 0 || height < 0) return null;
   return { x, y, width, height };
+}
+
+export function normalizeSelectionRects(selectionRects) {
+  if (!selectionRects || typeof selectionRects !== 'object') return [];
+  let rawItems = [];
+  if (Array.isArray(selectionRects)) {
+    rawItems = selectionRects;
+  } else if (
+    typeof selectionRects.length === 'number' &&
+    Number.isInteger(selectionRects.length) &&
+    selectionRects.length >= 0
+  ) {
+    const hasItem = typeof selectionRects.item === 'function';
+    for (let i = 0; i < selectionRects.length; i += 1) {
+      rawItems.push(hasItem ? selectionRects.item(i) : selectionRects[i]);
+    }
+  } else if (typeof selectionRects[Symbol.iterator] === 'function') {
+    rawItems = Array.from(selectionRects);
+  }
+  const out = [];
+  for (const item of rawItems) {
+    const r = normalizeRect(item);
+    if (r && r.width > 0 && r.height > 0) {
+      out.push(r);
+    }
+  }
+  return out;
+}
+
+function anyRectsOverlap(candidate, rectList) {
+  if (!candidate || !Array.isArray(rectList) || rectList.length === 0) return false;
+  for (const r of rectList) {
+    if (rectsOverlap(candidate, r)) return true;
+  }
+  return false;
+}
+
+function computeUnionRect(rectList) {
+  if (!Array.isArray(rectList) || rectList.length === 0) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const r of rectList) {
+    if (r.x < minX) minX = r.x;
+    if (r.y < minY) minY = r.y;
+    if (r.x + r.width > maxX) maxX = r.x + r.width;
+    if (r.y + r.height > maxY) maxY = r.y + r.height;
+  }
+  if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) return null;
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
 function normalizePoint(point) {
@@ -134,10 +195,11 @@ function clampRectWithin(rect, bounds) {
 
 /**
  * 纯几何避让求解器（全部使用 CSS 客户区坐标）：
+ * - 支持传入单个目标框，或传入多行选区行框数组（或通过 options.selectionRects 补充）
  * - 优先右/左侧栏位，其次下方/上方
- * - 空间不足退到非重叠侧栏或安全边界内最小碰撞位置
+ * - 空间不足退到非重叠侧栏或安全边界内最小碰撞位置，并如实返回 occludesTarget
  */
-export function computePanelPlacement(clipInput, targetBoxInput, options = {}) {
+export function computePanelPlacement(clipInput, targetOrRectsInput, options = {}) {
   const clip = normalizeRect(clipInput) || { x: 0, y: 0, width: 800, height: 600 };
   const margin = isFiniteNumber(options.margin) ? options.margin : EDGE_MARGIN;
   const gap = isFiniteNumber(options.gap) ? options.gap : TARGET_GAP;
@@ -158,7 +220,21 @@ export function computePanelPlacement(clipInput, targetBoxInput, options = {}) {
     isFiniteNumber(options.preferredHeight) ? options.preferredHeight : DEFAULT_PANEL_HEIGHT,
   );
 
-  const targetBox = normalizeRect(targetBoxInput);
+  const avoidRects = [];
+  if (Array.isArray(targetOrRectsInput)) {
+    for (const item of targetOrRectsInput) {
+      const r = normalizeRect(item);
+      if (r && r.width > 0 && r.height > 0) avoidRects.push(r);
+    }
+  } else {
+    const single = normalizeRect(targetOrRectsInput);
+    if (single && single.width > 0 && single.height > 0) avoidRects.push(single);
+  }
+  if (options.selectionRects) {
+    avoidRects.push(...normalizeSelectionRects(options.selectionRects));
+  }
+
+  const targetBox = computeUnionRect(avoidRects);
   if (!targetBox || targetBox.width <= 0 || targetBox.height <= 0) {
     const docked = clampRectWithin(
       {
@@ -174,6 +250,7 @@ export function computePanelPlacement(clipInput, targetBoxInput, options = {}) {
       placement: 'sidebar',
       docked: true,
       occludesTarget: false,
+      avoidUnionBox: null,
     };
   }
 
@@ -196,8 +273,14 @@ export function computePanelPlacement(clipInput, targetBoxInput, options = {}) {
       },
       inner,
     );
-    if (!rectsOverlap(candidate, targetBox)) {
-      return { ...candidate, placement: 'right', docked: false, occludesTarget: false };
+    if (!anyRectsOverlap(candidate, avoidRects)) {
+      return {
+        ...candidate,
+        placement: 'right',
+        docked: false,
+        occludesTarget: false,
+        avoidUnionBox: targetBox,
+      };
     }
   }
 
@@ -215,8 +298,14 @@ export function computePanelPlacement(clipInput, targetBoxInput, options = {}) {
       },
       inner,
     );
-    if (!rectsOverlap(candidate, targetBox)) {
-      return { ...candidate, placement: 'left', docked: false, occludesTarget: false };
+    if (!anyRectsOverlap(candidate, avoidRects)) {
+      return {
+        ...candidate,
+        placement: 'left',
+        docked: false,
+        occludesTarget: false,
+        avoidUnionBox: targetBox,
+      };
     }
   }
 
@@ -240,8 +329,14 @@ export function computePanelPlacement(clipInput, targetBoxInput, options = {}) {
       width,
       height,
     };
-    if (!rectsOverlap(candidate, targetBox)) {
-      return { ...candidate, placement: 'below', docked: false, occludesTarget: false };
+    if (!anyRectsOverlap(candidate, avoidRects)) {
+      return {
+        ...candidate,
+        placement: 'below',
+        docked: false,
+        occludesTarget: false,
+        avoidUnionBox: targetBox,
+      };
     }
   }
 
@@ -257,12 +352,18 @@ export function computePanelPlacement(clipInput, targetBoxInput, options = {}) {
       width,
       height,
     };
-    if (!rectsOverlap(candidate, targetBox)) {
-      return { ...candidate, placement: 'above', docked: false, occludesTarget: false };
+    if (!anyRectsOverlap(candidate, avoidRects)) {
+      return {
+        ...candidate,
+        placement: 'above',
+        docked: false,
+        occludesTarget: false,
+        avoidUnionBox: targetBox,
+      };
     }
   }
 
-  // 4. 空间不足退到侧栏（优先挑最大剩余条带且保证绝不重叠 target）
+  // 4. 空间不足退到侧栏（优先挑最大剩余条带且保证绝不重叠任何选区行框）
   const stripCandidates = [
     rightAvailWidth >= 140
       ? {
@@ -301,7 +402,7 @@ export function computePanelPlacement(clipInput, targetBoxInput, options = {}) {
   let bestNonOverlap = null;
   let bestArea = -1;
   for (const strip of stripCandidates) {
-    if (!rectsOverlap(strip, targetBox)) {
+    if (!anyRectsOverlap(strip, avoidRects)) {
       const area = strip.width * strip.height;
       if (area > bestArea) {
         bestArea = area;
@@ -316,16 +417,17 @@ export function computePanelPlacement(clipInput, targetBoxInput, options = {}) {
       placement: 'sidebar',
       docked: true,
       occludesTarget: false,
+      avoidUnionBox: targetBox,
     };
   }
 
-  // 极端全屏目标兜底：固定右侧薄侧栏
+  // 极端全屏或行间窄缝兜底：固定右侧/底侧紧凑栏，并如实标记 occludesTarget
   const fallback = clampRectWithin(
     {
-      x: innerRight - Math.min(260, inner.width),
-      y: inner.y,
-      width: Math.min(260, inner.width),
-      height: Math.min(desiredHeight, inner.height),
+      x: narrowViewport ? inner.x : innerRight - Math.min(260, inner.width),
+      y: narrowViewport ? innerBottom - Math.min(136, inner.height) : inner.y,
+      width: narrowViewport ? inner.width : Math.min(260, inner.width),
+      height: Math.min(narrowViewport ? 136 : desiredHeight, inner.height),
     },
     inner,
   );
@@ -333,7 +435,8 @@ export function computePanelPlacement(clipInput, targetBoxInput, options = {}) {
     ...fallback,
     placement: 'sidebar',
     docked: true,
-    occludesTarget: rectsOverlap(fallback, targetBox),
+    occludesTarget: anyRectsOverlap(fallback, avoidRects),
+    avoidUnionBox: targetBox,
   };
 }
 
@@ -728,24 +831,52 @@ export function mountPanel(root, options = {}, maybeGetViewport = undefined) {
     doc.addEventListener('keydown', handleKeyDown);
   }
 
+  function clearPanelContents() {
+    badgeEl.textContent = '';
+    badgeEl.removeAttribute('data-status');
+    targetNoteEl.textContent = '';
+    quoteEl.textContent = '';
+    quoteEl.hidden = true;
+    answerEl.textContent = '';
+    stopBtn.disabled = true;
+    resumeBtn.disabled = true;
+    stopBtn.setAttribute('data-primary', 'false');
+    resumeBtn.setAttribute('data-primary', 'false');
+    panelEl.removeAttribute('data-placement');
+    panelEl.removeAttribute('data-occludes-target');
+    panelEl.removeAttribute('data-avoidance-status');
+    lastLayout = null;
+    lastCssTarget = null;
+  }
+
   function update(payload = {}) {
     if (disposed) return null;
-    const { target = null, explain = null, state = 'idle' } = payload || {};
+    const {
+      target = null,
+      explain = null,
+      state = 'idle',
+      selectionRects = null,
+    } = payload || {};
     const normState = normalizeStateInput(state, explain, target);
     currentStatus = normState.status;
 
     const shouldHide =
-      (currentStatus === 'idle' || currentStatus === 'closed') &&
-      !explain &&
-      (!target || target.visible === false);
+      currentStatus === 'closed' ||
+      (currentStatus === 'idle' && !explain && (!target || target.visible === false));
 
     if (shouldHide) {
       panelEl.hidden = true;
       panelEl.setAttribute('aria-hidden', 'true');
-      panelEl.removeAttribute('data-placement');
-      lastLayout = null;
-      lastCssTarget = null;
-      return { visible: false, status: currentStatus, placement: null, cssTarget: null };
+      panelEl.setAttribute('data-status', currentStatus);
+      clearPanelContents();
+      return {
+        visible: false,
+        status: currentStatus,
+        placement: null,
+        occludesTarget: false,
+        avoidanceStatus: 'hidden',
+        cssTarget: null,
+      };
     }
 
     const activeEl = doc.activeElement;
@@ -760,6 +891,12 @@ export function mountPanel(root, options = {}, maybeGetViewport = undefined) {
     const vp = normalizeViewport(resolveViewportFn()) || getDefaultViewport(root);
     const cssTarget = physicalTargetToCss(target, vp);
     lastCssTarget = cssTarget;
+    const selectionBoxes = normalizeSelectionRects(selectionRects);
+    const hasSelectionRects = selectionBoxes.length > 0;
+    const avoidRects = [...selectionBoxes];
+    if (cssTarget?.guardBox) {
+      avoidRects.push(cssTarget.guardBox);
+    }
 
     const canStop = currentStatus === 'waiting' || currentStatus === 'ready';
     const canResume = currentStatus === 'paused' || currentStatus === 'stopped' || currentStatus === 'error';
@@ -786,8 +923,6 @@ export function mountPanel(root, options = {}, maybeGetViewport = undefined) {
     } else {
       badgeEl.textContent = '共读讲解';
     }
-
-    targetNoteEl.textContent = cssTarget ? '已避开原文' : '无目标 · 侧栏停靠';
 
     const quoteParts = [];
     if (explain && Array.isArray(explain.citations)) {
@@ -829,10 +964,25 @@ export function mountPanel(root, options = {}, maybeGetViewport = undefined) {
 
     const layout = computePanelPlacement(
       vp.clip,
-      cssTarget ? cssTarget.guardBox : null,
+      avoidRects,
       { preferredHeight: estimatedHeight },
     );
     lastLayout = layout;
+
+    let avoidanceStatus = 'clear';
+    if (layout.occludesTarget) {
+      avoidanceStatus = 'constrained';
+      targetNoteEl.textContent = '空间不足 · 可能遮挡原文';
+    } else if (!cssTarget && !hasSelectionRects) {
+      avoidanceStatus = 'no-target';
+      targetNoteEl.textContent = '无目标 · 侧栏停靠';
+    } else if (!hasSelectionRects && cssTarget) {
+      avoidanceStatus = 'target-only';
+      targetNoteEl.textContent = '仅避开首行（未传选区行框）';
+    } else {
+      avoidanceStatus = 'clear';
+      targetNoteEl.textContent = '已避开选区原文';
+    }
 
     const hostRect = typeof hostEl.getBoundingClientRect === 'function'
       ? hostEl.getBoundingClientRect()
@@ -849,15 +999,20 @@ export function mountPanel(root, options = {}, maybeGetViewport = undefined) {
     panelEl.style.width = `${layout.width}px`;
     panelEl.style.maxHeight = `${layout.height}px`;
     panelEl.style.height = 'auto';
-    if (layout.placement === 'above' && cssTarget?.guardBox && typeof panelEl.getBoundingClientRect === 'function') {
+    if (
+      layout.placement === 'above' &&
+      layout.avoidUnionBox &&
+      typeof panelEl.getBoundingClientRect === 'function'
+    ) {
       const measured = panelEl.getBoundingClientRect();
       if (isFiniteNumber(measured?.height) && measured.height > 0 && measured.height < layout.height) {
-        const snugY = Math.max(vp.clip.y + EDGE_MARGIN, cssTarget.guardBox.y - TARGET_GAP - measured.height);
+        const snugY = Math.max(vp.clip.y + EDGE_MARGIN, layout.avoidUnionBox.y - TARGET_GAP - measured.height);
         panelEl.style.top = `${snugY - offsetY}px`;
       }
     }
     panelEl.setAttribute('data-placement', layout.placement);
     panelEl.setAttribute('data-occludes-target', layout.occludesTarget ? 'true' : 'false');
+    panelEl.setAttribute('data-avoidance-status', avoidanceStatus);
 
     // 键盘焦点无损迁移：若用户在“停讲”按下回车切到暂停态，将焦点迁到“继续”
     if (stopWasFocused && stopBtn.disabled && !resumeBtn.disabled && typeof resumeBtn.focus === 'function') {
@@ -873,6 +1028,9 @@ export function mountPanel(root, options = {}, maybeGetViewport = undefined) {
       placement: layout.placement,
       docked: layout.docked,
       occludesTarget: layout.occludesTarget,
+      avoidanceStatus,
+      hasSelectionRects,
+      avoidRectCount: avoidRects.length,
       panelRect: {
         x: layout.x,
         y: layout.y,
