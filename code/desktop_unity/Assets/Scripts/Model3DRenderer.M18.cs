@@ -165,8 +165,13 @@ public partial class Model3DRenderer
                 _thought.Witness(Time.realtimeSinceStartupAsDouble,control.Epoch,_m22Aim,
                     _lookAtController.CurrentEyeAnglesDeg,_lookAtController.CurrentHeadAnglesDeg);
             if (_m22Focus==M18Focus.Horizon && _court?.Study==true && _m18Plan.Motive=="inspect")
-                _court.Mind.Witness(Time.realtimeSinceStartupAsDouble,control.Epoch,_m22Aim,
+            {
+                if (_court.Balance!=null)
+                    _court.Balance.Witness(Time.realtimeSinceStartupAsDouble,control.Epoch,_m22Aim,
+                        _lookAtController.CurrentEyeAnglesDeg,_lookAtController.CurrentHeadAnglesDeg,_desktopResidual);
+                else _court.Mind.Witness(Time.realtimeSinceStartupAsDouble,control.Epoch,_m22Aim,
                     _lookAtController.CurrentEyeAnglesDeg,_lookAtController.CurrentHeadAnglesDeg,_desktopResidual);
+            }
 #endif
             if (_m22Focus==M18Focus.Horizon)
                 _observer?.Witness(Time.realtimeSinceStartupAsDouble, control.Epoch, _m22Aim,
@@ -216,7 +221,7 @@ public partial class Model3DRenderer
         float yaw = Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw);
         float y = _m17Sense.CueY;
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        if (free && !_m17Sense.IsSuppressed && !_m17Sense.IsAway && !_lifeQuiet &&
+        if (!LifeReview.Balance && free && !_m17Sense.IsSuppressed && !_m17Sense.IsAway && !_lifeQuiet &&
             !attention.Observing && !attention.Busy) _court?.Offer(ref s, ref y);
 #endif
         bool revoked = _m17Sense?.IsSuppressed ?? false;
@@ -239,44 +244,57 @@ public partial class Model3DRenderer
         // Life may suppress only the generic M18 bid while another autonomous
         // activity owns the hands. Preserve the original control and sense.
         var observation = input;
-        PrepareLife(ref input, height);
-        var p = _m18.Tick(input);
-        _m18Cancel = false;
         bool available = free && !s.Flow && !revoked;
-        if (_m19Attention != null && _observer==null)
-            _m19Attention.Offer(ref p, available && !_thought.Active && !_lifeQuiet && !s.Call && s.Strength <= .02f &&
-                !attention.Observing && !attention.Busy &&
-                !(_expressionController?.IsSpeaking ?? false),
-                _springBone?.LeftSleeveMotion ?? 0f, _springBone?.RightSleeveMotion ?? 0f,
-                _m18Left, _m18Right, input.Item, M17Walking);
-        ReflectLife(ref p, available, input, yaw);
-        if (_observer!=null) AttendField(ref p,input,available,now);
-        else ProposeInquiry(ref p,input,available,now);
-        ObserveDesktop(ref p,observation,available,yaw,now);
-        bool acquired = _desktopLook?.ConsumeAcquisition(now) == true;
-        if (acquired || receipt != M18Focus.None)
-        {
-            _m17Drive.ObserveNovelty();
-            _continuity?.Attend();
-        }
         bool room = support.RoomToMove(s) && available;
+        bool minimal = false;
+        M18Plan p = default;
+        float travel=0;
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        LookInRoom(ref p,observation,available,now,yaw,out float? roomFacing,out float approach);
+        float? roomFacing;
+        float approach;
+        minimal=LifeReview.Balance && _lifeEnabled && _court?.Balance!=null && _court.Open;
+        if (minimal)
+            BalanceRoom(ref p,observation,available,now,yaw,out roomFacing,out approach);
+        else
 #endif
-        float travel = ContinueLife(ref p,observation,available,room,height,yaw);
+        {
+            PrepareLife(ref input, height);
+            p = _m18.Tick(input);
+            if (_m19Attention != null && _observer==null)
+                _m19Attention.Offer(ref p, available && !_thought.Active && !_lifeQuiet && !s.Call && s.Strength <= .02f &&
+                    !attention.Observing && !attention.Busy &&
+                    !(_expressionController?.IsSpeaking ?? false),
+                    _springBone?.LeftSleeveMotion ?? 0f, _springBone?.RightSleeveMotion ?? 0f,
+                    _m18Left, _m18Right, input.Item, M17Walking);
+            ReflectLife(ref p, available, input, yaw);
+            if (_observer!=null) AttendField(ref p,input,available,now);
+            else ProposeInquiry(ref p,input,available,now);
+            ObserveDesktop(ref p,observation,available,yaw,now);
+            bool acquired = _desktopLook?.ConsumeAcquisition(now) == true;
+            if (acquired || receipt != M18Focus.None)
+            {
+                _m17Drive.ObserveNovelty();
+                _continuity?.Attend();
+            }
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        _court?.ObserveAir(ref p,available && !_lifeQuiet && !away && !s.Call &&
-            s.Strength <= .02f && !attention.Observing && !attention.Busy && !ViewingDesktop &&
-            !_life.Responding && !M17Walking && travel == 0, now);
+            LookInRoom(ref p,observation,available,now,yaw,out roomFacing,out approach);
 #endif
+            travel = ContinueLife(ref p,observation,available,room,height,yaw);
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            _court?.ObserveAir(ref p,available && !_lifeQuiet && !away && !s.Call &&
+                s.Strength <= .02f && !attention.Observing && !attention.Busy && !ViewingDesktop &&
+                !_life.Responding && !M17Walking && travel == 0, now);
+#endif
+        }
+        _m18Cancel = false;
         if (_lifeEnabled && p.Look==M18Focus.Hand && p.Focus==M18Focus.Hand && p.Lift>0)
             ReserveSightline(ref p);
         _m18Plan = p;
         _m19?.Assess(p, available);
         AppraiseM18(p);
-        _m17Drive.Tick(s, x, feedback.Speed, feedback.Stable, attention.Observing ||
+        _m17Drive.Tick(s, x, feedback.Speed, feedback.Stable, minimal || attention.Observing ||
             p.Look != M18Focus.None || ViewingDesktop || !free, free, false, attention.Busy,
-            room && !p.HoldTravel && _continuity == null, !available || away ||
+            !minimal && room && !p.HoldTravel && _continuity == null, !available || away ||
             (_m17Drive.ForPurpose ? s.Strength > .02f || _lifeQuiet || LifeReminder.StayNearby || _observer!=null : s.Strength <= .02f));
         // Losing access erases the target immediately. Only return a
         // previously borrowed heading when no other activity has taken it.
@@ -297,7 +315,7 @@ public partial class Model3DRenderer
                 int desired=StageCenter+Mathf.RoundToInt(approach*height);
                 int bounded=stage.LimitWalk(StageCenter,desired,null,out _,false,M19Clearance);
                 if (_m17Drive.Approach(Mathf.Clamp((bounded-StageCenter)/ppm,-1.55f,1.55f),x,true) &&
-                    _court?.Mind!=null && _court.Mind.Target<0) _court.LeftPosition();
+                    _court?.Mind!=null && _court.Subject<0) _court.LeftPosition();
             }
             _m17Drive.FacePoint(yaw,roomFacing.Value);
         }
@@ -373,9 +391,9 @@ public partial class Model3DRenderer
         if (head == null) { ResetM22Attention(); return; }
         Vector2 target = new Vector2(_m18Plan.X * Screen.width, _m18Plan.Y * Screen.height);
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        if (_court?.Study==true && _m18Plan.Motive=="inspect" && _court.Mind.Target>=0 &&
-            _court.Set.Lift.Payload==_court.Mind.Target)
-            target=_court.World(_court.At(_court.Mind.Target));
+        if (_court?.Study==true && _m18Plan.Motive=="inspect" && _court.Subject>=0 &&
+            _court.Set.Lift.Payload==_court.Subject)
+            target=_court.World(_court.At(_court.Subject));
 #endif
         bool hand = _m18Plan.Look == M18Focus.Hand;
         float yaw = Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw);

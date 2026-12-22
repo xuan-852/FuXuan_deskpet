@@ -30,8 +30,23 @@ namespace FuXuanPet.Core.M4
         GazeDwell gaze;
         // Restore the angular layout in the space where the surface was seen.
         // Keep a margin from the edge of the alcove and the observer's face.
+        // Reserve a small span in front of the body once, not at the
+        // original object or attached to the moving wrist. The projected
+        // point must be identical for the eyes, the hand and the renderer.
+        bool fullRoom;
+        Vector2 nearBody;
+        public void FrameAt(Vector2 chest,float height)
+        {
+            if (Count<2 || !(height>0)) return;
+            fullRoom=true;
+            var center=chest+new Vector2(Side*.445f*height*9f/16f,.4f*height);
+            nearBody=new Vector2(Mathf.Clamp(center.x,.085f,.915f),Mathf.Clamp(center.y,.56f,.69f));
+            Revision++;
+        }
         public Vector2 Project(float t)
         {
+            if (fullRoom)
+                return nearBody+Vector2.Scale(At(t),new Vector2(.094f,.16711f));
             float u=Place.x>1 ? 2-Mathf.Clamp(2-Place.x,.14f,.202f) : Mathf.Clamp(Place.x,.14f,.202f);
             return new Vector2(u,Mathf.Clamp(Place.y+.098f,.545f,.60f))+
                 Vector2.Scale(At(t),new Vector2(.097f,.1724f));
@@ -42,7 +57,8 @@ namespace FuXuanPet.Core.M4
             Source=-1;
             Count=Side=0;
             settled=spent=raised=Active=false;
-            Place=default;
+            Place=nearBody=default;
+            fullRoom=false;
             Progress=energy=load=quiet=effort=visibility=blocked=link=confidence=Ease=SoftEyes=0;
             ResetLook();
         }
@@ -136,7 +152,10 @@ namespace FuXuanPet.Core.M4
             float pull=energy*(.55f+.35f*absorption+.36f*curiosity);
             quiet=Mathf.Clamp01(quiet+dt*still*(.21f+.14f*curiosity));
             SoftEyes=Active ? 0 : Mathf.SmoothStep(0,1,quiet*2.5f)*Mathf.Clamp01(load*1.25f+.12f);
-            if (!Active && quiet*pull>.43f+.32f*load+.14f*fatigue)
+            // The full room hands back partial views; rehearsing a fragment
+            // takes less commitment than reconstructing a completed study.
+            float threshold=fullRoom ? Mathf.Lerp(.16f,.43f,confidence*confidence) : .43f;
+            if (!Active && quiet*pull>threshold+.32f*load+.14f*fatigue)
             {
                 Active=true;
                 SoftEyes=0;

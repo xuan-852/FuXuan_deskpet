@@ -91,7 +91,10 @@ public partial class Model3DRenderer
         internal bool Study => Open && _study && _aligned && !_hide && !_empty;
         internal CourtyardSet Set => _grid.Set;
         internal Vector2 World(Vector2 uv) => _map.ToDesktop(uv);
+        internal Vector2 Projected(Vector2 screen) => _map.Project(screen);
         internal RoomAttention Mind { get; private set; }
+        internal RoomBalance Balance { get; private set; }
+        internal int Subject => Balance?.Target ?? Mind.Target;
         internal float Clock => _time;
         readonly PassingInterest outside = new PassingInterest();
         LifeWindowPulse rectangle;
@@ -235,6 +238,7 @@ public partial class Model3DRenderer
                         Set.ConfigureStudy(layout.Contains("exchange"), layout.Contains("open"));
                         Mind=new RoomAttention(Set.Count+(LifeReview.Threshold ? 1 : 0));
                         Mind.EnableStudy();
+                        if (LifeReview.Balance) Balance=new RoomBalance(Set.Count,LifeReview.Forget);
                     }
                 }
                 catch { Dispose(); throw; }
@@ -402,7 +406,7 @@ public partial class Model3DRenderer
             }
             if (_study)
             {
-                bool clear=Study && Mind.Target>=0 && !owner._pet.isDragging && !owner.DailyUserActive &&
+                bool clear=Study && Subject>=0 && !owner._pet.isDragging && !owner.DailyUserActive &&
                     owner._screenAttention.CurrentControl.Authority==FuXuanPet.Core.M0.ControlAuthority.Autonomous;
                 Vector2 RoomJoint(HumanBodyBones bone)
                 {

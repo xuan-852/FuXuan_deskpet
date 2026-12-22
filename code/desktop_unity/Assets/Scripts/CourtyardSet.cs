@@ -166,6 +166,34 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
     internal Vector2[] Markings(int slot) => Portable(slot) && Visible(slot) ? Cargo(slot).Figure : null;
     Vector3 Normal(int slot) => slot==1 ? Vector3.up : Vector3.forward;
     internal bool Portable(int id) => id==_deskSlot || id==_boxSlot && _ajar>=.985f;
+    // The two existing hinges expose the same operation in their own frames.
+    // A tap takes precedence over autonomous force for this session.
+    bool deskOwned, postOwned;
+    internal bool FreeHinge(int id) => Persistent &&
+        (id==_deskSlot ? !deskOwned && !_raised : id==Lid && !postOwned && !_opened);
+    internal bool InMotion(int id) => Persistent &&
+        (id==_deskSlot ? Mathf.Abs((_raised ? 1 : 0)-_rise) :
+        id==Lid || id==_boxSlot ? Mathf.Abs((_opened ? 1 : 0)-_ajar) : 0)>.01f;
+
+    void Pivot(int id,float now,bool user)
+    {
+        if (id==_deskSlot)
+        {
+            deskOwned|=user;
+            _fromRise=_rise; _raised=!_raised; _deskTime=now;
+        }
+        else if (id==Lid)
+        {
+            postOwned|=user;
+            _fromAjar=_ajar; _opened=!_opened; _postTime=now;
+        }
+    }
+
+    internal void TiltFromHand(int id,float wrist,float now)
+    {
+        if (FreeHinge(id) && Visible(id) && !InMotion(id) && Lift.Payload<0 && wrist>=.36f)
+            Pivot(id,now,false);
+    }
     // A steeply foreshortened face offers less detail than an upright one.
     // Called only with a current gaze receipt. The observed slot does not
     // disclose its markings or lend its angle to another object.
@@ -238,8 +266,8 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
         if (Persistent)
         {
             if (result=="lamp") { _fromLit=_lit; _dim=!_dim; _lampTime=now; }
-            if (result=="desk") { _fromRise=_rise; _raised=!_raised; _deskTime=now; }
-            if (result=="post") { _fromAjar=_ajar; _opened=!_opened; _postTime=now; }
+            if (result=="desk") Pivot(_deskSlot,now,true);
+            if (result=="post") Pivot(Lid,now,true);
             return result;
         }
         // Repeated taps within one motion never snap a hinge back to rest.

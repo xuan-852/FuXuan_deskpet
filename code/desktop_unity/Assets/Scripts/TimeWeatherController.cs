@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Text;
 using UnityEngine;
@@ -82,6 +82,8 @@ public class TimeWeatherController : MonoBehaviour
     private void Start()
     {
         UpdateTime();
+        // The isolated room has its own environment. It needs local time only.
+        if (LifeReview.Balance) weatherUpdateInterval = 0f;
         // 首次启动立即获取一次天气
         if (weatherUpdateInterval > 0f)
         {

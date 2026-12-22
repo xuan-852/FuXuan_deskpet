@@ -20,10 +20,11 @@ public partial class Model3DRenderer
         _roomCallEpoch=_screenAttention.CurrentControl.Epoch;
         var mind=_court.Mind;
         float yaw=Mathf.DeltaAngle(_frontFacingYaw,_smoothYaw);
-        float effort=Mathf.Max(mind.Investment,_life.Focus);
+        float effort=_court.Balance?.Focus ?? Mathf.Max(mind.Investment,_life.Focus);
         float load=Mathf.InverseLerp(.13f,.65f,Mathf.Max(_m18Left,_m18Right));
         _court.Set.Release();
-        _thought.Yield(false);
+        _thought.Yield(LifeReview.Forget);
+        _court.Balance?.Interrupt(false);
         mind.Interrupt(yaw,load,effort);
         _listeningBearing=mind.Carry.Yaw;
         _m17.Listen(_roomCallEpoch,_listeningBearing);
@@ -32,6 +33,113 @@ public partial class Model3DRenderer
         _motion.SetGaze(new Vector2(Mathf.Clamp(-yaw/25,-1,1),0),true);
         Debug.Log($"[Room] call t={_court.Clock:F2} focus={mind.Target} effort={effort:F2} yaw={yaw:F1} kept={mind.Carry.Yaw:F1}");
         return true;
+    }
+
+    // These inputs are projected by the same camera used to render the room.
+    // A freely visible outline is cheap. Reading state/clarity costs a gaze receipt.
+    void BalanceRoom(ref M18Plan plan,M18Input input,bool available,double now,float yaw,
+        out float? facing,out float approach)
+    {
+        facing=null;
+        approach=0;
+        _lifeFocus=_lifeSocial=_lifeWeariness=_lifeUrgency=_lifeEase=0;
+        _lifeQuiet=LifeReminder.Progress>=0 || LifeReminder.PanelOpen || LifeReminder.Due;
+        _life.Prepare(ref input,false,LifeReminder.Due,LifeReminder.Progress,LifeReminder.PanelOpen,
+            0,0,_m18.AvailableEffort,false);
+        var balance=_court?.Balance;
+        if (balance==null) return;
+        var set=_court.Set;
+        set.Release();
+        if (!available || !_court.Study || _lifeQuiet || _life.Responding ||
+            input.Sense.Call || input.Cancel || input.Away || input.Revoked || _screenAttention.Busy ||
+            !(input.Height>0) || _pet.isDragging || _motion.HasPhysicalControl)
+        {
+            bool leave=!_court.Study || input.Revoked || input.Away;
+            balance.Interrupt(leave);
+            _thought.Yield(leave || LifeReview.Forget);
+            if (_court.Study && _life.Answer(ref plan,input)) _lifeSocial=_life.Social;
+            return;
+        }
+
+        var actor=new Vector2(input.ActorX*Screen.width,input.ActorY*Screen.height);
+        bool changed=set.Motion(out var moving,out float strength);
+        for(int id=0;id<set.Count;id++)
+        {
+            var point=_court.At(id);
+            balance.Field[id]=new RoomBalance.Surface {
+                Visible=set.Visible(id), Movable=set.Portable(id),
+                Pivot=set.FreeHinge(id), Shifting=set.InMotion(id),
+                Offset=(_court.World(point)-actor)/(input.Height*Screen.height),
+                Change=changed && (point-moving).sqrMagnitude<.0025f ? strength : 0
+            };
+        }
+        int previous=balance.Target;
+        if (balance.Receipt(now,_screenAttention.CurrentControl.Epoch))
+        {
+            var surface=balance.Field[previous];
+            float distance=surface.Offset.magnitude;
+            bool carried=set.Lift.Payload==previous;
+            float clarity=carried ? set.Lift.Stability : surface.Movable ?
+                set.FaceClarity(previous,distance) : surface.Pivot ? 0 : Mathf.Clamp01(1.35f-.38f*distance);
+            float prior=balance.Knowledge(previous);
+            balance.Observe(set.Sample(previous),clarity,input.Stable,
+                surface.Shifting || carried && set.Lift.Stability<.1f);
+            float learned=balance.Knowledge(previous)-prior;
+            if (learned>0 && clarity>.5f)
+            {
+                int side=surface.Offset.x>0 ? 1 : -1;
+                _thought.Learn(previous,_court.At(previous),set.Markings(previous),
+                    side,learned,clarity,carried,balance.Knowledge(previous)>.38f,
+                    side>0 ? input.LeftProgress : input.RightProgress);
+                if (_thought.Source==previous) _thought.FrameAt(_court.Projected(actor),CourtyardProjection.Body);
+            }
+        }
+        bool effort=balance.Asking;
+        plan=balance.Decide(input,yaw,_m17.Balance.Measured,set.Lift);
+        int target=balance.Target;
+        if (target>=0)
+        {
+            var at=_court.World(_court.At(target));
+            plan.X=at.x/Screen.width;
+            plan.Y=at.y/Screen.height;
+            float wrist=balance.Side>0 ? input.LeftProgress : input.RightProgress;
+            if (balance.Applied(_screenAttention.CurrentControl.Epoch,
+                _m17.RequestedGeneration,_m17.PublishedGeneration,wrist))
+            {
+                if (balance.Tilting) set.TiltFromHand(target,wrist,_court.Clock);
+                else set.Ask(target,balance.Side,balance.Effort,_court.Clock);
+            }
+        }
+        // Working memory can borrow a free gaze, never the other way round.
+        // Both the trace and the remembered cost leave together in the control.
+        if (LifeReview.Forget && previous>=0 && target!=previous) _thought.Clear();
+        if (previous!=target || effort!=balance.Asking)
+            Debug.Log($"[Balance] t={_court.Clock:F1} from={previous} to={target} arm={balance.Asking} pivot={balance.Tilting} image={_thought.Source} known={(previous<0?0:balance.Knowledge(previous)):F2} cost={balance.Fatigue:F2}");
+        _lifeFocus=balance.Focus;
+        _lifeWeariness=balance.Fatigue;
+        _lifeEase=balance.Ease;
+        facing=balance.Facing;
+        if (!LifeReminder.StayNearby) approach=balance.Travel;
+        bool quiet=target<0 && set.Lift.Payload<0 && !input.Walking && input.Stable &&
+            !_m17Drive.Walking && !_m17Drive.Engaged;
+        float arm=_thought.Side>0 ? input.LeftProgress : input.RightProgress;
+        bool occupied=_thought.Active;
+        _thought.Step(.25f,quiet,arm,input.Drives.Curiosity,input.Drives.RestDrive,input.Drives.Absorption);
+        if (_thought.Active)
+        {
+            _thought.Attend(now,_screenAttention.CurrentControl.Epoch,.25f,arm,input.Drives.Curiosity,quiet);
+            if (_thought.Active)
+            {
+                var point=_court.World(_thought.Project(_thought.Progress));
+                _thought.Offer(ref plan,new Vector2(point.x/Screen.width,point.y/Screen.height));
+                facing=Mathf.Clamp(Mathf.Atan2(actor.x-point.x,.65f*input.Height*Screen.height)*Mathf.Rad2Deg*.86f,-62,62);
+                _lifeFocus=_thought.Recall*.61f;
+            }
+        }
+        if (occupied!=_thought.Active)
+            Debug.Log($"[Balance] memory={_thought.Source} active={_thought.Active} progress={_thought.Progress:F2}");
+        _lifeEase=Mathf.Max(_lifeEase,_thought.Ease);
+        _lifeWeariness=Mathf.Max(_lifeWeariness,_thought.SoftEyes);
     }
 
     void LookInRoom(ref M18Plan p, M18Input s, bool available, double now, float yaw,

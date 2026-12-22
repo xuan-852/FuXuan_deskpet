@@ -23,6 +23,7 @@ COURTYARD_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-courtyard")
 LOOKS_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-looks-r32")
 THRESHOLD_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-threshold-r35")
 REVERIE_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-reverie-r37")
+BALANCE_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-balance-r38")
 H = W.HANDLE
 
 
@@ -38,7 +39,7 @@ class Process(C.Structure):
 
 
 def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False, study=False, poll=None,
-          threshold=None, quiet_wings=False):
+          threshold=None, quiet_wings=False, experiment=None):
     exe = build / "FuXuan.exe"
     player = build / "DesktopPet.exe"
     marker = account / ".test_mode"
@@ -57,6 +58,10 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False,
         if not study or threshold is not None or poll is not None:
             raise ValueError("Quiet wings require a single room without probes or input")
         root = REVERIE_ROOT
+    if experiment is not None:
+        if not study or threshold is not None or quiet_wings or experiment not in ("legacy", "balance", "forget"):
+            raise ValueError("R38 requires a single isolated room")
+        root = BALANCE_ROOT
     if account.parent != root or not (root / "MANIFEST.json").is_file():
         raise ValueError(f"Expected a direct isolated account under {root}")
     if not (10 <= seconds <= 60 and 0 < seed <= 2147483647) or (not courtyard and seconds != 10):
@@ -66,6 +71,12 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False,
                 or any(p.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
                        for p in (file, *file.parents))):
             raise ValueError("Expected regular local files without redirects")
+    if experiment is not None:
+        manifest = json.loads((root / "MANIFEST.json").read_text(encoding="utf-8-sig"))
+        if manifest.get("owner") != "BlueLake" or manifest.get("task") != "R38 balance":
+            raise ValueError("Unexpected R38 scratch manifest")
+        os.environ.update(FX_R26_BASELINE="0", FX_R27_CONTROL="0", FX_COURTYARD_VACANT="0")
+    os.environ["FX_R38_MODE"] = experiment or ""
     if quiet_wings:
         manifest = json.loads((root / "MANIFEST.json").read_text(encoding="utf-8-sig"))
         if manifest.get("owner") != "BlueLake" or manifest.get("task") != "R37 reverie":

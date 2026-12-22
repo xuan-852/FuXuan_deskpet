@@ -57,13 +57,15 @@ def main():
     parser.add_argument("account", type=Path)
     parser.add_argument("--seconds", type=int, default=20)
     parser.add_argument("--seed", type=int, default=2831)
+    parser.add_argument("--experiment", choices=("legacy", "balance", "forget"))
     parser.add_argument("--layout", choices=("closed","open","exchange","exchange-open"), default="closed")
     parser.add_argument("--event", action="append", default=[])
     args = parser.parse_args()
     os.environ["FX_STUDY_LAYOUT"] = args.layout
     poll = Events(args.event)
     if check_startup.check(args.build, args.account, courtyard=True, study=True,
-                           poll=poll, seconds=args.seconds, seed=args.seed) or poll.events:
+                           poll=poll, seconds=args.seconds, seed=args.seed,
+                           experiment=args.experiment) or poll.events:
         raise RuntimeError("Incomplete study")
     courtyard_review.encode(args.account, args.seconds)
 

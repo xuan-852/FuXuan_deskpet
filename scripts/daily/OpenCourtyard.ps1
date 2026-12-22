@@ -8,6 +8,8 @@
 在手绘书阁中启用独立的无声互动。点击人物、案卷、灯或信匣。
 .PARAMETER Layout
 仅改变书阁初始摆放。exchange 交换两件物品，open 打开远处的匣盖。
+.PARAMETER Balance
+在单幅书阁中只让身体需要、环境和观察结果发起日常。
 .PARAMETER Threshold
 在书阁中央透出下方的真实桌面，不读取屏幕像素。
 .PARAMETER Wings
@@ -24,10 +26,11 @@
 在同一窗口实时显示原版与三种美术方案。下排两格共用实体家具。
 #>
 [CmdletBinding()]
-param([switch]$EmptyRoom, [switch]$Compare, [switch]$Study, [switch]$Threshold, [switch]$Observe, [switch]$Wings, [switch]$East, [switch]$Reverie, [switch]$Plain,
+param([switch]$Balance, [switch]$EmptyRoom, [switch]$Compare, [switch]$Study, [switch]$Threshold, [switch]$Observe, [switch]$Wings, [switch]$East, [switch]$Reverie, [switch]$Plain,
     [ValidateSet('closed','open','exchange','exchange-open')][string]$Layout = 'open')
 
 $ErrorActionPreference = 'Stop'
+if ($Balance -and (!$Study -or $Threshold -or $Compare -or $EmptyRoom)) { throw '自主日常需要单幅书阁 -Study。' }
 if ($Threshold -and (!$Study -or $Compare -or $EmptyRoom)) { throw '观景窗需要单幅书阁 -Study。' }
 if ($Reverie -and !$Wings) { throw '回想需要 -Wings。' }
 if ($East -and !$Wings) { throw '右侧起步需要 -Wings。' }
@@ -77,6 +80,7 @@ $settings = @{
     FX_STUDY_LAYOUT = if ($Study) { $Layout } else { [NullString]::Value }
     FX_COURTYARD_QUAD = [string][int]$Compare.IsPresent
     FX_COURTYARD_VACANT = [string][int]$EmptyRoom.IsPresent
+    FX_R38_MODE = if ($Balance) { 'balance' } else { [NullString]::Value }
     FX_R26_REVIEW = '1'
     FX_R26_EMPTY = '1'
     FX_R26_SEED = [string](Get-Random -Minimum 1 -Maximum 2147483646)

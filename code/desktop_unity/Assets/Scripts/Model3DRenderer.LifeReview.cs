@@ -19,9 +19,15 @@ internal static class LifeReview
         Environment.GetEnvironmentVariable("FX_COURTYARD") == "1" &&
         Environment.GetEnvironmentVariable("FX_COURTYARD_STUDY") == "1" &&
         Environment.GetEnvironmentVariable("FX_COURTYARD_THRESHOLD") == "1";
+    static readonly string mode = Environment.GetEnvironmentVariable("FX_R38_MODE");
+    internal static readonly bool Balance = Empty && !Geometry && !Threshold &&
+        Environment.GetEnvironmentVariable("FX_COURTYARD")=="1" &&
+        Environment.GetEnvironmentVariable("FX_COURTYARD_STUDY")=="1" &&
+        (mode=="balance" || mode=="forget");
+    internal static readonly bool Forget = Balance && mode=="forget";
     internal static readonly bool Wings = Threshold && Environment.GetEnvironmentVariable("FX_R36_WINGS")=="1";
     internal static readonly bool Reverie = Wings && Environment.GetEnvironmentVariable("FX_R37_REVERIE")=="1";
-    internal static readonly bool DrawMemory = Reverie && Environment.GetEnvironmentVariable("FX_R37_PLAIN")!="1";
+    internal static readonly bool DrawMemory = Balance || (Reverie && Environment.GetEnvironmentVariable("FX_R37_PLAIN")!="1");
     internal static readonly bool East = Wings && Environment.GetEnvironmentVariable("FX_R36_EAST")=="1";
     internal static readonly bool Control = Geometry && Environment.GetEnvironmentVariable("FX_R27_CONTROL") == "1";
     internal static readonly bool Baseline = Enabled && Environment.GetEnvironmentVariable("FX_R26_BASELINE") == "1";
@@ -34,7 +40,7 @@ public partial class Model3DRenderer
     private bool _traceError;
     private void ReviewChoice(M18Plan p, M18Input input, double now, float yaw, string reason)
     {
-        if (!LifeReview.Enabled || _traceError || LifeReview.Threshold &&
+        if (!LifeReview.Enabled || _traceError || (LifeReview.Threshold || LifeReview.Balance) &&
             string.IsNullOrEmpty(Environment.GetEnvironmentVariable("FX_R26_SECONDS"))) return;
         try
         {

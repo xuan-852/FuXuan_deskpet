@@ -242,7 +242,7 @@ Shader "Hidden/FuXuan/CourtyardLooks"
                 opacity=smoothstep(-.00075,.00075,d);
                 c=frameWood(c,uv,d)*opacity;
             }
-            [branch] if (_Wing.x>.5 && _Recall.w>.004 && opacity>.98 &&
+            [branch] if (_Recall.w>.004 && opacity>.98 &&
                 abs(uv.x-_Recall.x)<.19 && abs(uv.y-_Recall.y)<.33)
                 c=saturate(c+remembered(uv));
             float2 v=uv-_Place.xy;
