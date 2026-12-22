@@ -9,7 +9,11 @@
 - `StarMakingProceduralMeshes.cs`：8 种通用几何体程序化网格构建（`core-star` / `orb` / `polyhedron` / `prism` / `ring` / `disc` / `lattice` / `arch`）。
 - `StarMakingRenderer.cs`：挂载在 `FuXuan3DDefaults.ModelLayer = 30` 的运行时渲染视图，复用 `FuXuan/AnimeToon`、`FuXuan/AnimeToonTransparent` 与 `Sprites/Default`。
 
-## Unity 舞台坐标与 BlueLake 实机接线说明
+## 已验证的隔离入口
+
+在 Windows 研发构建中，`scripts/test/reading/star-view.cjs` 通过 `FX_STARMAKING=1` 和隔离评审目录接通 `Model3DRenderer.StarView.cs`。该入口使用 `compact.cjs` 受限参数和增量修改，在原图上核对版本、时间及控制权。实际展示位置相对脚下为 (1.14, 1.02, −0.38)，半尺寸为 (0.92, 0.85, 0.48)。下方为库的默认值。独立网页预览使用 `node code/desktop_unity/reading/starmaking/server.cjs`，仅本机回环地址，与 Unity 实机分开。复现范围及局限见 `docs/decisions/2026-12-22-reading-workspace.md` 的 SC01。
+
+## Unity 舞台坐标与接线说明
 
 - **舞台坐标系（与 `Model3DRenderer.cs` 一致）**：
   - 基准原点：`isolatedWorldOrigin`（默认 `(0, -200, 0)`）；
