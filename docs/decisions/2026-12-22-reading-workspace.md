@@ -20,7 +20,7 @@
 
 ## 2026-12-23 第二轮分工
 
-- Mail #956 发给 OpenCode / RedHarbor。沿用其 RD02 工作背景，先处理离线依赖和换书并发，再做 RD06 讲解和引文校验。用户指定 DeepSeek 官方 deepseek-v4.1-flash-1214，发信时 Mail 登记仍是 1017，等客户端确认实际模型。
+- Mail #956 发给 OpenCode / RedHarbor。沿用其 RD02 工作背景，先处理离线依赖和换书并发，再做 RD06 讲解和引文校验。回信 #959 已确认两项。用户指定 DeepSeek 官方 deepseek-v4.1-flash-1214，Mail 登记为 1017，执行者无法核实客户端实际模型。
 - Mail #957 发给 Antigravity / GreenCastle。基于其已验收的 RD03 文本选区工作，接手 RD04 可读行定位，交回后做 RD07 打断控制。保留上一轮 RD04 原提交。回信 #958 已确认两项，客户端无法显示底层模型。
 - 两人各排两项，每项单独交付，不并发切换共享工作区。首要目标为先解锁 RD05。Codex 复核两项修订后再安排阅读器接线，保留 IN01 至 IN03 验收责任。未授权自动扩大发信范围。
 - 任务书接口以 4814a867 为准。RD06 为后端 explain，RD07 为前端 createSession，RD08 为面板 mountPanel，RD09 为传输 createReadingHandler。
@@ -445,6 +445,8 @@
       "status": "assigned",
       "mailId": 956,
       "thread": "fx-reading-20261223-a",
+      "ackAt": "2026-12-23 00:09:08",
+      "replyId": 959,
       "note": "先修阅读器。干净检出须能离线启动，旧文件再慢也不能关掉新书。单独交回修订和回归证据。"
     },
     {
@@ -465,6 +467,8 @@
       "status": "assigned",
       "mailId": 956,
       "thread": "fx-reading-20261223-a",
+      "ackAt": "2026-12-23 00:09:08",
+      "replyId": 959,
       "note": "RD02 交回后再做。只处理被授权的选段，检查引文、取消和失败回退，使用更正后的 explain 接口。"
     },
     {
