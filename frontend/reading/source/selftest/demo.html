@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RD02 · 本地 PDF 阅读区样例</title>
+  <style>
+    html, body { margin: 0; padding: 0; background: #f6f4ef; color: #1f2328; font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+    .demo-shell { max-width: 980px; margin: 0 auto; padding: 18px; }
+    .demo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .demo-bar h1 { font-size: 16px; margin: 0 12px 0 0; font-weight: 600; }
+    .demo-bar button { padding: 5px 12px; border: 1px solid #c4beb2; border-radius: 6px; background: #fff; cursor: pointer; }
+    .demo-bar button:disabled { opacity: 0.45; cursor: default; }
+    #message { margin: 0 0 10px; min-height: 22px; font-size: 13px; color: #8a3b12; }
+    #reader { width: 100%; height: 720px; border: 1px solid #d5d0c6; border-radius: 8px; overflow: hidden; background: #ece9e2; }
+  </style>
+</head>
+<body>
+  <div class="demo-shell">
+    <div class="demo-bar">
+      <h1>本地 PDF 阅读区样例（RD02）</h1>
+      <input id="picker" type="file" accept="application/pdf,.pdf" aria-label="选择本地 PDF 文件" />
+      <button id="prev" type="button" disabled>上一页</button>
+      <button id="next" type="button" disabled>下一页</button>
+      <span id="page-label">未打开</span>
+    </div>
+    <p id="message" role="status"></p>
+    <div id="reader"></div>
+  </div>
+  <script type="module">
+    import { openPdf } from "../index.mjs";
+
+    const picker = document.getElementById("picker");
+    const reader = document.getElementById("reader");
+    const prev = document.getElementById("prev");
+    const next = document.getElementById("next");
+    const pageLabel = document.getElementById("page-label");
+    const message = document.getElementById("message");
+
+    const state = {
+      seq: 0,
+      settled: false,
+      ready: null,
+      session: null,
+      error: null,
+      pageRoot: null,
+      page: 0,
+    };
+    window.__rd02 = state;
+
+    function setPageLabel(page, pageCount) {
+      state.page = page;
+      pageLabel.textContent = page ? `第 ${page} / ${pageCount} 页` : "未打开";
+      prev.disabled = !page || page <= 1;
+      next.disabled = !page || page >= pageCount;
+    }
+
+    async function turnTo(page) {
+      const session = state.session;
+      if (!session) return null;
+      try {
+        const pageRoot = await session.showPage(page);
+        state.pageRoot = pageRoot;
+        state.error = null;
+        message.textContent = "";
+        setPageLabel(page, session.pageCount);
+        return pageRoot;
+      } catch (error) {
+        if (error?.code === "SUPERSEDED" || error?.code === "DISPOSED") return null;
+        state.error = { code: error?.code || error?.name || "ERROR", message: error?.message || String(error) };
+        message.textContent = state.error.message;
+        return null;
+      }
+    }
+
+    async function openFile(file) {
+      if (state.session) {
+        try {
+          await state.session.dispose();
+        } catch {
+          // The previous region is detached synchronously by dispose().
+        }
+        state.session = null;
+        state.pageRoot = null;
+        setPageLabel(0, 0);
+      }
+      state.error = null;
+      state.pageRoot = null;
+      message.textContent = "";
+      try {
+        const session = await openPdf(file, reader);
+        state.session = session;
+        const pageRoot = await session.showPage(1);
+        state.pageRoot = pageRoot;
+        setPageLabel(1, session.pageCount);
+      } catch (error) {
+        state.error = { code: error?.code || error?.name || "ERROR", message: error?.message || String(error) };
+        state.session = null;
+        message.textContent = state.error.message;
+        setPageLabel(0, 0);
+      } finally {
+        state.settled = true;
+      }
+    }
+
+    picker.addEventListener("change", () => {
+      const file = picker.files && picker.files[0];
+      if (!file) return;
+      state.seq += 1;
+      state.settled = false;
+      state.ready = openFile(file);
+    });
+
+    prev.addEventListener("click", async () => {
+      if (state.session && state.page > 1) await turnTo(state.page - 1);
+    });
+    next.addEventListener("click", async () => {
+      if (state.session && state.page < state.session.pageCount) await turnTo(state.page + 1);
+    });
+
+    state.turnTo = turnTo;
+  </script>
+</body>
+</html>
