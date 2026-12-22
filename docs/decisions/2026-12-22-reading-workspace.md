@@ -18,6 +18,15 @@
 4. 运行 `python -B scripts/docs/test_reading_board.py` 和 `python -B scripts/docs/reading_board.py`。通过后运行 `python -B scripts/docs/reading_board.py --install` 刷新本地正式快照和两个现有研发入口。生成器只在研发版加入入口。Git 中的任务数据、生成逻辑和模板可用于恢复快照，本机网站宿主仍单独维护。不可将含本机路径的研发页作为分发手册。
 5. 网站显示任务和联调各自的已验收数量。首轮最终通过需 IN03 留存实机、可回退试用包及未解决问题。若后续发现回归，单开关联返修项并重新验收受影响范围，保留原版验收事实。
 
+## 2026-12-23 第二轮复核
+
+RD02 与 RD04 复测通过，开放 RD05 阅读器接线和 RD08 讲解面板。RD06 与 RD07 已经由原 Mail 线程退回，RD09 继续等待。尚未合并或切换日用入口。
+
+- Git 原始快照独立复核，RD02、04、06、07 各自的 23、23、10、9 项检查均通过。RD07 邮件的完整编号有误，核实补丁内容及父提交 4a8236a6 后采用 a417bffc8dc5781ec53f3899d88c25170f6f4787。
+- 00:25:05 取得 Edge 离线阅读结果，00:27:12 用样书、真实 DOMRectList 与注入的负屏幕原点复测 100%、125%、150% 三档设备缩放。实际桌面多屏尚未验收。
+- 00:28:07 结束真实选段试讲。将同一本自写样书第二页两处实际浏览器锚点 [48,66) 和 [66,99) 交给 RD07，经 RD06 注入本机 Ollama 的 qwen3:8b，温度 0、JSON 输出、关闭思考。三次引文区间均匹配，耗时 20.5、14.9、9.0 秒。第一次回答逐字复述。独立的手工偏移测试中有一次引文长度错误被拦截。以上仅为接口与本地模型试验，未验证正式 Bridge、WebView2、Unity 或用户最终体验。
+- 附加测试中，RD06 在模型调用同步中止并拒绝时发生 Node 未处理拒绝。RD07 在 clear 回调触发切书、取消或撤权后仍可发出旧书请求，stop 失败时旧请求可一直悬空。具体输入与修订要求已发 #965、#966。
+
 ## 2026-12-23 第二轮分工
 
 - Mail #956 发给 OpenCode / RedHarbor。沿用其 RD02 工作背景，先处理离线依赖和换书并发，再做 RD06 讲解和引文校验。回信 #959 已确认两项。用户指定 DeepSeek 官方 deepseek-v4.1-flash-1214，Mail 登记为 1017，执行者无法核实客户端实际模型。
@@ -481,6 +490,88 @@
       "ackAt": "2026-12-23 00:06:45",
       "replyId": 958,
       "note": "RD04 交回后再做。负责前端打断和过期回复处理，验证快慢请求颠倒、切书与关闭。"
+    },
+    {
+      "id": "RD04",
+      "owner": "GreenCastle",
+      "at": "2026-12-23 00:10",
+      "status": "submitted",
+      "mailId": 960,
+      "ref": "d03a7262",
+      "note": "提交残边过滤与原生 DOMRectList 适配。",
+      "evidence": "geometry/selftest.mjs"
+    },
+    {
+      "id": "RD07",
+      "owner": "GreenCastle",
+      "at": "2026-12-23 00:12",
+      "status": "submitted",
+      "mailId": 961,
+      "ref": "a417bffc",
+      "note": "提交前端单通道状态机。回信中完整哈希有误，已用补丁头、父提交与 patch-id 确认 Git 版本。",
+      "evidence": "control/control.test.mjs"
+    },
+    {
+      "id": "RD02",
+      "owner": "RedHarbor",
+      "at": "2026-12-23 00:22",
+      "status": "submitted",
+      "mailId": 962,
+      "ref": "992dc9b3",
+      "note": "提交两份 PDF.js 文件与同一阅读区的并发打开修订。",
+      "evidence": "source/selftest/run-browser-test.mjs"
+    },
+    {
+      "id": "RD06",
+      "owner": "RedHarbor",
+      "at": "2026-12-23 00:22",
+      "status": "submitted",
+      "mailId": 963,
+      "ref": "dbd1bcf8",
+      "note": "提交本地讲解与选段引文核验。",
+      "evidence": "explain/index.test.cjs"
+    },
+    {
+      "id": "RD04",
+      "owner": "GreenCastle",
+      "at": "2026-12-23 00:28",
+      "status": "accepted",
+      "ref": "d03a7262",
+      "reviewer": "Codex",
+      "note": "真实文本选区滚至顶部时正确跳过残边，下一行被挡后选第三行，整段不可读时释放。",
+      "evidence": "23/23。三档 Edge 缩放下，指向 y 从 0.148 修正到 17.664 CSS px，再遮挡次行转到 44.109。"
+    },
+    {
+      "id": "RD07",
+      "owner": "GreenCastle",
+      "at": "2026-12-23 00:28",
+      "status": "returned",
+      "ref": "a417bffc",
+      "reviewer": "Codex",
+      "note": "A 未完成时提问 B，在清空 A 的 clear 回调中仅一次切换到新书或 cancel，旧书 B 仍发送并渲染。改为 revoke 或 dispose 仍发送。另在 stop 抛断连错误时，原 ask 一直未结束。请在副作用后重新核对请求和权限，并确保失败路径也能结束所有旧请求。",
+      "evidence": "9/9。正常乱序和翻页恢复通过。额外复现 clear → 切书 → stop A → 发送并渲染 B。原线程已退回。",
+      "mailId": 966
+    },
+    {
+      "id": "RD02",
+      "owner": "RedHarbor",
+      "at": "2026-12-23 00:28",
+      "status": "accepted",
+      "ref": "992dc9b3",
+      "reviewer": "Codex",
+      "note": "从 Git 单独取出的 218 个文件即可加载。慢开 A、后开 B，再放行 A 时，旧请求返回 SUPERSEDED，新书可以继续翻页。打开损坏文件后 B 仍可用。",
+      "evidence": "23/23。两份依赖摘要符合清单。三档浏览器设备缩放下各复核一次，均只保留当前阅读区。"
+    },
+    {
+      "id": "RD06",
+      "owner": "RedHarbor",
+      "at": "2026-12-23 00:28",
+      "status": "returned",
+      "ref": "dbd1bcf8",
+      "reviewer": "Codex",
+      "note": "传入同一个 AbortController 的 signal，令 complete 同步 ac.abort() 并返回 Promise.reject(Error(\"cancelled\"))。上层已捕获 ABORTED，但被提前返回的分支遗漏了模型 Promise 的拒绝，Node 进程退出 1。请在独立进程验证取消只结算一次、后续请求仍可正常处理。",
+      "evidence": "10/10。真实选段经 Qwen3 8B 试问三次均通过引文检查。另测手工偏移时拦住一次错误引文。同步取消反例见复测页，原线程已退回。",
+      "mailId": 965
     }
   ]
 }

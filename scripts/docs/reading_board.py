@@ -124,8 +124,9 @@ def render(data):
     template = TEMPLATE.read_text(encoding="utf-8")
     require(template.count(SLOT) == 1 and MARK in template, "Invalid board template")
     blob = json.dumps(snapshot(data), ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
-    evidence = JOURNAL / "reading-01-review.html"
-    link = f'<a href="{evidence.name}">首轮实测 ↗</a>' if evidence.is_file() else ""
+    reports = [("reading-02-review.html", "二轮复测"), ("reading-01-review.html", "首轮实测")]
+    link = "".join(f'<a href="{name}">{label} ↗</a>' for name, label in reports
+                   if (JOURNAL / name).is_file())
     return template.replace("<!--LOCAL-REVIEW-->", link).replace(SLOT, blob)
 
 

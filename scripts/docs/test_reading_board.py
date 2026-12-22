@@ -86,6 +86,7 @@ class AcceptanceTests(unittest.TestCase):
             with patch.object(Path, "is_file", return_value=present):
                 html = board.render(self.data)
                 self.assertEqual(html.count('href="reading-01-review.html"'), int(present))
+                self.assertEqual(html.count('href="reading-02-review.html"'), int(present))
 
     def test_untrusted_text(self):
         self.data["mission"] = "</script><script>bad()"

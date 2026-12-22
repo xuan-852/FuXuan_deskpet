@@ -104,7 +104,7 @@ textarea{width:100%;margin:12px 0;font-size:13px}
 }
 @media(max-width:860px){
   .wrap{width:94%}.hero{align-items:start;flex-direction:column;gap:12px}.hero svg{right:-90px}
-  .stats{width:100%;justify-content:space-between;gap:5px}.stat strong{font-size:23px}.stat em{font-size:13px}
+  .stats{width:100%;justify-content:space-between;gap:5px;flex-wrap:wrap}.stat strong{font-size:23px}.stat em{font-size:13px}
   .grid{display:flex;flex-direction:column}.list,#detail{width:100%;position:static}
   #queue{max-height:276px}.gates{gap:8px 15px}.gates a:last-child{margin:0}
   .bar{padding:9px 0}.nav{gap:12px}.brand{font-size:14px}.sheetFoot{font-size:12px}
@@ -230,6 +230,7 @@ function topLine(){
   for(const [name,count,total] of [
     ['可派发',jobs.filter(ready).length],
     ['已派发',jobs.filter(t=>state(t)==='assigned').length],
+    ['需返工',jobs.filter(t=>state(t)==='returned').length],
     ['待复核',jobs.filter(t=>state(t)==='submitted').length],
     ['任务已验收',jobs.filter(t=>t.status==='accepted').length,jobs.length],
     ['联调通过',gates.filter(t=>t.status==='accepted').length,gates.length]
@@ -254,7 +255,7 @@ function topLine(){
 function matches(t){
   const s=state(t);
   const q=$('find').value.trim().toLowerCase();
-  if(q&&![t.id,t.title,t.role,t.scope,owner(t),labels[s],mailFor(t)?.mailId,status(t).textContent].join(' ').toLowerCase().includes(q))return false;
+  if(q&&![t.id,t.title,t.role,t.scope,owner(t),labels[s],...t.history.flatMap(e=>[e.ref,e.mailId,e.replyId]),status(t).textContent].join(' ').toLowerCase().includes(q))return false;
   if(filter==='all')return true;
   if(filter==='gates')return t.gate;
   if(filter==='ready')return ready(t);
