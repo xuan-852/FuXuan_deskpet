@@ -1,0 +1,2 @@
+!vendor/pdfjs/build/
+!vendor/pdfjs/build/*.mjs
