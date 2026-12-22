@@ -26,7 +26,8 @@ footer span+span{white-space:nowrap}
 #reader .rd05-status{font-size:12px}
 #aside{position:absolute;inset:0;pointer-events:none}
 #aside .fx-reading-panel{--fx-primary-bg:#724069;--fx-quote-border:#9a678e;--fx-quote-bg:#f6eff4;--fx-border:#ded4db;--fx-text:#332539;transition:none}
-#pin{position:fixed;width:9px;height:9px;border-radius:50%;background:#973764;border:1px solid #fff;box-shadow:0 0 0 2px #97376444;transform:translate(-50%,-50%);pointer-events:none}
+#reader [data-rd05-highlight]{background:rgba(255,202,69,.26);box-shadow:0 0 0 1px #a0700038}
+#pin{position:fixed;width:18px;height:3px;border-radius:3px;background:#973764;transform:translate(-50%,-50%);pointer-events:none}
 [hidden]{display:none!important}
 @media(max-width:640px){header{gap:1px;padding:6px}button{padding:4px 6px}#drag{font-size:14px}#drag span,footer span+span{display:none}#reader>[data-rd05-ui]{padding:6px}}
 @media(max-width:449px){#drag{font-size:0;min-width:20px}#drag span{display:block;font-size:16px}}

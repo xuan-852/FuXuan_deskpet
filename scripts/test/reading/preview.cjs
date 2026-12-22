@@ -2,7 +2,7 @@
 
 // Isolated development host only. Never attach this server to the user's Bridge.
 const http = require("node:http");
-const { readFile, mkdir, writeFile } = require("node:fs/promises");
+const { readFile, mkdir, writeFile, mkdtemp, realpath, rm } = require("node:fs/promises");
 const { spawn } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
 const path = require("node:path");
@@ -56,7 +56,8 @@ async function serve({ token, dispatch }) {
         const value = await dispatch(body.action, body.data, res);
         if (!res.destroyed) send(200, { success: true, value });
       } catch (e) {
-        if (!res.destroyed) fail(422, e?.cause?.code === "SELECTION_TOO_LONG" ? "SELECTION_TOO_LONG" : "UNAVAILABLE");
+        const tooLong = [e, e?.cause, e?.cause?.cause].some(c => c?.code === "SELECTION_TOO_LONG");
+        if (!res.destroyed) fail(422, tooLong ? "SELECTION_TOO_LONG" : "UNAVAILABLE");
       }
       return;
     }
@@ -110,4 +111,86 @@ async function launch({ dir, token, dispatch, width = 976, height = 730 }) {
   return { child, server, closed };
 }
 
-module.exports = { serve, launch };
+// A disposable test session. Its control state never enters the daily Bridge.
+function bindSession(createReadingHandler, model) {
+  const sessionId = randomUUID();
+  const cancelled = new Set();
+  let alive = true;
+  let epoch = 0;
+  let pending = null;
+  const current = () => ({ sessionId, epoch });
+  const handler = createReadingHandler({
+    explain: model.explain, authorize: ctx => alive && ctx.sessionId === sessionId,
+    currentEpoch: () => epoch
+  });
+
+  function cancel(id) {
+    if (typeof id !== "string" || !id) return false;
+    // Cancellation may reach the loopback listener before the request.
+    cancelled.add(id);
+    if (pending !== id) return false;
+    pending = null;
+    epoch++;
+    return handler.cancel(current(), id).cancelled;
+  }
+
+  async function dispatch(action, data, response) {
+    if (!alive) throw new Error("Closed session");
+    if (action === "warm") return model.warm();
+    if (action === "cancel") return cancel(data);
+    const id = data?.requestId;
+    if (action !== "ask" || typeof id !== "string" || !id || cancelled.has(id) || pending === id)
+      throw new Error("Invalid request");
+    if (pending) cancel(pending);
+    pending = id;
+    const ctx = current();
+    const abandon = () => { if (!response.writableEnded) cancel(id); };
+    response.once("close", abandon);
+    try {
+      const result = await handler.ask(ctx, data);
+      if (!alive || ctx.epoch !== epoch || response.destroyed) throw new Error("Cancelled");
+      return result;
+    } finally {
+      response.off("close", abandon);
+      if (pending === id) pending = null;
+    }
+  }
+  return { dispatch, dispose() {
+    alive = false;
+    epoch++;
+    handler.dispose();
+    model.dispose();
+    cancelled.clear();
+  } };
+}
+
+async function main() {
+  if (process.platform !== "win32") throw new Error("Windows required");
+  const { createReadingHandler } = require("../../../code/desktop_unity/reading/transport/index.cjs");
+  const base = await realpath("E:/FuXuanLab/scratch");
+  const now = new Date();
+  const stamp = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(v => String(v).padStart(2, "0")).join("");
+  const dir = await mkdtemp(path.join(base, stamp + "-reading-preview-"));
+  const mark = JSON.stringify({ owner: "BlueLake", task: "Reading preview",
+    created: now.toISOString(), expires: new Date(+now + 86400000).toISOString() });
+  const manifest = path.join(dir, "MANIFEST.json");
+  await writeFile(manifest, mark, { flag: "wx" });
+  const session = bindSession(createReadingHandler, createReadingModel());
+  try {
+    const instance = await launch({ dir, token: randomUUID(), dispatch: session.dispatch });
+    await instance.closed;
+  } finally {
+    session.dispose();
+    if (path.dirname(dir) === base && await realpath(dir) === dir && await readFile(manifest, "utf8") === mark)
+      await rm(dir, { recursive: true, maxRetries: 3, retryDelay: 300 }).catch(() =>
+        console.warn("临时窗口配置仍被占用，已登记到期清理。"));
+  }
+}
+
+if (require.main === module) {
+  main().catch(() => {
+    console.error("无法启动隔离共读。请检查本机宿主文件和临时目录。");
+    process.exitCode = 1;
+  });
+}
+module.exports = { serve, launch, bindSession };

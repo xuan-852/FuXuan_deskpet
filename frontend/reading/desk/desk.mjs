@@ -61,7 +61,8 @@ function paint() {
   if (!pin.hidden) {
     const { origin, scale } = viewport();
     pin.style.left = (target.point.x - origin.x) / scale + "px";
-    pin.style.top = (target.point.y - origin.y) / scale + "px";
+    // Mark the baseline without covering the glyph under the gaze point.
+    pin.style.top = (target.box.y + target.box.height - origin.y) / scale + "px";
   }
   const status = targetPaused && phase === "ready" ? "paused" : phase;
   panel.update({ target: visible ? target : null, selectionRects: selectionRects(),
@@ -169,6 +170,7 @@ async function show(n, focus = false) {
 async function open(file) {
   if (!file) return;
   byId("pick").disabled = true;
+  for (const id of ["prev", "next", "minus", "plus"]) byId(id).disabled = true;
   const token = ++version;
   session.cancel();
   note("打开文档…");
@@ -189,6 +191,7 @@ async function open(file) {
     note("无法打开此文档，请选择带文字层的本地 PDF。");
   } finally {
     byId("pick").disabled = false;
+    buttons();
   }
 }
 
