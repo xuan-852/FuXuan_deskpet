@@ -32,8 +32,9 @@ const ctx = {
 
 ## 回调契约
 
-- `authorize(ctx)`：**同步**权限读取，返回 truthy 为当前允许、falsy 为拒绝；抛错或返回 Promise/异步值一律 fail-closed。`ask` 入口调用一次；模型结果/失败返回前再次调用，因此授权变更/撤权会以 `unauthorized`（入口）或 `revoked`（结果边界）拒绝。`cancel` 与 `dispose` 不依赖它，取消优先。
-- `currentEpoch()`：**同步**返回当前 Bridge `ControlEpoch`（非负安全整数）；不自增、不修改 Bridge，仅读取比较。抛错/非法值返回 `epoch-unavailable`（入口）或拒绝迟到结果。`ask` 入口及结果边界均读取。
+- `authorize(ctx)`：**同步**权限读取，返回 truthy 为当前允许、falsy 为拒绝；抛错或返回 Promise/异步值一律 fail-closed（异步 Promise 的 rejection 会被观察消费，不产生 `unhandledRejection`，且不视为授权）。`ask` 入口调用一次；模型结果/失败返回前再次调用，因此授权变更/撤权会以 `unauthorized`（入口）或 `revoked`（结果边界）拒绝。`cancel` 与 `dispose` 不依赖它，取消优先。
+- `currentEpoch()`：**同步**返回当前 Bridge `ControlEpoch`（非负安全整数）；不自增、不修改 Bridge，仅读取比较。抛错/非法值/返回 Promise（异步 rejection 会被观察）返回 `epoch-unavailable`（入口）或拒绝迟到结果。`ask` 入口及结果边界均读取。
+- **回调重入保护**：`authorize`/`currentEpoch` 回调内可能发生 `dispose()`、`cancel()`、会话/epoch 变更或重入 `ask()`。`ask` 在每次回调返回后及真正调用 `explain` 前重新核对 `disposed`、`ctx/session`、绑定会话、`ctx.epoch`/`currentEpoch` 与重复 id；回调内 `dispose()` 时最终以 `disposed` 拒绝且不会调用 `explain`。
 - `explain(ask, { signal })`：宿主已绑定本机 8B 的既有接口，返回 `Promise<Explain>`（或 Explain）。RD09 只传新建的净化 `Ask` 副本与真实 `AbortSignal`，不传 `ctx`/额外字段；取消时同步 `signal.abort()`。若模型忽略 signal 仍迟到返回，RD09 以取消结果为准并丢弃返回；若模型失败/同步抛出，生成 `explain-failed`。
 
 ### 发出的 Ask（仅白名单字段）
@@ -69,7 +70,7 @@ const ctx = {
 }
 ```
 
-`explain` 返回的额外字段被丢弃；`requestId`/`docId`/`revision` 必须与当前请求一致，`answer` 为字符串、`citations` 为合法 `{start,end,quote}` 数组（`end > start` 且 `quote.length===end-start`），否则以 `invalid-result` 拒绝，不返回部分讲解。
+`explain` 返回的额外字段被丢弃；结果边界沿用 RD06 引文合同：`requestId`/`docId`/`revision` 必须与当前请求一致，`answer` 去空白后非空，`citations` 为非空数组，每条 `{start,end,quote}` 须 `end > start`、整页 UTF-16 区间完全落在当前 `anchor [start,end)` 内、不拆开 UTF-16 代理对、`quote.trim()` 非空、`quote.length === end-start` 且逐字等于 `anchor.quote.slice(start-anchor.start, end-anchor.start)`；否则整单以 `invalid-result` 拒绝，不返回部分讲解，也不重新推理。
 
 ## 方法
 
@@ -113,9 +114,10 @@ const ctx = {
 
 ```powershell
 node --test code/desktop_unity/reading/transport/index.test.cjs
+node --unhandled-rejections=strict code/desktop_unity/reading/transport/strict-process-regression.cjs
 ```
 
-`index.test.cjs` 只使用本地合成 `Ask`/`Explain`、同步授权/epoch 回调与确定性延迟桩，不联网、不调用真实模型、不读取任何真实文档。覆盖：授权成功及白名单/信号；未授权与授权抛错；无效上下文/请求；撤权后迟到结果；授权回调异步/抛错 fail-closed；会话不匹配（跨会话 ask/cancel、ctx 中途变更）；迟到旧 epoch 与并发隔离；取消优先、真实 `signal.aborted`/abort 事件、只结算一次、迟到结果丢弃、取消后撤权仍可中止；重复/已取消/已完成 id 不可复活；模型失败/同步抛出/畸形或不匹配结果；`dispose` 同步中止全部并幂等；工厂参数校验与源码无日志/网络/文件/存储调用。
+`index.test.cjs` 只使用本地合成 `Ask`/`Explain`、同步授权/epoch 回调与确定性延迟桩，不联网、不调用真实模型、不读取任何真实文档。除原有成功/失败/取消/并发/会话/epoch/重复 id/dispose 检查外，还覆盖：`authorize`/`currentEpoch` 返回 `Promise.reject` 的严格模式独立进程回归（观察 rejection、`unhandledRejection === 0`、退出码 0，随后下一问正常完成）；`authorize` 或 `currentEpoch` 回调内重入 `dispose()` 时 `explain` 调用次数为 0 且最终 `disposed`；回调内修改 `ctx.sessionId`/`ctx.epoch` 在发送前被拦截；结果边界拒绝空 `citations`、空 `answer`、选区外引用（如选段 `[30,32)` 返回 `[0,2)`）、区间内改字、越界范围与拆分 UTF-16 代理对。`strict-process-regression.cjs` 可直接由 `node --unhandled-rejections=strict` 运行并输出合成结果 JSON。
 
 ## 已知边界与未验项
 

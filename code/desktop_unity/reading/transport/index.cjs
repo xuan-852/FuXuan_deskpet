@@ -115,6 +115,15 @@ function readContextEpoch(ctx) {
   return null;
 }
 
+function isUtf16Boundary(text, offset) {
+  if (offset <= 0 || offset >= text.length) return true;
+  const before = text.charCodeAt(offset - 1);
+  const after = text.charCodeAt(offset);
+  const splitsPair =
+    before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff;
+  return !splitsPair;
+}
+
 function cloneExplain(value, entry) {
   if (!isPlainObject(value)) return null;
   if (
@@ -124,16 +133,27 @@ function cloneExplain(value, entry) {
   ) {
     return null;
   }
-  if (typeof value.answer !== "string") return null;
-  if (!Array.isArray(value.citations)) return null;
+  if (typeof value.answer !== "string" || value.answer.trim().length === 0) return null;
+  if (!Array.isArray(value.citations) || value.citations.length === 0) return null;
+  const anchor = entry.anchor;
   const citations = [];
   for (const item of value.citations) {
     if (!isPlainObject(item)) return null;
     const { start, end, quote } = item;
-    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start) {
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start >= end) return null;
+    // Mirror RD06 citation contract: selected whole-page span bounds, exact
+    // UTF-16 slice and code-point boundaries; a citation cannot point to a
+    // different/duplicate sentence or outside the authorized selection.
+    if (start < anchor.start || end > anchor.end) return null;
+    const relativeStart = start - anchor.start;
+    const relativeEnd = end - anchor.start;
+    if (!isUtf16Boundary(anchor.quote, relativeStart) || !isUtf16Boundary(anchor.quote, relativeEnd)) {
       return null;
     }
-    if (typeof quote !== "string" || quote.length !== end - start) return null;
+    if (typeof quote !== "string" || !isNonEmptyString(quote) || quote.length !== end - start) {
+      return null;
+    }
+    if (quote !== anchor.quote.slice(relativeStart, relativeEnd)) return null;
     citations.push({ start, end, quote });
   }
   // Fresh display-only shape; extra fields on the model result are discarded.
@@ -162,12 +182,35 @@ function createReadingHandler(deps) {
   const active = new Map(); // requestId -> request entry
   const usedRequestIds = new Set(); // forever prevents cancelled/finished id revival
 
+  function observeThenable(value) {
+    if (
+      value === null ||
+      (typeof value !== "object" && typeof value !== "function")
+    ) {
+      return false;
+    }
+    let then;
+    try {
+      then = value.then;
+    } catch {
+      return false;
+    }
+    if (typeof then !== "function") return false;
+    // Async authorize/epoch replies are unsupported and fail closed. Observe
+    // any rejection so a host returning Promise.reject() cannot crash Node's
+    // strict unhandled-rejection mode.
+    try {
+      Promise.resolve(value).catch(() => {});
+    } catch {
+      // Ignore broken thenables; the caller still treats this as not allowed.
+    }
+    return true;
+  }
+
   function authorizationAllows(ctx) {
     try {
       const allowed = authorize(ctx);
-      // authorize is a synchronous host read. An async/Promise reply is not
-      // treated as approval; fail closed instead.
-      if (allowed && typeof allowed.then === "function") return false;
+      if (observeThenable(allowed)) return false;
       return Boolean(allowed);
     } catch {
       return false;
@@ -177,10 +220,32 @@ function createReadingHandler(deps) {
   function epochNow() {
     try {
       const value = currentEpoch();
+      if (observeThenable(value)) return { ok: false, value: null };
       return isEpoch(value) ? { ok: true, value } : { ok: false, value: null };
     } catch {
       return { ok: false, value: null };
     }
+  }
+
+  function contextState(ctx) {
+    if (disposed) return { error: "disposed" };
+    if (!isPlainObject(ctx)) return { error: "invalid-context" };
+    const sessionId = readSessionId(ctx);
+    const ctxEpoch = readContextEpoch(ctx);
+    if (!sessionId || ctxEpoch === null) return { error: "invalid-context" };
+    if (boundSessionId !== null && sessionId !== boundSessionId) {
+      return { error: "session-mismatch" };
+    }
+    return { sessionId, ctxEpoch };
+  }
+
+  function stateAfterCallback(ctx, expectedSessionId, expectedEpoch) {
+    if (disposed) return "disposed";
+    const next = contextState(ctx);
+    if (next.error) return next.error;
+    if (next.sessionId !== expectedSessionId) return "session-mismatch";
+    if (next.ctxEpoch !== expectedEpoch) return "stale-epoch";
+    return null;
   }
 
   function completionBlocker(entry, ctx) {
@@ -244,33 +309,57 @@ function createReadingHandler(deps) {
     if (disposed) {
       return Promise.reject(makeError("disposed", candidateId));
     }
-    if (!isPlainObject(ctx)) {
-      return Promise.reject(makeError("invalid-context", candidateId));
+    const initial = contextState(ctx);
+    if (initial.error) {
+      return Promise.reject(makeError(initial.error, candidateId));
     }
-    const sessionId = readSessionId(ctx);
-    const ctxEpoch = readContextEpoch(ctx);
-    if (!sessionId || ctxEpoch === null) {
-      return Promise.reject(makeError("invalid-context", candidateId));
+    const { sessionId, ctxEpoch } = initial;
+
+    const allowed = authorizationAllows(ctx);
+    // The authorize callback may re-enter this handler (e.g. dispose/cancel/
+    // ask). Re-check live state before doing anything else, including mapping
+    // an authorization refusal after a disposal.
+    if (disposed) {
+      return Promise.reject(makeError("disposed", candidateId));
     }
-    if (boundSessionId !== null && sessionId !== boundSessionId) {
-      return Promise.reject(makeError("session-mismatch", candidateId));
+    let stateError = stateAfterCallback(ctx, sessionId, ctxEpoch);
+    if (stateError) {
+      return Promise.reject(makeError(stateError, candidateId));
     }
-    if (!authorizationAllows(ctx)) {
+    if (!allowed) {
       return Promise.reject(makeError("unauthorized", candidateId));
     }
+
     const current = epochNow();
+    if (disposed) {
+      return Promise.reject(makeError("disposed", candidateId));
+    }
+    stateError = stateAfterCallback(ctx, sessionId, ctxEpoch);
+    if (stateError) {
+      return Promise.reject(makeError(stateError, candidateId));
+    }
     if (!current.ok) {
       return Promise.reject(makeError("epoch-unavailable", candidateId));
     }
     if (current.value !== ctxEpoch) {
       return Promise.reject(makeError("stale-epoch", candidateId));
     }
+
     const safeAsk = validateAndCloneAsk(inputAsk);
     if (!safeAsk) {
       return Promise.reject(makeError("invalid-ask", candidateId));
     }
     if (usedRequestIds.has(safeAsk.requestId) || active.has(safeAsk.requestId)) {
       return Promise.reject(makeError("duplicate-request-id", safeAsk.requestId));
+    }
+    // Final live-state gate immediately before allocating the request/sending
+    // it to explain; no host callback may interleave after this point.
+    if (disposed) {
+      return Promise.reject(makeError("disposed", candidateId));
+    }
+    stateError = stateAfterCallback(ctx, sessionId, ctxEpoch);
+    if (stateError) {
+      return Promise.reject(makeError(stateError, candidateId));
     }
 
     if (boundSessionId === null) boundSessionId = sessionId;
@@ -286,6 +375,7 @@ function createReadingHandler(deps) {
       requestId: safeAsk.requestId,
       docId: safeAsk.anchor.docId,
       revision: safeAsk.anchor.revision,
+      anchor: { ...safeAsk.anchor },
       sessionId,
       epoch: ctxEpoch,
       controller,
@@ -295,11 +385,16 @@ function createReadingHandler(deps) {
       reject: rejectAsk,
     };
     active.set(entry.requestId, entry);
+    const modelAsk = {
+      requestId: safeAsk.requestId,
+      anchor: { ...safeAsk.anchor },
+      question: safeAsk.question,
+    };
 
     let explainPromise;
     try {
       // Only the sanitized Ask and the real AbortSignal cross the model boundary.
-      explainPromise = explain(safeAsk, { signal: controller.signal });
+      explainPromise = explain(modelAsk, { signal: controller.signal });
     } catch (error) {
       handleExplainError(entry, ctx, error);
       return askPromise;

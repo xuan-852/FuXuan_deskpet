@@ -2,6 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createReadingHandler, ReadingTransportError } = require("./index.cjs");
@@ -171,8 +172,13 @@ test("unauthorized, invalid context/ask, and stale epoch reject before explain",
     cases.push([label, explainCalls]);
   }
 
-  // Unauthorized false / throw / async Promise (fail closed)
-  for (const authorize of [() => false, () => { throw new Error("auth backend down"); }, async () => true]) {
+  // Unauthorized false / throw / async Promise resolved or rejected (fail closed, observed)
+  for (const authorize of [
+    () => false,
+    () => { throw new Error("auth backend down"); },
+    async () => true,
+    () => Promise.reject(new Error("offline auth promise")),
+  ]) {
     let explainCalls = 0;
     await expectReject(
       make(async () => {
@@ -184,8 +190,13 @@ test("unauthorized, invalid context/ask, and stale epoch reject before explain",
     assert.equal(explainCalls, 0);
   }
 
-  // Epoch unreadable or already stale at entry
-  for (const currentEpoch of [() => { throw new Error("epoch down"); }, () => "7", () => 8]) {
+  // Epoch unreadable (including async rejection) or already stale at entry
+  for (const currentEpoch of [
+    () => { throw new Error("epoch down"); },
+    () => "7",
+    () => 8,
+    () => Promise.reject(new Error("offline epoch promise")),
+  ]) {
     let explainCalls = 0;
     await expectReject(
       make(async () => {
@@ -556,6 +567,197 @@ test("dispose aborts all active requests synchronously once, is idempotent, and 
   await expectReject(handler.ask(ctx, makeAsk("req-after-dispose")), "disposed");
   assert.deepEqual(handler.cancel(ctx, "req-dispose-A"), { cancelled: false, status: "disposed", requestId: "req-dispose-A" });
   assert.equal(calls, 3);
+});
+
+test("reentrant callbacks: dispose inside authorize or currentEpoch prevents explain; ctx mutation is rechecked", async () => {
+  let explainCalls = 0;
+  const makeExplainSpy = () => {
+    explainCalls += 1;
+    return Promise.resolve({ requestId: "x", docId: "synthetic-doc", revision: "1", answer: "bad", citations: [] });
+  };
+
+  // authorize -> handler.dispose() -> return true: disposed must win and explain must not run.
+  let handlerA;
+  handlerA = createReadingHandler({
+    explain: makeExplainSpy,
+    authorize() {
+      handlerA.dispose();
+      return true;
+    },
+    currentEpoch: () => 1,
+  });
+  await expectReject(
+    handlerA.ask(makeCtx({ sessionId: "sess-reentrant-a", epoch: 1 }), makeAsk("req-reentrant-a")),
+    "disposed",
+  );
+  assert.equal(explainCalls, 0);
+
+  // authorize -> dispose -> return false: disposed still wins over an authorization refusal.
+  let handlerAF;
+  handlerAF = createReadingHandler({
+    explain: makeExplainSpy,
+    authorize() {
+      handlerAF.dispose();
+      return false;
+    },
+    currentEpoch: () => 1,
+  });
+  await expectReject(
+    handlerAF.ask(makeCtx({ sessionId: "sess-reentrant-af", epoch: 1 }), makeAsk("req-reentrant-af")),
+    "disposed",
+  );
+  assert.equal(explainCalls, 0);
+
+  // currentEpoch -> handler.dispose() -> return valid epoch: disposed must win and explain must not run.
+  let handlerB;
+  handlerB = createReadingHandler({
+    explain: makeExplainSpy,
+    authorize: () => true,
+    currentEpoch() {
+      handlerB.dispose();
+      return 1;
+    },
+  });
+  await expectReject(
+    handlerB.ask(makeCtx({ sessionId: "sess-reentrant-b", epoch: 1 }), makeAsk("req-reentrant-b")),
+    "disposed",
+  );
+  assert.equal(explainCalls, 0);
+
+  // currentEpoch mutates sessionId or ctx.epoch in a callback: recheck before sending.
+  const ctxSession = makeCtx({ sessionId: "sess-reentrant-c", epoch: 1 });
+  let handlerC;
+  handlerC = createReadingHandler({
+    explain: makeExplainSpy,
+    authorize: () => true,
+    currentEpoch() {
+      ctxSession.sessionId = "sess-other";
+      return 1;
+    },
+  });
+  await expectReject(handlerC.ask(ctxSession, makeAsk("req-reentrant-c")), "session-mismatch");
+  assert.equal(explainCalls, 0);
+
+  const ctxEpoch = makeCtx({ sessionId: "sess-reentrant-d", epoch: 1 });
+  let handlerD;
+  handlerD = createReadingHandler({
+    explain: makeExplainSpy,
+    authorize: () => true,
+    currentEpoch() {
+      ctxEpoch.epoch = 2;
+      return 1;
+    },
+  });
+  await expectReject(handlerD.ask(ctxEpoch, makeAsk("req-reentrant-d")), "stale-epoch");
+  assert.equal(explainCalls, 0);
+});
+
+test("result boundary follows RD06: citations must be non-empty and inside selected span, exact UTF-16 slice", async () => {
+  const ctx = makeCtx({ sessionId: "sess-result-boundary" });
+  const quote2 = "潮位"; // length 2, anchor at [30,32) nonzero offset
+  const ask = makeAsk("req-citation-boundary", {
+    anchor: { start: 30, end: 32, quote: quote2 },
+  });
+  let mode = "outside";
+  let calls = 0;
+  const handler = createReadingHandler({
+    explain(askInput) {
+      calls += 1;
+      const base = makeExplain(askInput, "有效讲解");
+      if (mode === "outside") {
+        // RD06 counterexample: selection [30,32) but model cites [0,2) with same length.
+        return Promise.resolve({ ...base, citations: [{ start: 0, end: 2, quote: "先核" }] });
+      }
+      if (mode === "wrong-text") {
+        return Promise.resolve({ ...base, citations: [{ start: 30, end: 32, quote: "先核" }] });
+      }
+      if (mode === "empty-citations") {
+        return Promise.resolve({ ...base, citations: [] });
+      }
+      if (mode === "empty-answer") {
+        return Promise.resolve({ ...base, answer: "   " });
+      }
+      if (mode === "partial-overrun") {
+        return Promise.resolve({ ...base, citations: [{ start: 30, end: 33, quote: "潮位。" }] });
+      }
+      if (mode === "long-overrun") {
+        return Promise.resolve({ ...base, citations: [{ start: 29, end: 32, quote: "前潮位" }] });
+      }
+      if (mode === "valid") {
+        return Promise.resolve({ ...base, citations: [{ start: 30, end: 32, quote: quote2 }] });
+      }
+      if (mode === "surrogate-split") {
+        return Promise.resolve({ ...base, citations: [{ start: 30, end: 31, quote: "潮" }] });
+      }
+      return Promise.resolve(base);
+    },
+    authorize: () => true,
+    currentEpoch: () => 7,
+  });
+
+  for (const [name, expected] of [
+    ["outside", "invalid-result"],
+    ["wrong-text", "invalid-result"],
+    ["empty-citations", "invalid-result"],
+    ["empty-answer", "invalid-result"],
+    ["partial-overrun", "invalid-result"],
+    ["long-overrun", "invalid-result"],
+  ]) {
+    mode = name;
+    const before = calls;
+    await expectReject(handler.ask(ctx, makeAsk(`req-boundary-${name}`, {
+      anchor: { start: 30, end: 32, quote: quote2 },
+    })), expected);
+    assert.equal(calls, before + 1);
+  }
+  mode = "valid";
+  const good = await handler.ask(ctx, makeAsk("req-boundary-valid", {
+    anchor: { start: 30, end: 32, quote: quote2 },
+  }));
+  assert.deepEqual(good.citations, [{ start: 30, end: 32, quote: quote2 }]);
+
+  // UTF-16 surrogate pair boundary must not be split by a citation.
+  const emojiQuote = "潮位🌊读数"; // length 6; emoji occupies offsets 2..4
+  let surrogateMode = "split";
+  const surrogateHandler = createReadingHandler({
+    explain(askInput) {
+      const base = makeExplain(askInput, "emoji");
+      if (surrogateMode === "split") {
+        return Promise.resolve({ ...base, citations: [{ start: 12, end: 13, quote: "\ud83c" }] });
+      }
+      return Promise.resolve({ ...base, citations: [{ start: 12, end: 14, quote: "🌊" }] });
+    },
+    authorize: () => true,
+    currentEpoch: () => 7,
+  });
+  const emojiAsk = () => makeAsk("req-emoji", {
+    anchor: { start: 10, end: 16, quote: emojiQuote },
+  });
+  await expectReject(surrogateHandler.ask(ctx, emojiAsk()), "invalid-result");
+  surrogateMode = "valid";
+  const emojiResult = await surrogateHandler.ask(ctx, makeAsk("req-emoji-ok", {
+    anchor: { start: 10, end: 16, quote: emojiQuote },
+  }));
+  assert.deepEqual(emojiResult.citations, [{ start: 12, end: 14, quote: "🌊" }]);
+});
+
+test("independent strict Node process observes rejected authorize/currentEpoch promises without crashing", () => {
+  const child = spawnSync(
+    process.execPath,
+    ["--unhandled-rejections=strict", path.join(__dirname, "strict-process-regression.cjs")],
+    { encoding: "utf8", timeout: 15000 },
+  );
+  assert.equal(child.signal, null);
+  assert.equal(child.status, 0, `strict child exit ${child.status}\nstdout: ${child.stdout}\nstderr: ${child.stderr}`);
+  const result = JSON.parse(child.stdout.trim());
+  assert.deepEqual(result, {
+    authorizeRejected: "unauthorized",
+    epochRejected: "epoch-unavailable",
+    completionAuthRejected: "revoked",
+    completionEpochRejected: "epoch-unavailable",
+    unhandled: 0,
+    nextOk: "next-success",
+  });
 });
 
 test("factory validation and source boundary: no logging, network, file or persistence calls", () => {
