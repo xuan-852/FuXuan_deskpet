@@ -203,7 +203,7 @@
       ],
       "scope": "code/desktop_unity/reading/explain/",
       "job": "通过可注入的已有本地模型调用接口生成讲解，将选段视为不可信资料，验证引用确实能在选段内找到。只返回展示数据。",
-      "api": "index.mjs 导出 createSession({request,stop,render,clear})，返回 {ask,accept,cancel,dispose}。request(Ask) 返回 Promise<Explain>，stop(requestId)、render(Explain)、clear()。",
+      "api": "index.cjs 导出异步 explain(ask,{complete,signal})，返回 Promise<Explain>。注入 complete(prompt,{signal})，不自建端点。引用以整页 UTF-16 区间返回，必须落在原选段内并逐字匹配。",
       "criteria": "未选段、模型不可用、资料含恶意指令、引用不符和取消时均安全结束。伪造引用不得展示。替身测试与真模型结果分列。",
       "proof": "输入输出样例、引用验证和取消测试，注明是否跑过真模型。"
     },
@@ -217,7 +217,7 @@
       ],
       "scope": "frontend/reading/control/",
       "job": "维护一次讲解的前端状态。用户停讲、换书、新提问先本地停止，再通知服务端。处理乱序、重复到达和关闭。",
-      "api": "index.mjs 导出 createSession({request,stop,render,clear})，返回 {ask,accept,cancel,dispose}。前端序号与 Bridge 控制代号分离。",
+      "api": "index.mjs 导出 createSession({request,stop,render,clear})，返回 {ask,accept,cancel,dispose}。request(Ask) 返回 Promise<Explain>，stop(requestId)、render(Explain)、clear()。前端序号与 Bridge 控制代号分离。",
       "criteria": "A 后发 B，B 先到，旧 A 不得重启。停讲本地同步清空，翻页只暂停指向，撤权丢弃旧内容。",
       "proof": "可控延迟测试、事件表、失败时界面状态。"
     },
@@ -231,7 +231,7 @@
       ],
       "scope": "frontend/reading/panel/",
       "job": "设计跟随目标的轻量讲解面板，显示原文依据、讲解、停讲与继续。保留原文阅读优先级。",
-      "api": "index.cjs 导出 createReadingHandler({explain,authorize,currentEpoch})，返回 {ask(ctx,ask),cancel(ctx,requestId),dispose()}。explain 已绑定模型，authorize(ctx)、currentEpoch() 由宿主注入。共享入口由 Codex 挂接。",
+      "api": "index.mjs 导出 mountPanel(root,{onStop,onResume,onClose})，返回 {update({target,explain,state}),dispose}。不读取文件或调用模型。",
       "criteria": "亮暗色、窄窗、长句、无目标状态可用。避开原文和选区。空间不足退到侧栏。键盘可停止，模型文本按纯文本展示。",
       "proof": "两种宽度下的截图、键盘路径和避让测试。"
     },
@@ -246,7 +246,7 @@
       ],
       "scope": "code/desktop_unity/reading/transport/",
       "job": "核对已有鉴权、请求和取消入口，提供只处理显式用户请求的适配器。保持 Bridge 的控制权，不把资料写入长期记忆。",
-      "api": "index.cjs 导出 createReadingHandler({explain,authorize,currentEpoch})，返回 {ask,cancel,dispose}。把挂接点与最小补丁说明交给 Codex。",
+      "api": "index.cjs 导出 createReadingHandler({explain,authorize,currentEpoch})，返回 {ask(ctx,ask),cancel(ctx,requestId),dispose()}。explain 已绑定模型，authorize(ctx)、currentEpoch() 由宿主注入。共享入口由 Codex 挂接。",
       "criteria": "未授权拒绝。只发选段必要内容，不把文件路径或全文送出。请求取消和旧 epoch 返回均不进入展示层。",
       "proof": "协议样例、鉴权失败和迟到回应测试，不含密钥、文档正文或真实账户数据。"
     },

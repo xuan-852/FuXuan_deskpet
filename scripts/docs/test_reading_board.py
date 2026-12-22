@@ -117,6 +117,15 @@ class AcceptanceTests(unittest.TestCase):
     def test_official_ledger(self):
         ledger = board.read_ledger()
         tasks = board.snapshot(ledger)["tasks"]
+        apis = {task["id"]: task["api"] for task in tasks}
+        for key, signature in {
+            "RD06": "explain(ask,{complete,signal})",
+            "RD07": "createSession({request,stop,render,clear})",
+            "RD08": "mountPanel(root,{onStop,onResume,onClose})",
+            "RD09": "createReadingHandler({explain,authorize,currentEpoch})",
+        }.items():
+            with self.subTest(key=key):
+                self.assertIn(signature, apis[key])
         self.assertEqual(sum(t["gate"] for t in tasks), 3)
         self.assertEqual(len(tasks), 15)
         if not ledger["events"]:
