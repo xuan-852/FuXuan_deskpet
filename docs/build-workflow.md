@@ -32,6 +32,14 @@
 
 日用完整构建自动调用 `frontend/launch_app.ps1 -StageOnly`，校验四个文件并放进 Player 旁的 `Chat` 新目录。目标已经存在或宿主缺失会使构建失败。前端 HTML、样式与脚本仍由本机 Bridge 提供。动作运行时另用 `scripts/daily/InstallMotion.ps1 -Source <已验收的运行包> -Destination <输出目录>\Motion` 逐项校验部署。两项均需检查，单独的 Player 不能证明已装好日用体验。
 
+### R35 两界之间
+
+本机专用的 `20261222-FX-R35-Trial.zip` 完整解压后，双击 `Threshold.cmd` 可以只看洞天。双击 `ThresholdWatch.cmd` 则仅在这次运行时允许观察窗口的粗略位置变化。两者均以关匣开场。先等约半分钟，在主屏把一个普通小窗从开口左部移往右部，让窗心留在开口内，停下等她处理完手里的事。窗口可能被隐私过滤、全屏、系统忙碌或候选数量限制排除。不会强制她作出反应。右键点书阁两侧收阁，F8 切换，F9 隐显，Shift + 右键点两侧退出。完整书阁仍从 `CourtyardStudy.cmd` 进入。
+
+按 R33 构建隔离日用 Player，运行 `scripts/daily/InstallMotion.ps1` 校验并安装 Motion。把 `scripts/daily/` 下的 `OpenCourtyard.ps1`、`Threshold.cmd`、`ThresholdWatch.cmd`、`CourtyardStudy.cmd` 放到 `FuXuan.exe` 旁。运行仍要求本机可写的 `E:\FuXuanLab\scratch`，每次独立建账户。试用脚本清除限时采录和私有桌面开关，不向试用账户持续写入观察计划。未验证干净 Windows 分发，勿转发角色、程序和权重。
+
+隔离录像使用 `python -B scripts/daily/threshold_review.py <构建绝对路径> <全新隔离账户绝对路径> --seconds 34 --seed 7951 --scenario move`。采录根为带清单的 `E:\FuXuanLab\scratch\20261222-threshold-r35`，复录时按规则先建新的清单根并同步 `check_startup.py` 的 `THRESHOLD_ROOT`，账户必须为尚不存在的直接子目录。可选 `still-end`、`move`、`gone`、`late`、`near` 和 `static`。只在指定的隔离桌面读取自建窗，绝不回退到普通桌面。用 `room_compare.py` 并排，`threshold_review.html` 与六个同名前缀的 MP4 放在一起。详见[桌面观察复核](evidence/desktop-attention.md#r35--两界之间)。
+
 ### R34 她在看什么
 
 同一份隔离书阁 Player 的三个入口都保留用户控制。解压本机专用的 `20261222-FX-R34-Trial.zip`，双击 `CourtyardStudy.cmd` 等待动作就绪。默认打开信匣，`Exchange.cmd` 交换两件物品的摆放，`Closed.cmd` 保持匣盖关闭。可点击头胸呼唤、点击物件或案面改变摆放。F9 隐显，右键收回，F8 切换，Shift + 右键退出。沿用 R33 的独立账户、依赖和分发限制。
