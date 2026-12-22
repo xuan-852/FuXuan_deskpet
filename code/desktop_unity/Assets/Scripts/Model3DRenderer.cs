@@ -781,6 +781,10 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             footScreenX += (_stageSide == StageSide.Left ? 1f : -1f) * targetHeightPx * .16f * exposure;
         }
         float footScreenY = _pet.petY + _pet.petHeight + verticalOffset;
+#if UNITY_EDITOR || FX_DAILY
+        if (_reader != null && !_pet.isDragging)
+            _reader.Place(ref footScreenX, ref footScreenY, targetHeightPx);
+#endif
         if ((grabProbeActive && !mouseGrabActive) || m1LandingActive || _m0GazeTurn != null)
         {
             footScreenX = Screen.width * 0.5f;
@@ -849,6 +853,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         }
 
 #if !UNITY_EDITOR
+#if FX_DAILY
+        _reader?.Tick(dt);
+#endif
         if (_nativeOverlay != null && BoundaryProfile != null)
             _nativeOverlay.SetDesktopClip(StageSpace.Left, StageSpace.Right);
 #if FX_DAILY && UNITY_STANDALONE_WIN

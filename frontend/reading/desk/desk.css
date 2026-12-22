@@ -29,5 +29,12 @@ footer span+span{white-space:nowrap}
 #reader [data-rd05-highlight]{background:rgba(255,202,69,.26);box-shadow:0 0 0 1px #a0700038}
 #pin{position:fixed;width:18px;height:3px;border-radius:3px;background:#973764;transform:translate(-50%,-50%);pointer-events:none}
 [hidden]{display:none!important}
+/* In a blind trial, keep the same document viewport before and after Ask. */
+html[data-blind] :is(#aside,#pin,footer,.rd02-status,[data-rd05-ui],[data-rd05-highlight]),
+html[data-blind] body:has(#empty[hidden]) header{display:none!important}
+html[data-blind] #reader,html[data-blind] #reader .rd02-region{scrollbar-width:none}
+html[data-blind] #reader *{cursor:none!important;caret-color:transparent}
+html[data-blind] #reader *::selection{background:transparent!important;color:transparent!important}
+html[data-blind] #reader ::-webkit-scrollbar,html[data-blind] #reader::-webkit-scrollbar{display:none}
 @media(max-width:640px){header{gap:1px;padding:6px}button{padding:4px 6px}#drag{font-size:14px}#drag span,footer span+span{display:none}#reader>[data-rd05-ui]{padding:6px}}
 @media(max-width:449px){#drag{font-size:0;min-width:20px}#drag span{display:block;font-size:16px}}

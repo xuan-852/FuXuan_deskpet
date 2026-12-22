@@ -25,6 +25,8 @@ namespace FuXuanPet.Core.M2
 
         public bool Observing => _active.HasValue;
         public ControlToken CurrentControl => _control.Current;
+        internal bool AcceptReading(ObservationProposal proposal, double now, int spaceVersion)
+            => _control.TryAccept(_control.Issue(proposal), now, spaceVersion) == BodyCommandResult.Accepted;
         public bool Busy => Observing || _returning;
         public bool PinsFeet => Busy && _turnBody;
         public StagePoint? Target => _active?.Observation.Target;

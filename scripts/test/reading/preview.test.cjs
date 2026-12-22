@@ -3,7 +3,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { EventEmitter } = require("node:events");
-const { serve, bindSession } = require("./preview.cjs");
+const { serve, bindSession, stagePublisher } = require("./preview.cjs");
 const { createReadingHandler } = require("../../../code/desktop_unity/reading/transport/index.cjs");
 const { createReadingModel } = require("../../../code/desktop_unity/reading/ollama/index.cjs");
 
@@ -76,4 +76,63 @@ test("cancellation before send, connection loss, late completion and next ask", 
   await assert.rejects(pending);
   assert.ok(calls[3].signal.aborted);
   await assert.rejects(send("e"));
+});
+
+test("the stage sends only authorized geometry, preserves client origin and rejects stale targets", async t => {
+  const rows = [];
+  const stage = await stagePublisher(row => rows.push(row));
+  t.after(() => stage.close());
+  const target = { ...ask, requestId: "rd05-1-a", anchor: { ...ask.anchor, docId: "doc-a" } };
+  const rect = { x: -1420, y: 61.5, w: 142.75, h: 20 };
+  const client = { originX: -1760, originY: 15, clientW: 880, clientH: 650 };
+  const frame = (seq, extra) => stage.update({ ...client, ...rect, requestId: target.requestId,
+    stamp: Date.now(), active: true, seq, privateText: "never send", ...extra });
+  assert.equal(await frame(1), false);
+  stage.start(target);
+  assert.equal(await frame(1), true);
+  const { stamp, ...first } = rows.at(-1);
+  assert.ok(Number.isSafeInteger(stamp));
+  assert.deepEqual(first, { ...client, ...rect, requestId: target.requestId, frame: 2, active: true,
+    docId: "doc-a", revision: "1", page: 2 });
+  assert.equal(await frame(3, { active: false }), false);
+  assert.equal(await frame(2), false);
+  assert.equal(rows.at(-1).active, false);
+  assert.equal(rows.at(-1).originX, -1760);
+  for (const [i, bad] of [{ w: 0 }, { y: NaN }, { stamp: Date.now() - 1200 },
+    { x: 4000 }, { originX: Infinity }].entries()) {
+    assert.equal(await frame(i + 4, bad), false);
+    assert.equal(rows.at(-1).active, false);
+  }
+  assert.equal(await frame(9), true);
+  await stage.stop(target.requestId);
+  assert.equal(await frame(10), false);
+  assert.equal(rows.at(-1).active, false);
+  assert.equal(rows.at(-1).x, 0);
+  stage.start({ ...target, requestId: "rd05-2-b" });
+  assert.equal(await frame(11), false);
+  assert.equal(await frame(12, { requestId: "rd05-2-b" }), true);
+  await stage.close();
+  assert.equal(rows.at(-1).active, false);
+  assert.ok(rows.every((row, i) => row.frame === i + 1));
+});
+
+test("the optional blind preview gates publishing and releases a failed request", async t => {
+  const token = randomUUID(), rows = [];
+  const stage = await stagePublisher(row => rows.push(row));
+  const server = await serve({ token, stage, blind: true,
+    dispatch: async () => { throw new Error("test failure"); } });
+  t.after(async () => { server.close(); server.closeAllConnections(); await stage.close(); });
+  const origin = "http://127.0.0.1:" + server.address().port;
+  assert.match(await (await fetch(origin + "/app/")).text(), /<html data-stage data-blind /);
+  const requestId = "rd05-1-c";
+  const post = (action, data, key = token) => fetch(origin + "/v1/control", {
+    method: "POST", headers: { Origin: origin, "Content-Type": "application/json", "x-bridge-token": key },
+    body: JSON.stringify({ action, data })
+  });
+  const rect = { requestId, x: 20, y: 35, w: 160, h: 30, originX: 10, originY: 20,
+    clientW: 900, clientH: 680, active: true, seq: 1, stamp: Date.now() };
+  assert.equal((await post("stage", rect, "")).status, 403);
+  assert.equal((await post("ask", { ...ask, requestId, anchor: { ...ask.anchor, docId: "doc-c" } })).status, 422);
+  assert.equal((await (await post("stage", rect)).json()).value, false);
+  assert.equal(rows.at(-1).active, false);
 });

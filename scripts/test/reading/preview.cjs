@@ -2,7 +2,7 @@
 
 // Isolated development host only. Never attach this server to the user's Bridge.
 const http = require("node:http");
-const { readFile, mkdir, writeFile, mkdtemp, realpath, rm } = require("node:fs/promises");
+const { readFile, mkdir, writeFile, mkdtemp, realpath, rename, rm } = require("node:fs/promises");
 const { spawn } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
 const path = require("node:path");
@@ -22,7 +22,84 @@ function asset(route) {
   return null;
 }
 
-async function serve({ token, dispatch }) {
+// The isolated Player consumes only geometry for the latest explicit Ask.
+// Keep the document, text, question and model output out of the stage file.
+async function createStage(dir) {
+  if (!path.isAbsolute(dir)) throw new Error("Expected an absolute stage directory");
+  const root = await realpath("E:/FuXuanLab/scratch");
+  const resolved = await realpath(dir);
+  const relative = path.relative(root, resolved);
+  if (!relative || relative.startsWith("..") || path.isAbsolute(relative))
+    throw new Error("The reading stage must be isolated in scratch");
+  const file = path.join(resolved, "reading.json");
+  return stagePublisher(async row => {
+    const temp = file + "." + randomUUID() + ".tmp";
+    await writeFile(temp, JSON.stringify(row), { flag: "wx" });
+    try {
+      await rename(temp, file);
+    } catch (error) {
+      await rm(temp, { force: true });
+      throw error;
+    }
+  }, Date.now());
+}
+
+// Start a new process above the previous window's frame counter, even if
+// the Player is still alive. A sequence number is never used to infer time.
+async function stagePublisher(writeRow, initialFrame = 0) {
+  let current = null, timer, frame = initialFrame, last = 0, queue = Promise.resolve();
+  let client = { originX: 0, originY: 0, clientW: 0, clientH: 0 };
+  function publish(box = null) {
+    clearTimeout(timer);
+    const row = {
+      active: Boolean(box), requestId: current?.requestId || "", docId: current?.docId || "",
+      revision: current?.revision || "", page: current?.page || 0, frame: ++frame,
+      stamp: Date.now(), x: box?.x ?? 0, y: box?.y ?? 0, w: box?.w ?? 0, h: box?.h ?? 0,
+      ...client
+    };
+    if (box) timer = setTimeout(() => publish(), 850);
+    const write = queue.then(() => writeRow(row));
+    queue = write.catch(() => {});
+    return write;
+  }
+  await publish();
+  return {
+    start(ask) {
+      const { requestId, anchor } = ask || {};
+      if (current) publish();
+      last = 0;
+      current = typeof requestId === "string" && /^rd05-\d+-[\w-]{1,80}$/.test(requestId) &&
+        typeof anchor?.docId === "string" && /^doc-[\w-]{1,80}$/.test(anchor.docId) &&
+        typeof anchor.revision === "string" && /^[1-9]\d{0,9}$/.test(anchor.revision) &&
+        Number.isSafeInteger(anchor.page) && anchor.page > 0
+        ? { requestId, docId: anchor.docId, revision: anchor.revision, page: anchor.page } : null;
+    },
+    update(data) {
+      if (data?.requestId !== (current?.requestId ?? "") ||
+          !Number.isSafeInteger(data.seq) || data.seq <= last) return false;
+      last = data.seq;
+      const { originX, originY, clientW, clientH } = data;
+      const measured = [originX, originY, clientW, clientH].every(Number.isFinite) &&
+        clientW > 0 && clientH > 0;
+      if (measured) client = { originX, originY, clientW, clientH };
+      const valid = current && measured && data.active === true && Number.isSafeInteger(data.stamp) &&
+        Math.abs(Date.now() - data.stamp) < 750 &&
+        [data.x, data.y, data.w, data.h].every(Number.isFinite) && data.w > 0 && data.h > 0 &&
+        data.x >= originX - 1 && data.y >= originY - 1 &&
+        data.x + data.w <= originX + clientW + 1 && data.y + data.h <= originY + clientH + 1;
+      return publish(valid ? data : null).then(() => Boolean(valid));
+    },
+    stop(id) {
+      if (!current || id !== current.requestId) return queue;
+      const write = publish();
+      current = null;
+      return write;
+    },
+    close() { return this.stop(current?.requestId); }
+  };
+}
+
+async function serve({ token, dispatch, stage, blind = false }) {
   if (!token || typeof dispatch !== "function") throw new Error("Missing isolated session");
   const server = http.createServer(async (req, res) => {
     const origin = "http://127.0.0.1:" + server.address().port;
@@ -51,11 +128,19 @@ async function serve({ token, dispatch }) {
         }
         body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       } catch { return fail(400, "BAD_DATA"); }
-      if (!["warm","ask","cancel"].includes(body?.action)) return fail(400, "UNKNOWN_ACTION");
+      const { action, data } = body || {};
+      if (!["warm","ask","cancel"].includes(action) && !(stage && action === "stage"))
+        return fail(400, "UNKNOWN_ACTION");
       try {
-        const value = await dispatch(body.action, body.data, res);
+        if (stage && action === "ask") {
+          stage.start(data);
+          res.once("close", () => { if (!res.writableEnded) stage.stop(data?.requestId); });
+        }
+        if (action === "cancel") stage?.stop(data);
+        const value = action === "stage" ? await stage.update(data) : await dispatch(action, data, res);
         if (!res.destroyed) send(200, { success: true, value });
       } catch (e) {
+        if (action === "ask") stage?.stop(data?.requestId);
         const tooLong = [e, e?.cause, e?.cause?.cause].some(c => c?.code === "SELECTION_TOO_LONG");
         if (!res.destroyed) fail(422, tooLong ? "SELECTION_TOO_LONG" : "UNAVAILABLE");
       }
@@ -64,7 +149,10 @@ async function serve({ token, dispatch }) {
     const file = req.method === "GET" && asset(route);
     if (!file) return fail(404, "NOT_FOUND");
     try {
-      const bytes = await readFile(path.join(app, file));
+      let bytes = await readFile(path.join(app, file));
+      if (file === "desk/index.html" && (stage || blind))
+        bytes = bytes.toString("utf8").replace("<html ", "<html " +
+          (stage ? "data-stage " : "") + (blind ? "data-blind " : ""));
       res.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream" });
       res.end(bytes);
     } catch { fail(404, "MISSING_ASSET"); }
@@ -85,7 +173,8 @@ async function launch({ dir, token, dispatch, width = 976, height = 730 }) {
     if (!(await readFile(target)).equals(bytes)) throw new Error("Invalid WebView2 stage");
   }
   const host = path.join(layout, "FuXuan.WebView.exe");
-  const server = await serve({ token, dispatch });
+  const stage = process.env.FX_READING_STAGE_DIR ? await createStage(process.env.FX_READING_STAGE_DIR) : null;
+  const server = await serve({ token, dispatch, stage, blind: process.env.FX_READING_BLIND === "1" });
   const { port } = server.address();
   try {
     // Pre-create the isolated profile in the launcher's writable scratch.
@@ -104,9 +193,10 @@ async function launch({ dir, token, dispatch, width = 976, height = 730 }) {
   const closed = new Promise((resolve, reject) => {
     child.once("error", reject);
     child.once("close", resolve);
-  }).finally(() => {
+  }).finally(async () => {
     server.close();
     server.closeAllConnections();
+    await stage?.close();
   });
   return { child, server, closed };
 }
@@ -193,4 +283,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = { serve, launch, bindSession };
+module.exports = { serve, launch, bindSession, createStage, stagePublisher };

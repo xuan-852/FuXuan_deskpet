@@ -39,6 +39,7 @@ public partial class Model3DRenderer
             int seed = LifeReview.Seed(new System.Random().Next(1, int.MaxValue));
             _m17Drive = new M14Initiative(seed, BuildRtosDriveBias());
             InitializeM18(root, seed);
+            AttachReadingStage();
             _m17Sense = new M15DesktopSense { ActivityOutsideStage = true };
             _m17DirectorIdle = _motionDirector.enableAutonomousIdle;
             _m17 = new M17Backend(_bodyPoseCommit, _frontFacingYaw, _brain.Source.Current.Bones, root)
@@ -173,7 +174,18 @@ public partial class Model3DRenderer
             _m17Call |= called;
             float ppm=FuXuan3DDefaults.BasePixelHeight*modelScale/_modelHeightMeters;
             double now=Time.realtimeSinceStartupAsDouble;
-            if (now >= _m17NextSense)
+            if (_reader != null)
+            {
+                // Keep the same observation cadence as M18 and cancel immediately.
+                if (called || !_reader.Engaged) _m17.SetGoal(default);
+                else if (now >= _m17NextSense)
+                {
+                    _m17.SetGoal(_reader.Goal());
+                    _m17NextSense = now + .25;
+                }
+                _m17Facing = -_reader.Facing;
+            }
+            else if (now >= _m17NextSense)
             {
                 _m17NextSense = now + .25;
                 ThinkM18(now, ppm);
