@@ -134,13 +134,14 @@ textarea{width:100%;margin:12px 0;font-size:13px}
   <div class="row"><strong>任务清单</strong><input id="find" type="search" aria-label="搜索任务" placeholder="编号、任务或负责人"></div>
   <div class="tools" id="filters"></div>
   <div id="queue"></div>
-  <div class="sheetFoot">你分配任务，执行者交回证据，Codex 复核并联调。<br>带 * 的记录仅存于本机浏览器，正式验收以台账为准。</div>
+  <div class="sheetFoot">Codex 通过本机 Mail 分工并复核。回执以最近登记为准。<br>带 * 的记录仅存于本机浏览器，正式验收以台账为准。</div>
  </aside>
  <article class="sheet" id="detail" aria-labelledby="heading">
   <div class="tags" id="tags"></div>
   <div class="row" id="titlebar"><h2 id="heading" tabindex="-1"></h2><button class="main" id="brief">复制任务书</button></div>
   <p id="intro"></p>
   <div class="note"><h3>通过条件</h3><p id="criteria"></p></div>
+  <div class="note" id="handoff" hidden></div>
   <dl class="spec" id="spec"></dl>
   <div id="records"></div>
   <form class="draft" id="draft">
@@ -171,7 +172,7 @@ const data=JSON.parse($('payload').textContent);
 const tasks=data.tasks, jobs=tasks.filter(t=>!t.gate), gates=tasks.filter(t=>t.gate);
 const byId=id=>tasks.find(t=>t.id===id);
 const labels={ready:'可派发',assigned:'已派发',submitted:'待复核',returned:'需返工',accepted:'已验收',blocked:'等前置'};
-const filters={all:'全部',ready:'可派发',active:'进行中',returned:'需返工',review:'待复核',gates:'联调',accepted:'已验收'};
+const filters={all:'全部',ready:'可派发',active:'已派发',returned:'需返工',review:'待复核',gates:'联调',accepted:'已验收'};
 const elem=(tag,txt,cls)=>{
   const e=document.createElement(tag);
   if(txt!=null)e.textContent=txt;
@@ -203,9 +204,14 @@ function local(t){
 const owner=t=>local(t)?.owner||t.owner;
 const state=t=>local(t)?(local(t).receipt?'submitted':'assigned'):t.status;
 const ready=t=>!t.gate&&state(t)==='ready';
+function mailFor(t){
+  const last=t.history.at(-1);
+  return state(t)==='assigned'&&last?.mailId?last:null;
+}
 function status(t){
   const s=state(t);
-  const text=t.gate&&s==='ready'?'待联调':t.gate&&s==='assigned'?'联调中':labels[s];
+  const mail=mailFor(t);
+  const text=mail?(mail.ackAt?'已接单':'待回执'):t.gate&&s==='ready'?'待联调':t.gate&&s==='assigned'?'联调中':labels[s];
   return elem('span',text+(local(t)?' *':''),'badge '+(t.gate&&s==='ready'?'gate':s));
 }
 function link(t,text,cls){
@@ -223,7 +229,7 @@ function topLine(){
   $('stats').replaceChildren();
   for(const [name,count,total] of [
     ['可派发',jobs.filter(ready).length],
-    ['需返工',jobs.filter(t=>state(t)==='returned').length],
+    ['已派发',jobs.filter(t=>state(t)==='assigned').length],
     ['待复核',jobs.filter(t=>state(t)==='submitted').length],
     ['任务已验收',jobs.filter(t=>t.status==='accepted').length,jobs.length],
     ['联调通过',gates.filter(t=>t.status==='accepted').length,gates.length]
@@ -248,7 +254,7 @@ function topLine(){
 function matches(t){
   const s=state(t);
   const q=$('find').value.trim().toLowerCase();
-  if(![t.id,t.title,t.role,t.scope,owner(t),labels[s]].join(' ').toLowerCase().includes(q))return false;
+  if(q&&![t.id,t.title,t.role,t.scope,owner(t),labels[s],mailFor(t)?.mailId,status(t).textContent].join(' ').toLowerCase().includes(q))return false;
   if(filter==='all')return true;
   if(filter==='gates')return t.gate;
   if(filter==='ready')return ready(t);
@@ -283,7 +289,7 @@ function details(t){
   back.id='up';back.href='#list';back.onclick=e=>{e.preventDefault();$('list').scrollIntoView();};
   $('heading').textContent=t.title;
   $('brief').hidden=t.gate||!['ready','assigned','returned'].includes(state(t));
-  $('brief').textContent=t.status==='returned'?'复制返工单':'复制任务书';
+  $('brief').textContent=t.history.some(e=>e.status==='returned')?'复制返工单':'复制任务书';
   $('intro').textContent=t.job;
   $('criteria').textContent=t.criteria;
   $('spec').replaceChildren();
@@ -300,13 +306,21 @@ function details(t){
   }
   const records=$('records');
   records.replaceChildren();
+  const mail=mailFor(t);
+  const handoff=$('handoff');
+  handoff.replaceChildren();
+  handoff.hidden=!mail;
+  if(mail){
+    handoff.append(elem('b','Mail #'+mail.mailId+'　'+mail.owner+'　·　'+(mail.ackAt?'已接单 · 回信 #'+mail.replyId:'已发送，待回执')),
+      elem('p',mail.note),elem('small',mail.thread+'　·　发信 '+mail.at+(mail.ackAt?'　回信 '+mail.ackAt:'')));
+  }
   if(t.missing.length)records.append(elem('p','等待 '+t.missing.join('、')+' 验收通过后解锁。','warn'));
   if(t.status==='returned')records.append(elem('div',t.history.at(-1).note,'note warn'));
   if(t.history.length)records.append(elem('b','正式进度'));
   for(const e of t.history){
     const note=t.status==='returned'&&e===t.history.at(-1)?'详见上方复现步骤':e.note;
     const p=elem('p',e.at+' · '+e.owner+' · '+labels[e.status]+'　'+note);
-    for(const [k,label] of Object.entries({ref:'版本',evidence:'证据',recording:'实机',trial:'试用包',fallback:'回退',reviewer:'复核'})){
+    for(const [k,label] of Object.entries({mailId:'发信',replyId:'接单回信',ref:'版本',evidence:'证据',recording:'实机',trial:'试用包',fallback:'回退',reviewer:'复核'})){
       if(e[k])p.append(elem('br'),elem('small',label+'　'+e[k]));
     }
     records.append(p);
@@ -388,7 +402,7 @@ for(const [id,label] of Object.entries(filters)){
   $('filters').append(b);
 }
 $('find').oninput=list;
-function route(){openTask(byId(location.hash.slice(1))||jobs.find(t=>state(t)==='returned')||jobs.find(ready)||tasks[0]);}
+function route(){openTask(byId(location.hash.slice(1))||jobs.find(t=>state(t)==='returned')||jobs.find(mailFor)||jobs.find(ready)||tasks[0]);}
 window.addEventListener('hashchange',route);
 window.addEventListener('storage',()=>{topLine();list();if(!$('draft').contains(document.activeElement))details(current);});
 route();
