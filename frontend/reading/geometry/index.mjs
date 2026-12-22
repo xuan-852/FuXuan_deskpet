@@ -10,17 +10,25 @@
  *   Viewport = { clip: Rect, origin: Point, scale }    // scale 为物理像素 / CSS 像素，只乘一次
  *
  * 约定扩展（可选，不影响基础契约）：
+ *   - `rects` 兼容原生 `Array`、类数组 `DOMRectList`（如 `range.getClientRects()`）及可迭代集合，并导出 `toRectArray(rects)`。
  *   - rect 上可带 `visible: false` 或 `occluded: true`，表示该行被覆盖层挡住，直接跳过。
  *   - viewport 上可带 `occluders: Rect[]`，表示覆盖在阅读视口上的遮挡矩形（CSS 客户区坐标）。
- *     被遮挡的部分会从候选行中扣除；同一行被切成多块时取面积最大的一块作为 box。
+ *     被遮挡的部分会从候选行中扣除；同一行被切成多块时仅在可读片段中取面积最大的一块。
  *
  * 选择规则：
  *   1. 跳过非有限、零/负面积、被标记遮挡的 rect。
  *   2. 逐个与 viewport.clip 相交，保留正面积交集（完全在视口外即丢弃）。
- *   3. 扣除 occluders 后，取第一个仍有可见片段的 rect（数组顺序即阅读顺序）。
- *   4. box = 该可见片段的 CSS 包围盒，point = box 中心。
- *   5. 没有任何可见片段时：{ box: null, point: null, visible: false }。
+ *   3. 扣除 occluders 后，过滤掉仅剩不可读残边（高 < 4 CSS px、残留行高 < 50%、被裁后宽 < 8 CSS px 等）的碎片。
+ *   4. 取按阅读顺序第一个仍有可读片段的 rect。
+ *   5. box = 该可见片段的 CSS 包围盒，point = box 中心（CSS 中心先算再统一乘一次 scale）。
+ *   6. 所有候选行都不可见或只剩不可读残边时释放：{ box: null, point: null, visible: false }。
  */
+
+const MIN_READABLE_CSS_PX = 4;
+const MIN_CLIPPED_WIDTH_PX = 8;
+const MIN_UNCLIPPED_SMALL_WIDTH_PX = 16;
+const MIN_READABLE_HEIGHT_RATIO = 0.5;
+const MIN_READABLE_WIDTH_RATIO = 0.2;
 
 function isFiniteNumber(value) {
   return typeof value === 'number' && Number.isFinite(value);
@@ -28,10 +36,55 @@ function isFiniteNumber(value) {
 
 function normalizeRect(rect) {
   if (!rect || typeof rect !== 'object') return null;
-  const { x, y, width, height } = rect;
+  let { x, y, width, height } = rect;
+  if (!isFiniteNumber(x) && isFiniteNumber(rect.left)) x = rect.left;
+  if (!isFiniteNumber(y) && isFiniteNumber(rect.top)) y = rect.top;
+  if (!isFiniteNumber(width) && isFiniteNumber(rect.left) && isFiniteNumber(rect.right)) {
+    width = rect.right - rect.left;
+  }
+  if (!isFiniteNumber(height) && isFiniteNumber(rect.top) && isFiniteNumber(rect.bottom)) {
+    height = rect.bottom - rect.top;
+  }
   if (![x, y, width, height].every(isFiniteNumber)) return null;
   if (width <= 0 || height <= 0) return null;
   return { x, y, width, height };
+}
+
+export function toRectArray(rects) {
+  if (Array.isArray(rects)) return rects;
+  if (!rects || typeof rects !== 'object') return null;
+
+  if (typeof rects.length === 'number' && Number.isInteger(rects.length) && rects.length >= 0) {
+    const list = new Array(rects.length);
+    const hasItem = typeof rects.item === 'function';
+    for (let i = 0; i < rects.length; i += 1) {
+      list[i] = hasItem ? rects.item(i) : rects[i];
+    }
+    return list;
+  }
+
+  if (typeof rects[Symbol.iterator] === 'function') {
+    return Array.from(rects);
+  }
+  return null;
+}
+
+function isReadableFragment(piece, source) {
+  if (piece.width < MIN_READABLE_CSS_PX || piece.height < MIN_READABLE_CSS_PX) {
+    return false;
+  }
+  if (piece.height / source.height < MIN_READABLE_HEIGHT_RATIO) {
+    return false;
+  }
+  if (piece.width < source.width) {
+    if (piece.width < MIN_CLIPPED_WIDTH_PX) {
+      return false;
+    }
+    if (piece.width < MIN_UNCLIPPED_SMALL_WIDTH_PX && piece.width / source.width < MIN_READABLE_WIDTH_RATIO) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function intersect(a, b) {
@@ -127,7 +180,8 @@ export function project(rects, viewport) {
     // 非有限或退化的视口：没有任何东西可见
     return { box: null, point: null, visible: false };
   }
-  if (!Array.isArray(rects)) {
+  const rectList = toRectArray(rects);
+  if (!rectList) {
     return { box: null, point: null, visible: false };
   }
 
@@ -135,7 +189,7 @@ export function project(rects, viewport) {
     ? viewport.occluders.map(normalizeRect).filter(Boolean)
     : [];
 
-  for (const raw of rects) {
+  for (const raw of rectList) {
     if (!raw || typeof raw !== 'object') continue;
     if (raw.visible === false || raw.occluded === true) continue;
 
@@ -154,13 +208,15 @@ export function project(rects, viewport) {
       pieces = next;
       if (pieces.length === 0) break;
     }
-    if (pieces.length === 0) continue;
 
-    // 同一行可能被切成多块：取面积最大的一块作为可见目标。
+    const readable = pieces.filter((piece) => isReadableFragment(piece, rect));
+    if (readable.length === 0) continue;
+
+    // 同一行可能被切成多块：仅在可读片段中取面积最大的一块作为可见目标。
     // 面积相同则保留先出现的一块（左上优先），保证确定性。
-    let best = pieces[0];
-    for (let i = 1; i < pieces.length; i += 1) {
-      if (area(pieces[i]) > area(best)) best = pieces[i];
+    let best = readable[0];
+    for (let i = 1; i < readable.length; i += 1) {
+      if (area(readable[i]) > area(best)) best = readable[i];
     }
 
     return toPhysical(best, viewport);

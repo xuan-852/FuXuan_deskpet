@@ -2,7 +2,7 @@
 // 纯计算，不读写文件、不联网、无临时产物。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { project } from './index.mjs';
+import { project, toRectArray } from './index.mjs';
 
 const EPS = 1e-9; // 远小于 1 物理像素
 
@@ -306,4 +306,153 @@ test('偏差结果：真值表所有可见用例最大误差 < 1 物理像素', 
   }
   console.log(`max abs deviation = ${maxError} physical px`);
   assert.ok(maxError < 1);
+});
+
+test('返工回归：首行仅剩 0.297 CSS px 残片而次行完整时，三档缩放与负原点均跳过残片指向次行', () => {
+  // 对照 reading-01-review.html：首行在视口顶端仅余 0.297 CSS px（中心 y=0.1485），次行从 y=9.516 完整可读。
+  const rects = [
+    { x: 48, y: -17.703, width: 280, height: 18 },
+    { x: 48, y: 9.516, width: 280, height: 18 },
+    { x: 48, y: 36.735, width: 190, height: 18 },
+  ];
+  const clip = { x: 0, y: 0, width: 640, height: 630 };
+  const origin = { x: -1920, y: -360 };
+
+  for (const scale of [1, 1.25, 1.5]) {
+    const res = project(rects, { clip, origin, scale });
+    assert.equal(res.visible, true);
+    assert.ok(Math.abs(res.box.x - (-1920 + 48 * scale)) <= EPS);
+    assert.ok(Math.abs(res.box.y - (-360 + 9.516 * scale)) <= EPS);
+    assert.ok(Math.abs(res.box.width - 280 * scale) <= EPS);
+    assert.ok(Math.abs(res.box.height - 18 * scale) <= EPS);
+    assert.ok(Math.abs(res.point.y - (-360 + (9.516 + 9) * scale)) <= EPS);
+  }
+});
+
+test('返工回归：全部候选行都只剩不可读残边（顶/底/横向残片）时释放指向', () => {
+  const origin = { x: -1920, y: -360 };
+  const clip = { x: 0, y: 0, width: 640, height: 630 };
+
+  // 首行顶部只剩 0.297 CSS px，末行底部只剩 3.2 CSS px（均 < 50% 且 < 4px 不可读）
+  for (const scale of [1, 1.25, 1.5]) {
+    const res = project(
+      [
+        { x: 48, y: -17.703, width: 280, height: 18 },
+        { x: 48, y: 626.8, width: 280, height: 18 },
+      ],
+      { clip, origin, scale },
+    );
+    assert.deepEqual(res, { box: null, point: null, visible: false });
+  }
+
+  // 半高以下残边（7px / 20px = 35% < 50%）同样视为残边不指向
+  const partialSliver = project(
+    [{ x: 48, y: -13, width: 200, height: 20 }],
+    { clip, origin, scale: 1.25 },
+  );
+  assert.deepEqual(partialSliver, { box: null, point: null, visible: false });
+});
+
+test('返工回归：遮挡留下残边或切出碎片时优先可读片段，全遮成残边则释放', () => {
+  const clip = { x: 0, y: 0, width: 800, height: 600 };
+  const origin = { x: -1920, y: -360 };
+
+  // 场景 A：第一行被遮挡物只留 3 CSS px 窄边（48..51），跳过并指向第二行
+  const resA = project(
+    [
+      { x: 48, y: 100, width: 200, height: 20 },
+      { x: 48, y: 128, width: 200, height: 20 },
+    ],
+    {
+      clip,
+      origin,
+      scale: 1.25,
+      occluders: [{ x: 51, y: 95, width: 300, height: 30 }],
+    },
+  );
+  assert.equal(resA.visible, true);
+  assert.ok(Math.abs(resA.box.y - (-360 + 128 * 1.25)) <= EPS);
+
+  // 场景 B：同一行被横向遮挡条切成面积更大但不可读的 200x3 上条（面积 600）与可读的 200x10 下条（不，200x10 vs 200x3：构造垂直遮挡：上残条 200x3 面积600，下侧块 30x12 面积360可读）
+  const resB = project(
+    [{ x: 100, y: 100, width: 200, height: 20 }],
+    {
+      clip,
+      origin: { x: 0, y: 0 },
+      scale: 1.5,
+      occluders: [
+        { x: 100, y: 103, width: 170, height: 17 },
+      ],
+    },
+  );
+  assert.equal(resB.visible, true);
+  // 上条 200x3 面积=600 不可读（height=3 < 4），应选面积更小但可读的右侧 30x17 块（面积=510）
+  assert.ok(Math.abs(resB.box.x - 270 * 1.5) <= EPS);
+  assert.ok(Math.abs(resB.box.y - 103 * 1.5) <= EPS);
+  assert.ok(Math.abs(resB.box.width - 30 * 1.5) <= EPS);
+  assert.ok(Math.abs(resB.box.height - 17 * 1.5) <= EPS);
+
+  // 场景 C：所有行被遮挡后都只剩不可读细条 → 释放指向
+  const resC = project(
+    [{ x: 48, y: 100, width: 200, height: 20 }],
+    {
+      clip,
+      origin,
+      scale: 1.5,
+      occluders: [{ x: 48, y: 100, width: 196, height: 20 }],
+    },
+  );
+  assert.deepEqual(resC, { box: null, point: null, visible: false });
+});
+
+test('兼容原生 DOMRectList 与数组转换（含负原点与三档缩放）', () => {
+  // 模拟浏览器 range.getClientRects() 返回的非 Array 类数组 DOMRectList + 带 getter 的只读 DOMRect
+  function makeDomRect(x, y, width, height) {
+    return {
+      get x() { return x; },
+      get y() { return y; },
+      get width() { return width; },
+      get height() { return height; },
+      get left() { return x; },
+      get top() { return y; },
+      get right() { return x + width; },
+      get bottom() { return y + height; },
+    };
+  }
+  const domRectList = {
+    0: makeDomRect(48, -17.703, 280, 18),
+    1: makeDomRect(48, 9.516, 280, 18),
+    length: 2,
+    item(i) { return this[i] ?? null; },
+    [Symbol.iterator]() {
+      let idx = 0;
+      return {
+        next: () => (idx < this.length ? { value: this[idx++], done: false } : { done: true }),
+      };
+    },
+  };
+  assert.equal(Array.isArray(domRectList), false);
+  assert.equal(toRectArray(domRectList).length, 2);
+
+  const res = project(domRectList, {
+    clip: { x: 0, y: 0, width: 640, height: 630 },
+    origin: { x: -1920, y: -360 },
+    scale: 1.5,
+  });
+  assert.equal(res.visible, true);
+  assert.ok(Math.abs(res.box.x - (-1920 + 48 * 1.5)) <= EPS);
+  assert.ok(Math.abs(res.box.y - (-360 + 9.516 * 1.5)) <= EPS);
+  assert.ok(Math.abs(res.point.y - (-360 + (9.516 + 9) * 1.5)) <= EPS);
+
+  // 非矩形列表输入（如 null/字符串）依然安全释放
+  assert.deepEqual(project(null, { clip: { x: 0, y: 0, width: 100, height: 100 }, origin: { x: 0, y: 0 }, scale: 1 }), {
+    box: null,
+    point: null,
+    visible: false,
+  });
+  assert.deepEqual(project('not-rects', { clip: { x: 0, y: 0, width: 100, height: 100 }, origin: { x: 0, y: 0 }, scale: 1 }), {
+    box: null,
+    point: null,
+    visible: false,
+  });
 });

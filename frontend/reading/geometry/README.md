@@ -5,11 +5,12 @@
 ## 接口
 
 ```js
-import { project } from './index.mjs';
+import { project, toRectArray } from './index.mjs';
 const { box, point, visible } = project(rects, viewport);
 ```
 
-- `Rect = { x, y, width, height }`，`Point = { x, y }`。
+- `rects` 支持 `Array<Rect>`、原生 `DOMRectList`（如 `range.getClientRects()` 返回值）与常见可迭代/类数组集合；也提供 `toRectArray(rects)` 供需要显式转数组的调用方。
+- `Rect = { x, y, width, height }`（同时兼容仅提供 `left/top/right/bottom` 的只读矩形对象），`Point = { x, y }`。
 - `Viewport = { clip: Rect, origin: Point, scale }`；`clip`、`rects` 为 CSS 客户区坐标；`origin` 为客户区左上角在屏幕上的物理坐标，可为负；`scale` 为物理像素 / CSS 像素。
 - 物理坐标 = `origin + CSS 坐标 × scale`，**缩放只乘一次**；中间过程不做取整，保留原始浮点精度到最后一步。
 - 返回 `{ box, point, visible }`。`box`、`point` 为物理屏幕坐标；页面完全不可见时 `{ box: null, point: null, visible: false }`。
@@ -19,9 +20,11 @@ const { box, point, visible } = project(rects, viewport);
 
 1. 跳过非有限、零/负面积、标记 `visible: false` 或 `occluded: true` 的 rect。
 2. 每个 rect 与 `viewport.clip` 求交，保留正面积交集（完全在视口外即丢弃）。
-3. 可选扩展 `viewport.occluders: Rect[]`：遮挡物与候选行重叠时扣除重叠部分；同一行被切成多块时取面积最大的一块（并列取先出现的一块）。
-4. 取第一个仍有可见片段的 rect（数组顺序即阅读顺序，用于跨行选区）。
-5. `box` 为该可见片段包围盒，`point` 为 `box` 中心（CSS 中心先算，再统一换算到物理坐标）。
+3. 可选扩展 `viewport.occluders: Rect[]`：遮挡物与候选行重叠时扣除重叠部分。
+4. 过滤仅剩不可读残边的碎片：高度 `< 4 CSS px`、残留行高 `< 原行高 50%`、或被裁剪/遮挡后宽度 `< 8 CSS px`（极窄局部片段 `< 16 CSS px` 且 `< 原宽 20%`）均判为不可读残边。
+5. 取按阅读顺序第一个仍有可读片段的 rect（同一行有多个可读片段时取面积最大者，并列取先出现者）。
+6. 若所有候选行均不可见或仅剩不可读残边，返回 `{ box: null, point: null, visible: false }` 释放指向。
+7. `box` 为该可读片段包围盒，`point` 为 `box` 中心（CSS 中心先算，再统一换算到物理坐标）。
 
 不做的事：不追踪 `requestId`/`frame`，不判断过期响应，不读 DOM，不写缓存，不乘 `devicePixelRatio`（DPI 只通过宿主注入的 `scale` 进入一次）。
 
