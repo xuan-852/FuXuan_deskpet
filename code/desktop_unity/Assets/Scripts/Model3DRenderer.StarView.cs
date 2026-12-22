@@ -17,7 +17,7 @@ public partial class Model3DRenderer
         {
 #pragma warning disable 0649
             public long seq, epoch, stamp, basis;
-            public string data;
+            public string data, action;
             public bool clear;
 #pragma warning restore 0649
         }
@@ -28,6 +28,8 @@ public partial class Model3DRenderer
         readonly StarMakingRenderer view;
         readonly ProjectionLight light;
         readonly Vector3 headAxis;
+        readonly PalmStudy study;
+        public bool InHand => study != null;
         DateTime observed;
         long seq, revision, lastEpoch = -1;
         bool active;
@@ -39,6 +41,8 @@ public partial class Model3DRenderer
         public StarView(Model3DRenderer owner, string dir)
         {
             this.owner = owner;
+            if (Environment.GetEnvironmentVariable("FX_LIGHTCRAFT")=="1")
+                study = new PalmStudy(owner);
             input = Path.Combine(dir, "star.json");
             state = Path.Combine(dir, "stage.txt");
             var placement = StarStagePlacement.Default;
@@ -65,6 +69,7 @@ public partial class Model3DRenderer
 
         void Clear(long epoch)
         {
+            study?.Release();
             stage.CancelOrPreempt(epoch);
             revision = 0;
             Request = null;
@@ -86,6 +91,14 @@ public partial class Model3DRenderer
                 { Report(epoch,"STALE"); return; }
             if (p.clear) { Clear(epoch); Report(epoch,"CLEAR"); return; }
             if (p.basis!=revision) { Report(epoch,"WRONG_BASE"); return; }
+            if (study!=null)
+            {
+                bool create = p.action=="make";
+                if (!study.Accept(p.action,p.data)) { Report(epoch,"REJECTED"); return; }
+                if (create) {revision=seq;Request="study-"+seq;}
+                Report(epoch,"OK");
+                return;
+            }
             if (!stage.TryApplyJson(p.data,epoch,now,out string code,out _))
                 { Report(epoch,code); return; }
             revision = seq;
@@ -111,6 +124,12 @@ public partial class Model3DRenderer
                 catch (ArgumentException) { Report(epoch,"INVALID"); }
                 catch (UnauthorizedAccessException) { Report(epoch,"UNAVAILABLE"); }
             }
+            if (study!=null)
+            {
+                study.Tick(Time.deltaTime);
+                Focus=study.Focus;
+                return revision!=0;
+            }
             stage.Step(Time.deltaTime,epoch,now);
             view.Render(stage, owner.isolatedWorldOrigin,owner._overlayCamera.transform.forward);
             light.Show(stage, (float)(now-shownAt),
@@ -123,6 +142,7 @@ public partial class Model3DRenderer
 
         public M18Goal AttentionGoal(ReadingIntent intent)
         {
+            if(study!=null) return study.Goal();
             if (!stage.TryGetCharacterFocusHint(out Vector3 point,out _,out float strength)) return default;
             var chest = owner._animator.GetBoneTransform(HumanBodyBones.Chest).position;
             var offset = owner.isolatedWorldOrigin + point - chest;
@@ -160,8 +180,9 @@ public partial class Model3DRenderer
             pose.AddWorldRotation(H.Neck, Vector3.up, yaw*.27f);
             pose.AddWorldRotation(H.Head, Vector3.up, yaw*.40f);
             pose.AddWorldRotation(H.Head, Quaternion.Euler(0,heading+yaw,0)*Vector3.right,pitch);
+            if (engaged) study?.Constrain(pose);
         }
-        public void Dispose() { light.Dispose(); view.Dispose(); }
+        public void Dispose() { study?.Dispose(); light.Dispose(); view.Dispose(); }
     }
     // A single alpha mesh for the projection's light, anchored to its real nodes.
     // No desktop pixels or scene-specific waypoints are involved.

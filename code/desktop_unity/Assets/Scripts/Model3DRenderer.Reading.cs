@@ -247,7 +247,7 @@ public partial class Model3DRenderer
             // heading for every frame cancels the in-flight neural continuation.
             if (live)
             {
-                float desired = Mathf.Clamp(intent.YawDegrees * .64f, -36f, 36f);
+                float desired = stars?.InHand==true ? -22f : Mathf.Clamp(intent.YawDegrees * .64f, -36f, 36f);
                 if (Mathf.Abs(face - desired) > 18f) face = desired;
                 heldUntil = now + 1.1;
             }
@@ -269,7 +269,7 @@ public partial class Model3DRenderer
 
         public M18Goal Goal()
         {
-            if (!live || !intent.AllowHandGesture || gazeOnly) return default;
+            if (!live || gazeOnly || (!intent.AllowHandGesture && stars?.InHand!=true)) return default;
             if (Projects) return stars.AttentionGoal(intent);
             var offset = intent.HandGuidePoint - r._animator.GetBoneTransform(H.Chest).position;
             return new M18Goal(new M18Plan { Focus=M18Focus.Cue, Look=M18Focus.Cue,

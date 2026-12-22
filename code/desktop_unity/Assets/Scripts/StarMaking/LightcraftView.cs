@@ -44,6 +44,8 @@ namespace FuXuanPet.StarMaking
         private Color _baseColor = new Color(0.62f, 0.45f, 1.0f, 1.0f);
         private Color _rimColor = new Color(1.0f, 0.82f, 0.49f, 1.0f);
         private float _animTime;
+        private float _equator, _radius;
+        public float AngularVelocity { get; set; }
         private bool _disposed;
 
         public LightcraftView(int layer)
@@ -89,6 +91,9 @@ namespace FuXuanPet.StarMaking
             _baseColor = SanitizeColor(baseColor, _baseColor);
             _rimColor = SanitizeColor(rimColor, _rimColor);
             _shape = LightcraftShapeMeshData.Build(profile, facets, lobes, twist, seed);
+            _radius=AngularVelocity=0f;
+            for(int j=0;j<profile.Length-1;j+=2)
+                if(profile[j+1]>_radius){_radius=profile[j+1];_equator=profile[j]-.5f;}
             _animTime = 0f;
         }
 
@@ -109,8 +114,8 @@ namespace FuXuanPet.StarMaking
             _animTime += safeDt;
 
             float form = Mathf.Clamp01(formation);
-            float bodyPresence = SmoothStep(Mathf.InverseLerp(0.18f, 0.92f, form));
-            float rimPresence = SmoothStep(Mathf.InverseLerp(0.10f, 0.85f, form));
+            float bodyPresence = SmoothStep(Mathf.InverseLerp(0.37f, 0.96f, form));
+            float rimPresence = SmoothStep(Mathf.InverseLerp(0.26f, 0.84f, form));
             float dustPresence = SmoothStep(Mathf.InverseLerp(0.01f, 0.35f, form));
 
             // Set node at center (which already contains isolatedWorldOrigin). Local vertices are scaled by size.
@@ -149,6 +154,7 @@ namespace FuXuanPet.StarMaking
             if (dustPresence > 0.01f)
             {
                 BuildLightDustStreams(rotation, effectiveSize, form, dustPresence, palmLocal);
+                if(AngularVelocity>4f) DrawWake(rotation,effectiveSize,bodyPresence);
             }
 
             _mesh.Clear();
@@ -194,7 +200,7 @@ namespace FuXuanPet.StarMaking
             // Camera looks from -Z toward +Z -> descending DepthZ paints far-to-near cleanly
             _sortedTris.Sort((x, y) => y.DepthZ.CompareTo(x.DepthZ));
 
-            Color shadowTone = Color.Lerp(_baseColor, ToColor(DuskShadow), 0.58f);
+            Color shadowTone = Color.Lerp(_baseColor, ToColor(DuskShadow), 0.73f);
             Color warmCore = Color.Lerp(_rimColor, ToColor(WarmCream), 0.60f);
 
             for (int s = 0; s < _sortedTris.Count; s++)
@@ -237,14 +243,16 @@ namespace FuXuanPet.StarMaking
 
             // Axial + rib modulation makes rotation crisp and unmistakable even at 45px
             float axialGrad = 0.76f + 0.24f * sample.V;
-            float ribHighlight = sample.IsAccentRib ? 0.22f : 0f;
+            float ribHighlight = sample.IsAccentRib ? 0.12f : 0f;
 
             Color bodyMix = Color.Lerp(shadowTone, _baseColor, keyLight * facetShade * axialGrad);
             bodyMix = Color.Lerp(bodyMix, warmCore, Mathf.Clamp01(keyLight * 0.25f + ribHighlight));
-            bodyMix = Color.Lerp(bodyMix, _rimColor, fresnel * 0.78f);
+            bodyMix = Color.Lerp(bodyMix, _rimColor, fresnel * 0.60f);
+            float specular = Mathf.Pow(Mathf.Max(0f,Vector3.Dot(n,(KeyLightDir+Vector3.back).normalized)),19);
+            bodyMix = Color.Lerp(bodyMix,ToColor(WarmCream),specular*.75f);
 
             // Back faces slightly softer alpha so inner core & front shell read with crystalline depth
-            float frontBackAlpha = facingView >= 0f ? 0.66f : 0.34f;
+            float frontBackAlpha = facingView >= 0f ? 0.87f : 0.27f;
             float alpha = presence * Mathf.Clamp01(frontBackAlpha + fresnel * 0.28f);
             return ToColor32(bodyMix, alpha);
         }
@@ -266,16 +274,42 @@ namespace FuXuanPet.StarMaking
                 Vector3 na = _xformNormals[seam.A];
                 Vector3 nb = _xformNormals[seam.B];
                 float facing = (na.z + nb.z) * 0.5f; // < 0 means facing camera (-Z)
-                float visFactor = facing <= 0.08f ? 1.0f : 0.26f;
+                float visFactor = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.25f,-.1f,facing));
 
                 float fresnelBoost = 0.55f + 0.45f * (1f - Mathf.Abs(facing));
                 Color edgeCol = Color.Lerp(_rimColor, ToColor(WarmCream), (seam.IsRim ? 0.38f : 0.16f) * fresnelBoost);
-                float alpha = rimPresence * visFactor * (seam.IsRim ? 0.94f : 0.68f);
+                float alpha = rimPresence * visFactor * (seam.IsRim ? 0.94f : 0.46f);
                 Color32 ca = ToColor32(edgeCol, alpha);
                 Color32 cb = ToColor32(Color.Lerp(_rimColor, _baseColor, 0.22f), alpha * 0.92f);
 
                 Vector3 push = new Vector3(0f, 0f, -baseWidth * 0.35f);
                 EmitRibbon(a + push, b + push, baseWidth * seam.Weight, ca, cb);
+            }
+        }
+
+        // An afterglow from a single moving facet on the broadest ring. Its
+        // angle follows the body, not the scene clock. Occlude the far arc.
+        private void DrawWake(Quaternion rotation,float size,float presence)
+        {
+            float energy=Mathf.Clamp01(AngularVelocity/235f)*presence;
+            float length=Mathf.Min(2.75f,.0062f*AngularVelocity);
+            Vector3 last=default;
+            Color32 previous=default;
+            for(int j=0;j<=24;j++)
+            {
+                float t=j/24f;
+                float theta=length*t;
+                Vector3 normal=rotation*new Vector3(Mathf.Cos(theta),0,Mathf.Sin(theta));
+                Vector3 pos=size*(rotation*Vector3.up*_equator+normal*(_radius*1.083f+.014f));
+                float power=energy*(1f-t)*Mathf.InverseLerp(.26f,-.1f,normal.z);
+                Color32 stroke=ToColor32(Color.Lerp(ToColor(WarmCream),ToColor(RoseMist),t),power);
+                if(j>0) EmitRibbon(last,pos,Mathf.Lerp(.011f,.003f,t),previous,stroke);
+                else
+                {
+                    AddSubtleHalo(pos,.051f,Fade(stroke,.64f));
+                    AddSubtleHalo(pos,.015f,stroke);
+                }
+                previous=stroke;last=pos;
             }
         }
 
@@ -287,7 +321,7 @@ namespace FuXuanPet.StarMaking
             Vector3 palmLocal)
         {
             List<LightcraftDustMote> motes = _shape.DustMotes;
-            float starRadiusBase = Mathf.Clamp(effectiveSize * 0.048f, 0.0028f, 0.0115f);
+            float starRadiusBase = Mathf.Clamp(effectiveSize * 0.066f, 0.011f, 0.017f);
             float palmDist = palmLocal.magnitude;
             bool hasPalmSource = palmDist > 0.005f && palmDist < 2.2f;
             Vector3 boundedPalm = hasPalmSource ? palmLocal : new Vector3(0f, -effectiveSize * 0.65f, -effectiveSize * 0.1f);
@@ -316,13 +350,18 @@ namespace FuXuanPet.StarMaking
 
                 float twinkle = 0.68f + 0.32f * Mathf.Sin(_animTime * 4.2f + mote.BasePhase * 3f);
                 float r = starRadiusBase * mote.SizeScale * (0.65f + 0.45f * twinkle);
-                float alpha = dustPresence * twinkle * (streamMix < 0.12f ? streamMix / 0.12f : 1f) * 0.90f;
+                float alpha = dustPresence * twinkle * (streamMix < 0.12f ? streamMix / 0.12f : 1f) * (1f-.32f*gatherT);
 
                 Color32 moteEdge = PickDustColor(mote.ColorMixKind, alpha);
                 Color32 moteHeart = Fade(WarmCream, alpha);
 
-                // Draw crisp 4-point star glint + short trailing tail toward palm direction
-                EmitStarGlint(pos, r, _animTime * mote.OrbitSpeed * 0.7f, moteEdge, moteHeart);
+                Vector3 radial=targetPos;
+                radial.z=0;
+                pos+=radial.normalized*(.025f+effectiveSize*.22f)*(.5f+.5f*Mathf.Sin(angle*1.4f+i));
+                // A luminous point with a diffused envelope, with only sparse diffraction.
+                AddSubtleHalo(pos,r*2.2f,Fade(moteEdge,.43f));
+                AddSubtleHalo(pos,r*.77f,moteHeart);
+                if(i%9==0)EmitStarGlint(pos,r*1.32f,_animTime*mote.OrbitSpeed*.7f,moteEdge,moteHeart);
 
                 if (streamMix < 0.94f && arcEnv > 0.08f)
                 {

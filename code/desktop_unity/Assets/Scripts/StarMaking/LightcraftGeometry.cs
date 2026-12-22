@@ -98,7 +98,7 @@ namespace FuXuanPet.StarMaking
             data.RingCount = cleanProfile.Count;
             data.Stride = stride;
 
-            float lobeDepth = lobeCount > 0 ? 0.16f : 0f;
+            float lobeDepth = lobeCount > 0 ? 0.052f : 0f;
             int ribStep = Mathf.Max(2, segs >= 12 ? segs / 4 : (segs >= 6 ? segs / 3 : 1));
 
             for (int iy = 0; iy < cleanProfile.Count; iy++)
@@ -209,7 +209,7 @@ namespace FuXuanPet.StarMaking
             {
                 if (cleanProfile[iy].y <= 1e-3f) continue;
                 bool isRim = (iy == 0) || (iy == cleanProfile.Count - 1) || (iy == widestIdx);
-                if (!isRim && cleanProfile.Count > 5 && (iy % 2 != 0)) continue;
+                if (!isRim) continue;
 
                 float w = (iy == widestIdx || iy == cleanProfile.Count - 1) ? 1.15f : 0.78f;
                 for (int iseg = 0; iseg < segs; iseg++)
