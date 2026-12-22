@@ -63,6 +63,35 @@ main{max-width:1320px;margin:auto;padding:4vw}
 #vision .v-letter:has(#v-reach:checked) .v-travel{opacity:.32}
 #vision .v-letter:has(:is(#v-busy,#v-away):checked) .v-near{opacity:.28}
 #vision .v-letter:has(:is(#v-busy,#v-away):checked) .v-at-box{fill:#ffdc94}
+#vision .v-window-demo{display:grid;grid-template-columns:minmax(0,1.48fr) minmax(230px,1fr);gap:12px 30px;align-items:center;margin:20px 0 25px}
+#vision .v-window-demo>input{position:absolute;width:1px;height:1px;opacity:0}
+#vision .v-states{display:flex;flex-wrap:wrap;gap:8px;grid-column:1/-1}
+#vision .v-states label{font-size:14px;cursor:pointer;border:1px solid var(--line);border-radius:7px;padding:5px 13px}
+#v-open:checked~.v-states [for=v-open],#v-edit:checked~.v-states [for=v-edit],#v-full:checked~.v-states [for=v-full]{background:var(--accent);color:var(--paper);border-color:var(--accent)}
+#v-open:focus-visible~.v-states [for=v-open],#v-edit:focus-visible~.v-states [for=v-edit],#v-full:focus-visible~.v-states [for=v-full]{outline:2px solid var(--gold);outline-offset:3px}
+#vision .v-desk{position:relative;isolation:isolate;aspect-ratio:16/9;background:#292341;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+#vision .v-desk img{width:100%;height:100%;position:absolute;inset:0;object-fit:cover}
+#vision .v-desk .v-doc{position:absolute;inset:6% 4% 12% 34%;border:1px solid #ccc9d5;background:#ebeaf0;border-radius:7px;box-shadow:0 8px 24px #19132e57;display:flex;flex-direction:column;align-items:center;overflow:hidden}
+#vision .v-doc-bar{background:#fff;width:100%;color:#544969;display:flex;justify-content:space-between;align-items:center;font-size:clamp(10px,1.05vw,13px);padding:3px 9px}
+#vision .v-doc-sheet{background:#fff;width:69%;margin-top:4%;height:100%;padding:6% 7%;box-shadow:0 1px 6px #342b5114}
+#vision .v-doc-sheet::before{content:"";display:block;width:38%;height:6%;background:#776590;margin-bottom:8%}
+#vision .v-doc-sheet::after{content:"";display:block;width:100%;height:66%;background:repeating-linear-gradient(to bottom,#dedbe7 0 3px,transparent 3px 16%)}
+#vision .v-taskbar{position:absolute;bottom:0;left:0;right:0;height:7.5%;display:flex;align-items:center;justify-content:center;gap:1.2%;background:#f0eff9}
+#vision .v-taskbar span{height:56%;aspect-ratio:1;border-radius:22%;background:#7060ac}
+#vision .v-taskbar span:nth-child(2n){background:#5388b0}
+#vision .v-taskbar span:nth-child(3n){background:#e1ac5c}
+#vision .v-observation{display:none}
+#vision .v-observation p{font-size:15px}
+#vision .v-observation h3{font-family:var(--serif);font-size:20px}
+#v-open:checked~.v-desk .v-doc{display:none}
+#v-full:checked~.v-desk .v-doc{inset:0 0 7.5%;border:0;border-radius:0}
+#v-open:checked~.v-observation.v-show,#v-edit:checked~.v-observation.v-work,#v-full:checked~.v-observation.v-hidden{display:block}
+#vision .v-home-note{font-size:13px;color:var(--sub);margin-top:10px}
+#vision #vision-home details{padding:16px 0;border-top:1px solid var(--line)}
+#vision #vision-home summary{cursor:pointer;font-weight:600;color:var(--accent)}
+#vision #vision-home details p{margin-top:9px;font-size:15px}
+@media(max-width:900px){#vision .v-window-demo{grid-template-columns:1fr;gap:14px}}
+@media(max-width:500px){#vision .v-states label{padding:5px 9px;font-size:13px}}
 @media(max-width:900px){
  #vision .v-hero,#vision .v-case,#vision .v-letter{grid-template-columns:1fr;gap:22px}
  #vision .v-letter .v-outcome{min-height:0}
@@ -92,8 +121,8 @@ main{max-width:1320px;margin:auto;padding:4vw}
   <div>
     <div class="v-over">设计共识　/　2026 年 12 月 22 日</div>
     <h1>她有自己的生活，<br>也记得答应你的事。</h1>
-    <p class="v-intro">符玄是多角色平台的第一位主角。动漫番剧级的表演让人停下来看，自发的日常让人熟悉她，可靠的电脑管家能力让人放心托付。</p>
-    <div class="v-jump"><a href="#vision-reverie">发呆时</a><a href="#vision-wings">探出书阁</a><a href="#vision-threshold">两界之间</a><a href="#vision-purpose">她在看什么</a><a href="#vision-gallery">实机 · 月下书阁</a><a href="#vision-spring">春节 · 洞天初启</a><a href="#vision-courtyard">洞天与来信</a><a href="#vision-handoff">动作的交接</a><a href="#vision-turn">转身时的双手</a><a href="#vision-desktop">身后的桌面</a><a href="#vision-continuity">连续的自主日常</a><a href="#vision-principles">六项顶层设计</a><a href="#vision-open">未知刺激实验</a><a href="#vision-world">地面与长台</a><a href="#vision-work">一次托付</a><a href="#vision-motion">工程判断</a><a href="#vision-check">怎样评审</a></div>
+    <p class="v-intro">符玄住在整张桌面壁纸里。即使你正忙着别的事，她也有自己的日常。她是多角色平台的第一位主角。番剧级表演让人停下来，可靠的电脑管家能力让人放心托付。</p>
+    <div class="v-jump"><a href="#vision-home"><strong>当前方向 · 整屏洞天</strong></a><a href="#vision-reverie">发呆时</a><a href="#vision-wings">历史 · 探出书阁</a><a href="#vision-threshold">两界之间</a><a href="#vision-purpose">她在看什么</a><a href="#vision-gallery">实机 · 月下书阁</a><a href="#vision-spring">春节 · 洞天初启</a><a href="#vision-courtyard">洞天与来信</a><a href="#vision-handoff">动作的交接</a><a href="#vision-turn">转身时的双手</a><a href="#vision-desktop">身后的桌面</a><a href="#vision-continuity">连续的自主日常</a><a href="#vision-principles">六项顶层设计</a><a href="#vision-open">未知刺激实验</a><a href="#vision-world">地面与长台</a><a href="#vision-work">一次托付</a><a href="#vision-motion">工程判断</a><a href="#vision-check">怎样评审</a></div>
   </div>
   <figure class="v-map">
     <svg viewBox="0 0 500 293" role="img" aria-label="斜视示意。后方是有进深的长台顶面，前方是地面。两层之间有直立台壁，虚线单独表示画面裁切。">
@@ -129,6 +158,51 @@ main{max-width:1320px;margin:auto;padding:4vw}
   </figure>
 </div>
 
+<article class="v-block" id="vision-home" aria-labelledby="v-home-title">
+  <div class="v-over">当前产品决策　/　2026.12.22　·　整屏洞天，待实机验证</div>
+  <h2 id="v-home-title">窗口盖住的半小时，她在做什么？</h2>
+  <p>洞天就是桌面背景。你在窗口前工作，她在窗口后生活。你偶然露出桌面，恰好看见她正在做的事。她可以没发现你。</p>
+  <div class="v-window-demo" role="radiogroup" aria-label="切换前景窗口对洞天的遮挡">
+    <input type="radio" id="v-open" name="v-layer" checked>
+    <input type="radio" id="v-edit" name="v-layer">
+    <input type="radio" id="v-full" name="v-layer">
+    <div class="v-states"><label for="v-open">露出桌面</label><label for="v-edit">打开文档</label><label for="v-full">窗口最大化</label></div>
+    <div class="v-desk" aria-hidden="true">
+      <img src="file:///E:/_FuXuan_Archive/20261222-FX-R31-still.jpg" width="1536" height="864" alt="">
+      <div class="v-doc"><div class="v-doc-bar"><span>我的文档</span><span>一　□　×</span></div><div class="v-doc-sheet"></div></div>
+      <div class="v-taskbar"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    </div>
+    <div class="v-observation v-show"><h3>一整间值得留下的房间</h3><p>先看空景是否值得当壁纸。地面、长台、桌案和观测镜都在屋里。可互动的物件有自己的位置、遮挡和使用状态。给图标、任务栏和真实操作留出空间。</p><p class="v-home-note">切换上方三个选项看遮挡关系。示意借用 R31 画面，尚未接入壁纸宿主。</p></div>
+    <div class="v-observation v-work"><h3>她可以刚好走到你看不见的地方</h3><p>窗口按原来的层级遮住她。房间不向两侧缩，角色不为露脸挪到空白处。只露出一盏灯或一截长台也成立。呼唤或明确有必要的服务，才考虑临时来到前景。</p><p class="v-home-note">图中是示意窗口。它不会读取或操作你的文档。</p></div>
+    <div class="v-observation v-hidden"><h3>留给她一段没有观众的时间</h3><p>完全遮住时可以停画，低频推进环境、精力和已开始的事。收起窗口只改变能看见多少。频繁切换也不触发欢迎、重开场景或补播刚才的动作。</p><p class="v-home-note">再次选择“露出桌面”可检查图层关系。这幅静态示意没有模拟时间流逝。</p></div>
+  </div>
+  <div class="v-cols">
+    <div><h3>第一眼，想把她留下</h3><p>动漫番剧级的画面和表演。关掉光迹和字幕，目光、手形、重心和停顿仍让人看出她在意什么。</p></div>
+    <div><h3>半小时后，有事接得上</h3><p>她和房间相互改变。上次成功、碰壁或没做完，会改变这一次的选择。没有值得做的事，安静很久也合理。</p></div>
+    <div><h3>一周后，依然放心托付</h3><p>消息、提醒、日程与委托有真实结果。观测镜在室内，桌面感知须经授权，可以随时关闭。关闭后仍有日常。好奇不能替用户操作电脑。</p></div>
+  </div>
+  <p class="v-caption">窗口自然遮住背景。感知桌面和实际操作各自需要授权。动态壁纸、闲置观景、Windows 系统屏保是不同入口。小红车是可选载体。只有一个她，一段经历。</p>
+  <div class="v-row"><b>为什么改方向</b><p>R33 至 R37 让几秒钟内的注视、打断和回想更容易读懂。连续的半小时仍未得到验证。保留这些实验及其失败记录，停止把左右置顶书阁当作产品默认形态。下面的历史录像沿用当时的构图。</p></div>
+  <details open><summary>机制提案　·　让上一次的结果改变下一次选择</summary>
+    <p>她在意的事和眼前的情形有了差距，才值得花心力。例如她记得一处原来很适合安静做事，近来在那里却屡受影响。她可以挪动手边的东西、换个位置、等一等，或者放下这件事。哪种办法有用，取决于实际结果。下次再来，这段经历会改变她先尝试什么。</p>
+    <p>世界保留事实，角色保留自己确实发现的部分。窗被遮住时，变化仍能发生，角色不会自动知道所有结果。平台提供通用的观察、比较、移动与使用能力，角色包决定倾向和表达。只有对新情况需要判断时才考虑大模型。上面是机制举例，没有指定出场时间、动作次序或必演结局。</p>
+  </details>
+  <details><summary>从几秒到半小时　·　现在缺哪一步</summary>
+    <p>眼神可以先移开，问题可以晚些再想。<a href="../../code/desktop_unity/Assets/Scripts/Core/M4/StudyMemory.cs">现有观察记忆</a>按位置记住了完成与未完成。按当前衰减规则连续更新，若中间没有新进展，未完成进度半小时后只剩原来的约 0.055%。这是公式推算，实际遮挡时的运行情况仍待测。</p>
+    <p>建议单独留下她在意的问题、上次尝试的办法、看见的结果及何时值得再试。动作已经放下，不必一直维持“很想做”的冲动。出现新线索或自己恢复了精力，再重新考虑。经过验证的习惯可以延续，一次偶然不要立即改写人格。</p>
+    <p>可以让脑内判断慢一点。室内光照、物件状态、活动进展和精力到了会改变决定的程度，再比较继续、换办法、转做别的事和休息。常规选择由本机完成，无须持续询问模型。遮住时没有画面证据，不能伪造注视、接触或助手任务完成。</p>
+  </details>
+  <details><summary>怎样证伪　·　三秒、半小时和第三天</summary>
+    <p>先看同一个开头。遮住半小时，把真实后续和另一段同屋生活随机排序，各看三秒，再看长镜。让观众先自由描述，再选哪段接得上，说明凭什么。对齐道具摆放与动作精彩度再试一次。若只靠物件换位置才能选对，角色本身仍没交代过去。</p>
+    <p>再做两个对照。同一段经历换一种揭窗次数，检验她是否被观看驱动。同一间房换一段此前经历，检验她是否仍然每次做出一样的选择。关闭感知、拿走常用道具、用户半途呼唤都要试。</p>
+    <p>模拟访谈中，Gemini 更期待偶遇一个忙着自己事情的住客。最打扰的瞬间是每次回桌面都被问是否要帮忙。这里取的是可检验的猜想，灯光、睡姿和具体时刻都不写进日程。</p>
+    <p>连续三天不给体验提示，第三天是否有人主动回来看她？第七天还愿不愿保留？询问回访原因，分清找文件和想看她。正常提醒照常工作，不监视快捷键。此项来自 Gemini 模拟访谈，尚无真人结果。</p>
+  </details>
+  <details><summary>交付取舍　·　只让用户评一版</summary>
+    <p>保留稳定版及回退能力，只向用户推荐一个候选。实验尽量共用权重，录像优先流式压缩。核实成片、时间轴、复现资料和引用后再清理中间帧。不把每个实验都打成完整试用包。<a href="#vision-spring">回看春节验收</a>　·　<a href="#vision-reverie">实机与局限</a>　·　<a href="#vision">回到定位</a></p>
+  </details>
+</article>
+
 <article class="v-block" id="vision-reverie" aria-labelledby="v-reverie-title">
   <div class="v-over">R37　/　2026.12.22　·　清醒的休息</div>
   <h2 id="v-reverie-title">卷轴已经放下了，她还在看哪里？</h2>
@@ -142,7 +216,7 @@ main{max-width:1320px;margin:auto;padding:4vw}
 </article>
 
 <article class="v-block" id="vision-wings" aria-labelledby="v-wings-title">
-  <div class="v-over">R36　/　2026.12.22　·　探出书阁</div>
+  <div class="v-over">R36　/　2026.12.22　·　探出书阁　·　历史实验，常驻两翼方案已撤回</div>
   <h2 id="v-wings-title">她离开时没看完的那一页，还会回来接着看吗？</h2>
   <p>把书案和信匣分到主屏下方左右两端，给中间的桌面留出约七成宽度。她站在拱门边，抬眼就能看见身旁的变化。近时只倾身，远时可以走出来。窗外一直安静，她也可以把手上的事做完。</p>
   <figure><video style="width:100%;border-radius:12px" controls playsinline preload="none" aria-label="远处有动静后，她走出书阁，再回去继续看星图。38 秒" src="file:///E:/_FuXuan_Archive/20261222-FX-R36-Far.mp4"></video><figcaption>普通主屏连续实机图层，38 秒。小窗用原图按实测位置合成，示意底色遮去私人桌面。留意第 13 秒的跨出、第 23 秒的转身和第 32 秒重新升起的星图。</figcaption></figure>
@@ -161,7 +235,7 @@ main{max-width:1320px;margin:auto;padding:4vw}
   <figure><video style="width:100%;border-radius:12px" controls playsinline preload="none" aria-label="R35 移远小窗，单幅 34 秒" src="file:///E:/_FuXuan_Archive/20261222-FX-R35-Far.mp4"></video><figcaption>无台词，连续 34 秒。先看第 7–9 秒，再看星图放下之后。实机透明图层下，用隔离测试窗的原图按实测位置合成，背景为示意色。</figcaption></figure>
   <div class="v-row"><b>窗外与案前</b><p>变化会暂时留下一个值得回头确认的位置，和案上的事共同竞争注意力。她正投入时可以先做完手头的事。东西消失就放下，已经看过的变化很快失去吸引力。走到开口前挡住视线时，刚才专心做事的地方可能重新吸引她。</p></div>
   <div class="v-row"><b>试试看</b><p>本机独立预览包里，Threshold.cmd 只展示。ThresholdWatch.cmd 仅本次允许读窗口的粗位置，隐私过滤在本机检查进程和标题。没有读取正文和屏幕图像。右键点书阁两侧收阁，F8 展开，F9 隐显，Shift + 右键点两侧退出。试作只在隔离桌面用自建窗口做过对照。</p></div>
-  <div class="v-row"><b>还想走到哪里</b><p>日常工作时把书阁让到屏幕左右边缘，保留她在里面正在做的事。可以只在门边探头，也可以走进工作区，失去兴趣就退回去。让工作时的一瞥和闲时展开的洞天共享同一段经历。这一版仍是居中的书阁，尚未做常驻侧翼、跨出边界、桌面内容理解或小红车接入。</p></div>
+  <div class="v-row"><b>当时的提案</b><p>此设想已由<a href="#vision-home">整屏洞天</a>取代。早期计划在日常工作时把书阁让到屏幕左右边缘，保留她在里面正在做的事。可以只在门边探头，也可以走进工作区，失去兴趣就退回去。让工作时的一瞥和闲时展开的洞天共享同一段经历。这一版仍是居中的书阁，尚未做常驻侧翼、跨出边界、桌面内容理解或小红车接入。</p></div>
 </article>
 
 <article class="v-block" id="vision-purpose" aria-labelledby="v-purpose-title">
@@ -214,7 +288,7 @@ main{max-width:1320px;margin:auto;padding:4vw}
   </div>
   <p class="v-caption">以下日期是排期。每段保留对应构建、原尺寸连续录像与未过项。概念图、脚本注入、隔离运行和原生交互分开标注。</p>
   <div class="v-row"><b>01　选定一间书房<br>12 月 22—27 日</b><div><h3>把她暂时藏起来，这幅画还值得看吗？</h3><p>同一屏幕比例比较两到三种构图、光色与生活氛围。择一放进独立运行版，先看空景，再放回角色。检查面部、脚底、遮挡和留白。先探发送键到绘制区外的路径，记录断点。</p></div></div>
-  <div class="v-row"><b>02　打通两个视角<br>12 月 28 日—1 月 3 日</b><div><h3>她走到一半，能直接看见身后的长台吗？</h3><p>连续录下透明桌面、书房、返回工作。保留同一个身体、朝向和当前活动。检查任务栏映射、缩放、裁切、点击让位，无白闪、分身、滑移和重置。先验独立运行，再评估小红车联动。</p></div></div>
+  <div class="v-row"><b>02　打通两个视角<br>12 月 28 日—1 月 3 日</b><div><h3>盖住书房，半小时后还能接上吗？</h3><p>连续核对整屏壁纸、应用部分遮挡、完全遮挡、返回桌面。保持同一个身体和活动进度。另验临时来到前景及退回。检查任务栏映射、缩放、裁切、点击让位，无白闪、分身、滑移和重置。先验独立运行，再评估小红车联动。</p></div></div>
   <div class="v-row"><b>03　让房间留下变化<br>1 月 4—15 日</b><div><h3>移走目标，她还会朝空处伸手吗？</h3><p>将真实来信与另一类可变化物件交给同一套观察和选择机制。移动信匣、取消消息、改变可见性，比较同一输入在两种状态下的反应。关掉特效再观察半小时无输入日常。收信、已读、办完分别核实。</p></div></div>
   <div class="v-row"><b>04　放到日常里<br>1 月 16—25 日</b><div><h3>能放心让她陪着工作几小时吗？</h3><p>连用数小时并跨日回访。对照昼夜与物件延续，查衣发穿帮、重复动作、资源占用、游戏与低电量让位。单独验证闲置观景和系统屏保，恢复输入立即退让。核实提醒、撤权、关闭感知和退出。</p></div></div>
   <div class="v-row"><b>05　交给陌生人<br>1 月 26 日—2 月 5 日</b><div><h3>换一台干净 Windows 电脑，能自己用起来吗？</h3><p>冻结新增功能。验安装、冷启动、断网降级、重启、卸载与回退。无需编辑器或壁纸软件，逐项标出对话依赖。核清角色、场景、字体和音频授权，未清权的素材不随包分发。留一份未剪辑、原生键鼠的盲评录像。</p></div></div>
@@ -268,7 +342,7 @@ main{max-width:1320px;margin:auto;padding:4vw}
     </fieldset>
   </div>
   <div class="v-cols">
-    <div><h3>工作时，留出桌面</h3><p>沿用透明桌宠。键盘发送也从聊天框出发，收起聊天框后信可以继续走。关掉飞行动效，聊天、提醒和真实委托照常运转。</p></div>
+    <div><h3>工作时，留出桌面</h3><p>洞天留在应用窗口下方。键盘发送也从聊天框出发，收起聊天框后信可以继续走。关掉飞行动效，聊天、提醒和真实委托照常运转。</p></div>
     <div><h3>窗口收起，露出洞天</h3><p>任务栏附近的<a href="#vision-world">长台</a>延伸进书房。地面、台面和半高的台壁提供不同的视野与距离。收信点放在哪儿，会改变她从哪里先看到来信。</p></div>
     <div><h3>闲置时，镜头退远</h3><p>从陪伴近景退到书房全景。竹影移过桌面，她仍在读刚才那一页。回来后立刻让出屏幕，目光和手里的事可以接着走。始终只有一个她，一段时间。</p></div>
   </div>
@@ -433,7 +507,7 @@ main{max-width:1320px;margin:auto;padding:4vw}
   <h2>如果只看一次连续实机</h2>
   <div class="v-cols">
     <div><h3>一眼能读懂吗？</h3><p>按日用尺寸，关气泡、台词、星体和阵纹。看剪影、视线、重心、手指与衣袖。让陌生人说出她在意什么、何时改变了主意。</p></div>
-    <div><h3>没人逗她时呢？</h3><p>观察半小时无输入，再用原生交互打断。保留、移走或取消原目标，比较她继续、换办法或放弃的依据。允许安静，不按动作次数评分。</p></div>
+    <div><h3>没人逗她时呢？</h3><p>对照无人输入和用户工作时完全遮住的半小时，再用原生交互打断。保留、移走或取消原目标，比较她继续、换办法或放弃的依据。允许安静，不按动作次数评分。</p></div>
     <div><h3>能交给她吗？</h3><p>核对一件真实委托的成功、失败和撤销，查重启后能否正确续接。换角色后责任仍有效，私密内容和角色记忆不串用。独立环境冷启动与分发授权另验。</p></div>
   </div>
 </div>

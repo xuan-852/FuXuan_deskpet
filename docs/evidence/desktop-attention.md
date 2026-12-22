@@ -1,5 +1,9 @@
 # 桌面观察复核
 
+> 2026-12-22　[整屏洞天的现行定位与半小时盲测提案](../decisions/2026-12-21-life-and-work.html#vision-home)。下方置顶两翼等均为当时的实验形态。
+>
+> R33、R34、R36、R37 的 57 次录制保留了各轮 `Recordings.zip` 中的成片和动作记录。另存[逐帧时间与窗口位置](file:///E:/_FuXuan_Archive/20261222-FX-FrameTimes-R33-R37.zip)，共 59,954 条提交记录。按 `takes.json` 中的 `source` 和样本名找回 `room.mp4`。用 `frames.csv` 的相邻 `timestamp` 差值分析间隔，末帧用 `stop`。已核对归档 CRC、成片 SHA-256、样本数和时序，随后清除 301.16 GiB 临时 `life.bin`。压缩成片无法恢复无损透明像素，若需重新合成须重录。
+
 ## R37 · 发呆时，想起了什么
 
 2026-12-22 本机，分支 `codex/courtyard-reverie-r37`，实现 `de528151`。[FX Journey](../decisions/2026-12-21-life-and-work.html#vision-reverie) · [四组评审](file:///E:/_FuXuan_Archive/20261222-FX-R37-Review.html) · [离线评审包](file:///E:/_FuXuan_Archive/20261222-FX-R37-Review.zip) · [另看主屏移窗](file:///E:/_FuXuan_Archive/20261222-FX-R37-Live.mp4) · [各次录制与轨迹](file:///E:/_FuXuan_Archive/20261222-FX-R37-Recordings.zip) · [本机试用包](file:///E:/_FuXuan_Archive/20261222-FX-R37-Trial.zip) · [启动方式](../build-workflow.md#r37-发呆时想起了什么)。
