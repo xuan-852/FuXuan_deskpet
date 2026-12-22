@@ -24,6 +24,7 @@ LOOKS_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-looks-r32")
 THRESHOLD_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-threshold-r35")
 REVERIE_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-reverie-r37")
 BALANCE_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-balance-r38")
+NIGHT_ROOT = Path(r"E:\FuXuanLab\scratch\20261223-workshop-night")
 H = W.HANDLE
 
 
@@ -61,7 +62,7 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False,
     if experiment is not None:
         if not study or threshold is not None or quiet_wings or experiment not in ("legacy", "balance", "forget"):
             raise ValueError("R38 requires a single isolated room")
-        root = BALANCE_ROOT
+        root = NIGHT_ROOT if account.parent == NIGHT_ROOT else BALANCE_ROOT
     if account.parent != root or not (root / "MANIFEST.json").is_file():
         raise ValueError(f"Expected a direct isolated account under {root}")
     if not (10 <= seconds <= 60 and 0 < seed <= 2147483647) or (not courtyard and seconds != 10):
@@ -73,7 +74,8 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False,
             raise ValueError("Expected regular local files without redirects")
     if experiment is not None:
         manifest = json.loads((root / "MANIFEST.json").read_text(encoding="utf-8-sig"))
-        if manifest.get("owner") != "BlueLake" or manifest.get("task") != "R38 balance":
+        task = "workshop night" if root == NIGHT_ROOT else "R38 balance"
+        if manifest.get("owner") != "BlueLake" or manifest.get("task") != task:
             raise ValueError("Unexpected R38 scratch manifest")
         os.environ.update(FX_R26_BASELINE="0", FX_R27_CONTROL="0", FX_COURTYARD_VACANT="0")
     os.environ["FX_R38_MODE"] = experiment or ""

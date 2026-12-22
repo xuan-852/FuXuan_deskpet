@@ -171,7 +171,8 @@ internal sealed class CourtyardComparison : IDisposable
     }
 
     internal void Draw(Material room, CourtyardBreeze breeze, RenderTexture source,
-        Camera camera, SkinnedMeshRenderer actor, RenderTexture output, float seconds, float wind, bool single=false)
+        Camera camera, SkinnedMeshRenderer actor, RenderTexture output, float seconds, float wind,
+        bool single=false, float? daylight=null, bool morning=false)
     {
         Size(output,single);
         Bind(camera,actor,source.width,source.height);
@@ -181,6 +182,11 @@ internal sealed class CourtyardComparison : IDisposable
         _look.SetVector(Soles,room.GetVector(Soles));
         _look.SetVector(Letter,room.GetVector(Letter));
         _look.SetFloat(Clock,seconds);
+        if (daylight.HasValue)
+        {
+            _look.SetFloat("_Daylight",daylight.Value);
+            _look.SetFloat("_Morning",morning ? 1 : 0);
+        }
         bool opening=single && LifeReview.Threshold;
         _look.SetFloat("_Opening",opening ? 1 : 0);
         _look.SetVector("_Wing",new Vector4(single && LifeReview.Wings ? 1 : 0,

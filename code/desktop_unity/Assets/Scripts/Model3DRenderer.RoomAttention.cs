@@ -95,7 +95,7 @@ public partial class Model3DRenderer
             }
         }
         bool effort=balance.Asking;
-        plan=balance.Decide(input,yaw,_m17.Balance.Measured,set.Lift);
+        plan=balance.Decide(input,yaw,_m17.Balance.Measured,set.Lift,_court.Daylight);
         int target=balance.Target;
         if (target>=0)
         {

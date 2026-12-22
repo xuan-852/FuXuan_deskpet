@@ -94,6 +94,38 @@ public partial class Model3DRenderer
         internal Vector2 Projected(Vector2 screen) => _map.Project(screen);
         internal RoomAttention Mind { get; private set; }
         internal RoomBalance Balance { get; private set; }
+        readonly RoomClock trialClock;
+        readonly DateTime? skyOrigin;
+        readonly double skyRate;
+        double nextClockLog;
+        double? takeStart;
+        internal float? Daylight { get; private set; }
+        bool morning;
+        readonly bool compactReview;
+
+        // Isolated R38 only. A compressed sky never accelerates the actor.
+        void SampleTrialClock()
+        {
+            if (trialClock == null) return;
+            var sample = trialClock.Sample();
+            Balance.SampleQuestions(sample.ElapsedSeconds);
+            // Start the fixture at the first captured frame, after model warmup.
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if (!takeStart.HasValue && _lifeCapture!=null && _lifeCapture.Seen>0)
+#else
+            if (!takeStart.HasValue)
+#endif
+                takeStart=sample.ElapsedSeconds;
+            double takeTime=sample.ElapsedSeconds-(takeStart ?? sample.ElapsedSeconds);
+            var sky = skyOrigin?.AddHours(takeTime * skyRate) ?? sample.WallTime;
+            Daylight = (float)RoomClock.DaylightAt(sky);
+            morning = sky.Hour < 12;
+            if (sample.ElapsedSeconds >= nextClockLog)
+            {
+                nextClockLog = sample.ElapsedSeconds + 1;
+                Debug.Log($"[Night] t={sample.ElapsedSeconds:F2} hour={sky.TimeOfDay.TotalHours:F2} daylight={Daylight:F3} active={sample.ActivitySeconds:F3} rest={Balance.RestTendency:F3} samples={Balance.QuestionSamples} pending={Balance.Questions.UnresolvedCount} closed={Balance.Questions.ClosedCount}");
+            }
+        }
         internal int Subject => Balance?.Target ?? Mind.Target;
         internal float Clock => _time;
         readonly PassingInterest outside = new PassingInterest();
@@ -238,7 +270,25 @@ public partial class Model3DRenderer
                         Set.ConfigureStudy(layout.Contains("exchange"), layout.Contains("open"));
                         Mind=new RoomAttention(Set.Count+(LifeReview.Threshold ? 1 : 0));
                         Mind.EnableStudy();
-                        if (LifeReview.Balance) Balance=new RoomBalance(Set.Count,LifeReview.Forget);
+                        if (LifeReview.Balance)
+                        {
+                            Balance=new RoomBalance(Set.Count,LifeReview.Forget);
+                            string start=Environment.GetEnvironmentVariable("FX_NIGHT_START");
+                            if (!LifeReview.Forget && !string.IsNullOrEmpty(start))
+                            {
+                                if (start!="local")
+                                {
+                                    var culture=System.Globalization.CultureInfo.InvariantCulture;
+                                    var hour=double.Parse(start,culture);
+                                    skyRate=double.Parse(Environment.GetEnvironmentVariable("FX_NIGHT_RATE")??"0",culture);
+                                    if (!(hour>=0 && hour<24 && skyRate>=0 && skyRate<=2))
+                                        throw new ArgumentException("Invalid sky sampling range");
+                                    skyOrigin=DateTime.Today.AddHours(hour);
+                                }
+                                trialClock=new RoomClock();
+                                compactReview=Environment.GetEnvironmentVariable("FX_NIGHT_WIDTH")=="1024";
+                            }
+                        }
                     }
                 }
                 catch { Dispose(); throw; }
@@ -331,6 +381,7 @@ public partial class Model3DRenderer
         {
             int width = _grid == null || _study ? CourtyardProjection.Width(Screen.width,Screen.height)
                 : CourtyardComparison.Width(Screen.width,Screen.height);
+            if (compactReview) width = Mathf.Min(width,1024);
             int height = width * 9 / 16;
             Frame = new Rect((Screen.width-width)/2,(Screen.height-height)/2,width,height);
             if (LifeReview.Wings)
@@ -352,6 +403,7 @@ public partial class Model3DRenderer
             float clock = Time.realtimeSinceStartup;
             if (_start < 0) _start = clock;
             _time = clock - _start;
+            SampleTrialClock();
             float wind = .48f*Mathf.Sin(.78f*_time) + .32f*Mathf.Sin(1.83f*_time) + .20f*Mathf.Sin(.34f*_time);
             const float body = CourtyardProjection.Body;
             _aligned = true;
@@ -438,7 +490,7 @@ public partial class Model3DRenderer
             {
                 if (_grid != null)
                 {
-                    _grid.Draw(_room,_breeze,owner._overlayRT,owner._overlayCamera,owner._meshRenderer,Output,_time,wind,_study);
+                    _grid.Draw(_room,_breeze,owner._overlayRT,owner._overlayCamera,owner._meshRenderer,Output,_time,wind,_study,Daylight,morning);
                     return;
                 }
                 Graphics.Blit(owner._overlayRT,Output,_room);

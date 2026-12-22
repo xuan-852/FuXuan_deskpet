@@ -28,6 +28,9 @@ namespace FuXuanPet.Core.M4
         public float Focus { get; private set; }
         public float Ease { get; private set; }
         public float Fatigue { get; private set; }
+        public float RestTendency { get; private set; }
+        public RoomThread Questions { get; private set; }
+        public int QuestionSamples { get; private set; }
         public float Travel { get; private set; }
         public float? Facing { get; private set; }
         public float Effort { get; private set; }
@@ -56,8 +59,19 @@ namespace FuXuanPet.Core.M4
             forget=forgetHistory;
         }
 
+        public void SampleQuestions(double elapsed)
+        {
+            if (Questions==null) Questions=new RoomThread();
+            Questions.AdvanceTo(elapsed);
+        }
+
         public void Interrupt(bool withdraw)
         {
+            if (Questions!=null)
+            {
+                if (withdraw) Questions.CancelAll("withdrawn",Questions.Now);
+                else Questions.Interrupt("control changed",Questions.Now);
+            }
             if (Target>=0 && forget) past[Target]=default;
             if (withdraw) System.Array.Clear(past,0,past.Length);
             gaze=default;
@@ -124,6 +138,7 @@ namespace FuXuanPet.Core.M4
             e.Clarity=clarity;
             float gain=Mathf.Min(1-e.Known,Dt*clarity*(.19f+.24f*(1-Focus)));
             e.Known+=gain;
+            if (Questions!=null) NoteObservation(state,clarity,gain,e.Known);
             if (gain>.005f)
             {
                 Ease=Mathf.Clamp01(Ease+gain*.89f);
@@ -132,9 +147,24 @@ namespace FuXuanPet.Core.M4
             }
         }
 
+        // Shadow the live gaze receipts. Observe only; no retry may commandeer
+        // the actor. Use the same recognition threshold as the study layer.
+        void NoteObservation(float state,float clarity,float gain,float known)
+        {
+            var q=Questions;
+            string key="surface-"+Target;
+            if (q.TryGetThread(key,out var item) ? !item.IsUnresolved : known>.38f) return;
+            string clue=Mathf.RoundToInt(state*10)+"/"+Mathf.RoundToInt(clarity*10);
+            if (!q.Open(key,"insufficient detail",q.Now,clue)
+                || !q.TryResume(key,q.Now,true,out _)) return;
+            var result=known>.38f && clarity>.5f && gain>0 ? RoomAttemptOutcome.Resolved
+                : gain>0 ? RoomAttemptOutcome.Progressed : RoomAttemptOutcome.NoProgress;
+            if (q.RecordAttempt(key,"look",result,q.Now,gain)) QuestionSamples++;
+        }
+
         // Compare the value of maintaining the current relationships with
         // releasing them. Quiet is a valid result, even with an empty schedule.
-        public M18Plan Decide(M18Input s, float yaw,float weight, StudyLift lift)
+        public M18Plan Decide(M18Input s, float yaw,float weight, StudyLift lift, float? daylight=null)
         {
             var plan=new M18Plan { HoldTravel=true, Motive="rest", Result="none" };
             Travel=0;
@@ -154,7 +184,12 @@ namespace FuXuanPet.Core.M4
             strain=Mathf.Lerp(strain,s.LeftProgress-s.RightProgress,.08f);
             Fatigue=Mathf.Clamp01(Fatigue+Dt*(.105f*arm-.036f-.009f*still*(1-arm)));
             appetite=Mathf.Clamp01(appetite+Dt*(.064f+.04f*curiosity)*(1-.7f*arm));
-            float best=.45f+.16f*rest+.20f*Fatigue;
+            // Fatigue already integrates recovery above. Use the mixer instead
+            // of adding another fatigue term. Legacy takes retain their baseline.
+            RestTendency=daylight.HasValue
+                ? RoomEnergy.Evaluate(rest,Fatigue,0,involvement,daylight.Value).RestTendency
+                : rest;
+            float best=.45f+(daylight.HasValue ? .30f*RestTendency : .16f*rest+.20f*Fatigue);
             int choice=-1;
             for (int i=0;i<Field.Length;i++)
             {

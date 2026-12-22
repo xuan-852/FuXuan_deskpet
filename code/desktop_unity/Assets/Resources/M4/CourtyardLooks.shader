@@ -8,6 +8,8 @@ Shader "Hidden/FuXuan/CourtyardLooks"
     _Light ("Lighting",2D)="black"{}
     _Ink ("Paint",2D)="black"{}
     _Toon ("Set",2D)="black"{}
+    _Daylight ("Daylight (-1 legacy, 0 night, 1 noon)",Float)=-1
+    _Morning ("Morning (1 AM, 0 PM)",Float)=0
  }
  SubShader
  {
@@ -282,19 +284,100 @@ Shader "Hidden/FuXuan/CourtyardLooks"
         CGPROGRAM
         #pragma vertex vert_img
         #pragma fragment frag
+        #pragma target 3.0
         #include "UnityCG.cginc"
         sampler2D _MainTex;
-        float _Variant;
+        float _Variant,_Daylight,_Morning;
         float4 frag(v2f_img i):SV_Target
         {
-            float3 sky=tex2D(_MainTex,i.uv).rgb;
+            float2 uv=i.uv;
+            float3 sky=tex2D(_MainTex,uv).rgb;
             // Tone the distant mountains before opaque objects enter the frame.
             if(_Variant>2.5)
             {
                 float bright=smoothstep(.80,.98,sky.r);
                 sky=lerp(sky*float3(.646,.592,.715)+float3(.050,.021,.053),sky,bright);
             }
-            return float4(sky,1);
+            // Legacy path when daylight injection is inactive (_Daylight defaults to -1).
+            if(_Daylight<-.5) return float4(sky,1);
+
+            float d=saturate(_Daylight);
+            float am=saturate(_Morning);
+            // Smooth twilight envelope: strictly 0 at d=0 (midnight) and d>=0.95 (noon),
+            // peaking at d=0.25 (08:00 dawn / 16:00 sunset) so AM/PM flips never jump.
+            float lowSun=smoothstep(0,.18,d)*(1-smoothstep(.32,.95,d));
+            float dayFactor=smoothstep(.06,.92,d);
+
+            float luma=dot(sky,float3(.299,.587,.114));
+            float warmLamp=smoothstep(.10,.28,sky.r-sky.b)*smoothstep(.45,.70,sky.r)*(1-smoothstep(.64,.72,uv.y));
+            float2 moonDelta=(uv-float2(.710,.812))*float2(1.77778,1);
+            float moonDisc=(1-smoothstep(.034,.062,length(moonDelta)))*smoothstep(.30,.52,luma);
+            float skyHue=smoothstep(.14,.29,sky.b-sky.r);
+            float vista=smoothstep(.295,.345,uv.y)*skyHue*(1-warmLamp)*(1-moonDisc);
+
+            float cloud=vista*smoothstep(.355,.50,luma)*(1-smoothstep(.87,.96,uv.y));
+            float mountain=vista*smoothstep(.66,.44,uv.y)*smoothstep(.45,.30,luma);
+            float skyField=saturate(vista-cloud*.75-mountain*.85);
+            float hDelta=(uv.y-.53)/.24;
+            float horizon=exp(-hDelta*hDelta);
+            float zenith=smoothstep(.55,.96,uv.y);
+            float detail=saturate((luma-.22)/.34);
+
+            // Shared midnight -> midday base (independent of _Morning for zero seam).
+            float3 nightSky=lerp(float3(.10,.14,.30),float3(.17,.22,.43),(1-zenith)*.65+detail*.35);
+            float3 noonSky=lerp(float3(.27,.49,.73),float3(.48,.66,.81),(1-zenith)*.70+detail*.30);
+            float3 skyCol=lerp(nightSky,noonSky,dayFactor);
+
+            float3 nightCloud=lerp(float3(.20,.23,.43),float3(.33,.34,.56),detail);
+            float3 noonCloud=lerp(float3(.59,.67,.75),float3(.73,.78,.83),detail);
+            float3 cloudCol=lerp(nightCloud,noonCloud,dayFactor);
+
+            float3 nightMtn=lerp(float3(.11,.14,.29),float3(.19,.22,.41),detail);
+            float3 noonMtn=lerp(float3(.26,.41,.57),float3(.41,.55,.68),detail);
+            float3 mtnCol=lerp(nightMtn,noonMtn,dayFactor);
+
+            // Distinct AM (cool celadon sky + pale rose-gold dawn mist) vs
+            // PM (twilight plum zenith + amber-apricot sunset glow).
+            float eastGlow=horizon*(.62+.38*(1-uv.x));
+            float westGlow=horizon*(.62+.38*uv.x);
+
+            float3 dawnSky=lerp(float3(.30,.54,.68),float3(.88,.72,.61),eastGlow*.78);
+            float3 sunsetSky=lerp(float3(.26,.20,.41),float3(.87,.45,.27),westGlow*.88);
+            float3 dawnCloud=lerp(float3(.58,.68,.74),float3(.87,.74,.67),.38+.48*eastGlow);
+            float3 sunsetCloud=lerp(float3(.53,.32,.43),float3(.88,.54,.35),.30+.62*westGlow);
+            float3 dawnMtn=lerp(float3(.24,.40,.50),float3(.46,.55,.58),detail*.65+eastGlow*.35);
+            float3 sunsetMtn=lerp(float3(.28,.18,.33),float3(.51,.31,.33),detail*.60+westGlow*.40);
+
+            skyCol=lerp(skyCol,lerp(sunsetSky,dawnSky,am),lowSun*.90);
+            cloudCol=lerp(cloudCol,lerp(sunsetCloud,dawnCloud,am),lowSun*.90);
+            mtnCol=lerp(mtnCol,lerp(sunsetMtn,dawnMtn,am),lowSun*.88);
+
+            float wSum=max(skyField+cloud+mountain,.0001);
+            float3 vistaCol=(skyCol*skyField+cloudCol*cloud+mtnCol*mountain)/wSum;
+            vistaCol=saturate(vistaCol*(.88+.24*detail));
+
+            // Cohesive ambient bounce on foreground pavilion wood/floor/wisteria.
+            float3 fgTint=lerp(float3(.80,.82,.96),float3(1.10,1.09,1.06),dayFactor);
+            fgTint=lerp(fgTint,lerp(float3(1.12,.91,.84),float3(1.02,1.04,1.04),am),lowSun*.65);
+            float3 fgCol=saturate(sky*fgTint);
+            float floorPool=(1-smoothstep(.28,.34,uv.y))*smoothstep(.20,.40,sky.b-sky.r);
+            float3 poolWarm=lerp(float3(.96,.72,.64),float3(.92,.88,.84),am);
+            fgCol=lerp(fgCol,saturate(fgCol*lerp(float3(1,1,1),poolWarm,lowSun*.72)),floorPool);
+
+            float3 outCol=lerp(fgCol,vistaCol,vista);
+
+            // Moon: bright at night, tinted at twilight, smoothly dissolved into midday sky.
+            float3 moonTint=lerp(float3(.96,.93,.90),lerp(float3(.96,.80,.68),float3(.92,.91,.89),am),lowSun*.70);
+            float moonVis=lerp(1,.06,smoothstep(.08,.70,d));
+            float3 moonCol=lerp(skyCol,saturate(sky*moonTint),moonVis);
+            outCol=lerp(outCol,moonCol,moonDisc);
+
+            // Distant pavilion warm lights stay luminous at night/dusk, settle gently in daylight.
+            float3 lampNight=saturate(sky*float3(1.06,1.00,.86));
+            float3 lampDay=lerp(sky,mtnCol,.58);
+            outCol=lerp(outCol,lerp(lampNight,lampDay,smoothstep(.30,.92,d)),warmLamp);
+
+            return float4(saturate(outCol),1);
         }
         ENDCG
     }
