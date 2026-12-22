@@ -1,0 +1,32 @@
+*{box-sizing:border-box}
+:root{--ink:#35263c;--line:#e1d9dd;--rose:#744271;--paper:#fffdfb}
+body{margin:0;height:100vh;display:flex;flex-direction:column;color:var(--ink);background:var(--paper);font:14px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif}
+button{cursor:pointer;font:inherit;font-weight:600;color:inherit;border:1px solid transparent;border-radius:7px;padding:4px 9px;background:transparent}
+button:hover:not(:disabled){background:#f4e9f1}
+button:disabled{opacity:.32;cursor:default}
+:focus-visible{outline:2px solid #a46491;outline-offset:2px}
+header,footer{flex:none;display:flex;align-items:center;gap:6px;padding:9px 14px;border-bottom:1px solid var(--line);user-select:none}
+#drag{flex:auto;color:var(--rose);font:600 17px SimSun,serif;cursor:move;padding:6px}
+#drag span{color:#95682f}
+#pick,#reader .rd05-ask{color:white;background:var(--rose);border-color:var(--rose);border-radius:7px;font-weight:500}
+#pick:hover,#reader .rd05-ask:hover{background:#522b52}
+#close{font-size:18px}
+output{text-align:center;font-size:13px;min-width:38px}
+main{position:relative;display:flex;flex:1;min-height:0;background:#f2efec;overflow:hidden}
+#empty{position:absolute;inset:0;display:grid;align-content:center;text-align:center;padding:25px;pointer-events:none}
+#empty div{color:#a07540;font-size:48px}
+h1{font:600 30px/1.35 SimSun,serif;margin:0}
+small,footer{color:#726a76;font-size:12px}
+footer{border-block:1px solid var(--line) 0;justify-content:space-between;gap:10px;padding:6px 14px}
+footer span+span{white-space:nowrap}
+#reader{display:flex;flex-direction:column;align-items:center;width:100%;min-width:0;min-height:0;overflow-x:auto}
+#reader>.rd02-region{order:1;flex:1 1 0;min-height:0;height:auto;width:var(--reading-width,100%);align-self:flex-start;margin:auto}
+#reader>[data-rd05-ui]{order:2;flex:none;margin:0;width:100%;padding:10px 16px;border:0;border-radius:0;background:var(--paper);position:sticky;left:0}
+#reader .rd05-question{border-color:var(--line);border-radius:7px}
+#reader .rd05-status{font-size:12px}
+#aside{position:absolute;inset:0;pointer-events:none}
+#aside .fx-reading-panel{--fx-primary-bg:#724069;--fx-quote-border:#9a678e;--fx-quote-bg:#f6eff4;--fx-border:#ded4db;--fx-text:#332539;transition:none}
+#pin{position:fixed;width:9px;height:9px;border-radius:50%;background:#973764;border:1px solid #fff;box-shadow:0 0 0 2px #97376444;transform:translate(-50%,-50%);pointer-events:none}
+[hidden]{display:none!important}
+@media(max-width:640px){header{gap:1px;padding:6px}button{padding:4px 6px}#drag{font-size:14px}#drag span,footer span+span{display:none}#reader>[data-rd05-ui]{padding:6px}}
+@media(max-width:449px){#drag{font-size:0;min-width:20px}#drag span{display:block;font-size:16px}}

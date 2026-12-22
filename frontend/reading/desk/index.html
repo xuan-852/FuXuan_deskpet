@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>符玄 · 共读</title><link rel="stylesheet" href="/desk/desk.css"></head>
+<body>
+<header>
+  <div id="drag"><span>✥</span> 符玄 · 共读</div>
+  <button id="pick">打开 PDF</button><input type="file" accept="application/pdf,.pdf" id="file" hidden>
+  <button id="minus" aria-label="缩小原文" disabled>−</button><output id="zoom">适宽</output><button id="plus" aria-label="放大原文" disabled>＋</button>
+  <button id="prev" aria-label="上一页" disabled>‹</button><output id="count">—</output><button id="next" aria-label="下一页" disabled>›</button>
+  <button id="close" aria-label="关闭窗口">×</button>
+</header>
+<main>
+  <article id="reader"></article>
+  <section id="empty">
+    <div aria-hidden="true">✧</div><h1>一起读一页书</h1>
+    <p>打开有文字层的 PDF，选中一句话，再按「讲这段」。</p>
+    <small>打开文件时预热本机 8B。只有提问时，才把选段与问题交给本机模型。</small>
+  </section>
+  <aside id="aside"></aside>
+  <div id="pin" hidden></div>
+</main>
+<footer><span id="status" role="status">未打开文档</span><span>本机试读　·　Esc 停讲</span></footer>
+<script type="module" src="/desk/desk.mjs"></script>
+</body></html>
