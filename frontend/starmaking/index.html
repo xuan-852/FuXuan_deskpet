@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>符玄 · 三维星图临场构筑 (SC01)</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="studio-shell">
+    <main class="stage-pane">
+      <header class="stage-hud-top">
+        <div class="brand-badge">
+          <span class="star-dot"></span>
+          <span>SC01 · 三维星图临场构筑</span>
+          <span id="healthChip" class="chip chip-muted">检测本地服务…</span>
+        </div>
+        <div class="hud-actions">
+          <button id="btnResetOrbit" class="btn-ghost" type="button">正视重置</button>
+          <button id="btnToggleLabels" class="btn-ghost" type="button">仅显主星</button>
+        </div>
+      </header>
+
+      <canvas id="starCanvas"></canvas>
+
+      <footer class="stage-hud-bottom">
+        <div class="narration-card" id="narrationCard">
+          <div class="scene-meta">
+            <strong id="sceneTitle">等待提问，于星芒间起卦造物</strong>
+            <span id="mutationBadge" class="mutation-badge" hidden></span>
+          </div>
+          <p id="sceneNarration" class="scene-narration">
+            在右侧输入任意问题。本机 Ollama qwen3:8b 将动态构筑三维立体结构，追问时直接在原星阵上生长与变形。
+          </p>
+        </div>
+
+        <div class="phase-bar" id="phaseBar" hidden>
+          <div class="phase-pills" id="phasePills"></div>
+          <div class="phase-meta">
+            <span id="gestureHintBadge" class="chip chip-accent"></span>
+            <button id="btnReplayPhases" class="btn-ghost" type="button">重播过程</button>
+          </div>
+        </div>
+      </footer>
+    </main>
+
+    <aside class="control-pane">
+      <section class="panel-block">
+        <label class="field-label" for="questionInput">任意提问 / 追问</label>
+        <textarea
+          id="questionInput"
+          rows="4"
+          placeholder="传入任意问题（例如原理、机制、关系对比或概念演变）…&#10;已有星图后可直接追问，例如：如果把其中某个条件反转会怎样？"
+        ></textarea>
+
+        <div class="mode-row">
+          <label class="toggle-wrap">
+            <input id="chkFollowUp" type="checkbox" checked />
+            <span>基于当前星图追问改造（若存在前态）</span>
+          </label>
+        </div>
+
+        <div class="action-row">
+          <button id="btnGenerate" class="btn-primary" type="button">起星构筑</button>
+          <button id="btnCancel" class="btn-danger" type="button" disabled>撤销请求</button>
+          <button id="btnClearScene" class="btn-ghost" type="button">收起星阵</button>
+        </div>
+
+        <div id="statusBanner" class="status-banner" data-state="idle">
+          就绪：本机直连 `127.0.0.1:11434` (`qwen3:8b`)，无预设剧本。
+        </div>
+      </section>
+
+      <section class="panel-block diff-block" id="diffSection" hidden>
+        <div class="section-head">
+          <span>结构组成与演化</span>
+          <span id="statCounts" class="muted"></span>
+        </div>
+        <div id="nodeList" class="node-pills"></div>
+      </section>
+
+      <section class="panel-block json-block">
+        <div class="section-head">
+          <span>声明式场景参数 (`fx.starmaking.v1`)</span>
+        </div>
+        <textarea id="rawJsonBox" class="code-box" readonly placeholder="展示本机模型生成的场景参数"></textarea>
+      </section>
+    </aside>
+  </div>
+
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

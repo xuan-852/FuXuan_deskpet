@@ -44,6 +44,9 @@ public partial class Model3DRenderer
         readonly string path;
         readonly ReadingTargetAdapter targets;
         readonly ReadingIntentController controller;
+        readonly StarView stars;
+        public bool Projects => stars != null;
+        public void DisposeProjection() => stars?.Dispose();
         readonly bool gazeOnly = Environment.GetEnvironmentVariable("FX_READING_GAZE_ONLY") == "1";
         readonly bool mirror = Environment.GetEnvironmentVariable("FX_READING_RIGHT") == "1";
         readonly int ownerPid;
@@ -70,6 +73,8 @@ public partial class Model3DRenderer
             path = Path.Combine(dir, "reading.json");
             targets = new ReadingTargetAdapter(Map, Snapshot);
             controller = new ReadingIntentController(targets);
+            if (LifeReview.Enabled && Environment.GetEnvironmentVariable("FX_STARMAKING") == "1")
+                stars = new StarView(owner, dir);
         }
 
         bool Snapshot(out ReadingHostSnapshot host)
@@ -92,6 +97,14 @@ public partial class Model3DRenderer
 
         bool Map(ReadingTargetInput input, long version, out ReadingSpatialProjection p)
         {
+            if (Projects)
+            {
+                var center = stars.Focus;
+                p = new ReadingSpatialProjection { GazePoint = center,
+                    BoundsMin = center - Vector3.one * .03f, BoundsMax = center + Vector3.one * .03f,
+                    SpaceVersion = version };
+                return true;
+            }
             var b = input.Box;
             p = new ReadingSpatialProjection {
                 GazePoint = World(input.Point.X,input.Point.Y,-.28f),
@@ -103,6 +116,12 @@ public partial class Model3DRenderer
         // The standing place belongs to the window, never the selected sentence.
         public void Place(ref float x, ref float y, float height)
         {
+            if (Projects)
+            {
+                x = Screen.width * .5f - height * .56f;
+                y = Mathf.Min(Screen.height - height * .15f, Screen.height * .5f + height * .6f);
+                return;
+            }
             if (client.width < 1 || client.height < 1) return;
             x = client.x + client.width * (mirror ? .69f : .31f);
             y = client.center.y + height * .60f;
@@ -163,12 +182,33 @@ public partial class Model3DRenderer
                     return;
                 }
             }
-            Poll();
+            if (!Projects) Poll();
             if (!r.M17Active) { live=false; return; }
             var token = r._screenAttention.CurrentControl;
-            if (token.Authority != ControlAuthority.Autonomous || r.DailyUserActive ||
-                r._pet.isDragging || r._motion.HasPhysicalControl || epoch!=token.Epoch)
+            bool busy = token.Authority != ControlAuthority.Autonomous || r.DailyUserActive ||
+                r._pet.isDragging || r._motion.HasPhysicalControl;
+            if (busy || epoch!=token.Epoch)
                 revoked = packet?.requestId;
+            if (Projects)
+            {
+                bool visible = stars.Step(now, token.Epoch, !busy);
+                if (!visible) packet = null;
+                else if (packet == null || now >= next)
+                {
+                    next = now + .08;
+                    var screen = r._overlayCamera.WorldToViewportPoint(stars.Focus);
+                    var rect = r._overlayDrawRect;
+                    if (screen.z <= 0 || screen.x < 0 || screen.x > 1 || screen.y < 0 || screen.y > 1)
+                        packet = null;
+                    else
+                    {
+                        packet = new Packet { requestId=stars.Request, docId="projection", revision=stars.Request,
+                            frame=++frame, active=true, page=1, w=6,h=6,
+                            x=rect.x + screen.x * rect.width, y=rect.y + (1-screen.y)*rect.height - 3 };
+                        expires = now + .4;
+                    }
+                }
+            }
             epoch = token.Epoch;
             allowed = packet != null && packet.active && now < expires &&
                 packet.requestId != revoked && r._overlayDrawRect.width > 0;
@@ -214,7 +254,9 @@ public partial class Model3DRenderer
             else if (now > heldUntil) face = 0;
             float residual = live ? Mathf.DeltaAngle(Mathf.DeltaAngle(r._frontFacingYaw,r._smoothYaw),intent.YawDegrees) : 0;
             turn = Mathf.SmoothDamp(turn,Mathf.Clamp(residual*.56f,-24f,24f),ref turnSpeed,.16f,190f,dt);
-            bool use = live && intent.AllowHandGesture && !gazeOnly;
+            // The page-specific arm constraint must never point at a projection.
+            // Only the continuous motion controller shapes the hands here.
+            bool use = !Projects && live && intent.AllowHandGesture && !gazeOnly;
             bool side = intent.PreferredHand == ReadingHandPreference.Left;
             if (use && (side==left || reach < .025f))
             {
@@ -228,6 +270,7 @@ public partial class Model3DRenderer
         public M18Goal Goal()
         {
             if (!live || !intent.AllowHandGesture || gazeOnly) return default;
+            if (Projects) return stars.AttentionGoal(intent);
             var offset = intent.HandGuidePoint - r._animator.GetBoneTransform(H.Chest).position;
             return new M18Goal(new M18Plan { Focus=M18Focus.Cue, Look=M18Focus.Cue,
                 Side=left?1:-1, Reach=.95f, Lift=Mathf.Clamp(offset.y*3.5f,-1,1),
@@ -240,6 +283,11 @@ public partial class Model3DRenderer
             if (!r.M17Active || r._motion.HasPhysicalControl || r._pet.isDragging ||
                 r._screenAttention.CurrentControl.Authority != ControlAuthority.Autonomous) return;
             // Distribute the remaining bearing after locomotion and eye tracking.
+            if (Projects)
+            {
+                stars.Orient(f,live);
+                return;
+            }
             f.AddWorldRotation(H.Chest,Vector3.up,turn*.36f);
             f.AddWorldRotation(H.Neck,Vector3.up,turn*.24f);
             f.AddWorldRotation(H.Head,Vector3.up,turn*.40f);

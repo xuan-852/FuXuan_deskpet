@@ -18,12 +18,12 @@ function summarizePreviousScene(prev) {
   if (Buffer.byteLength(serialized, "utf8") > QUOTAS.MAX_PREVIOUS_SCENE_BYTES) {
     throw new StarMakingError("QUOTA_EXCEEDED", "previousScene exceeds byte quota.");
   }
-  const validated = validateAndNormalizeScene(prev, { previousScene: prev.previousScene || null });
+  // This is a snapshot, not an operation against an empty document.
+  const validated = validateAndNormalizeScene(prev, { previousScene: prev });
   return {
     title: validated.title,
     nodes: validated.nodes
       .filter((n) => n.op !== "remove")
-      .slice(0, 16)
       .map((n) => ({
         id: n.id,
         label: n.label,
@@ -34,13 +34,10 @@ function summarizePreviousScene(prev) {
         pos: n.pos,
         scale: n.scale,
         rotDeg: n.rotDeg,
+        spinDegSec:n.spinDegSec,
+        birthOrder:n.birthOrder,
       })),
-    edges: validated.edges.slice(0, 20).map((e) => ({
-      id: e.id,
-      from: e.from,
-      to: e.to,
-      relation: e.relation,
-    })),
+    edges: validated.edges,
   };
 }
 
@@ -95,6 +92,7 @@ ${followUpRules}
 }
 
 function createStarMakingEngine({
+  compact = false,
   fetchImpl = fetch,
   endpoint = DEFAULT_ENDPOINT,
   model = DEFAULT_MODEL,
@@ -165,17 +163,18 @@ function createStarMakingEngine({
 
     throwIfControlInvalid({ signal: combinedSignal, expiresAt, startEpoch, epochProvider });
 
-    const prompt = buildPrompt(cleanQuestion, previousSummary);
+    const prompt = compact ? require("./compact.cjs").compactPrompt(cleanQuestion,previousSummary)
+      : buildPrompt(cleanQuestion, previousSummary);
     const payload = {
       model,
       prompt,
       stream: false,
       think: false,
-      format: "json",
+      format: compact ? require("./compact.cjs").format(Boolean(previousSummary)) : "json",
       keep_alive: 120,
       options: {
         num_ctx: NUM_CTX,
-        temperature: 0.35,
+        temperature: compact ? 0 : 0.35,
         num_predict: NUM_PREDICT,
       },
     };
@@ -236,6 +235,7 @@ function createStarMakingEngine({
       throw new StarMakingError("INVALID_MODEL_OUTPUT", "Model did not output valid JSON.", err);
     }
 
+    if (compact) parsedScene = require("./compact.cjs").expand(parsedScene, previousSummary);
     const validatedScene = validateAndNormalizeScene(parsedScene, { previousScene: previousSummary });
     return {
       scene: validatedScene,

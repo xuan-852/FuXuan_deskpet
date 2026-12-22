@@ -756,6 +756,16 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         float cropWidthPx = Mathf.Max(OverlayMinWidthPx, targetHeightPx * widthFactor + OverlayPaddingPx * 2f);
         float cropHeightBasis = (m12Active || _microLifeInspection) ? visibleBodyHeightPx : targetHeightPx;
         float cropHeightPx = Mathf.Max(OverlayMinHeightPx, cropHeightBasis + FootBottomMarginPx + OverlayPaddingPx + 28f);
+#if UNITY_EDITOR || FX_DAILY
+        // Reserve a side stage for projected geometry without changing the input
+        // region or moving the figure when the subject changes.
+        bool projection = _reader?.Projects == true;
+        if (projection)
+        {
+            cropWidthPx = Mathf.Max(cropWidthPx, targetHeightPx * 2.32f);
+            cropHeightPx = Mathf.Max(cropHeightPx, targetHeightPx * 1.47f);
+        }
+#endif
 
         float rtScale = GetRTScale();
         int texW = QuantizeSize(Mathf.CeilToInt(cropWidthPx * rtScale));
@@ -812,6 +822,10 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         float actualCropW = _overlayWidth / Mathf.Max(0.1f, rtScale);
         float actualCropH = _overlayHeight / Mathf.Max(0.1f, rtScale);
         float drawX = Mathf.Clamp(footScreenX - actualCropW * 0.5f, 0f, Mathf.Max(0f, Screen.width - actualCropW));
+#if UNITY_EDITOR || FX_DAILY
+        if (projection)
+            drawX = Mathf.Clamp(footScreenX - actualCropW * .254f, 0, Mathf.Max(0, Screen.width-actualCropW));
+#endif
         float footBottomMargin = fullBodyInspection ? targetHeightPx * 0.15f : FootBottomMarginPx;
         float desiredFootY = footScreenY;
         float seatProjection = !_perchProbeFraming ? (_motion?.SeatProjection ?? 0) : 0;
@@ -1188,6 +1202,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         CloseCourtyard();
 #endif
 #if UNITY_EDITOR || FX_DAILY
+        _reader?.DisposeProjection();
         EndM17(null, quitting: true);
 #endif
         HideDialogue();
