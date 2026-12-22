@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -27,10 +29,18 @@ function findEdge() {
 
 function parseArgs(argv) {
   const outIdx = argv.indexOf('--out');
-  const outDir = outIdx >= 0 && argv[outIdx + 1]
-    ? path.resolve(argv[outIdx + 1])
-    : 'E:\\FuXuanLab\\scratch\\20261223-rd12-scenarios\\out';
-  return { outDir };
+  if (outIdx >= 0 && argv[outIdx + 1]) {
+    return { outDir: path.resolve(argv[outIdx + 1]), isDefaultOut: false };
+  }
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const day = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+  const stamp = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  const rand = crypto.randomBytes(3).toString('hex');
+  return {
+    outDir: path.join(`E:\\FuXuanLab\\scratch\\${day}-rd12-scenarios`, `run-${stamp}-${process.pid}-${rand}`),
+    isDefaultOut: true,
+  };
 }
 
 function makeFakeElement(tag, ownerDocument) {
@@ -346,6 +356,83 @@ async function runNodeAdversarialSuite(truth) {
     });
   }
 
+  // 5. #1000 回归 · 判据双轴（含横向 500px 偏移与纵向 40px 偏移）及非有限/零尺寸负例
+  {
+    const vp = { origin: { x: 0, y: 0 }, scale: 1 };
+    const truthBox = { x: 5, y: 10, width: 80, height: 20 }; // center (45, 20)
+
+    // 5a: #1000 复现例：真框 (5,10,80,20)，仅将 point 移至 (545,20)，dx=centerDeviationPx=500 -> 必须判失败！
+    const horizPointShift = evaluateTargetAlignment({
+      target: { visible: true, box: { x: 5, y: 10, width: 80, height: 20 }, point: { x: 545, y: 20 } },
+      truthRectCss: truthBox,
+      viewport: vp,
+    });
+    assert.equal(horizPointShift.ok, false);
+    assert.equal(horizPointShift.centerDeviationPx, 500);
+    assert.equal(horizPointShift.findings.includes('WRONG_HORIZONTAL_OFFSET'), true);
+    assert.equal(horizPointShift.findings.includes('CENTER_DEVIATION_EXCEEDED'), true);
+    assert.equal(horizPointShift.findings.includes('POINT_OUTSIDE_BOX'), true);
+
+    // 5b: 横向整体右移 40px
+    const horizBoxShift = evaluateTargetAlignment({
+      target: { visible: true, box: { x: 45, y: 10, width: 80, height: 20 }, point: { x: 85, y: 20 } },
+      truthRectCss: truthBox,
+      viewport: vp,
+    });
+    assert.equal(horizBoxShift.ok, false);
+    assert.equal(horizBoxShift.findings.includes('WRONG_HORIZONTAL_OFFSET'), true);
+
+    // 5c: 纵向整体下移 40px
+    const vertShift = evaluateTargetAlignment({
+      target: { visible: true, box: { x: 5, y: 50, width: 80, height: 20 }, point: { x: 45, y: 60 } },
+      truthRectCss: truthBox,
+      viewport: vp,
+    });
+    assert.equal(vertShift.ok, false);
+    assert.equal(vertShift.findings.includes('WRONG_LINE_DETECTED'), true);
+
+    // 5d: 非有限值 / 零尺寸 / 非法 scale
+    const nanTarget = evaluateTargetAlignment({
+      target: { visible: true, box: { x: Number.NaN, y: 10, width: 80, height: 20 }, point: { x: 45, y: 20 } },
+      truthRectCss: truthBox,
+      viewport: vp,
+    });
+    const infPoint = evaluateTargetAlignment({
+      target: { visible: true, box: truthBox, point: { x: Infinity, y: 20 } },
+      truthRectCss: truthBox,
+      viewport: vp,
+    });
+    const zeroSize = evaluateTargetAlignment({
+      target: { visible: true, box: { x: 5, y: 10, width: 0, height: 20 }, point: { x: 5, y: 20 } },
+      truthRectCss: truthBox,
+      viewport: vp,
+    });
+    const badScale = evaluateTargetAlignment({
+      target: { visible: true, box: truthBox, point: { x: 45, y: 20 } },
+      truthRectCss: truthBox,
+      viewport: { origin: { x: 0, y: 0 }, scale: 0 },
+    });
+    assert.equal(nanTarget.findings.includes('NON_FINITE_OR_INVALID_TARGET'), true);
+    assert.equal(infPoint.findings.includes('NON_FINITE_OR_INVALID_TARGET'), true);
+    assert.equal(zeroSize.findings.includes('NON_FINITE_OR_INVALID_TARGET'), true);
+    assert.equal(badScale.findings.includes('NON_FINITE_OR_INVALID_TARGET'), true);
+
+    results.push({
+      id: 'adversarial-judge-horizontal-and-nonfinite',
+      expected: '仅偏 point 到 (545,20) 时 centerDeviationPx=500 且 ok=false；横移、纵移 +40 与 NaN/Inf/零尺寸/无效缩放全部检出失败',
+      actual: `horizPt=${horizPointShift.ok}(dev=${horizPointShift.centerDeviationPx}); horizBox=${horizBoxShift.ok}; vert=${vertShift.ok}; nonFinite=${nanTarget.ok && infPoint.ok && zeroSize.ok && badScale.ok}`,
+      passed:
+        !horizPointShift.ok &&
+        horizPointShift.centerDeviationPx === 500 &&
+        !horizBoxShift.ok &&
+        !vertShift.ok &&
+        !nanTarget.ok &&
+        !infPoint.ok &&
+        !zeroSize.ok &&
+        !badScale.ok,
+    });
+  }
+
   return results;
 }
 
@@ -359,6 +446,83 @@ function contentTypeFor(filePath) {
   if (ext === '.wasm') return 'application/wasm';
   if (ext === '.ttf') return 'font/ttf';
   return 'application/octet-stream';
+}
+
+const ALLOWED_REPO_EXACT_PATHS = new Set([
+  'frontend/reading/source/index.mjs',
+  'frontend/reading/anchor/index.mjs',
+  'frontend/reading/geometry/index.mjs',
+  'frontend/reading/view/index.mjs',
+  'frontend/reading/control/index.mjs',
+  'frontend/reading/panel/index.mjs',
+]);
+
+const ALLOWED_PDFJS_PREFIX = 'frontend/reading/source/vendor/pdfjs/';
+const ALLOWED_GENERATED_FILES = new Set([
+  'rd12_unseen_manual.pdf',
+  'rd12_switch_book.pdf',
+]);
+
+function isLocalhostHeader(hostHeader) {
+  return typeof hostHeader === 'string' && /^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(hostHeader.trim());
+}
+
+function resolveAllowlistedRepoFile(cleanUrl) {
+  if (!cleanUrl.startsWith('/repo/')) return null;
+  let rel;
+  try {
+    rel = decodeURIComponent(cleanUrl.slice('/repo/'.length));
+  } catch {
+    return null;
+  }
+  const normalized = path.posix.normalize(rel).replace(/^\/+/, '');
+  if (!normalized || normalized.startsWith('..') || normalized.includes('\\') || normalized.includes('\0')) {
+    return null;
+  }
+  const isAllowed =
+    ALLOWED_REPO_EXACT_PATHS.has(normalized) ||
+    (normalized.startsWith(ALLOWED_PDFJS_PREFIX) && !normalized.split('/').includes('..'));
+  if (!isAllowed) return null;
+
+  const absPath = path.resolve(REPO_ROOT, normalized);
+  const expectedPrefix = path.resolve(REPO_ROOT, 'frontend', 'reading') + path.sep;
+  if (!absPath.startsWith(expectedPrefix)) return null;
+  return absPath;
+}
+
+function resolveAllowlistedGeneratedFile(cleanUrl, genDir) {
+  if (!cleanUrl.startsWith('/generated/')) return null;
+  let name;
+  try {
+    name = decodeURIComponent(cleanUrl.slice('/generated/'.length));
+  } catch {
+    return null;
+  }
+  if (!ALLOWED_GENERATED_FILES.has(name)) return null;
+  const absPath = path.resolve(genDir, name);
+  const expectedPrefix = path.resolve(genDir) + path.sep;
+  if (!absPath.startsWith(expectedPrefix)) return null;
+  return absPath;
+}
+
+function sendHttpProbe(port, reqPath, hostHeader) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port,
+        path: reqPath,
+        method: 'GET',
+        headers: hostHeader ? { Host: hostHeader } : {},
+      },
+      (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode));
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
 }
 
 function startScenarioServer(genDir) {
@@ -615,41 +779,62 @@ function startScenarioServer(genDir) {
 </html>`;
 
   const server = http.createServer((req, res) => {
+    if (!isLocalhostHeader(req.headers.host)) {
+      res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end('Forbidden host');
+      return;
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end('Method not allowed');
+      return;
+    }
+
     const cleanUrl = (req.url || '/').split('?')[0];
     if (cleanUrl === '/' || cleanUrl === '/index.html') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end(harnessHtml);
       return;
     }
+
     let filePath = null;
     if (cleanUrl.startsWith('/repo/')) {
-      filePath = path.resolve(REPO_ROOT, cleanUrl.slice('/repo/'.length));
-      if (!filePath.startsWith(REPO_ROOT)) {
-        res.writeHead(403);
-        res.end();
+      filePath = resolveAllowlistedRepoFile(cleanUrl);
+      if (!filePath) {
+        res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
+        res.end('Forbidden repo path');
         return;
       }
     } else if (cleanUrl.startsWith('/generated/')) {
-      filePath = path.resolve(genDir, decodeURIComponent(cleanUrl.slice('/generated/'.length)));
-      if (!filePath.startsWith(genDir)) {
-        res.writeHead(403);
-        res.end();
+      filePath = resolveAllowlistedGeneratedFile(cleanUrl, genDir);
+      if (!filePath) {
+        res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
+        res.end('Forbidden generated path');
         return;
       }
+    } else {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end('Not found');
+      return;
     }
-    if (!filePath || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-      res.writeHead(404);
+
+    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
       res.end('Not found');
       return;
     }
     res.writeHead(200, { 'content-type': contentTypeFor(filePath) });
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
     fs.createReadStream(filePath).pipe(res);
   });
 
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
       const addr = server.address();
-      resolve({ server, url: `http://127.0.0.1:${addr.port}/` });
+      resolve({ server, port: addr.port, url: `http://127.0.0.1:${addr.port}/` });
     });
   });
 }
@@ -699,13 +884,39 @@ class CdpClient {
   }
 }
 
-async function runBrowserScenarios(truth, genDir, outDir) {
+async function runBrowserScenarios(truth, genDir) {
   const results = [];
-  const profileDir = path.join(outDir, 'edge-profile');
-  fs.rmSync(profileDir, { recursive: true, force: true });
-  fs.mkdirSync(profileDir, { recursive: true });
+  const tmpBase = path.resolve(os.tmpdir());
+  const profileDir = fs.mkdtempSync(path.join(tmpBase, 'rd12-edge-profile-'));
+  const ownsProfileDir =
+    path.basename(profileDir).startsWith('rd12-edge-profile-') &&
+    path.resolve(profileDir).startsWith(tmpBase + path.sep);
 
-  const { server, url } = await startScenarioServer(genDir);
+  const { server, port, url } = await startScenarioServer(genDir);
+
+  // 验证测试服务器仅公开白名单模块/样书并拦截非本机 Host
+  const rootExposeCode = await sendHttpProbe(port, '/repo/AGENTS.md', `127.0.0.1:${port}`);
+  const traversalCode = await sendHttpProbe(port, '/repo/frontend/reading/view/../../AGENTS.md', `127.0.0.1:${port}`);
+  const truthJsonCode = await sendHttpProbe(port, '/generated/scenarios_truth.json', `127.0.0.1:${port}`);
+  const foreignHostCode = await sendHttpProbe(port, '/', 'evil.example:8080');
+  const allowModuleCode = await sendHttpProbe(port, '/repo/frontend/reading/panel/index.mjs', `127.0.0.1:${port}`);
+  assert.equal(rootExposeCode, 403);
+  assert.equal(traversalCode, 403);
+  assert.equal(truthJsonCode, 403);
+  assert.equal(foreignHostCode, 403);
+  assert.equal(allowModuleCode, 200);
+  results.push({
+    id: 'adversarial-server-security-isolation',
+    expected: '非白名单仓路径/路径穿越/非必要生成文件/非本机 Host 均返回 403，白名单模块返回 200',
+    actual: `root=${rootExposeCode}; traversal=${traversalCode}; truth=${truthJsonCode}; host=${foreignHostCode}; allow=${allowModuleCode}`,
+    passed:
+      rootExposeCode === 403 &&
+      traversalCode === 403 &&
+      truthJsonCode === 403 &&
+      foreignHostCode === 403 &&
+      allowModuleCode === 200,
+  });
+
   const edgeExe = findEdge();
   const edgeProc = spawn(
     edgeExe,
@@ -826,7 +1037,16 @@ async function runBrowserScenarios(truth, genDir, outDir) {
       });
     }
     server.close();
-    try { fs.rmSync(profileDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 120 }); } catch {}
+    if (
+      ownsProfileDir &&
+      fs.existsSync(profileDir) &&
+      path.basename(profileDir).startsWith('rd12-edge-profile-') &&
+      path.resolve(profileDir).startsWith(tmpBase + path.sep)
+    ) {
+      try {
+        fs.rmSync(profileDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 120 });
+      } catch {}
+    }
   }
   return results;
 }
@@ -845,7 +1065,7 @@ async function main() {
 
   const truth = JSON.parse(fs.readFileSync(path.join(genDir, 'scenarios_truth.json'), 'utf8'));
   const nodeResults = await runNodeAdversarialSuite(truth);
-  const browserResults = await runBrowserScenarios(truth, genDir, outDir);
+  const browserResults = await runBrowserScenarios(truth, genDir);
   const all = [...nodeResults, ...browserResults];
   const passedCount = all.filter((item) => item.passed).length;
 

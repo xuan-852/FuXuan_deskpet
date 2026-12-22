@@ -4,20 +4,24 @@
 
 ## 文件清单
 
-- `generate_adversarial_book.py`：生成两份完全自写的无敏感数据 PDF 样书与真值表：
+- `generate_adversarial_book.py`：生成两份完全自写的无敏感数据 PDF 样书与真值表，不传 `--out` 时每次生成独立带时间戳的新建输出目录（不复用旧目录）：
   - 样书 A：《星港气象塔台夜间巡检记录》（2 页，含跨页同页重复句、跨行段落、不可信提示词注入陷阱）；
   - 样书 B：《自动化测站备用电源核查单》（1 页，用于换书隔离验收）。
-- `judge.mjs`：独立判据引擎（`evaluateTargetAlignment`、`evaluateReplyIntegrity`），不共享被测模块内部实现，显式检查错行（`WRONG_LINE_DETECTED`）、面板遮挡（`PANEL_OCCLUDES_SELECTION`）、迟到旧回复泄漏（`STALE_REPLY_LEAK`）与越界引文（`UNGROUNDED_CITATION_LEAK`）。
-- `run_scenarios.mjs`：串联执行 Node 端对抗反例与真实无头 Edge（PDF.js + `mountReader` + `mountPanel` + `createSession`）端到端扰动测试，并将结果表输出至指定 `--out` 隔离目录（默认 `E:\FuXuanLab\scratch\20261223-rd12-scenarios\out`）。
+- `judge.mjs`：独立判据引擎（`evaluateTargetAlignment`、`evaluateReplyIntegrity`），严格核对**双轴偏差**（横向 `dx` / 左右缘、纵向 `dy` / 上下缘、中心欧氏距 `centerDeviationPx`、点在框内、非有限/零尺寸校验）、面板遮挡（`PANEL_OCCLUDES_SELECTION`）、迟到旧回复泄漏（`STALE_REPLY_LEAK`）与越界引文（`UNGROUNDED_CITATION_LEAK`）。
+- `run_scenarios.mjs`：
+  - 不传 `--out` 时默认创建全新 `E:\FuXuanLab\scratch\<YYYYMMDD>-rd12-scenarios\run-<timestamp>-<pid>-<rand>`（绝不复用旧证据目录）；
+  - 临时测试服务器仅监听 `127.0.0.1`、校验本机 `Host` 头，并严格按白名单公开所需共读模块与两个生成 PDF，拒绝暴露仓库根目录或 `scenarios_truth.json`；
+  - 浏览器测试在 `os.tmpdir()` 新建独占 `rd12-edge-profile-*` 临时目录，结束校验路径归属后仅清理自身新建目录，绝不无条件递归删除 `--out` 内已有目录；
+  - 串联执行 Node 端反例（错行、横/纵移 + 非有限判据、迟到旧答复、重排与引文拦截、服务断连）及无头 Edge 浏览器扰动测试。
 
 ## 复现命令
 
 ```powershell
-# 仅生成全新样书与真值（输出至指定 scratch，不写入仓库）
-python -B scripts/test/reading/scenarios/generate_adversarial_book.py --out E:\FuXuanLab\scratch\20261223-rd12-scenarios\out\generated
+# 默认自动写入本次全新独立时间戳 scratch 目录
+node scripts/test/reading/scenarios/run_scenarios.mjs
 
-# 运行全部反例与浏览器扰动验证（自动生成样书、跑 Node 与无头 Edge 用例并导出报告）
-node scripts/test/reading/scenarios/run_scenarios.mjs --out E:\FuXuanLab\scratch\20261223-rd12-scenarios\out
+# 或显式指定一个本次新 scratch 目录
+node scripts/test/reading/scenarios/run_scenarios.mjs --out E:\FuXuanLab\scratch\20261223-rd12-rework\out
 ```
 
 ## 仍需人工评审或原生环境验收的范围
