@@ -18,6 +18,17 @@
 4. 运行 `python -B scripts/docs/test_reading_board.py` 和 `python -B scripts/docs/reading_board.py`。通过后运行 `python -B scripts/docs/reading_board.py --install` 刷新本地正式快照和两个现有研发入口。生成器只在研发版加入入口。Git 中的任务数据、生成逻辑和模板可用于恢复快照，本机网站宿主仍单独维护。不可将含本机路径的研发页作为分发手册。
 5. 网站显示任务和联调各自的已验收数量。首轮最终通过需 IN03 留存实机、可回退试用包及未解决问题。若后续发现回归，单开关联返修项并重新验收受影响范围，保留原版验收事实。
 
+## 2026-12-23 第三轮分工与本机复验
+
+- OpenCode / RedHarbor 先修 RD06，再做 RD05。Antigravity / GreenCastle 先修 RD07，再做 RD08。#967、#968 均已确认，返工分别由 #971、#972 独立交回。只派这两项续单。
+- 从 Git 分别抽取 076a3b15、32297856，Node 测试合计 22/22。独立重放第二轮两个失败输入通过。RD07 接 RD06 的迟到结果与换页恢复用可控延迟。通过范围限于这两个组件。
+- 00:27 三问时 Windows 记录为电池，00:31:02 恢复外接电源。00:36 原三问改用流式计时，均为 Qwen3 8B Q4_K_M，前后均有 37/37 层在 GPU。生成耗时从 14.68 / 14.69 / 8.89 秒降至 0.82 / 0.97 / 0.98 秒。冷问总长 3.88 秒（加载 2.79 秒），后两问 1.09 / 1.08 秒。热态第三问关闭流式复测 1.06 秒。未做强制切换供电的受控实验，不能排除并发负载或温度等因素。
+- 另用同一自制样文六道题，Ollama 本机接口、文本输入、温度 0、JSON、2048 上下文、245 输出上限，预热后各一轮。完整返回中位数和 RD06 引文通过数分别为 8B 1.066 秒 6/6，3B 0.498 秒 6/6，0.5B 0.202 秒 0/6，视觉 4B 2.335 秒 0/6（达到长度上限，正文为空）。引文通过只说明出处匹配。压缩为原句编号的试验中，8B 将“何时上报”答为触发条件，暂不采用。未改默认模型或日用入口。
+
+- 扩至 12 道自制题后，热态 8B 中位 1.013 秒，首个汉字 0.148 秒，引文通过 12/12。3B 中位 0.421 秒，引文通过 6/12。新增题中 3B 的字段名、区间或原文出现错误。8B 引文虽逐字匹配，却将考试周延长至 21 点误读为 17 点。引文准确与解释正确应分别验收。另测限制原句编号的结构化输出，8B 中位降至 0.335 秒，仍有遗漏严格阈值和误读例外。保留原配置。
+- RD05 276c13c4 与 RD08 0d0171a0 经 #975、#973 提交。隔离 Edge 中用自制样书、真实 DOM 选段和键盘接通两组件与 RD07，临时适配调用 RD06 和本地 8B。第 2 页 [66, 99) 获得正确复核条件和逐字引用，冷问含 Node 启动与校验共 3.99 秒。滚动暂停后恢复。另用可控延迟复核 Esc 打断，迟到结果未重开面板。未接生产 Bridge、WebView2 或 Unity，未计入原生联调验收。
+- 退回 #977 的原因是同书翻页误取消。仅切页时暂停指向，回原页复核锚点后续帧。退回 #974 的原因是窄窗遮住多行选区和关闭残留。指向点只需对准可读行，布局还要保护其余选区。约定给面板可选的 selectionRects，沿用客户区 CSS 坐标，不影响 Target 或模型输入。证据见本机验收台「三轮联调」「本机测速」。
+
 ## 2026-12-23 第二轮复核
 
 RD02 与 RD04 复测通过，开放 RD05 阅读器接线和 RD08 讲解面板。RD06 与 RD07 已经由原 Mail 线程退回，RD09 继续等待。尚未合并或切换日用入口。
@@ -247,7 +258,7 @@ RD02 与 RD04 复测通过，开放 RD05 阅读器接线和 RD08 讲解面板。
       ],
       "scope": "frontend/reading/panel/",
       "job": "设计跟随目标的轻量讲解面板，显示原文依据、讲解、停讲与继续。保留原文阅读优先级。",
-      "api": "index.mjs 导出 mountPanel(root,{onStop,onResume,onClose})，返回 {update({target,explain,state}),dispose}。不读取文件或调用模型。",
+      "api": "index.mjs 导出 mountPanel(root,{onStop,onResume,onClose})，返回 {update({target,explain,state,selectionRects?}),dispose}。可选 selectionRects 是同帧可见选区行框的客户区 CSS Rect 数组，仅用于布局。关闭优先于旧目标和旧讲解。不读取文件或调用模型。",
       "criteria": "亮暗色、窄窗、长句、无目标状态可用。避开原文和选区。空间不足退到侧栏。键盘可停止，模型文本按纯文本展示。",
       "proof": "两种宽度下的截图、键盘路径和避让测试。"
     },
@@ -572,6 +583,110 @@ RD02 与 RD04 复测通过，开放 RD05 阅读器接线和 RD08 讲解面板。
       "note": "传入同一个 AbortController 的 signal，令 complete 同步 ac.abort() 并返回 Promise.reject(Error(\"cancelled\"))。上层已捕获 ABORTED，但被提前返回的分支遗漏了模型 Promise 的拒绝，Node 进程退出 1。请在独立进程验证取消只结算一次、后续请求仍可正常处理。",
       "evidence": "10/10。真实选段经 Qwen3 8B 试问三次均通过引文检查。另测手工偏移时拦住一次错误引文。同步取消反例见复测页，原线程已退回。",
       "mailId": 965
+    },
+    {
+      "id": "RD05",
+      "owner": "RedHarbor",
+      "at": "2026-12-23 00:34",
+      "status": "assigned",
+      "mailId": 967,
+      "thread": "fx-reading-20261223-a",
+      "ackAt": "2026-12-23 00:35:21",
+      "replyId": 969,
+      "note": "先独立交回 RD06 取消修订，再接入选区、滚动定位与高亮。"
+    },
+    {
+      "id": "RD08",
+      "owner": "GreenCastle",
+      "at": "2026-12-23 00:34",
+      "status": "assigned",
+      "mailId": 968,
+      "thread": "fx-reading-20261223-b",
+      "ackAt": "2026-12-23 00:35:24",
+      "replyId": 970,
+      "note": "先独立交回 RD07 打断修订，再做不遮字的讲解面板和键盘控制。"
+    },
+    {
+      "id": "RD06",
+      "owner": "RedHarbor",
+      "at": "2026-12-23 00:36",
+      "status": "submitted",
+      "mailId": 971,
+      "ref": "076a3b15",
+      "note": "提交同步中止后模型拒绝的修订，附单进程连续两问回归。",
+      "evidence": "explain/cancel-process-regression.cjs"
+    },
+    {
+      "id": "RD07",
+      "owner": "GreenCastle",
+      "at": "2026-12-23 00:37",
+      "status": "submitted",
+      "mailId": 972,
+      "ref": "32297856",
+      "note": "在清空与停止后复核会话，停止失败时也结束旧请求。",
+      "evidence": "control/control.test.mjs"
+    },
+    {
+      "id": "RD06",
+      "owner": "RedHarbor",
+      "at": "2026-12-23 00:41",
+      "status": "accepted",
+      "reviewer": "Codex",
+      "ref": "076a3b15",
+      "note": "重放 #965。同步中止和拒绝只返回一次 ABORTED，进程退出 0，下一问正常。",
+      "evidence": "两组件合跑 22/22。独立严格模式回归和旧反例通过。8B 六次本机回答经此版逐条复验引文通过。"
+    },
+    {
+      "id": "RD07",
+      "owner": "GreenCastle",
+      "at": "2026-12-23 00:41",
+      "status": "accepted",
+      "reviewer": "Codex",
+      "ref": "32297856",
+      "note": "重放 #966。切书、取消、关闭、撤权均未再发旧 B。stop 抛错仍返回 cancelled，迟到的 A 不覆盖新回答。",
+      "evidence": "两组件合跑 22/22。另接 RD06 模拟慢问与快问，翻页暂停指向，回到原页恢复。"
+    },
+    {
+      "id": "RD08",
+      "owner": "GreenCastle",
+      "at": "2026-12-23 00:42",
+      "status": "submitted",
+      "mailId": 973,
+      "ref": "0d0171a0",
+      "note": "提交键盘控制、亮暗色、布局与截图。",
+      "evidence": "panel/panel.test.mjs"
+    },
+    {
+      "id": "RD08",
+      "owner": "GreenCastle",
+      "at": "2026-12-23 00:43",
+      "status": "returned",
+      "reviewer": "Codex",
+      "ref": "0d0171a0",
+      "mailId": 974,
+      "note": "窄窗选中三行，首行避开了，后两行被面板遮住。closed 同时带旧数据仍能显示。请覆盖整段可见范围，关闭优先清空。",
+      "evidence": "组件 4/4。Edge 390×530 及 480×600，面板从 y=237 开始，第三行 y=244。已发 #974。"
+    },
+    {
+      "id": "RD05",
+      "owner": "RedHarbor",
+      "at": "2026-12-23 00:44",
+      "status": "submitted",
+      "mailId": 975,
+      "ref": "276c13c4",
+      "note": "交回真实文本选区、原文高亮和换书取消。",
+      "evidence": "view/selftest/run-browser-test.mjs"
+    },
+    {
+      "id": "RD05",
+      "owner": "RedHarbor",
+      "at": "2026-12-23 00:45",
+      "status": "returned",
+      "reviewer": "Codex",
+      "ref": "276c13c4",
+      "mailId": 977,
+      "note": "滚走和滚回都正确。但同书从第 2 页翻到第 1 页会直接取消，回第 2 页不再指向。按翻页只暂停的共用约定退回。",
+      "evidence": "Edge 850×650 和 480×590。区间 48–66，第 1、2、3 帧可见、隐藏、恢复。showPage(1) 误发取消，showPage(2) 无事件。已发 #977。"
     }
   ]
 }
