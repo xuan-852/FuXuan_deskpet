@@ -32,6 +32,20 @@
 
 日用完整构建自动调用 `frontend/launch_app.ps1 -StageOnly`，校验四个文件并放进 Player 旁的 `Chat` 新目录。目标已经存在或宿主缺失会使构建失败。前端 HTML、样式与脚本仍由本机 Bridge 提供。动作运行时另用 `scripts/daily/InstallMotion.ps1 -Source <已验收的运行包> -Destination <输出目录>\Motion` 逐项校验部署。两项均需检查，单独的 Player 不能证明已装好日用体验。
 
+### R38 书阁里的短期经验
+
+[本机试用包](file:///E:/_FuXuan_Archive/20261222-FX-R38-Trial.zip) · [连续录像与对照](file:///E:/_FuXuan_Archive/20261222-FX-R38-Review.html) · [复核记录](evidence/desktop-attention.md#r38-书阁里的短期经验)
+
+完整解压，使用 `Balance.cmd`。首次等待角色就位，前一分钟可不操作。点人物轻唤，点卷面、灯、信匣可改变摆放。右键收阁，F8 切换视角，Shift + 右键退出。入口显式选择 `-Study -Balance -Layout closed`。另用 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\OpenCourtyard.ps1 -Study -Balance -Layout open` 改为开盖起步。单幅预览各自创建一个七天隔离账户，需本机已有可写的 `E:\FuXuanLab\scratch`。不接管壁纸、自启、日用账户或生产记忆。关闭窗口几何、像素刺激与自动天气查询。全身运行时随包，实验不依赖对话模型，未验收聊天和跨机分发。
+
+复建用上方日用完整构建与 Motion 校验步骤，把 `scripts/daily/Balance.cmd` 和 `OpenCourtyard.ps1` 放到防闪宿主旁。打包时仅去掉纯 ASCII 启动批处理的 BOM，保留 CRLF。该模式受本机隔离账户、全景单幅和 `FX_R38_MODE` 共同限制。可用 `scripts/daily/room_review.py` 在独立 Win32 桌面录制。必须使用新建的隔离目录 `E:\FuXuanLab\scratch\20261222-balance-r38`，清单 owner 为 `BlueLake`，task 为 `R38 balance`，含创建和过期时间。测试账户路径必须是这个目录下尚未使用过的直接子路径。日用启动不创建录像。
+
+```powershell
+python -B scripts/daily/room_review.py $build "$r\memory" --experiment balance --layout closed --seconds 60 --seed 7951
+python -B scripts/daily/room_review.py $build "$r\forget" --experiment forget --layout closed --seconds 60 --seed 7951
+python -B scripts/daily/room_compare.py "$r\forget\room.mp4" "$r\memory\room.mp4" "$r\Memory.mp4"
+```
+
 ### R37 发呆时，想起了什么
 
 [本机试用包](file:///E:/_FuXuan_Archive/20261222-FX-R37-Trial.zip)完整解压到可写目录。先试 `Reverie.cmd`，不操作，等她把手里的东西放回去。选择只在本次运行生效。R36 的对照入口仍随包提供。右键书阁收起，F8 切换，F9 隐显，Shift + 右键点书阁退出。
