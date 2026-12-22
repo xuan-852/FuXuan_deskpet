@@ -107,6 +107,9 @@ export function mountReader(root, options = {}) {
   let activePageRoot = null;
   let activeRequest = null;
   let activeFrame = 0;
+  let activeTargetVisible = false;
+  let ignoreEmptySelectionForActiveRequest = false;
+  let pendingInvalidationTimer = null;
   let activeOverlay = null;
   let overlaySignature = "";
   let uiPointerDown = false;
@@ -214,10 +217,15 @@ export function mountReader(root, options = {}) {
 
   function updateUi() {
     const hasSelection = Boolean(activeAnchor);
-    askButton.setAttribute("aria-disabled", hasSelection ? "false" : "true");
-    status.textContent = hasSelection
-      ? `已选择：第 ${activeAnchor.page} 页 · ${activeAnchor.quote.length} 个 UTF-16 码元`
-      : "未选择原文";
+    const ready = Boolean(activeAnchor && activePageRoot);
+    askButton.setAttribute("aria-disabled", ready ? "false" : "true");
+    let nextStatus = "未选择原文";
+    if (hasSelection && !activePageRoot) {
+      nextStatus = `已选择：第 ${activeAnchor.page} 页 · 翻页暂停（返回该页继续）`;
+    } else if (hasSelection) {
+      nextStatus = `已选择：第 ${activeAnchor.page} 页 · ${activeAnchor.quote.length} 个 UTF-16 码元`;
+    }
+    if (status.textContent !== nextStatus) status.textContent = nextStatus;
   }
 
   // --- Text-layer metadata completion (data-doc-id/revision/page) -----------
@@ -265,16 +273,38 @@ export function mountReader(root, options = {}) {
     for (const layer of textLayers()) ensureLayerMetadata(layer);
   }
 
-  function layerIsCurrent(layer) {
-    if (!layer || !containsInRoot(layer) || layer.isConnected === false) return false;
+  function layerAttached(layer) {
+    return Boolean(layer && containsInRoot(layer) && layer.isConnected !== false);
+  }
+
+  function layerMatchesAnchor(layer) {
+    if (!layerAttached(layer) || !activeAnchor) return false;
     const meta = ensureLayerMetadata(layer);
-    if (!meta || !activeAnchor) return false;
+    if (!meta) return false;
     return (
       meta.docId === activeAnchor.docId &&
       meta.revision === activeAnchor.revision &&
-      meta.page === activeAnchor.page &&
-      layer.isConnected !== false
+      meta.page === activeAnchor.page
     );
+  }
+
+  function layerIsCurrent(layer) {
+    return layerMatchesAnchor(layer);
+  }
+
+  function hasSameBookInRoot(docId, revision) {
+    if (!docId || !revision) return false;
+    const matches = (node) =>
+      isElement(node) &&
+      node.isConnected !== false &&
+      attributeOf(node, "data-doc-id") === docId &&
+      attributeOf(node, "data-revision") === revision;
+    if (matches(root)) return true;
+    if (typeof root.querySelectorAll !== "function") return false;
+    for (const node of root.querySelectorAll("[data-doc-id][data-revision]")) {
+      if (matches(node)) return true;
+    }
+    return false;
   }
 
   // --- Selection reading (real DOM Range -> RD03 Anchor) --------------------
@@ -405,6 +435,7 @@ export function mountReader(root, options = {}) {
   function emitTarget(projected) {
     if (!activeRequest) return;
     activeFrame += 1;
+    activeTargetVisible = projected.visible === true;
     const target = {
       requestId: activeRequest.requestId,
       docId: activeRequest.anchor.docId,
@@ -418,8 +449,107 @@ export function mountReader(root, options = {}) {
     onTarget(target);
   }
 
+  function suspendActiveSelection() {
+    if (!activeAnchor) return;
+    activePageRoot = null;
+    removeHighlight();
+    updateUi();
+    if (activeRequest && activeTargetVisible !== false) {
+      emitTarget({ box: null, point: null, visible: false });
+    }
+  }
+
+  function clearPendingInvalidation() {
+    if (pendingInvalidationTimer !== null) {
+      clearTimeout(pendingInvalidationTimer);
+      pendingInvalidationTimer = null;
+    }
+  }
+
+  function scheduleDeferredInvalidation(delayMs = 160) {
+    if (pendingInvalidationTimer !== null) clearTimeout(pendingInvalidationTimer);
+    pendingInvalidationTimer = setTimeout(() => {
+      pendingInvalidationTimer = null;
+      if (disposed || !activeAnchor) return;
+      if (activePageRoot && layerIsCurrent(activePageRoot)) {
+        const range = resolveAnchor(activePageRoot, activeAnchor);
+        if (range) {
+          refreshVisualAndTarget(range);
+          return;
+        }
+      }
+      // A freshly re-created same-book page can be observed for one frame before
+      // pdf.js textLayer.render() inserts its text. If it stays empty/unverifiable
+      // after a short settle window, it is genuinely invalid, not a pending render.
+      invalidateSelection();
+    }, delayMs);
+  }
+
+  function reconcileActiveSelection() {
+    if (!activeAnchor) return "none";
+    if (activePageRoot && layerAttached(activePageRoot)) {
+      // The original page is still in the DOM. A metadata or text mismatch
+      // here is a real invalidation, never something to quietly restore.
+      if (!layerMatchesAnchor(activePageRoot)) {
+        invalidateSelection();
+        return "cancelled";
+      }
+      const range = resolveAnchor(activePageRoot, activeAnchor);
+      if (!range) {
+        invalidateSelection();
+        return "cancelled";
+      }
+      refreshVisualAndTarget(range);
+      return "visible";
+    }
+    if (!hasSameBookInRoot(activeAnchor.docId, activeAnchor.revision)) {
+      invalidateSelection();
+      return "cancelled";
+    }
+    const candidates = [];
+    for (const layer of textLayers()) {
+      if (layerMatchesAnchor(layer)) candidates.push(layer);
+    }
+    if (candidates.length === 0) {
+      suspendActiveSelection();
+      return "suspended";
+    }
+    for (const layer of candidates) {
+      const range = resolveAnchor(layer, activeAnchor);
+      if (!range) continue;
+      clearPendingInvalidation();
+      const pageWasReplaced = activePageRoot !== layer;
+      activePageRoot = layer;
+      // Returning from a same-book page turn recreates the text layer and drops
+      // the browser Selection; that empty selection must not cancel the paused
+      // request again before the user makes a new selection.
+      if (pageWasReplaced) ignoreEmptySelectionForActiveRequest = true;
+      updateUi();
+      refreshVisualAndTarget(range);
+      return "visible";
+    }
+    // If a re-created page layer exists but pdf.js has not inserted its text
+    // yet, keep the request paused and re-check when text arrives. A non-empty
+    // page that still cannot verify the anchor is a real text change: cancel.
+    const hasEmptyCandidate = candidates.some((layer) => {
+      const text = layer.textContent;
+      return typeof text !== "string" || text.trim().length === 0;
+    });
+    if (hasEmptyCandidate) {
+      suspendActiveSelection();
+      scheduleDeferredInvalidation();
+      return "suspended";
+    }
+    invalidateSelection();
+    return "cancelled";
+  }
+
   function refreshVisualAndTarget(range) {
-    if (!activePageRoot || !activeAnchor) return;
+    if (!activeAnchor) return;
+    if (!activePageRoot || !layerAttached(activePageRoot)) {
+      reconcileActiveSelection();
+      return;
+    }
     if (!layerIsCurrent(activePageRoot)) {
       invalidateSelection();
       return;
@@ -437,8 +567,11 @@ export function mountReader(root, options = {}) {
 
   // --- Request/selection state ----------------------------------------------
   function clearSelectionState() {
+    clearPendingInvalidation();
     activeAnchor = null;
     activePageRoot = null;
+    activeTargetVisible = false;
+    ignoreEmptySelectionForActiveRequest = false;
     removeHighlight();
     updateUi();
   }
@@ -447,6 +580,7 @@ export function mountReader(root, options = {}) {
     const request = activeRequest;
     activeRequest = null;
     activeFrame = 0;
+    activeTargetVisible = false;
     clearSelectionState();
     if (request) onCancel(request.requestId);
   }
@@ -457,12 +591,16 @@ export function mountReader(root, options = {}) {
       activePageRoot === next.pageRoot &&
       sameAnchor(activeAnchor, next.anchor);
     if (unchanged) {
+      ignoreEmptySelectionForActiveRequest = false;
       refreshVisualAndTarget(next.range);
       return;
     }
     const previousRequest = activeRequest;
+    clearPendingInvalidation();
     activeRequest = null;
     activeFrame = 0;
+    activeTargetVisible = false;
+    ignoreEmptySelectionForActiveRequest = false;
     activeAnchor = copyAnchor(next.anchor);
     activePageRoot = next.pageRoot;
     updateUi();
@@ -479,15 +617,28 @@ export function mountReader(root, options = {}) {
       return;
     }
     if (uiPointerDown || isFocusInsideUi()) return;
-    if (activeAnchor || activeRequest) invalidateSelection();
+    if (activeAnchor) {
+      if (!layerIsCurrent(activePageRoot)) {
+        reconcileActiveSelection();
+        return;
+      }
+      if (ignoreEmptySelectionForActiveRequest) return;
+      invalidateSelection();
+      return;
+    }
+    if (activeRequest) invalidateSelection();
   }
 
   function refreshLayout() {
     if (disposed) return;
     syncAllLayerMetadata();
     if (!activeAnchor) return;
-    const range = activePageRoot ? resolveAnchor(activePageRoot, activeAnchor) : null;
-    if (!range || !layerIsCurrent(activePageRoot)) {
+    if (!layerIsCurrent(activePageRoot)) {
+      reconcileActiveSelection();
+      return;
+    }
+    const range = resolveAnchor(activePageRoot, activeAnchor);
+    if (!range) {
       invalidateSelection();
       return;
     }
@@ -527,10 +678,10 @@ export function mountReader(root, options = {}) {
         adoptSelection(next);
       }
     }
-    if (!activeAnchor || !activePageRoot) return;
+    if (!activeAnchor) return;
     if (!layerIsCurrent(activePageRoot)) {
-      invalidateSelection();
-      return;
+      reconcileActiveSelection();
+      if (!activeAnchor || !layerIsCurrent(activePageRoot)) return;
     }
     const range = resolveAnchor(activePageRoot, activeAnchor);
     if (!range) {
@@ -541,6 +692,7 @@ export function mountReader(root, options = {}) {
       const previous = activeRequest;
       activeRequest = null;
       activeFrame = 0;
+      activeTargetVisible = false;
       onCancel(previous.requestId);
       if (disposed) return;
     }
@@ -553,8 +705,14 @@ export function mountReader(root, options = {}) {
     };
     activeRequest = request;
     activeFrame = 0;
+    activeTargetVisible = false;
+    ignoreEmptySelectionForActiveRequest = false;
     onAsk({ requestId: request.requestId, anchor: copyAnchor(anchor), question });
     if (disposed || activeRequest !== request) return;
+    if (!layerIsCurrent(activePageRoot)) {
+      reconcileActiveSelection();
+      return;
+    }
     refreshVisualAndTarget(range);
   };
 
@@ -609,7 +767,12 @@ export function mountReader(root, options = {}) {
 
   function mutationIsOwn(record) {
     if (!record) return true;
-    if (record.type === "attributes") return isOwnNode(record.target);
+    if (record.type === "attributes" || record.type === "characterData") {
+      return isOwnNode(record.target);
+    }
+    // A childList mutation inside our own UI/overlay is always ours, even when a
+    // removed text node has already lost its parentNode.
+    if (isOwnNode(record.target)) return true;
     const changed = [];
     if (record.addedNodes && record.addedNodes.length) {
       for (const node of record.addedNodes) changed.push(node);
@@ -628,7 +791,7 @@ export function mountReader(root, options = {}) {
     if (disposed) return;
     if (activeAnchor) {
       if (!layerIsCurrent(activePageRoot)) {
-        invalidateSelection();
+        reconcileActiveSelection();
         return;
       }
       const range = resolveAnchor(activePageRoot, activeAnchor);
@@ -697,6 +860,7 @@ export function mountReader(root, options = {}) {
     const request = activeRequest;
     activeRequest = null;
     activeFrame = 0;
+    activeTargetVisible = false;
     clearSelectionState();
     if (ui.parentNode) ui.parentNode.removeChild(ui);
     if (request) onCancel(request.requestId);

@@ -188,6 +188,40 @@ function locateQuoteScript(quoteLiteral) {
   })()`;
 }
 
+function selectQuoteScript(quoteLiteral) {
+  return `(() => {
+    const state = window.__rd05Demo;
+    const layer = state.pageRoot;
+    const quote = ${quoteLiteral};
+    const nodes = [];
+    const walk = (node) => {
+      if (node.nodeType === 3) { nodes.push(node); return; }
+      for (const child of node.childNodes || []) walk(child);
+    };
+    walk(layer);
+    let text = "";
+    const entries = [];
+    for (const node of nodes) {
+      entries.push({ node, start: text.length, end: text.length + node.data.length });
+      text += node.data;
+    }
+    const index = text.indexOf(quote);
+    if (index < 0) return { error: "quote not found" };
+    const endIndex = index + quote.length;
+    const startEntry = entries.find((entry) => entry.end > index);
+    const endEntry = entries.find((entry) => entry.end >= endIndex);
+    if (!startEntry || !endEntry) return { error: "range entry not found" };
+    const range = document.createRange();
+    range.setStart(startEntry.node, index - startEntry.start);
+    range.setEnd(endEntry.node, endIndex - endEntry.start);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+    return { selected: sel.toString(), start: index, end: endIndex };
+  })()`;
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.fixture) throw new Error("Usage: node run-browser-test.mjs --out <dir> --fixture <rd01_fixture.pdf> [--truth <truth.json>] [--other-book <pdf>]");
@@ -723,11 +757,185 @@ async function main() {
       zoomState,
     );
 
+    // Same-book page turn: pause target (hidden) and resume on return with continuity.
+    await clickButton("#prev");
+    await waitFor("window.__rd05Demo.page === 1 && window.__rd05Demo.pageRoot && window.__rd05Demo.pageRoot.getAttribute('data-page') === '1' && window.__rd05Demo.pageRoot.isConnected");
+    await sleep(450);
+    const pageTurnAway = await evaluate(`(() => {
+      const s = window.__rd05Demo;
+      const asks = s.events.filter((event) => event.type === "ask");
+      const targets = s.events.filter((event) => event.type === "target");
+      const cancels = s.events.filter((event) => event.type === "cancel");
+      const last = targets[targets.length - 1];
+      const ui = document.querySelector("[data-rd05-ui]");
+      return {
+        currentPage: s.pageRoot.getAttribute("data-page"),
+        askCount: asks.length,
+        cancelCount: cancels.length,
+        last,
+        highlightCount: document.querySelectorAll("[data-rd05-highlight]").length,
+        status: ui?.querySelector("[data-rd05-status]")?.textContent || "",
+      };
+    })()`);
+    notes.pageTurnAway = pageTurnAway;
+    check(
+      "same-book page turn sends one hidden Target for old page, no new Ask/Cancel, and hides highlight",
+      pageTurnAway.currentPage === "1" &&
+        pageTurnAway.askCount === 1 &&
+        pageTurnAway.cancelCount === 0 &&
+        pageTurnAway.last &&
+        pageTurnAway.last.requestId === initialAskId &&
+        pageTurnAway.last.page === 2 &&
+        pageTurnAway.last.visible === false &&
+        pageTurnAway.last.box === null &&
+        pageTurnAway.last.point === null &&
+        pageTurnAway.last.frame === zoomState.last.frame + 1 &&
+        pageTurnAway.highlightCount === 0,
+      { currentPage: "1", askCount: 1, cancelCount: 0, visible: false, frame: zoomState.last.frame + 1, highlightCount: 0 },
+      pageTurnAway,
+    );
+
+    await clickButton("#next");
+    await waitFor("window.__rd05Demo.page === 2 && window.__rd05Demo.pageRoot && window.__rd05Demo.pageRoot.getAttribute('data-page') === '2' && window.__rd05Demo.pageRoot.isConnected");
+    await sleep(500);
+    const pageTurnBack = await evaluate(`(async () => {
+      const s = window.__rd05Demo;
+      const asks = s.events.filter((event) => event.type === "ask");
+      const targets = s.events.filter((event) => event.type === "target");
+      const cancels = s.events.filter((event) => event.type === "cancel");
+      const last = targets[targets.length - 1];
+      const ui = document.querySelector("[data-rd05-ui]");
+      const { resolveAnchor } = await import("/anchor/index.mjs");
+      const { project } = await import("/geometry/index.mjs");
+      const ask = asks[asks.length - 1];
+      const range = resolveAnchor(s.pageRoot, ask.anchor);
+      const expected = range ? project(Array.from(range.getClientRects()), s.getViewport()) : null;
+      const matches = Boolean(
+        expected && expected.visible && last && last.visible && expected.box && last.box && expected.point && last.point &&
+        expected.box.x === last.box.x && expected.box.y === last.box.y &&
+        expected.box.width === last.box.width && expected.box.height === last.box.height &&
+        expected.point.x === last.point.x && expected.point.y === last.point.y
+      );
+      const overlay = s.pageRoot.querySelector("[data-rd05-overlay]");
+      return {
+        currentPage: s.pageRoot.getAttribute("data-page"),
+        askCount: asks.length,
+        cancelCount: cancels.length,
+        last,
+        sameRequest: last ? last.requestId === ask.requestId : false,
+        matchesRD04: matches,
+        textStillContains: s.pageRoot.textContent.slice(ask.anchor.start, ask.anchor.end) === ask.anchor.quote,
+        highlightCount: s.pageRoot.querySelectorAll("[data-rd05-highlight]").length,
+        overlayVisible: overlay ? overlay.getAttribute("data-visible") : null,
+        status: ui?.querySelector("[data-rd05-status]")?.textContent || "",
+      };
+    })()`);
+    notes.pageTurnBack = pageTurnBack;
+    check(
+      "returning to original page resumes same requestId/highlight/anchor with next continuous frame and no new Ask/Cancel",
+      pageTurnBack.currentPage === "2" &&
+        pageTurnBack.askCount === 1 &&
+        pageTurnBack.cancelCount === 0 &&
+        pageTurnBack.last &&
+        pageTurnBack.sameRequest &&
+        pageTurnBack.last.visible === true &&
+        pageTurnBack.last.page === 2 &&
+        pageTurnBack.last.frame === pageTurnAway.last.frame + 1 &&
+        pageTurnBack.matchesRD04 &&
+        pageTurnBack.textStillContains &&
+        pageTurnBack.highlightCount > 0 &&
+        pageTurnBack.overlayVisible === "true",
+      { currentPage: "2", sameRequest: true, visible: true, frame: pageTurnAway.last.frame + 1, noNewAsk: true, noCancel: true, matchesRD04: true },
+      pageTurnBack,
+    );
+
+    // Same book/page whose text can no longer verify the anchor must invalidate, not revive.
+    const textMutation = await evaluate(`(async () => {
+      const s = window.__rd05Demo;
+      const asks = s.events.filter((event) => event.type === "ask");
+      const anchor = asks[asks.length - 1].anchor;
+      const layer = s.pageRoot;
+      const nodes = [];
+      const walk = (node) => { if (node.nodeType === 3) { nodes.push(node); return; } for (const c of node.childNodes || []) walk(c); };
+      walk(layer);
+      let cursor = 0;
+      let changed = false;
+      for (const node of nodes) {
+        const len = node.data.length;
+        if (cursor + len > anchor.start && cursor < anchor.end) {
+          const pos = Math.max(0, anchor.start - cursor);
+          const ch = node.data.slice(pos, pos + 1);
+          node.data = node.data.slice(0, pos) + (ch === "改" ? "变" : "改") + node.data.slice(pos + 1);
+          changed = true;
+          break;
+        }
+        cursor += len;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      const cancels = s.events.filter((event) => event.type === "cancel");
+      const eventsAt = s.events.length;
+      window.dispatchEvent(new Event("resize"));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return {
+        changed,
+        cancelCount: cancels.length,
+        cancelledIds: cancels.map((event) => event.requestId),
+        eventsAt,
+        eventsAfterExtra: s.events.length,
+        highlightCount: document.querySelectorAll("[data-rd05-highlight]").length,
+        overlayCount: document.querySelectorAll("[data-rd05-overlay]").length,
+        status: document.querySelector("[data-rd05-ui] [data-rd05-status]")?.textContent || "",
+      };
+    })()`);
+    notes.textMutation = textMutation;
+    check(
+      "same-book same-page changed text cancels active request once, clears highlight, and cannot revive",
+      textMutation.changed &&
+        textMutation.cancelCount === 1 &&
+        textMutation.cancelledIds[0] === initialAskId &&
+        textMutation.eventsAfterExtra === textMutation.eventsAt &&
+        textMutation.highlightCount === 0 &&
+        textMutation.overlayCount === 0 &&
+        textMutation.status === "未选择原文",
+      { changed: true, cancelCount: 1, cancelRequestId: initialAskId, noRevive: true },
+      textMutation,
+    );
+
+    // Reopen RD01 for the book-change cancellation check (second Ask).
+    await evaluate("document.getElementById('picker').value = ''");
+    await sleep(30);
+    await send("DOM.setFileInputFiles", { files: [fixturePdf], nodeId: pickerNodeId });
+    await waitFor("window.__rd05Demo.seq === 2 && window.__rd05Demo.settled === true && !!window.__rd05Demo.session && !!window.__rd05Demo.pageRoot && window.__rd05Demo.pageRoot.isConnected");
+    await sleep(400);
+    await clickButton("#next");
+    await waitFor("window.__rd05Demo.page === 2 && window.__rd05Demo.pageRoot && window.__rd05Demo.pageRoot.getAttribute('data-page') === '2' && window.__rd05Demo.pageRoot.isConnected");
+    await sleep(400);
+    const selectForBookChange = await evaluate(selectQuoteScript(JSON.stringify(targetQuote)));
+    await sleep(250);
+    await clickButton("[data-rd05-ask]");
+    await sleep(300);
+    const request2 = await evaluate(`(() => {
+      const s = window.__rd05Demo;
+      const asks = s.events.filter((event) => event.type === "ask");
+      return { askCount: asks.length, last: asks[asks.length - 1], docId: s.session.docId };
+    })()`);
+    check(
+      "second Ask after reopening gets a new requestId and valid anchor/highlight",
+      selectForBookChange.selected === targetQuote &&
+        request2.askCount === 2 &&
+        request2.last &&
+        request2.last.requestId !== initialAskId &&
+        request2.last.anchor.quote === targetQuote,
+      { askCount: 2, newRequestId: true },
+      { selectForBookChange, request2 },
+    );
+
     // Book change: old page removed; active request must be cancelled once; no stale Ask/Target.
-    const oldDocId = page1Info.docId;
+    const oldDocId = request2.docId;
+    const request2Id = request2.last.requestId;
     const targetCountBeforeBookChange = await evaluate("window.__rd05Demo.events.filter((event) => event.type === 'target').length");
     await send("DOM.setFileInputFiles", { files: [otherBook], nodeId: pickerNodeId });
-    await waitFor("window.__rd05Demo.seq === 2 && window.__rd05Demo.settled === true && !!window.__rd05Demo.session && !!window.__rd05Demo.pageRoot && window.__rd05Demo.pageRoot.isConnected");
+    await waitFor("window.__rd05Demo.seq === 3 && window.__rd05Demo.settled === true && !!window.__rd05Demo.session && !!window.__rd05Demo.pageRoot && window.__rd05Demo.pageRoot.isConnected");
     await sleep(500);
     const bookChange = await evaluate(`(() => {
       const s = window.__rd05Demo;
@@ -752,22 +960,23 @@ async function main() {
     })()`);
     notes.bookChange = bookChange;
     check(
-      "changing book invalidates old selection, clears highlight, and calls onCancel(old requestId) once",
+      "changing book cancels the active request once, clears highlight, and emits no stale target",
       bookChange.oldDocGone &&
         bookChange.newRegionCount === 1 &&
         bookChange.newPage === "1" &&
-        bookChange.askCount === 1 &&
-        bookChange.cancelCount === 1 &&
+        bookChange.askCount === 2 &&
+        bookChange.cancelCount === 2 &&
         bookChange.cancels[0].requestId === initialAskId &&
+        bookChange.cancels[1].requestId === request2Id &&
         bookChange.targetCount === targetCountBeforeBookChange &&
         bookChange.highlightCount === 0 &&
         bookChange.overlayCount === 0 &&
         bookChange.status === "未选择原文" &&
         bookChange.ariaDisabled === "true",
       {
-        askCount: 1,
-        cancelCount: 1,
-        cancelRequestId: initialAskId,
+        askCount: 2,
+        cancelCount: 2,
+        cancelRequestId: request2Id,
         noNewTargetAfterCancel: true,
         highlightCount: 0,
         status: "未选择原文",
@@ -781,14 +990,16 @@ async function main() {
     const noSelectionNewBook = await getEvents();
     check(
       "pressing 讲这段 in the new book with no selection emits no new Ask",
-      noSelectionNewBook.filter((event) => event.type === "ask").length === 1,
-      { askCount: 1 },
+      noSelectionNewBook.filter((event) => event.type === "ask").length === 2,
+      { askCount: 2 },
       { askCount: noSelectionNewBook.filter((event) => event.type === "ask").length },
     );
 
     // Reopen RD01, select text programmatically, Ask, then dispose: onCancel once and no further targets.
+    await evaluate("document.getElementById('picker').value = ''");
+    await sleep(30);
     await send("DOM.setFileInputFiles", { files: [fixturePdf], nodeId: pickerNodeId });
-    await waitFor("window.__rd05Demo.seq === 3 && window.__rd05Demo.settled === true && !!window.__rd05Demo.session && !!window.__rd05Demo.pageRoot && window.__rd05Demo.pageRoot.isConnected");
+    await waitFor("window.__rd05Demo.seq === 4 && window.__rd05Demo.settled === true && !!window.__rd05Demo.session && !!window.__rd05Demo.pageRoot && window.__rd05Demo.pageRoot.isConnected");
     await sleep(450);
     const programmaticSelect = await evaluate(`(() => {
       const s = window.__rd05Demo;
@@ -819,14 +1030,16 @@ async function main() {
       return { askCount: asks.length, last: asks[asks.length - 1], highlights: s.pageRoot.querySelectorAll("[data-rd05-highlight]").length };
     })()`);
     check(
-      "second Ask after reopening gets a new requestId and valid anchor/highlight",
-      programmaticSelect.selected && programmaticSelect.selected.length > 0 &&
-        secondAsk.askCount === 2 &&
+      "third Ask after reopen gets another new requestId and valid anchor/highlight",
+      programmaticSelect.selected &&
+        programmaticSelect.selected.length > 0 &&
+        secondAsk.askCount === 3 &&
         secondAsk.last &&
         secondAsk.last.requestId !== initialAskId &&
+        secondAsk.last.requestId !== request2Id &&
         secondAsk.last.anchor.quote === programmaticSelect.selected &&
         secondAsk.highlights > 0,
-      { askCount: 2, newRequestId: true, selected: programmaticSelect.selected },
+      { askCount: 3, newRequestId: true, selected: programmaticSelect.selected },
       { programmaticSelect, secondAsk },
     );
 
@@ -857,10 +1070,10 @@ async function main() {
         disposeResult.afterDispose.overlays === 0 &&
         disposeResult.afterDispose.highlights === 0 &&
         disposeResult.afterDispose.cancels.filter((event) => event.requestId === disposeResult.id).length === 1 &&
-        disposeResult.afterDispose.cancels.length === 2 &&
+        disposeResult.afterDispose.cancels.length === 3 &&
         disposeResult.eventCountAfterEvents === disposeResult.afterDispose.eventCount &&
         afterDisposeLate === disposeResult.afterDispose.eventCount,
-      { uiRemoved: true, cancelIdOnce: true, lateEvents: 0 },
+      { uiRemoved: true, cancelIdOnce: true, cancelTotal: 3, lateEvents: 0 },
       { disposeResult, afterDisposeLate },
     );
 
