@@ -48,6 +48,7 @@ function createHarness(options = {}) {
   const renders = [];
   const stoppedIds = [];
   const pauseEvents = [];
+  const errors = [];
   const deferredById = new Map();
 
   const session = createSession({
@@ -63,7 +64,7 @@ function createHarness(options = {}) {
     stop(requestId) {
       events.push(`stop:${requestId}`);
       stoppedIds.push(requestId);
-      if (options.onStop) options.onStop(requestId);
+      if (options.onStop) return options.onStop(requestId);
     },
     render(explain, ctx) {
       events.push(`render:${explain.requestId}`);
@@ -77,9 +78,12 @@ function createHarness(options = {}) {
       events.push(`pause:${info.paused}:${info.reason}`);
       pauseEvents.push(info);
     },
+    onError(err, meta) {
+      errors.push({ err, meta });
+    },
   });
 
-  return { session, events, renders, stoppedIds, pauseEvents, deferredById };
+  return { session, events, renders, stoppedIds, pauseEvents, errors, deferredById };
 }
 
 test('参数校验：createSession 校验必需回调，非法 Ask/Explain 不渲染且不崩溃', async () => {
@@ -198,19 +202,255 @@ test('重入防御：在 clear() 或 stop() 回调内部同步重入 accept(expl
   assert.equal(h.renders.length, 0);
 });
 
+test('#966 回归 · clear/stop 重入 switchDocument / cancel / revoke / dispose / 新 ask 时，外层 ask 不得继续发送与渲染', async () => {
+  const cases = [
+    {
+      name: 'clear 中重入 switchDocument',
+      hook: 'clear',
+      trigger: (s) => s.switchDocument({ docId: 'book-other', revision: '9' }),
+      expectedReason: 'doc-switched',
+      expectedDoc: 'book-other',
+    },
+    {
+      name: 'clear 中重入 cancel',
+      hook: 'clear',
+      trigger: (s) => s.cancel(),
+      expectedReason: 'cancelled',
+      expectedDoc: 'reading-session-01',
+    },
+    {
+      name: 'clear 中重入 revoke',
+      hook: 'clear',
+      trigger: (s) => s.revoke(),
+      expectedReason: 'revoked',
+      expectedDoc: 'reading-session-01',
+    },
+    {
+      name: 'clear 中重入 dispose',
+      hook: 'clear',
+      trigger: (s) => s.dispose(),
+      expectedReason: 'disposed',
+      expectedDoc: null,
+    },
+    {
+      name: 'stop 中重入 switchDocument',
+      hook: 'stop',
+      trigger: (s) => s.switchDocument({ docId: 'book-other', revision: '9' }),
+      expectedReason: 'doc-switched',
+      expectedDoc: 'book-other',
+    },
+    {
+      name: 'stop 中重入 cancel',
+      hook: 'stop',
+      trigger: (s) => s.cancel(),
+      expectedReason: 'cancelled',
+      expectedDoc: 'reading-session-01',
+    },
+    {
+      name: 'stop 中重入 revoke',
+      hook: 'stop',
+      trigger: (s) => s.revoke(),
+      expectedReason: 'revoked',
+      expectedDoc: 'reading-session-01',
+    },
+    {
+      name: 'stop 中重入 dispose',
+      hook: 'stop',
+      trigger: (s) => s.dispose(),
+      expectedReason: 'disposed',
+      expectedDoc: null,
+    },
+  ];
+
+  for (const item of cases) {
+    let sessionRef;
+    let reentered = false;
+    const h = createHarness({
+      onClear() {
+        if (item.hook === 'clear' && !reentered) {
+          reentered = true;
+          item.trigger(sessionRef);
+        }
+      },
+      onStop() {
+        if (item.hook === 'stop' && !reentered) {
+          reentered = true;
+          item.trigger(sessionRef);
+        }
+      },
+    });
+    sessionRef = h.session;
+
+    const pA = h.session.ask(makeAsk('A-hang'));
+    // A 悬而未决时提问同书 B，替换触发一次重入
+    const pB = h.session.ask(makeAsk('B-blocked'));
+
+    const resA = await pA;
+    const resB = await pB;
+
+    assert.equal(resA.accepted, false, `${item.name}: A 应结束`);
+    assert.equal(resB.accepted, false, `${item.name}: B 应被中止`);
+    assert.equal(resB.reason, item.expectedReason, `${item.name}: B 终止原因`);
+    assert.equal(h.events.includes('request:B-blocked'), false, `${item.name}: 不得调用 request(B)`);
+    assert.equal(h.renders.length, 0, `${item.name}: 不得调用 render`);
+    assert.equal(h.session.getState().docId, item.expectedDoc, `${item.name}: 文档态未被回写覆盖`);
+    assert.equal(h.session.getState().pendingRequestId, null, `${item.name}: 无悬空请求`);
+  }
+
+  // 额外场景：clear 中重入新 ask(C)，B 不得发出或覆盖 C，C 正常完成
+  {
+    let sessionRef;
+    let reentered = false;
+    let pC;
+    const h = createHarness({
+      onClear() {
+        if (!reentered) {
+          reentered = true;
+          pC = sessionRef.ask(makeAsk('C-win', { anchor: { docId: 'book-c', revision: '2' } }));
+        }
+      },
+    });
+    sessionRef = h.session;
+
+    const pA = h.session.ask(makeAsk('A-first'));
+    const pB = h.session.ask(makeAsk('B-stale'));
+    assert.equal((await pA).accepted, false);
+    assert.equal((await pB).accepted, false);
+    assert.equal((await pB).reason, 'superseded');
+    assert.equal(h.events.includes('request:B-stale'), false);
+    assert.equal(h.session.getState().pendingRequestId, 'C-win');
+
+    h.deferredById.get('C-win').resolve(makeExplain('C-win', { docId: 'book-c', revision: '2' }));
+    const resC = await pC;
+    assert.equal(resC.accepted, true);
+    assert.equal(h.renders.length, 1);
+    assert.equal(h.renders[0].explain.requestId, 'C-win');
+  }
+});
+
+test('#966 回归 · request 永不完成且 stop 同步/异步抛断连异常：清屏优先、所有旧 ask 结算且零未处理拒绝', async () => {
+  const unhandled = [];
+  const onUnhandled = (err) => unhandled.push(err);
+  process.on('unhandledRejection', onUnhandled);
+
+  try {
+    // 1. cancel + stop 同步抛出断连异常
+    {
+      const h = createHarness({
+        requestImpl() {
+          return new Promise(() => {}); // 永不完成
+        },
+        onStop() {
+          throw new Error('Bridge disconnected (sync)');
+        },
+      });
+      const pA = h.session.ask(makeAsk('hang-sync-cancel'));
+      const cancelRes = h.session.cancel();
+
+      assert.equal(cancelRes.stopFailed, true);
+      assert.equal(cancelRes.stopError.message, 'Bridge disconnected (sync)');
+      assert.deepEqual(h.events, ['request:hang-sync-cancel', 'clear', 'stop:hang-sync-cancel']);
+
+      const resA = await pA; // 若未结算此处会直接卡死超时
+      assert.equal(resA.accepted, false);
+      assert.equal(resA.reason, 'cancelled');
+      assert.equal(resA.stopFailed, true);
+      assert.equal(h.session.getState().pendingRequestId, null);
+      assert.equal(h.errors.length, 1);
+      assert.equal(h.errors[0].meta.stage, 'stop');
+    }
+
+    // 2. 新 ask(B) 替换永不完成的 ask(A) 且 stop(A) 同步抛错：A 必结算、清屏优先、B 照常执行
+    {
+      const h = createHarness({
+        requestImpl(ask) {
+          if (ask.requestId === 'hang-A') return new Promise(() => {});
+          const d = createDeferred();
+          h.deferredById.set(ask.requestId, d);
+          return d.promise;
+        },
+        onStop(id) {
+          if (id === 'hang-A') throw new Error('disconnect on supersede');
+        },
+      });
+      const pA = h.session.ask(makeAsk('hang-A'));
+      const pB = h.session.ask(makeAsk('ok-B'));
+
+      const resA = await pA;
+      assert.equal(resA.accepted, false);
+      assert.equal(resA.reason, 'superseded');
+      assert.equal(resA.stopFailed, true);
+
+      h.deferredById.get('ok-B').resolve(makeExplain('ok-B'));
+      const resB = await pB;
+      assert.equal(resB.accepted, true);
+      assert.deepEqual(h.events, ['request:hang-A', 'clear', 'stop:hang-A', 'request:ok-B', 'render:ok-B']);
+    }
+
+    // 3. stop 异步拒绝（Promise.reject）+ switchDocument / revoke / dispose：杜绝 unhandledRejection
+    {
+      const h = createHarness({
+        requestImpl() {
+          return new Promise(() => {});
+        },
+        onStop(id) {
+          return Promise.reject(new Error(`async stop failed: ${id}`));
+        },
+      });
+
+      const p1 = h.session.ask(makeAsk('hang-async-1'));
+      h.session.switchDocument({ docId: 'doc-2', revision: '1' });
+      assert.equal((await p1).reason, 'doc-switched');
+
+      const p2 = h.session.ask(makeAsk('hang-async-2', { anchor: { docId: 'doc-2', revision: '1' } }));
+      h.session.revoke();
+      assert.equal((await p2).reason, 'revoked');
+      h.session.restore();
+
+      const p3 = h.session.ask(makeAsk('hang-async-3', { anchor: { docId: 'doc-2', revision: '1' } }));
+      h.session.dispose();
+      assert.equal((await p3).reason, 'disposed');
+
+      await new Promise((r) => setTimeout(r, 10));
+      assert.equal(unhandled.length, 0, '不允许出现任何 unhandledRejection');
+      assert.equal(h.errors.length, 3);
+      assert.equal(h.errors.every((e) => e.meta.async === true), true);
+    }
+
+    // 4. clear() 本身同步抛错时，stop(requestId) 仍执行且旧 ask 仍结算
+    {
+      const h = createHarness({
+        requestImpl() {
+          return new Promise(() => {});
+        },
+        onClear() {
+          throw new Error('DOM clear failed');
+        },
+      });
+      const p = h.session.ask(makeAsk('clear-err-1'));
+      const resCancel = h.session.cancel();
+      assert.equal(resCancel.clearFailed, true);
+      assert.deepEqual(h.stoppedIds, ['clear-err-1']);
+      const resAsk = await p;
+      assert.equal(resAsk.accepted, false);
+      assert.equal(resAsk.clearFailed, true);
+    }
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+});
+
 test('乱序竞态：A 慢 B 快 -> B 胜出并仅渲染 B，迟到 A 不渲染也不重启', async () => {
   const h = createHarness();
   const pA = h.session.ask(makeAsk('req-A'));
   const pB = h.session.ask(makeAsk('req-B'));
 
-  // B 先到
   h.deferredById.get('req-B').resolve(makeExplain('req-B', { answer: '来自 B 的解释' }));
   const resB = await pB;
   assert.equal(resB.accepted, true);
   assert.equal(h.renders.length, 1);
   assert.equal(h.renders[0].explain.requestId, 'req-B');
 
-  // A 迟到（Promise resolve + 显式 accept 双路模拟）
   const lateA = makeExplain('req-A', { answer: '迟到 A' });
   h.deferredById.get('req-A').resolve(lateA);
   const resA = await pA;
@@ -223,7 +463,6 @@ test('乱序竞态：A 慢 B 快 -> B 胜出并仅渲染 B，迟到 A 不渲染�
   assert.equal(directLateA.accepted, false);
   assert.equal(directLateA.reason, 'superseded');
 
-  // 没有新 request、没有被清掉、也没有渲染 A
   assert.equal(h.renders.length, 1);
   assert.equal(h.renders[0].explain.requestId, 'req-B');
   assert.equal(h.session.getState().explanation.requestId, 'req-B');
@@ -237,7 +476,6 @@ test('乱序竞态：A 慢 B 快 -> B 胜出并仅渲染 B，迟到 A 不渲染�
 });
 
 test('取消后晚到、撤销后晚到、切书后（docId / revision mismatch）晚到一律拒绝', async () => {
-  // 取消后晚到
   const h1 = createHarness();
   const pCancel = h1.session.ask(makeAsk('c-late'));
   h1.session.cancel();
@@ -248,7 +486,6 @@ test('取消后晚到、撤销后晚到、切书后（docId / revision mismatch�
   assert.equal(pushAfterCancel.reason, 'cancelled');
   assert.equal(h1.renders.length, 0);
 
-  // 撤销后晚到（锁定时新提问也拒绝，restore 后可恢复）
   const h2 = createHarness();
   const pRevoke = h2.session.ask(makeAsk('rv-late'));
   h2.session.revoke();
@@ -261,7 +498,6 @@ test('取消后晚到、撤销后晚到、切书后（docId / revision mismatch�
   assert.equal(h2.session.restore(), true);
   assert.equal(h2.renders.length, 0);
 
-  // 切书后：旧请求已因切书停掉；新文档中即使手工注入旧 docId 或旧 revision 的响应也被拒绝
   const h3 = createHarness();
   const pOld = h3.session.ask(makeAsk('sw-1', { anchor: { docId: 'doc-1', revision: '1' } }));
   const pNew = h3.session.ask(makeAsk('sw-2', { anchor: { docId: 'doc-2', revision: '3' } }));
@@ -276,7 +512,6 @@ test('取消后晚到、撤销后晚到、切书后（docId / revision mismatch�
   assert.equal(wrongRev.reason, 'doc-mismatch');
   assert.equal(h3.renders.length, 0);
 
-  // 正确 docId + revision 才可渲染
   h3.deferredById.get('sw-2').resolve(makeExplain('sw-2', { docId: 'doc-2', revision: '3' }));
   assert.equal((await pNew).accepted, true);
   assert.equal(h3.renders.length, 1);
@@ -287,7 +522,6 @@ test('重复响应拦截与 requestId 去重：同响应二次到达只渲染一
   const p = h.session.ask(makeAsk('dup-1'));
   const exp = makeExplain('dup-1');
 
-  // 通过 accept 先送达，随后 request Promise 也以同一份 Explain resolve
   const first = h.session.accept(exp);
   assert.equal(first.accepted, true);
   const second = h.session.accept(exp);
@@ -299,7 +533,6 @@ test('重复响应拦截与 requestId 去重：同响应二次到达只渲染一
   assert.equal(fromAsk.accepted, true);
   assert.equal(h.renders.length, 1);
 
-  // 复用已用 requestId 发起新提问也应被拒绝
   const reuse = await h.session.ask(makeAsk('dup-1'));
   assert.equal(reuse.accepted, false);
   assert.equal(reuse.reason, 'duplicate-request-id');
@@ -334,14 +567,12 @@ test('翻页与滚出视口仅暂停指向，不取消请求也不清空有效�
   const h = createHarness();
   const p = h.session.ask(makeAsk('pg-1', { anchor: { docId: 'book-1', revision: '1', page: 3 } }));
 
-  // 请求途中临时翻到第 4 页：不停机、不清空
   const u1 = h.session.updateView({ page: 4 });
   assert.equal(u1.targetPaused, true);
   assert.equal(u1.pauseReason, 'page-changed');
   assert.equal(h.stoppedIds.length, 0);
   assert.equal(h.events.includes('clear'), false);
 
-  // 第 3 页的解释依然正常到达并保留
   h.deferredById.get('pg-1').resolve(makeExplain('pg-1', { docId: 'book-1', revision: '1' }));
   const res = await p;
   assert.equal(res.accepted, true);
@@ -349,13 +580,11 @@ test('翻页与滚出视口仅暂停指向，不取消请求也不清空有效�
   assert.equal(h.renders.length, 1);
   assert.equal(h.session.getState().explanation.answer, '回答 pg-1');
 
-  // 翻回第 3 页：恢复指向，解释仍在
   const u2 = h.session.updateView({ page: 3 });
   assert.equal(u2.targetPaused, false);
   assert.equal(u2.pauseReason, null);
   assert.equal(h.session.getState().explanation.answer, '回答 pg-1');
 
-  // 同页滚出视口 / 滚回视口
   const u3 = h.session.updateView({ visible: false });
   assert.equal(u3.targetPaused, true);
   assert.equal(u3.pauseReason, 'out-of-view');
@@ -371,12 +600,12 @@ test('翻页与滚出视口仅暂停指向，不取消请求也不清空有效�
 test('前端序号与 Bridge ControlEpoch 解耦，且输入对象引用隔离', async () => {
   const h = createHarness();
   const askObj = makeAsk('ep-1');
-  askObj.controlEpoch = 999; // 干扰字段不应影响前端状态机
+  askObj.controlEpoch = 999;
   const p = h.session.ask(askObj);
   askObj.anchor.docId = 'mutated-by-caller';
 
   const explainObj = makeExplain('ep-1');
-  explainObj.controlEpoch = 1; // 与 ask 不同的假 Bridge epoch 不应阻断前端 seq 匹配
+  explainObj.controlEpoch = 1;
   h.deferredById.get('ep-1').resolve(explainObj);
 
   const res = await p;

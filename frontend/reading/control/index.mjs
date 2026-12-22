@@ -2,7 +2,7 @@
  * RD07 — 共读单通道状态机与取消控制
  *
  * 契约：
- * - createSession({ request, stop, render, clear, onTargetPause? })
+ * - createSession({ request, stop, render, clear, onTargetPause?, onError? })
  *   返回 { ask, accept, cancel, dispose, switchDocument, updateView, revoke, restore, getState }
  * - request(Ask): Promise<Explain>
  * - Ask = { requestId, anchor, question }
@@ -11,10 +11,13 @@
  *
  * 核心不变量：
  * 1. 单通道严格互斥：同一时间至多一个活跃请求，前端单调序号与 Bridge ControlEpoch 完全解耦。
- * 2. 停止顺序铁律：cancel / 新 ask / 切书(docId 或 revision 变化) / revoke / dispose 时，
+ * 2. 停止顺序与重入铁律：cancel / 新 ask / 切书(docId 或 revision 变化) / revoke / dispose 时，
  *    先同步更新状态并调用 clear()，再同步调用 stop(requestId)。
- * 3. 拒绝一切重复、乱序、切书后、取消/撤销/销毁后的晚到响应；A 慢 B 快时 B 胜出，迟到 A 不重启不渲染。
- * 4. 翻页（page 变化 / 滚出视口）仅暂停靶向指向，不取消进行中请求，也不清空有效解释。
+ *    回调返回后若期间发生重入切换/取消/撤权/销毁/新提问，外层 ask 立即终止，绝不继续发送或渲染。
+ * 3. 失败可结算铁律：即使 clear() 或 stop(requestId) 同步抛断连异常或异步 reject，
+ *    依然清屏优先、所有旧 ask 必被安全结算，绝不悬空或产生 unhandledRejection。
+ * 4. 拒绝一切重复、乱序、切书后、取消/撤销/销毁后的晚到响应；A 慢 B 快时 B 胜出，迟到 A 不重启不渲染。
+ * 5. 翻页（page 变化 / 滚出视口）仅暂停靶向指向，不取消进行中请求，也不清空有效解释。
  */
 
 function isNonEmptyString(value) {
@@ -105,7 +108,7 @@ export function createSession(deps) {
   if (!deps || typeof deps !== 'object') {
     throw new TypeError('createSession requires an options object');
   }
-  const { request, stop, render, clear, onTargetPause } = deps;
+  const { request, stop, render, clear, onTargetPause, onError } = deps;
   if (typeof request !== 'function') {
     throw new TypeError('createSession requires a request(Ask) function');
   }
@@ -121,9 +124,14 @@ export function createSession(deps) {
   if (onTargetPause !== undefined && typeof onTargetPause !== 'function') {
     throw new TypeError('onTargetPause must be a function when provided');
   }
+  if (onError !== undefined && typeof onError !== 'function') {
+    throw new TypeError('onError must be a function when provided');
+  }
 
   let nextSeq = 0;
   let activeSeq = 0;
+  let controlEpoch = 0;
+  let lastControlReason = null;
   let disposed = false;
   let revoked = false;
 
@@ -137,10 +145,45 @@ export function createSession(deps) {
   let pending = null; // { seq, requestId, docId, revision, page, settle }
   let activeExplain = null;
   let hasRendered = false;
+  let lastStopError = null;
+  let lastClearError = null;
 
   const knownRequestIds = new Set();
   const completedRequestIds = new Set();
   const stoppedReasons = new Map(); // requestId -> reason
+  const unsettledBySeq = new Map(); // seq -> { requestId, settle }
+
+  function reportError(err, meta) {
+    if (meta && meta.stage === 'stop') {
+      lastStopError = err;
+    } else if (meta && meta.stage === 'clear') {
+      lastClearError = err;
+    }
+    if (onError) {
+      try {
+        onError(err, meta);
+      } catch {
+        // 避免宿主错误处理回调本身造成二次崩溃或跳过结算
+      }
+    }
+  }
+
+  function settleAllOutstanding(reason, excludeSeq = null, extraFields = null) {
+    for (const [entrySeq, entry] of Array.from(unsettledBySeq.entries())) {
+      if (excludeSeq !== null && entrySeq === excludeSeq) continue;
+      unsettledBySeq.delete(entrySeq);
+      if (!stoppedReasons.has(entry.requestId) && !completedRequestIds.has(entry.requestId)) {
+        stoppedReasons.set(entry.requestId, reason);
+      }
+      entry.settle({
+        accepted: false,
+        status: stoppedReasons.get(entry.requestId) || reason,
+        reason: stoppedReasons.get(entry.requestId) || reason,
+        requestId: entry.requestId,
+        ...(extraFields || {}),
+      });
+    }
+  }
 
   function computePauseState() {
     const hasSubject = pending !== null || activeExplain !== null;
@@ -188,6 +231,7 @@ export function createSession(deps) {
   /**
    * 统一停止路径：
    * 先在内部标记状态并清空上下文，再同步执行 clear()，最后若存在在途请求则执行 stop(requestId)。
+   * 无论 clear() 或 stop() 是否抛出异常，都必须确保所有旧 ask 被结算且不留下未处理拒绝。
    */
   function performStop(reason, options = {}) {
     const {
@@ -222,29 +266,58 @@ export function createSession(deps) {
     }
 
     const shouldClear = alwaysClear || reqIdToStop !== null || hadRender;
+    let clearError = null;
+    let stopError = null;
+
     try {
       if (shouldClear) {
-        clear();
+        try {
+          clear();
+        } catch (err) {
+          clearError = err;
+          reportError(err, { stage: 'clear', requestId: reqIdToStop, reason });
+        }
+      }
+      if (reqIdToStop !== null) {
+        try {
+          const stopResult = stop(reqIdToStop);
+          if (stopResult && typeof stopResult.then === 'function') {
+            stopResult.then(undefined, (asyncErr) => {
+              reportError(asyncErr, { stage: 'stop', requestId: reqIdToStop, reason, async: true });
+            });
+          }
+        } catch (err) {
+          stopError = err;
+          reportError(err, { stage: 'stop', requestId: reqIdToStop, reason, async: false });
+        }
       }
     } finally {
-      if (reqIdToStop !== null) {
-        stop(reqIdToStop);
+      const extraFields = {
+        ...(stopError ? { stopError, stopFailed: true } : {}),
+        ...(clearError ? { clearError, clearFailed: true } : {}),
+      };
+      if (prevPending) {
+        unsettledBySeq.delete(prevPending.seq);
+        prevPending.settle({
+          accepted: false,
+          status: reason,
+          reason,
+          requestId: prevPending.requestId,
+          ...extraFields,
+        });
       }
-    }
-
-    if (prevPending) {
-      prevPending.settle({
-        accepted: false,
-        status: reason,
-        reason,
-        requestId: prevPending.requestId,
-      });
+      // 兜底结算所有早于或残留的未结算旧 ask，确保永不悬空（不误伤回调中重入新发起的 pending）
+      const preserveSeq = pending ? pending.seq : null;
+      settleAllOutstanding(reason, preserveSeq, extraFields);
     }
 
     return {
       stopped: reqIdToStop !== null || hadRender || shouldClear,
       requestId: reqIdToStop,
       reason,
+      stopFailed: Boolean(stopError),
+      ...(stopError ? { stopError } : {}),
+      ...(clearError ? { clearFailed: true, clearError } : {}),
     };
   }
 
@@ -293,6 +366,7 @@ export function createSession(deps) {
     const safeExplain = cloneExplain(explain);
     const activeEntry = pending;
     pending = null;
+    unsettledBySeq.delete(activeEntry.seq);
     completedRequestIds.add(safeExplain.requestId);
     activeExplain = safeExplain;
     hasRendered = true;
@@ -354,6 +428,9 @@ export function createSession(deps) {
     }
 
     const safeAsk = cloneAsk(askInput);
+    const myControlEpoch = ++controlEpoch;
+    lastControlReason = 'superseded';
+
     const docChanged = Boolean(
       currentDoc &&
         (currentDoc.docId !== safeAsk.anchor.docId || currentDoc.revision !== safeAsk.anchor.revision),
@@ -363,6 +440,45 @@ export function createSession(deps) {
       performStop(docChanged ? 'doc-switched' : 'superseded', {
         alwaysClear: true,
         resetDoc: docChanged,
+      });
+    }
+
+    // 关键重入核查：clear() / stop() 回调返回后重新核对最新权限、文档与并发代际，
+    // 任一发生切书、取消、撤销、销毁或新 ask 重入时，绝不继续发起本请求或渲染。
+    if (disposed) {
+      return Promise.resolve({
+        accepted: false,
+        status: 'disposed',
+        reason: 'disposed',
+        requestId: safeAsk.requestId,
+      });
+    }
+    if (revoked) {
+      return Promise.resolve({
+        accepted: false,
+        status: 'revoked',
+        reason: 'revoked',
+        requestId: safeAsk.requestId,
+      });
+    }
+    if (controlEpoch !== myControlEpoch) {
+      const abortReason = lastControlReason || 'superseded';
+      return Promise.resolve({
+        accepted: false,
+        status: abortReason,
+        reason: abortReason,
+        requestId: safeAsk.requestId,
+      });
+    }
+    if (
+      currentDoc &&
+      (currentDoc.docId !== safeAsk.anchor.docId || currentDoc.revision !== safeAsk.anchor.revision)
+    ) {
+      return Promise.resolve({
+        accepted: false,
+        status: 'doc-switched',
+        reason: 'doc-switched',
+        requestId: safeAsk.requestId,
       });
     }
 
@@ -385,12 +501,13 @@ export function createSession(deps) {
       resolveFn = resolve;
     });
     const settle = (value) => {
+      unsettledBySeq.delete(seq);
       if (settled) return;
       settled = true;
       resolveFn(value);
     };
 
-    pending = {
+    const entry = {
       seq,
       requestId: safeAsk.requestId,
       docId: safeAsk.anchor.docId,
@@ -398,6 +515,8 @@ export function createSession(deps) {
       page: safeAsk.anchor.page,
       settle,
     };
+    pending = entry;
+    unsettledBySeq.set(seq, entry);
 
     let rawRequestPromise;
     try {
@@ -409,7 +528,6 @@ export function createSession(deps) {
     rawRequestPromise.then(
       (explain) => {
         if (settled) {
-          // 例如已通过 accept() 交付或已被 cancel/superseded；仍走一遍 acceptInternal 确保拒绝策略一致且不抛出未处理异常
           acceptInternal(explain, seq);
           return;
         }
@@ -460,21 +578,25 @@ export function createSession(deps) {
     if (unchanged) {
       return { switched: false, reason: 'unchanged' };
     }
-    const hadActive = pending !== null || hasRendered || activeExplain !== null;
+    controlEpoch += 1;
+    lastControlReason = 'doc-switched';
+
+    const hadActive = pending !== null || hasRendered || activeExplain !== null || unsettledBySeq.size > 0;
     if (hadActive) {
-      performStop('doc-switched', {
+      const stopRes = performStop('doc-switched', {
         alwaysClear: true,
         resetDoc: true,
         newDoc: nextDoc,
       });
-    } else {
-      currentDoc = { docId: nextDoc.docId, revision: nextDoc.revision };
-      anchorPage = null;
-      viewPage = null;
-      targetVisible = true;
-      targetPaused = false;
-      pauseReason = null;
+      return { switched: true, reason: 'doc-switched', ...stopRes };
     }
+
+    currentDoc = { docId: nextDoc.docId, revision: nextDoc.revision };
+    anchorPage = null;
+    viewPage = null;
+    targetVisible = true;
+    targetPaused = false;
+    pauseReason = null;
     return { switched: true, reason: 'doc-switched' };
   }
 
@@ -516,6 +638,8 @@ export function createSession(deps) {
       return { stopped: false, requestId: null, reason: 'disposed' };
     }
     const stopReason = isNonEmptyString(reason) ? reason : 'cancelled';
+    controlEpoch += 1;
+    lastControlReason = stopReason;
     return performStop(stopReason, { alwaysClear: true });
   }
 
@@ -524,6 +648,8 @@ export function createSession(deps) {
       return { stopped: false, requestId: null, reason: 'disposed' };
     }
     const lock = options && typeof options === 'object' && options.lock === false ? false : true;
+    controlEpoch += 1;
+    lastControlReason = 'revoked';
     return performStop('revoked', {
       alwaysClear: true,
       markRevoked: lock,
@@ -540,6 +666,8 @@ export function createSession(deps) {
     if (disposed) {
       return { disposed: true, alreadyDisposed: true };
     }
+    controlEpoch += 1;
+    lastControlReason = 'disposed';
     const result = performStop('disposed', {
       alwaysClear: true,
       resetDoc: true,
@@ -550,6 +678,8 @@ export function createSession(deps) {
       disposed: true,
       alreadyDisposed: false,
       stoppedRequestId: result.requestId,
+      stopFailed: result.stopFailed,
+      ...(result.stopError ? { stopError: result.stopError } : {}),
     };
   }
 
@@ -566,6 +696,8 @@ export function createSession(deps) {
       targetVisible,
       targetPaused,
       pauseReason,
+      lastStopError,
+      lastClearError,
       explanation: activeExplain ? cloneExplain(activeExplain) : null,
     };
   }
