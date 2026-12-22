@@ -37,6 +37,7 @@ namespace FuXuanPet.Reading.Target
         private string _lastAcceptedRequestId;
         private ReadingClearReason _lastClearReason = ReadingClearReason.None;
         private long _clearCount;
+        private long _mutationVersion;
 
         public ReadingTargetAdapter(
             IReadingSpaceMapper spaceMapper,
@@ -179,16 +180,6 @@ namespace FuXuanPet.Reading.Target
                 rejectReason = ReadingTargetRejectReason.NonFiniteOrInvalidRange;
                 return false;
             }
-            if (input.HasBox && !input.Box.IsFinite())
-            {
-                rejectReason = ReadingTargetRejectReason.NonFiniteOrInvalidRange;
-                return false;
-            }
-            if (input.HasPoint && !input.Point.IsFinite())
-            {
-                rejectReason = ReadingTargetRejectReason.NonFiniteOrInvalidRange;
-                return false;
-            }
 
             // 3. Epoch 与文档一致性校验（过期旧包不覆盖当前，也不伪装生效）
             if (input.ControlEpoch != host.CurrentControlEpoch)
@@ -228,40 +219,118 @@ namespace FuXuanPet.Reading.Target
                 return false;
             }
 
-            // 6. 目标隐藏（visible == false 或坐标均缺失）：推进水位防止更早的可见帧诈尸，同时立即清除
-            if (!input.Visible || (!input.HasBox && !input.HasPoint))
+            // 6. 目标隐藏（visible == false）：只要身份、代际、文档与帧序均通过，即使携带坏框也必须推进水位并同步清除
+            if (!input.Visible)
             {
-                if (input.HasBox && !input.Box.IsValidPositiveFinite())
-                {
-                    rejectReason = ReadingTargetRejectReason.NonFiniteOrInvalidRange;
-                    return false;
-                }
                 CommitWatermark(input);
                 Clear(ReadingClearReason.TargetHidden);
-                rejectReason = input.Visible
-                    ? ReadingTargetRejectReason.NonFiniteOrInvalidRange
-                    : ReadingTargetRejectReason.TargetHidden;
+                rejectReason = ReadingTargetRejectReason.TargetHidden;
                 return false;
             }
 
-            // 可见时几何范围校验：box 存在则宽高必须 > 0；point 可为负显示器原点但必须有限
+            // 可见时几何与有限范围校验：box 存在则四分量有限且宽高 > 0；point 可为负原点但必须有限；不可双空
+            if (!input.HasBox && !input.HasPoint)
+            {
+                rejectReason = ReadingTargetRejectReason.NonFiniteOrInvalidRange;
+                return false;
+            }
             if (input.HasBox && !input.Box.IsValidPositiveFinite())
+            {
+                rejectReason = ReadingTargetRejectReason.NonFiniteOrInvalidRange;
+                return false;
+            }
+            if (input.HasPoint && !input.Point.IsFinite())
             {
                 rejectReason = ReadingTargetRejectReason.NonFiniteOrInvalidRange;
                 return false;
             }
 
             // 7. 宿主空间映射（禁止缓存真实桌面像素或使用本机屏幕常量）
+            long preMapMutation = _mutationVersion;
             ReadingSpatialProjection projection;
             if (!_spaceMapper.TryMapPhysicalToStage(input, host.SpaceVersion, out projection))
             {
-                CommitWatermark(input);
-                Clear(ReadingClearReason.TargetHidden);
-                rejectReason = ReadingTargetRejectReason.SpatialMappingFailed;
+                if (_mutationVersion == preMapMutation)
+                {
+                    CommitWatermark(input);
+                    Clear(ReadingClearReason.TargetHidden);
+                    rejectReason = ReadingTargetRejectReason.SpatialMappingFailed;
+                }
+                else
+                {
+                    rejectReason = _hasActiveTarget
+                        ? ReadingTargetRejectReason.OutOfOrderFrame
+                        : ReadingTargetRejectReason.Cleared;
+                }
                 return false;
             }
 
-            if (!IsValidProjection(projection, host.SpaceVersion))
+            // 7b. 映射返回后提交前强制复核：防止映射回调期间发生重入清除、撤权、失焦、切书、换 epoch、空间版本漂移或过期
+            if (_mutationVersion != preMapMutation)
+            {
+                rejectReason = _hasActiveTarget
+                    ? ReadingTargetRejectReason.OutOfOrderFrame
+                    : ReadingTargetRejectReason.Cleared;
+                return false;
+            }
+
+            ReadingHostSnapshot postHost;
+            if (!TryReadValidHostSnapshot(out postHost, out rejectReason))
+            {
+                return false;
+            }
+            if (!postHost.IsAuthorized)
+            {
+                Clear(ReadingClearReason.Revoked);
+                rejectReason = ReadingTargetRejectReason.Unauthorized;
+                return false;
+            }
+            if (!postHost.IsWindowFocused)
+            {
+                Clear(ReadingClearReason.FocusLost);
+                rejectReason = ReadingTargetRejectReason.FocusLost;
+                return false;
+            }
+            if (!IsNonEmptyToken(postHost.ActiveDocId) || !IsNonEmptyToken(postHost.ActiveRevision))
+            {
+                Clear(ReadingClearReason.DocumentSwitched);
+                rejectReason = ReadingTargetRejectReason.InvalidHostContext;
+                return false;
+            }
+            if (input.ControlEpoch != postHost.CurrentControlEpoch)
+            {
+                Clear(ReadingClearReason.StaleEpoch);
+                rejectReason = ReadingTargetRejectReason.StaleEpoch;
+                return false;
+            }
+            if (!string.Equals(input.DocId, postHost.ActiveDocId, StringComparison.Ordinal) ||
+                !string.Equals(input.Revision, postHost.ActiveRevision, StringComparison.Ordinal))
+            {
+                Clear(ReadingClearReason.DocumentSwitched);
+                rejectReason = ReadingTargetRejectReason.DocumentMismatch;
+                return false;
+            }
+            if (postHost.SpaceVersion != host.SpaceVersion)
+            {
+                Clear(ReadingClearReason.InvalidState);
+                rejectReason = ReadingTargetRejectReason.SpatialMappingFailed;
+                return false;
+            }
+            if (input.TimestampSeconds > postHost.NowSeconds + _futureSkewToleranceSeconds ||
+                (postHost.NowSeconds - input.TimestampSeconds) > effectiveMaxAge)
+            {
+                Clear(ReadingClearReason.Expired);
+                rejectReason = ReadingTargetRejectReason.Expired;
+                return false;
+            }
+
+            EnsureRetiredBucketEpoch(input.ControlEpoch);
+            if (!CheckSequenceAndUpdateRetirement(input, false, out rejectReason))
+            {
+                return false;
+            }
+
+            if (!IsValidProjection(projection, postHost.SpaceVersion))
             {
                 Clear(ReadingClearReason.InvalidState);
                 rejectReason = ReadingTargetRejectReason.InvalidSpatialOutput;
@@ -374,6 +443,7 @@ namespace FuXuanPet.Reading.Target
             _currentTarget = default(ReadingResolvedTarget);
             _lastClearReason = reason;
             _clearCount += 1;
+            _mutationVersion += 1;
         }
 
         private bool TryReadValidHostSnapshot(out ReadingHostSnapshot host, out ReadingTargetRejectReason rejectReason)
@@ -459,6 +529,7 @@ namespace FuXuanPet.Reading.Target
             _watermarkRevision = input.Revision;
             _watermarkRequestId = input.RequestId;
             _watermarkFrame = input.Frame;
+            _mutationVersion += 1;
         }
 
         private static bool IsValidProjection(ReadingSpatialProjection projection, long expectedSpaceVersion)

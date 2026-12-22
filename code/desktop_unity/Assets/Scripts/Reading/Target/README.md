@@ -12,8 +12,9 @@
 1. **宿主权限与焦点优先**：`IsAuthorized == false` 或 `IsWindowFocused == false` 或宿主文档无效时，立即调用 `Clear(...)` 清除当前目标并拒绝新帧（`Unauthorized` / `FocusLost`）。
 2. **`ControlEpoch` 与文档版本隔离**：`input.ControlEpoch != host.CurrentControlEpoch` 返回 `StaleEpoch`；`DocId` / `Revision` 不匹配返回 `DocumentMismatch`；若当前持有目标属于旧 epoch 或旧文档，同步清除。
 3. **帧序与重复防护**：同 `(epoch, docId, revision, requestId)` 下 `frame == lastFrame` 判为 `DuplicateFrame`，`frame < lastFrame` 判为 `OutOfOrderFrame`；切换 `requestId` 后，此前同代际已退出的旧 `requestId` 迟到包同样拦截。
-4. **隐藏与恢复**：`visible == false` 或映射失败时推进当前请求水位（防止更早的可见帧复活），立即 `Clear(TargetHidden)`；随后收到授权恢复、重新聚焦及更新帧序（或新 `ControlEpoch` / 新 `RequestId`）的合法帧时自动恢复。
-5. **时效与非有限范围拒绝**：超过 `MaxAgeSeconds`（默认 `1.5s`）或异常超前时间拒绝为 `Expired`；任何 `NaN` / `Infinity`、非正页码/帧号、`Width <= 0` 或 `Height <= 0`、非法三维边界 `BoundsMax < BoundsMin` 一律拒绝（注：副屏负原点物理坐标 `X < 0` / `Y < 0` 允许通过）。
+4. **隐藏与恢复**：身份、代际、文档与帧序均通过的隐藏帧（`visible == false`，即便携带零宽/负宽或 `NaN` 坏框）也必须推进当前请求水位（防止更早的可见帧复活）并立即 `Clear(TargetHidden)`；乱序旧隐藏帧直接拒绝不误伤更新的正确目标。映射失败时同样推进水位并清除；随后收到授权恢复、重新聚焦及更新帧序（或新 `ControlEpoch` / 新 `RequestId`）的合法帧时自动恢复。
+5. **映射回调期重入与漂移防护**：`_spaceMapper.TryMapPhysicalToStage(...)` 返回后、提交新目标前重新核对最新宿主快照（撤权、失焦、切书、换 `ControlEpoch`、空间版本漂移、超期）及 `_mutationVersion` 重入标记，任一变更立即清除并拒绝采用旧映射结果。
+6. **时效与非有限范围拒绝**：超过 `MaxAgeSeconds`（默认 `1.5s`）或异常超前时间拒绝为 `Expired`；可见帧中的任何 `NaN` / `Infinity`、非正页码/帧号、`Width <= 0` 或 `Height <= 0`、非法三维边界 `BoundsMax < BoundsMin` 一律拒绝（注：副屏负原点物理坐标 `X < 0` / `Y < 0` 允许通过）。
 
 ## 与宿主、坐标映射、ControlEpoch 及姿态层的接线说明
 
