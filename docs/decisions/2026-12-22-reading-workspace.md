@@ -729,6 +729,42 @@ RD02 与 RD04 复测通过，开放 RD05 阅读器接线和 RD08 讲解面板。
       "ref": "5091ba12",
       "note": "两档窄窗均保护了全部三行。保留旧目标和回答的关闭操作也会清屏，Esc 不再被拦截。",
       "evidence": "组件 6/6。独立 Edge 840、480、390 三档宽度下，短答和长答重叠行框数均为零。两档窄窗的面板上缘从 237 移至 269 CSS 像素。"
+    },
+    {
+      "id": "RD05",
+      "owner": "RedHarbor",
+      "at": "2026-12-23 01:04",
+      "status": "submitted",
+      "mailId": 983,
+      "ref": "c9b3718e",
+      "note": "同书换页保留锚点，回原页核对文本后续帧。",
+      "evidence": "view/selftest/run-browser-test.mjs"
+    },
+    {
+      "id": "RD05",
+      "owner": "RedHarbor",
+      "at": "2026-12-23 01:04",
+      "status": "accepted",
+      "reviewer": "Codex",
+      "ref": "c9b3718e",
+      "note": "两档 Edge 滚出、滚回、翻到第 1 页再翻回，仅一次提问，五帧连续。原文被替换、换书各取消一次，均没有旧指向。",
+      "evidence": "850×650 DPR 1.25 和 480×590 DPR 1.5。第 2 页 [48,66)，回页帧 5 与帧 1 的 y 同为 176.094 或 117.070，高亮偏差不足 0.02 CSS 像素。原生窗口另验。"
+    },
+    {
+      "id": "RD09",
+      "status": "assigned",
+      "at": "2026-12-23 01:04",
+      "owner": "RedHarbor",
+      "thread": "fx-reading-20261223-a",
+      "mailId": 985,
+      "note": "RD05 已过。接本机 8B，复核授权、取消、会话隔离和旧代次迟到回应。"
+    },
+    {
+      "id": "IN01",
+      "status": "assigned",
+      "at": "2026-12-23 01:04",
+      "owner": "Codex",
+      "note": "两份样书，检查原生 WebView2 内两档缩放下的指向、滚动、换页和换书。"
     }
   ]
 }
