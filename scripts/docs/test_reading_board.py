@@ -88,6 +88,7 @@ class AcceptanceTests(unittest.TestCase):
                 self.assertEqual(html.count('href="reading-01-review.html"'), int(present))
                 self.assertEqual(html.count('href="reading-02-review.html"'), int(present))
                 self.assertEqual(html.count('href="reading-03-review.html"'), int(present))
+                self.assertEqual(html.count('href="reading-04-review.html"'), int(present))
                 self.assertEqual(html.count('href="reading-speed.html"'), int(present))
 
     def test_untrusted_text(self):
