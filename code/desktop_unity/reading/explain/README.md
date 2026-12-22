@@ -15,7 +15,7 @@ const result = await explain(ask, { complete, signal });
 
 - `ask`：`{ requestId, anchor, question }`。`anchor` 为 `{ docId, revision, page, start, end, quote }`；`docId` 是不含路径的会话字符串，`revision` 是正整数字符串，`page` 从 1 起，`[start,end)` 是该页 `textContent` 的 UTF-16 半开区间，`quote` 必逐字等于该区间原文（即 `quote.length === end - start`，按 UTF-16 码元计）。校验失败以 `ExplainError` 的 `INVALID_ASK` 拒绝，且不会调用 `complete`。
 - `complete(prompt, { signal })`：宿主注入的已有本地模型完成函数，返回字符串（通常为模型输出的 JSON 文本）或可 await 为字符串的 Promise；也接受直接返回同结构纯对象，但仍经过同一字段和引文校验。本包不自建端点、不调用 `fetch`/HTTP/云端、不读取文件。`complete` 可监听传入的 `signal` 取消。
-- `signal`：可选 `AbortSignal`。调用前已中止、模型等待中中止、以及模型忽略信号迟到返回时，都以名为 `AbortError`、`code === "ABORTED"` 的异常拒绝，不返回结果。`complete` 自身失败（例如离线或连接失败）以 `ExplainError` 的 `MODEL_FAILED` 拒绝。
+- `signal`：可选 `AbortSignal`。调用前已中止、模型等待中中止、以及模型忽略信号迟到返回时，都以名为 `AbortError`、`code === "ABORTED"` 的异常拒绝，不返回结果；若 `complete` 同步中止 `signal` 后又返回拒绝的 Promise，该拒绝会被观察清理，不产生未处理拒绝，取消只结算一次且后续提问仍可正常完成。`complete` 自身失败（例如离线或连接失败）以 `ExplainError` 的 `MODEL_FAILED` 拒绝。
 
 ## 只传授权选段
 
@@ -69,7 +69,7 @@ const ask = {
 node --test code/desktop_unity/reading/explain/index.test.cjs
 ```
 
-`index.test.cjs` 使用 Node 内置测试运行器、本地 CommonJS 替身 `complete` 和标准 `AbortController`，不联网、不调用真实模型。覆盖：非零偏移、选段内重复句及页外重复句伪造、相对偏移/越界/错位/改字伪引、混合真假引文整体拒绝、提示注入模拟与未授权字段/模型额外字段不泄露、UTF-16 代理对边界、参数校验、预取消/等待中取消/迟到结果丢弃、离线失败和非 JSON 输出。测试运行只输出替身/离线结果；真模型测试本轮未运行（无真实模型结果），需宿主注入已授权的本地模型函数后另行执行并记录实际模型标识与结果。输入输出样例见下：
+`index.test.cjs` 使用 Node 内置测试运行器、本地 CommonJS 替身 `complete` 和标准 `AbortController`，不联网、不调用真实模型。覆盖：非零偏移、选段内重复句及页外重复句伪造、相对偏移/越界/错位/改字伪引、混合真假引文整体拒绝、提示注入模拟与未授权字段/模型额外字段不泄露、UTF-16 代理对边界、参数校验、预取消/等待中取消/迟到结果丢弃、离线失败和非 JSON 输出。其中取消套件会以独立子进程运行 `cancel-process-regression.cjs`，复核 `complete` 同步 `abort()` 后返回拒绝 Promise 时只结算一次、`unhandledRejection` 为 0、进程退出码 0，且下一问正常完成。测试运行只输出替身/离线结果；真模型测试本轮未运行（无真实模型结果），需宿主注入已授权的本地模型函数后另行执行并记录实际模型标识与结果。输入输出样例见下：
 
 ```json
 {

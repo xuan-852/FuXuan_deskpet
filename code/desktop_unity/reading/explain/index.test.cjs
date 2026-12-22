@@ -2,6 +2,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
+const path = require("node:path");
 const { explain, ExplainError } = require("./index.cjs");
 
 const SENTENCE = "先核对潮位尺读数，再记录风向与浪高。";
@@ -375,4 +377,25 @@ test("cancellation: pre-aborted skips complete, pending abort rejects promptly, 
     "AbortError",
     "ABORTED",
   );
+});
+
+test("independent process: synchronous abort + rejected adapter settles once, no unhandledRejection, next question works", () => {
+  const child = spawnSync(
+    process.execPath,
+    [path.join(__dirname, "cancel-process-regression.cjs")],
+    { encoding: "utf8", timeout: 15000 },
+  );
+  assert.equal(child.signal, null, `child terminated by ${child.signal}`);
+  assert.equal(child.status, 0, `child exit ${child.status}\nstdout: ${child.stdout}\nstderr: ${child.stderr}`);
+  const result = JSON.parse(child.stdout.trim());
+  assert.deepEqual(result, {
+    outcome: "AbortError:ABORTED",
+    completeCalls: 1,
+    settlements: 1,
+    unhandled: 0,
+    nextAnswer: "取消后下一问正常完成。",
+    nextRequestId: "req-rd06-next-after-cancel",
+    nextCitations: [{ start: 50, end: 68, quote: SENTENCE }],
+    nextError: null,
+  });
 });

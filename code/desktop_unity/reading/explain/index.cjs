@@ -168,8 +168,15 @@ function validateModelOutput(parsed, ask) {
 }
 
 function waitWithSignal(promise, signal) {
-  if (!signal) return Promise.resolve(promise);
-  if (signal.aborted) return Promise.reject(makeAbortError());
+  const target = Promise.resolve(promise);
+  if (!signal) return target;
+  if (signal.aborted) {
+    // complete() may abort synchronously and still return a rejected promise.
+    // Observe that rejection so the early cancellation path cannot leak an
+    // unhandled rejection into the host process.
+    target.catch(() => {});
+    return Promise.reject(makeAbortError());
+  }
   return new Promise((resolve, reject) => {
     let settled = false;
     const onAbort = () => {
@@ -178,7 +185,7 @@ function waitWithSignal(promise, signal) {
       reject(makeAbortError());
     };
     signal.addEventListener("abort", onAbort, { once: true });
-    Promise.resolve(promise).then(
+    target.then(
       (value) => {
         if (settled) return;
         settled = true;
