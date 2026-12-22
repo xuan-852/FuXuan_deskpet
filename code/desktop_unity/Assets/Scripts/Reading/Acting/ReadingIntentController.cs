@@ -27,6 +27,7 @@ namespace FuXuanPet.Reading.Acting
         private float _blendWeight;
         private long _committedEpoch = -1;
         private long _lastObservedReadVersion;
+        private long _plannedFrame;
         private Vector3 _lastGazePoint;
         private Vector3 _lastHandGuidePoint;
         private Vector3 _lastPointingDirection;
@@ -134,6 +135,7 @@ namespace FuXuanPet.Reading.Acting
             _lastReleaseReason = ReadingReleaseReason.None;
             _committedEpoch = bodyControlToken.Epoch;
             _lastObservedReadVersion += 1;
+            _plannedFrame = resolved.Frame;
 
             _lastGazePoint = planned.GazePoint;
             _lastHandGuidePoint = planned.HandGuidePoint;
@@ -182,6 +184,21 @@ namespace FuXuanPet.Reading.Acting
             proposal = default(ObservationProposal);
             if (_phase != ReadingIntentPhase.Engaged || !_currentIntent.HasTarget)
             {
+                return false;
+            }
+
+            // Never relabel an intent after a reflow, revoke, or authority change.
+            var expected = _currentIntent.ReleaseWhen;
+            ReadingResolvedTarget active;
+            ReadingTargetRejectReason reason;
+            if (spaceVersion != expected.RequiredSpaceVersion ||
+                !_targetAdapter.TryValidateActive(out active, out reason) ||
+                active.ControlEpoch != expected.RequiredControlEpoch ||
+                active.SpaceVersion != spaceVersion || active.Frame != _plannedFrame ||
+                active.RequestId != expected.RequestId || active.DocId != expected.RequiredDocId ||
+                active.Revision != expected.RequiredRevision)
+            {
+                BeginOrStepRelease(ReadingReleaseReason.InvalidContext, 0f);
                 return false;
             }
 

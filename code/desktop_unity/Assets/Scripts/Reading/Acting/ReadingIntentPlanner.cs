@@ -29,7 +29,8 @@ namespace FuXuanPet.Reading.Acting
         {
             intent = default(ReadingIntent);
 
-            if (!IsFiniteVector3(target.GazePoint) ||
+            if (target.ControlEpoch != activeControlEpoch || target.SpaceVersion != context.SpaceVersion ||
+                !IsFiniteVector3(target.GazePoint) ||
                 !IsFiniteVector3(target.BoundsMin) ||
                 !IsFiniteVector3(target.BoundsMax) ||
                 !IsFiniteVector3(context.HeadPosition) ||
