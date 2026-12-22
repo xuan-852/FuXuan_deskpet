@@ -18,6 +18,7 @@ public partial class Model3DRenderer
     private float _astralDemand, _astralRelief, _astralGuard;
     private bool _m18OwnsFace;
     private LifeExpression _lifeExpression;
+    private float _releaseEyes;
     private float _breath, _unwind, _reserved, _welcomed;
 
     private void ReleaseM18Face()
@@ -27,7 +28,7 @@ public partial class Model3DRenderer
         _m18Effort = _m18Alert = _m18Relief = _m18Concern = 0;
         _astralDemand = _astralRelief = _astralGuard = 0;
         _lifeExpression = default;
-        _breath = _unwind = _reserved = _welcomed = 0;
+        _releaseEyes = _breath = _unwind = _reserved = _welcomed = 0;
         _m19?.Clear();
         System.Array.Clear(_m18Intensity, 0, _m18Intensity.Length);
     }
@@ -172,6 +173,13 @@ public partial class Model3DRenderer
         w[9] = Mathf.Max(w[9],33*_reserved);
         w[12] = Mathf.Max(w[12],44*_welcomed);
         w[15] = Mathf.Max(w[15],27*_welcomed);
+        if (LifeReview.Reverie)
+        {
+            _releaseEyes=Mathf.Lerp(_releaseEyes,_thought.SoftEyes*(1-address),1-Mathf.Exp(-dt*6));
+            w[19]=Mathf.Max(w[19],93*_releaseEyes);
+            w[5]*=1-_releaseEyes;
+            w[7]=Mathf.Max(w[7],38*_thought.Ease);
+        }
         float closing = Mathf.InverseLerp(25,90,w[19]);
         w[3] *= 1 - closing;
         w[4] *= 1 - closing;

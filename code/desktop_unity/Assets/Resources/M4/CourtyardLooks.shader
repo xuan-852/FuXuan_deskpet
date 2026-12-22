@@ -22,6 +22,45 @@ Shader "Hidden/FuXuan/CourtyardLooks"
 
         sampler2D _MainTex,_Back,_Normals;
         float4 _Actor,_Place,_Soles,_Letter,_Wing;
+        float4 _Recall,_Pen,_Marks[8];
+        float thread(float2 p,float2 a,float2 b)
+        {
+            float2 v=b-a;
+            return length(p-a-v*saturate(dot(p-a,v)/max(dot(v,v),.0000001)));
+        }
+        float3 remembered(float2 uv)
+        {
+            // Only local set surfaces have marks. The diagram is never drawn
+            // across the transparent working area or in front of the face.
+            float2 scale=float2(1.77778,1);
+            float2 p=uv*scale;
+            float2 tip=_Recall.xy*scale;
+            float2 finger=_Pen.xy*scale;
+            float d=length(p-tip);
+            float wire=1, node=1, ray=1;
+            [unroll] for(int k=0;k<8;k++)
+            {
+                float2 v=_Marks[k].xy*scale;
+                if(k<_Pen.z && _Marks[k].z<=_Recall.z)
+                {
+                    float2 r=abs(p-v);
+                    node=min(node,length(r));
+                    ray=min(ray,min(r.x+6*r.y,r.y+6*r.x));
+                    float4 endpt=_Marks[min(7,k+1)];
+                    wire=min(wire,thread(p,v,endpt.z>_Recall.z ? tip : endpt.xy*scale));
+                }
+            }
+            float filament=thread(p,finger,tip);
+            float ink=(1-smoothstep(.00045,.0018,wire))+.33*exp2(-wire*235);
+            float tether=saturate(1-length(finger-tip)*3.9)*_Pen.w;
+            float3 amber=float3(1,.52,.13), pearl=float3(1,.90,.62), orchid=float3(.70,.19,.33);
+            float3 light=amber*ink*.85+orchid*(.088*exp2(-wire*140)+.13*exp2(-node*113));
+            light+=pearl*(1-smoothstep(.002,.0046,node)+.82*(1-smoothstep(.003,.013,ray)));
+            light+=amber*(.39*exp2(-node*204)+.39*exp2(-d*115));
+            light+=pearl*(1-smoothstep(.002,.007,d))+.119*orchid*exp2(-d*49);
+            light+=tether*(.27*pearl*exp2(-filament*900)+orchid*exp2(-length(p-finger)*70));
+            return light*_Recall.w*.84;
+        }
         float _Clock,_Variant,_LampLevel,_Opening;
         float falloff(float2 p,float2 axes)
         {
@@ -203,6 +242,9 @@ Shader "Hidden/FuXuan/CourtyardLooks"
                 opacity=smoothstep(-.00075,.00075,d);
                 c=frameWood(c,uv,d)*opacity;
             }
+            [branch] if (_Wing.x>.5 && _Recall.w>.004 && opacity>.98 &&
+                abs(uv.x-_Recall.x)<.19 && abs(uv.y-_Recall.y)<.33)
+                c=saturate(c+remembered(uv));
             float2 v=uv-_Place.xy;
             if(abs(v.x)<.25 && _Place.z>.5)
             {

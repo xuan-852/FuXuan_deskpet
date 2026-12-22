@@ -143,6 +143,33 @@ internal sealed class CourtyardComparison : IDisposable
         Debug.Log($"[Looks] {w}x{h} per view");
     }
 
+    readonly Vector4[] _marks=new Vector4[8];
+    float _formed, _strength;
+    int _revision;
+    internal void Recollect(FuXuanPet.Core.M4.WakingRest rest,Vector2 finger,bool allowed)
+    {
+        if (!allowed || rest.Count<2 || _revision!=rest.Revision)
+        {
+            _formed=_strength=0;
+            _revision=rest.Revision;
+            if (!allowed || rest.Count<2) { _look.SetVector("_Recall",Vector4.zero); return; }
+            for(int i=0;i<_marks.Length;i++)
+            {
+                int k=Mathf.Min(i,rest.Count-1);
+                float t=rest.Mark(k);
+                Vector2 uv=rest.Project(t);
+                _marks[i]=new Vector4(uv.x,uv.y,t,0);
+            }
+            _look.SetVectorArray("_Marks",_marks);
+        }
+        float dt=Mathf.Min(.07f,Time.unscaledDeltaTime);
+        _formed=Mathf.Lerp(_formed,rest.Progress,1-Mathf.Exp(-dt*12));
+        _strength=Mathf.Lerp(_strength,rest.Ink,1-Mathf.Exp(-dt*9));
+        Vector2 aim=rest.Project(_formed);
+        _look.SetVector("_Recall",new Vector4(aim.x,aim.y,_formed,_strength));
+        _look.SetVector("_Pen",new Vector4(finger.x,finger.y,rest.Count,rest.Recall));
+    }
+
     internal void Draw(Material room, CourtyardBreeze breeze, RenderTexture source,
         Camera camera, SkinnedMeshRenderer actor, RenderTexture output, float seconds, float wind, bool single=false)
     {

@@ -36,15 +36,17 @@ def safe_path(path):
         raise ValueError("Expected an absolute local path without redirects")
 
 
-def prepare(build, account, seconds, seed):
-    manifest = ROOT / "MANIFEST.json"
+def prepare(build, account, seconds, seed, reverie=False):
+    root = Path(r"E:\FuXuanLab\scratch\20261222-reverie-r37") if reverie else ROOT
+    task = "R37 reverie" if reverie else "R36 live wings"
+    manifest = root / "MANIFEST.json"
     safe_path(manifest)
     data = json.loads(manifest.read_text(encoding="utf-8-sig"))
-    if data["task"] != "R36 live wings" or data["owner"] != "BlueLake":
-        raise ValueError("Unrecognized R36 scratch root")
-    if (ROOT not in build.parents or account.parent != ROOT or not account.name
+    if data["task"] != task or data["owner"] != "BlueLake":
+        raise ValueError("Unrecognized scratch root")
+    if (root not in build.parents or account.parent != root or not account.name
             or account.name.rstrip(". ") != account.name or ":" in account.name or account.resolve() != account):
-        raise ValueError("Expected an R36 build and a new account directly under the trial root")
+        raise ValueError("Expected a local wing build and a new account directly under the trial root")
     for name in ("FuXuan.exe", "DesktopPet.exe", "Motion"):
         entry = build / name
         safe_path(entry)
@@ -63,7 +65,8 @@ def prepare(build, account, seconds, seed):
                FX_R26_REVIEW="1", FX_R26_EMPTY="1", FX_R26_SECONDS=str(seconds), FX_R26_SEED=str(seed),
                FX_R26_BASELINE="0", FX_R27_GEOMETRY="1", FX_R27_CONTROL="0", FX_COURTYARD="1",
                FX_COURTYARD_QUAD="0", FX_COURTYARD_VACANT="0", FX_COURTYARD_STUDY="1",
-               FX_STUDY_LAYOUT="closed", FX_COURTYARD_THRESHOLD="1", FX_R36_WINGS="1")
+               FX_STUDY_LAYOUT="closed", FX_COURTYARD_THRESHOLD="1", FX_R36_WINGS="1",
+               FX_R37_REVERIE="1" if reverie else "0", FX_R37_PLAIN="0")
     return env
 
 
@@ -96,10 +99,10 @@ def player_child(k, parent, expected):
     return None
 
 
-def box(t, mode, sw, sh, y, east):
+def box(t, mode, sw, sh, y, east, after=None):
     if mode == "gone" and t >= 11:
         return None
-    time0 = 17 if mode == "late" else 7
+    time0 = after if after is not None else (17 if mode == "late" else 7)
     u = min(1, max(0, (t - time0) / 2))
     u = 1 if mode == "still-end" else u*u*(3-2*u)
     start, end = (.5, .25) if mode == "near" else (.25, .56)
@@ -124,7 +127,7 @@ class WingsProbe(threshold_review.Probe):
         self.trace = (account / "probe.csv").open("x", newline="", encoding="ascii")
         self.csv = csv.writer(self.trace)
         self.csv.writerow(("time", "visible", "x", "y", "w", "h", "sw", "sh"))
-        x, y0, w, h = self.previous = box(0, self.mode, *self.screen, y, self.east)
+        x, y0, w, h = self.previous = box(0, self.mode, *self.screen, y, self.east, self.after)
         pixels = window_probe._card(w, h).tobytes("raw", "BGRX")
         proc = C.WINFUNCTYPE(C.c_ssize_t, W.HWND, W.UINT, W.WPARAM, W.LPARAM)
 
@@ -197,7 +200,7 @@ class WingsProbe(threshold_review.Probe):
             if not self.source.is_file() or self.source.stat().st_size < 4096:
                 return
             self.start = time.monotonic()
-        dest = box(time.monotonic() - self.start, self.mode, *self.screen, self.y, self.east)
+        dest = box(time.monotonic() - self.start, self.mode, *self.screen, self.y, self.east, self.after)
         if dest != self.previous:
             if dest is None:
                 u.ShowWindow(self.window, 0)
@@ -224,11 +227,12 @@ def record(args):
     if state.value in (1, 2, 3, 4):
         raise RuntimeError("Desktop busy, locked or presenting. No launch.")
     account, build = args.account, args.build
-    env = prepare(build, account, args.seconds, args.seed)
+    env = prepare(build, account, args.seconds, args.seed, args.reverie)
     k = C.WinDLL("kernel32", use_last_error=True)
     env.update(FX_R36_EAST="1" if args.east else "0", FX_STUDY_LAYOUT="open" if args.east else "closed")
     probe = WingsProbe(args.scenario)
     probe.east = args.east
+    probe.after = args.after
     host = child = None
     finished = False
     try:
@@ -357,11 +361,15 @@ def main():
     parser.add_argument("--seconds", type=int, default=35)
     parser.add_argument("--seed", type=int, default=7951)
     parser.add_argument("--scenario", choices=("near", "move", "still-end", "gone", "late"), default="move")
+    parser.add_argument("--reverie", action="store_true", help="Use R37 build and scratch account")
+    parser.add_argument("--after", type=float, help="Start moving the owned window at this offset (move or near only)")
     parser.add_argument("--east", action="store_true", help="Start in the east wing, open case and mirror the probe")
     parser.add_argument("--y", type=float, help="Probe center as a top-down desktop height fraction")
     args = parser.parse_args()
     if os.name != "nt" or (args.y is not None and not .1 <= args.y <= .9):
         parser.error("Expected Windows and y within .10 through .90")
+    if args.after is not None and (args.scenario not in ("near", "move") or not 1 <= args.after <= args.seconds-3):
+        parser.error("Expected a valid offset and a moving probe")
     if args.seconds < {"late": 20, "gone": 12}.get(args.scenario, 10):
         parser.error("Too short for selected trace")
     record(args)

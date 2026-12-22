@@ -420,6 +420,15 @@ public partial class Model3DRenderer
             _notice = .93f*(1-Mathf.SmoothStep(0,1,(age-1.6f)/1.1f));
             _room.SetVector("_Letter",new Vector4(_glint.x,_glint.y,age,_notice));
 
+            if (_grid!=null && LifeReview.DrawMemory)
+            {
+                var thought=owner._thought;
+                var tip=Foot(thought.Side>0 ? HumanBodyBones.LeftIndexDistal : HumanBodyBones.RightIndexDistal);
+                _grid.Recollect(thought,tip,Study && !owner.DailyUserActive && !owner.ScreenOwnsPose &&
+                    !owner._pet.isDragging && !owner._motion.HasPhysicalControl && !owner._m17Call &&
+                    !owner._m18Cancel && owner._screenAttention.CurrentControl.Authority==
+                    FuXuanPet.Core.M0.ControlAuthority.Autonomous);
+            }
             var prev = RenderTexture.active;
             try
             {

@@ -22,6 +22,7 @@ ROOT = Path(r"E:\FuXuanLab\scratch\20261221-r30")
 COURTYARD_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-courtyard")
 LOOKS_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-looks-r32")
 THRESHOLD_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-threshold-r35")
+REVERIE_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-reverie-r37")
 H = W.HANDLE
 
 
@@ -37,7 +38,7 @@ class Process(C.Structure):
 
 
 def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False, study=False, poll=None,
-          threshold=None):
+          threshold=None, quiet_wings=False):
     exe = build / "FuXuan.exe"
     player = build / "DesktopPet.exe"
     marker = account / ".test_mode"
@@ -52,6 +53,10 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False,
         if not study or poll is not None:
             raise ValueError("A threshold take requires a single room and no input driver")
         root = THRESHOLD_ROOT
+    if quiet_wings:
+        if not study or threshold is not None or poll is not None:
+            raise ValueError("Quiet wings require a single room without probes or input")
+        root = REVERIE_ROOT
     if account.parent != root or not (root / "MANIFEST.json").is_file():
         raise ValueError(f"Expected a direct isolated account under {root}")
     if not (10 <= seconds <= 60 and 0 < seed <= 2147483647) or (not courtyard and seconds != 10):
@@ -61,6 +66,10 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False,
                 or any(p.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
                        for p in (file, *file.parents))):
             raise ValueError("Expected regular local files without redirects")
+    if quiet_wings:
+        manifest = json.loads((root / "MANIFEST.json").read_text(encoding="utf-8-sig"))
+        if manifest.get("owner") != "BlueLake" or manifest.get("task") != "R37 reverie":
+            raise ValueError("Unexpected R37 scratch manifest")
     if courtyard:
         # Refuse existing accounts and paths normalized by Win32 before writing anything.
         if (account.name in (".", "..") or account.name.rstrip(" .") != account.name
@@ -78,12 +87,17 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False,
     os.environ.update(FU_XUAN_DATA=str(account), FU_XUAN_NO_CLOUD="1", TEMP=str(account),
                       TMP=str(account), FX_R26_REVIEW="1", FX_R26_EMPTY="1", FX_R26_SECONDS=str(seconds),
                       FX_R26_SEED=str(seed), FX_R27_GEOMETRY="1" if threshold is not None else "0",
-                      FX_COURTYARD_THRESHOLD="1" if threshold is not None else "0",
+                      FX_COURTYARD_THRESHOLD="1" if threshold is not None or quiet_wings else "0",
                       FX_COURTYARD="1" if courtyard else "0",
                       FX_COURTYARD_QUAD="1" if quad else "0", FX_COURTYARD_STUDY="1" if study else "0")
     if threshold is not None:
         os.environ.update(FX_R27_CONTROL="0", FX_R26_BASELINE="0", FX_COURTYARD_VACANT="0",
                           FX_STUDY_LAYOUT="closed")
+    if quiet_wings:
+        # Room presentation only. No external geometry, fixture, or input driver.
+        os.environ.pop("FX_R35_PRIVATE_DESKTOP", None)
+        os.environ.update(FX_R36_WINGS="1", FX_R27_CONTROL="0", FX_R26_BASELINE="0",
+                          FX_COURTYARD_VACANT="0")
 
     u = C.WinDLL("user32", use_last_error=True)
     k = C.WinDLL("kernel32", use_last_error=True)

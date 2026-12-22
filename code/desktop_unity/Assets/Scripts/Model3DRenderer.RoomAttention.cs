@@ -23,6 +23,7 @@ public partial class Model3DRenderer
         float effort=Mathf.Max(mind.Investment,_life.Focus);
         float load=Mathf.InverseLerp(.13f,.65f,Mathf.Max(_m18Left,_m18Right));
         _court.Set.Release();
+        _thought.Yield(false);
         mind.Interrupt(yaw,load,effort);
         _listeningBearing=mind.Carry.Yaw;
         _m17.Listen(_roomCallEpoch,_listeningBearing);
@@ -43,6 +44,7 @@ public partial class Model3DRenderer
         _court.Set.Release();
         if (!_court.Study || s.Revoked || s.Away || _motion.HasPhysicalControl || _pet.isDragging)
         {
+            _thought.Clear();
             _court.LoseView();
             mind.Clear();
             return;
@@ -56,7 +58,11 @@ public partial class Model3DRenderer
         mind.Begin(.25f,attend,s.Drives.Curiosity,mind.Target>=0 &&
             _court.Set.Lift.Payload==mind.Target && mind.Finished);
         if (outside && mind.Target<0) _court.Looked();
-        if (!attend || !(s.Height>0)) return;
+        if (!attend || !(s.Height>0))
+        {
+            _thought.Yield(false);
+            return;
+        }
         if (LifeReview.Wings && mind.Investigating && s.Stable && !M17Walking &&
             mind.ReconsiderWork(_court.CompetingChange(s.Drives.Curiosity,s.Drives.RestDrive),
                 s.Drives.Curiosity,s.Drives.Absorption))
@@ -64,6 +70,19 @@ public partial class Model3DRenderer
         Vector2 actor=new Vector2(s.ActorX*Screen.width,s.ActorY*Screen.height);
         float height=s.Height*Screen.height;
         var set=_court.Set;
+        float arm=_thought.Side>0 ? s.LeftProgress : s.RightProgress;
+        bool unoccupied=mind.Target<0 && set.Lift.Payload<0 && mind.Unfinished<0 &&
+            !M17Walking && !_life.Active && !_vigil.Active && !_lifeWing.Flying && !_repose.Active &&
+            !_life.Pending && !_inquiry.Handling && !s.Cancel && p.Step==0 && p.Turn==0 &&
+            p.Reach==0 && p.Look==M18Focus.None && !_screenAttention.Observing;
+        if (LifeReview.Reverie)
+        {
+            bool was=_thought.Active;
+            _thought.Step(.25f,unoccupied,arm,s.Drives.Curiosity,s.Drives.RestDrive,s.Drives.Absorption);
+            if (was!=_thought.Active) Debug.Log($"[Rest] t={_court.Clock:F2} active={_thought.Active} id={_thought.Source} progress={_thought.Progress:F2}");
+            _lifeEase=Mathf.Max(_lifeEase,_thought.Ease);
+            _lifeWeariness=Mathf.Max(_lifeWeariness,_thought.SoftEyes);
+        }
         if (mind.Target<0)
         {
             if (set.Lift.Payload>=0 || M17Walking || _life.Active || _vigil.Active || _lifeWing.Flying || _repose.Active ||
@@ -76,10 +95,41 @@ public partial class Model3DRenderer
                 var point=_court.At(i);
                 float separation=Vector2.Distance(_court.World(point),actor)/height;
                 mind.Consider(i,point,separation,motion && (moving-point).sqrMagnitude<.0025f ? weight:0,
-                    set.Portable(i),s.Drives.Curiosity,s.Drives.Absorption,s.Drives.RestDrive,_court.Familiarity(point));
+                    set.Portable(i),s.Drives.Curiosity,s.Drives.Absorption,s.Drives.RestDrive,_court.Familiarity(point)+_thought.Affinity(i,point));
             }
             _court.OfferView(actor,height,s.Drives.Curiosity,s.Drives.RestDrive);
-            if (mind.Choose()) Debug.Log($"[Room] bid t={_court.Clock:F2} id={mind.Target}");
+            if (mind.Choose())
+            {
+                _thought.Yield(false);
+                Debug.Log($"[Room] bid t={_court.Clock:F2} id={mind.Target}");
+            }
+            else if (_thought.Active || _thought.Ink>.12f && unoccupied)
+            {
+                bool done=_thought.Attend(now,_screenAttention.CurrentControl.Epoch,.25f,arm,
+                    s.Drives.Curiosity,s.Stable && !s.Walking);
+                if (done) Debug.Log($"[Rest] resolved t={_court.Clock:F2} id={_thought.Source}");
+                if (_thought.Active)
+                {
+                    var cue=_court.World(_thought.Project(_thought.Progress));
+                    _thought.Offer(ref p,new Vector2(cue.x/Screen.width,cue.y/Screen.height));
+                    facing=Mathf.Clamp(Mathf.Atan2(actor.x-cue.x,.65f*height)*Mathf.Rad2Deg*.86f,-54,54);
+                    _lifeFocus=Mathf.Max(_lifeFocus,.42f*_thought.Recall);
+                    return;
+                }
+                if (_thought.Ink>.12f && _thought.Progress>=1)
+                {
+                    // The eyes can linger over the whole impression as the
+                    // wrist drops. A new observation always wins above.
+                    Vector2 atRest=_court.World(_thought.Project(.5f));
+                    p.Look=M18Focus.Horizon;
+                    p.FollowWithHead=true;
+                    p.Motive="reflect";
+                    p.X=atRest.x/Screen.width;
+                    p.Y=atRest.y/Screen.height;
+                    p.HoldTravel=true;
+                    return;
+                }
+            }
         }
         if (mind.Target<0)
         {
@@ -171,6 +221,12 @@ public partial class Model3DRenderer
             if (fresh || study && clarity>.5f)
                 Debug.Log($"[Detail] t={_court.Clock:F2} id={mind.Target} progress={evidence:F2} clarity={clarity:F2} move={lift.Amount:F2}");
             mind.Examine(.25f,clarity,lifted,s.Drives.Absorption);
+            if (LifeReview.Reverie && study && clarity>.5f)
+            {
+                float learned=mind.Memory.Progress(mind.Target)-evidence;
+                _thought.Learn(mind.Target,_court.At(mind.Target),set.Markings(mind.Target),
+                    side,learned,clarity,lifted,mind.Finished,side>0?s.LeftProgress:s.RightProgress);
+            }
             if (mind.Finished)
             {
                 _lifeEase=Mathf.Max(.8f,_lifeEase);

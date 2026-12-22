@@ -5,6 +5,99 @@ using UnityEngine;
 
 public class PassingInterestTests
 {
+    static WakingRest Imprint(float gain=1,bool done=true,int side=-1)
+    {
+        var r=new WakingRest();
+        var cue=new[]{new Vector2(-.2f,-.1f),new Vector2(.02f,.1f),new Vector2(.2f,.03f)};
+        r.Learn(12,new Vector2(.17f,.42f),cue,side,gain,1,true,done,.75f);
+        cue[1]=Vector2.zero;
+        return r;
+    }
+    static void Quiet(WakingRest r,int steps=22,float load=0)
+    {
+        for (int i=0;i<steps;i++) r.Step(.25f,true,load,.66f,.4f,.72f);
+    }
+    static void Saw(WakingRest r,double t,int epoch)
+    {
+        for (int j=0;j<4;j++)
+            r.Witness(t-.12+.04*j,epoch,Vector2.up,Vector2.up*7.5f,Vector2.up*8.5f);
+    }
+
+    [Test]
+    public void InternalStrokeThroughCentreNeedsFreshAlignedEyesAndHead()
+    {
+        var r=Imprint();
+        Quiet(r);
+        for(int i=0;i<5;i++) r.Witness(.03*i,4,Vector2.zero,Vector2.zero,Vector2.right*10);
+        r.Attend(.14,4,.25f,.9f,.7f,true);
+        Assert.AreEqual(0,r.Progress);
+        for(int i=0;i<5;i++) r.Witness(1+.03*i,4,Vector2.zero,Vector2.zero,Vector2.zero);
+        r.Attend(1.14,4,.25f,.9f,.7f,true);
+        Assert.Greater(r.Progress,0);
+    }
+
+    [Test]
+    public void RestRequiresAnActualMemoryAndUnloading()
+    {
+        var blank=Imprint(0);
+        var unfinished=Imprint(.75f,false);
+        var holding=Imprint();
+        Quiet(blank); Quiet(unfinished); Quiet(holding,22,.95f);
+        Assert.False(blank.Active || unfinished.Active || holding.Active);
+        Quiet(holding);
+        Assert.True(holding.Active);
+        Assert.AreEqual(.25f,holding.At(holding.Mark(1)).y,.001f);
+        Assert.Less(holding.Project(1).x,WingSpace.Opening);
+        Assert.AreEqual(-1,holding.Side);
+    }
+
+    [Test]
+    public void RememberingNeverCountsAsNoticingTheRoom()
+    {
+        var r=Imprint();
+        Quiet(r);
+        r.Attend(1,7,.25f,.9f,.72f,true);
+        Saw(r,2,7);
+        r.Attend(2,8,.25f,.9f,.72f,true);
+        Saw(r,3,8);
+        r.Attend(3,8,.25f,.03f,.72f,true);
+        Assert.AreEqual(0,r.Progress);
+        Saw(r,4,8);
+        r.Attend(4,8,.25f,.9f,.72f,true);
+        Assert.Greater(r.Progress,0);
+        var progress=r.Progress;
+        r.Yield(false);
+        Assert.False(r.Active);
+        Assert.AreEqual(progress,r.Progress);
+        Assert.AreEqual(0,r.Ink);
+        r.Yield(true);
+        Assert.AreEqual(-1,r.Source);
+        Assert.AreEqual(0,r.Count);
+        Quiet(r);
+        Assert.False(r.Active);
+    }
+
+    [Test]
+    public void FinishedThoughtCannotFeedItselfOrVerifyTheSourceAgain()
+    {
+        var r=Imprint();
+        Quiet(r);
+        for(int j=1;j<=30 && r.Active;j++)
+        {
+            Saw(r,j,7);
+            r.Attend(j,7,.25f,.86f,.72f,true);
+        }
+        Assert.AreEqual(1,r.Progress);
+        Assert.AreEqual(0,r.Affinity(8,r.Place));
+        Quiet(r,6);
+        Assert.AreEqual(0,r.Affinity(12,r.Place));
+        Assert.Greater(r.Affinity(8,r.Place),0);
+        Assert.AreEqual(0,r.Affinity(8,r.Place+Vector2.right));
+        Quiet(r,100);
+        Assert.False(r.Active);
+        Assert.AreEqual(0,r.Ink);
+    }
+
     static readonly Vector2 a=new Vector2(.4f,.6f);
     static readonly Vector2 b=new Vector2(.64f,.6f);
 

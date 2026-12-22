@@ -14,6 +14,9 @@ public partial class Model3DRenderer
     {
         var c = _continuity;
         if (c == null) return 0;
+        // Recollection has no physical object. Do not count imagining a
+        // movement as a new interaction that could feed itself.
+        if (p.Motive=="recall") { c.Yield(); return 0; }
         float left = (StageCenter-StageSpace.Left)/Mathf.Max(1,height);
         float right = (StageSpace.Right-StageCenter)/Mathf.Max(1,height);
         bool quiet = available && !s.Away && !s.Cancel && !_lifeQuiet && !_life.Responding &&

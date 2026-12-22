@@ -12,6 +12,10 @@
 在书阁中央透出下方的真实桌面，不读取屏幕像素。
 .PARAMETER Wings
 将书阁分置于桌面两侧。
+.PARAMETER Plain
+隐藏回想光迹，保留相同的行为机制。
+.PARAMETER Reverie
+允许在两翼试用版的闲暇中回想刚看到的图形。
 .PARAMETER East
 从右侧书阁开始。只改变出生位置，不改变活动选择。
 .PARAMETER Observe
@@ -20,11 +24,12 @@
 在同一窗口实时显示原版与三种美术方案。下排两格共用实体家具。
 #>
 [CmdletBinding()]
-param([switch]$EmptyRoom, [switch]$Compare, [switch]$Study, [switch]$Threshold, [switch]$Observe, [switch]$Wings, [switch]$East,
+param([switch]$EmptyRoom, [switch]$Compare, [switch]$Study, [switch]$Threshold, [switch]$Observe, [switch]$Wings, [switch]$East, [switch]$Reverie, [switch]$Plain,
     [ValidateSet('closed','open','exchange','exchange-open')][string]$Layout = 'open')
 
 $ErrorActionPreference = 'Stop'
 if ($Threshold -and (!$Study -or $Compare -or $EmptyRoom)) { throw '观景窗需要单幅书阁 -Study。' }
+if ($Reverie -and !$Wings) { throw '回想需要 -Wings。' }
 if ($East -and !$Wings) { throw '右侧起步需要 -Wings。' }
 if ($Wings -and !$Threshold) { throw '两侧书阁需要 -Threshold。' }
 if ($Observe -and !$Threshold) { throw '窗口位置权限仅适用于 -Threshold。' }
@@ -78,6 +83,8 @@ $settings = @{
     FX_R26_SECONDS = [NullString]::Value
     FX_R26_BASELINE = '0'
     FX_COURTYARD_THRESHOLD = [string][int]$Threshold.IsPresent
+    FX_R37_PLAIN = [string][int]$Plain.IsPresent
+    FX_R37_REVERIE = [string][int]$Reverie.IsPresent
     FX_R36_EAST = [string][int]$East.IsPresent
     FX_R36_WINGS = [string][int]$Wings.IsPresent
     FX_R35_PRIVATE_DESKTOP = [NullString]::Value

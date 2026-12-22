@@ -63,6 +63,7 @@ public partial class Model3DRenderer
 
     private void DisposeM18()
     {
+        _thought.Clear();
         ClearDesktopLook();
         _desktopLook=null;
         _reviewPlaced=false;
@@ -160,6 +161,9 @@ public partial class Model3DRenderer
                 _continuity.Witness(Time.realtimeSinceStartupAsDouble, _m22Aim,
                     _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg);
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if (_m22Focus==M18Focus.Horizon && _court?.Study==true && _m18Plan.Motive=="recall")
+                _thought.Witness(Time.realtimeSinceStartupAsDouble,control.Epoch,_m22Aim,
+                    _lookAtController.CurrentEyeAnglesDeg,_lookAtController.CurrentHeadAnglesDeg);
             if (_m22Focus==M18Focus.Horizon && _court?.Study==true && _m18Plan.Motive=="inspect")
                 _court.Mind.Witness(Time.realtimeSinceStartupAsDouble,control.Epoch,_m22Aim,
                     _lookAtController.CurrentEyeAnglesDeg,_lookAtController.CurrentHeadAnglesDeg,_desktopResidual);
@@ -240,7 +244,7 @@ public partial class Model3DRenderer
         _m18Cancel = false;
         bool available = free && !s.Flow && !revoked;
         if (_m19Attention != null && _observer==null)
-            _m19Attention.Offer(ref p, available && !_lifeQuiet && !s.Call && s.Strength <= .02f &&
+            _m19Attention.Offer(ref p, available && !_thought.Active && !_lifeQuiet && !s.Call && s.Strength <= .02f &&
                 !attention.Observing && !attention.Busy &&
                 !(_expressionController?.IsSpeaking ?? false),
                 _springBone?.LeftSleeveMotion ?? 0f, _springBone?.RightSleeveMotion ?? 0f,

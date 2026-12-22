@@ -27,8 +27,10 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
         readonly Vector3[] _vertices;
         readonly int[] _indices;
         readonly Bounds _bounds;
-        public Part(Mesh mesh)
+        public readonly Vector2[] Figure;
+        public Part(Mesh mesh,Vector2[] figure=null)
         {
+            Figure=figure;
             Model = mesh;
             _vertices = mesh.vertices;
             _indices = mesh.triangles;
@@ -81,7 +83,7 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
         b.WritingDesk();
         _desk = new Part(b.Finish("Desk and brush pot",true));
         b.Scroll();
-        _scroll = new Part(b.Finish("Open scroll",true));
+        _scroll = new Part(b.Finish("Open scroll",true),b.Figure);
         b.StandingLamp();
         _lantern = new Part(b.Finish("Lantern",true));
         b.LetterStand();
@@ -89,7 +91,7 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
         b.LetterLid();
         _roof = new Part(b.Finish("Hinged lid",true));
         b.Letter();
-        _letter = new Part(b.Finish("Sealed letter",true));
+        _letter = new Part(b.Finish("Sealed letter",true),b.Figure);
         _toPost=Matrix4x4.TRS(_letter.Model.bounds.center, Quaternion.Euler(90,0,0), Vector3.one*.68f)
             *Matrix4x4.Translate(-_scroll.Model.bounds.center);
         _toDesk=_toPost.inverse;
@@ -161,6 +163,7 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
         _boxSlot=exchange ? 1 : 2;
     }
     Part Cargo(int slot) => slot==1 ? _scroll : _letter;
+    internal Vector2[] Markings(int slot) => Portable(slot) && Visible(slot) ? Cargo(slot).Figure : null;
     Vector3 Normal(int slot) => slot==1 ? Vector3.up : Vector3.forward;
     internal bool Portable(int id) => id==_deskSlot || id==_boxSlot && _ajar>=.985f;
     // A steeply foreshortened face offers less detail than an upright one.
@@ -643,6 +646,9 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
             Turn(-5.79f,1.696f,-1.65f,.133f,.136f,.024f,Gilt);
         }
         public void StandingLamp() => Lamp(-7.25f,1.52f,-1.20f,1);
+        // Local ink geometry is also the visual vocabulary exposed to a close
+        // observer. A figure does not contain a hand, timings or an action.
+        public Vector2[] Figure { get; private set; }
         public void Scroll()
         {
             // Silk-mounted ephemeris. Ink is on the same mesh as its physical rollers.
@@ -682,6 +688,7 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
             var stars=new[]{new Vector2(-.38f,-.15f),new Vector2(-.26f,-.067f),
                 new Vector2(-.15f,-.12f),new Vector2(-.098f,-.02f),new Vector2(.037f,.018f),
                 new Vector2(.124f,.14f),new Vector2(-.018f,.185f)};
+            Figure=stars;
             for (int i=0;i<stars.Length;i++)
             {
                 var p=stars[i];
@@ -765,6 +772,9 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
         }
         public void Letter()
         {
+            const float half=.38f,rise=.224f;
+            Figure=new[]{new Vector2(-half,rise),Vector2.zero,new Vector2(half,rise),
+                new Vector2(half,-rise),new Vector2(-half,-rise),new Vector2(-half,rise),new Vector2(half,rise)};
             Block(6.41f,2.116f,-1.51f,.81f,.50f,.055f,Paper);
             foreach(int s in Signs)
             {
@@ -773,8 +783,8 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
             }
             foreach (int s in Signs)
             {
-                Block(6.41f,2.116f+s*.224f,-1.475f,.76f,.014f,.01f,Bronze);
-                Block(6.41f+s*.38f,2.116f,-1.475f,.011f,.448f,.01f,Bronze);
+                Block(6.41f,2.116f+s*rise,-1.475f,half*2,.014f,.01f,Bronze);
+                Block(6.41f+s*half,2.116f,-1.475f,.011f,rise*2,.01f,Bronze);
             }
             Block(6.41f,2.116f,-1.46f,.132f,.132f,.026f,Rose,.7854f);
             Block(6.41f,2.116f,-1.443f,.065f,.065f,.023f,Gilt,.7854f);

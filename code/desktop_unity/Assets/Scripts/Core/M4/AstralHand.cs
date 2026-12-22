@@ -109,6 +109,15 @@ namespace FuXuanPet.Core.M4
                 float loose = (1f - raised) * (1f - risk);
                 gather *= 1f - .65f * Mathf.Max(display, loose);
                 open = Mathf.Max(open, .13f * loose);
+                // A small, precise mark calls for fingertip separation. Keep
+                // the risk, retreat and measured elevation in control.
+                if (plan.Motive=="recall" && plan.Side==side)
+                {
+                    float fine=intent*(1-.74f*release)*raised;
+                    precise=Mathf.Max(precise,fine);
+                    gather=Mathf.Lerp(gather,.48f,fine);
+                    open*=1-.79f*fine;
+                }
                 if (plan.Look==M18Focus.Wing && plan.Side==side)
                 {
                     // Leave the index free while folding its neighbours in.

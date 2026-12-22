@@ -8,6 +8,7 @@ public partial class Model3DRenderer
 {
     LifeStudy _life;
     LifeInquiry _inquiry;
+    readonly WakingRest _thought=new WakingRest();
     LifeRepose _repose;
     LifeVigil _vigil;
     bool QuietVigil => _lifeEnabled && _vigil.Active && _m18Plan.Brace>0;
@@ -44,6 +45,9 @@ public partial class Model3DRenderer
         float leftRoom = (stage.Right - StageCenter) / safe, rightRoom = (StageCenter - stage.Left) / safe;
         sample.FamiliarHands = true;
         if (_m18Plan.Carrying) sample.SupportSide=_m18Plan.Side;
+        // Efference copy: a deliberate rise of the gesturing hand should
+        // not win a second bid as an unexplained hand or cuff movement.
+        if (_thought.Active) sample.SupportSide=_thought.Side;
         // While observing a nearby object, do not compete with another autonomous reach.
         if (_observer!=null)
         {
@@ -56,7 +60,11 @@ public partial class Model3DRenderer
         // Leave the user alone while concentrating. Quiet company can tire
         // too, but never let a stretch compete with a deadline or a user.
         bool sharing = progress > .035f && progress < .93f && !LifeReminder.PanelOpen && !LifeReminder.Due;
-        bool available = !LifeReminder.Due && !LifeReminder.PanelOpen && !_life.Pending &&
+        bool busy=_thought.Active;
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        busy |= LifeReview.Reverie && _court?.Study==true && _court.Mind.Target>=0;
+#endif
+        bool available = !busy && !LifeReminder.Due && !LifeReminder.PanelOpen && !_life.Pending &&
             !_life.Active && !_life.Responding && !_life.HasMemory && !_lifeWing.Flying && !_repose.Active;
         _vigil.Sense(sample,available,progress,LifeStudy.Near(sample),_m17.Balance.Measured,leftRoom,rightRoom);
         if (_vigil.Active && _overlayCamera)
@@ -70,7 +78,7 @@ public partial class Model3DRenderer
             }
         }
         _repose.Sense(sample,_life.Weariness,(_lifeQuiet && !sharing) || _life.Responding || _lifeWing.Flying || _vigil.Active,
-            !ViewingDesktop && !(_continuity?.Occupied ?? false) && !_life.Pending && !_life.HasMemory && !_life.Active && _m18Plan.Focus != M18Focus.Cue,
+            !busy && !ViewingDesktop && !(_continuity?.Occupied ?? false) && !_life.Pending && !_life.HasMemory && !_life.Active && _m18Plan.Focus != M18Focus.Cue,
             leftRoom,rightRoom,sharing);
         if (_repose.CoverSide!=0 && _overlayCamera)
         {
@@ -100,7 +108,7 @@ public partial class Model3DRenderer
     void ProposeInquiry(ref M18Plan p, M18Input s, bool available, double now)
     {
         if (!_lifeEnabled) return;
-        bool free = available && !_lifeQuiet && !_life.Responding && !_life.Pending && !_life.Active &&
+        bool free = available && !_thought.Active && !_lifeQuiet && !_life.Responding && !_life.Pending && !_life.Active &&
             !_lifeWing.Flying && !_repose.Active && !_vigil.Active &&
             !_screenAttention.Observing && !_screenAttention.Busy;
         bool windows = !LifeReview.Threshold && LifeReminder.CanObserveWindows && (_m17Sense?.ObserveWindows ?? false);
@@ -143,7 +151,7 @@ public partial class Model3DRenderer
         // Let an existing support keep paying the actual arm load. A
         // successful observation need not force both arms back to neutral.
         bool support = _continuity == null || _continuity.CanSupport(_repose.Composed,p);
-        _repose.Compose(ref p,sample, support && _observer==null && available &&
+        _repose.Compose(ref p,sample, support && !_thought.Active && _observer==null && available &&
             !_inquiry.Handling && !_vigil.Active && (_lifeQuiet ? sharing : !_life.WantsRoom) &&
             !_life.Pending && !_life.Active && !_life.Responding && !_lifeWing.Flying,sharing,_m17.Balance.Measured,
             _m18Plan.Look!=M18Focus.None && _m18Plan.Look!=M18Focus.Hand);
