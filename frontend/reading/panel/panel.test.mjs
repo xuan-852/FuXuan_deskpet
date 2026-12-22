@@ -492,6 +492,14 @@ test('#974 回归 ② · state=closed 带旧 target/explain 时优先隐藏清�
   const answerEl = findByClass(panelEl, 'fx-rp-answer');
   assert.equal(panelEl.hidden, false);
   assert.equal(quoteEl.textContent, '依据：旧引文依据');
+  const bodyEl = findByClass(panelEl, 'fx-rp-body');
+  assert.equal(bodyEl.children[0], answerEl);
+  assert.equal(bodyEl.children[1], quoteEl);
+  bodyEl.scrollTop = 45;
+  panel.update({ target: staleTarget, explain: staleExplain, state: 'ready' });
+  assert.equal(bodyEl.scrollTop, 45);
+  panel.update({ target: staleTarget, explain: { ...staleExplain, requestId: 'new' }, state: 'ready' });
+  assert.equal(bodyEl.scrollTop, 0);
 
   // closed 且同时带着上次的 target / explain
   const closeRes = panel.update({ state: 'closed', target: staleTarget, explain: staleExplain });

@@ -742,8 +742,9 @@ export function mountPanel(root, options = {}, maybeGetViewport = undefined) {
   answerEl.className = 'fx-rp-answer';
   answerEl.setAttribute('aria-live', 'polite');
 
-  bodyEl.appendChild(quoteEl);
   bodyEl.appendChild(answerEl);
+  bodyEl.appendChild(quoteEl);
+  let displayedRequest = null;
 
   const actionsEl = doc.createElement('div');
   actionsEl.className = 'fx-rp-actions';
@@ -832,6 +833,8 @@ export function mountPanel(root, options = {}, maybeGetViewport = undefined) {
   }
 
   function clearPanelContents() {
+    displayedRequest = null;
+    bodyEl.scrollTop = 0;
     badgeEl.textContent = '';
     badgeEl.removeAttribute('data-status');
     targetNoteEl.textContent = '';
@@ -924,6 +927,11 @@ export function mountPanel(root, options = {}, maybeGetViewport = undefined) {
       badgeEl.textContent = '共读讲解';
     }
 
+    // A new answer starts at its conclusion. A geometry update on the same
+    // answer must not interrupt a reader who scrolled down to the citation.
+    const requestId = explain?.requestId ?? null;
+    if (requestId !== displayedRequest) bodyEl.scrollTop = 0;
+    displayedRequest = requestId;
     const quoteParts = [];
     if (explain && Array.isArray(explain.citations)) {
       for (const c of explain.citations) {
