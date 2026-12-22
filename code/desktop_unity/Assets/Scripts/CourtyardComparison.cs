@@ -154,6 +154,8 @@ internal sealed class CourtyardComparison : IDisposable
         _look.SetVector(Soles,room.GetVector(Soles));
         _look.SetVector(Letter,room.GetVector(Letter));
         _look.SetFloat(Clock,seconds);
+        bool opening=single && LifeReview.Threshold;
+        _look.SetFloat("_Opening",opening ? 1 : 0);
         try
         {
             if (!single) Graphics.Blit(source,_views[0],room);
@@ -189,7 +191,7 @@ internal sealed class CourtyardComparison : IDisposable
             if (!_views[i]) continue;
             RenderTexture.active=_views[i];
             GL.Clear(true,false,Color.clear);
-            breeze.Draw(seconds,wind);
+            if (!opening) breeze.Draw(seconds,wind);
         }
         if (single) Graphics.Blit(_views[2],output);
         else Graphics.Blit(_views[0],output,_look,1);

@@ -56,7 +56,12 @@ public partial class Model3DRenderer
 
     private M14Sense NextM17Observation()
     {
-        _m17Sense.ObserveWindows = _lifeEnabled && _observer == null &&
+        bool shown = !LifeReview.Threshold;
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (LifeReview.Threshold) shown = LifeReview.Geometry && !_courtFailed && _court?.Study==true &&
+            !_pet.isDragging && !_motion.HasPhysicalControl && !DialogueActive && !_screenAttention.Busy;
+#endif
+        _m17Sense.ObserveWindows = shown && _lifeEnabled && _observer == null &&
             LifeReminder.CanObserveWindows && !_lifeQuiet && !DailyUserActive;
         return _m17Sense.Read();
     }

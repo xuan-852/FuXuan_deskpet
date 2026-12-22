@@ -49,7 +49,8 @@ public partial class Model3DRenderer
     {
         // Include both outstretched arms, ribbons and the moving lights.
         _m19Clearance = Mathf.CeilToInt(.57f * FuXuan3DDefaults.BasePixelHeight * modelScale);
-        int center = LifeReview.Geometry && !_reviewPlaced ? (StageSpace.Left+StageSpace.Right)/2 : StageCenter;
+        int center = LifeReview.Threshold && !_reviewPlaced ? StageSpace.Left + M19Clearance :
+            LifeReview.Geometry && !_reviewPlaced ? (StageSpace.Left+StageSpace.Right)/2 : StageCenter;
         _reviewPlaced=true;
         _pet.petX = StageSpace.InsideClamp(center, M19Clearance) - _pet.petWidth / 2;
     }
@@ -285,7 +286,8 @@ public partial class Model3DRenderer
             {
                 int desired=StageCenter+Mathf.RoundToInt(approach*height);
                 int bounded=stage.LimitWalk(StageCenter,desired,null,out _,false,M19Clearance);
-                _m17Drive.Approach(Mathf.Clamp((bounded-StageCenter)/ppm,-1.55f,1.55f),x,true);
+                if (_m17Drive.Approach(Mathf.Clamp((bounded-StageCenter)/ppm,-1.55f,1.55f),x,true) &&
+                    _court?.Mind!=null && _court.Mind.Target<0) _court.LeftPosition();
             }
             _m17Drive.FacePoint(yaw,roomFacing.Value);
         }
@@ -402,7 +404,7 @@ public partial class Model3DRenderer
         // world up. The rig consumes a yaw, not a screen-space x offset.
         var gaze = new Vector2(Mathf.Clamp(Mathf.DeltaAngle(yaw, bearing) / 25f, -1, 1),
             Mathf.Clamp(pitch / 29f, -1, 1));
-        if (_m18Plan.Desktop && _desktopLook!=null && Mathf.Abs(_desktopResidual)>32)
+        if (_m18Plan.Desktop && !LifeReview.Threshold && _desktopLook!=null && Mathf.Abs(_desktopResidual)>32)
             gaze*=_desktopLook.Glance;
         _m22Aim = ClampBoundaryGaze(gaze);
         _m22AimFrame = _bodyPoseCommit.PresentingSeed ? -1 : Time.frameCount;

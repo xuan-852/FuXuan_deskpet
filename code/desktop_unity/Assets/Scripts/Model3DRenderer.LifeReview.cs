@@ -15,6 +15,10 @@ internal static class LifeReview
     internal static readonly bool Empty = Enabled && Environment.GetEnvironmentVariable("FX_R26_EMPTY") == "1";
     // Keep shortcuts, pixel sampling and the cursor out of a geometry-only run.
     internal static readonly bool Geometry = Empty && Environment.GetEnvironmentVariable("FX_R27_GEOMETRY") == "1";
+    internal static readonly bool Threshold = Empty &&
+        Environment.GetEnvironmentVariable("FX_COURTYARD") == "1" &&
+        Environment.GetEnvironmentVariable("FX_COURTYARD_STUDY") == "1" &&
+        Environment.GetEnvironmentVariable("FX_COURTYARD_THRESHOLD") == "1";
     internal static readonly bool Control = Geometry && Environment.GetEnvironmentVariable("FX_R27_CONTROL") == "1";
     internal static readonly bool Baseline = Enabled && Environment.GetEnvironmentVariable("FX_R26_BASELINE") == "1";
     internal static int Seed(int fallback) => Enabled &&
@@ -26,7 +30,8 @@ public partial class Model3DRenderer
     private bool _traceError;
     private void ReviewChoice(M18Plan p, M18Input input, double now, float yaw, string reason)
     {
-        if (!LifeReview.Enabled || _traceError) return;
+        if (!LifeReview.Enabled || _traceError || LifeReview.Threshold &&
+            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("FX_R26_SECONDS"))) return;
         try
         {
             var fmt = CultureInfo.InvariantCulture;

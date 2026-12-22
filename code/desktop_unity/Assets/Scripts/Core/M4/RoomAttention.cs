@@ -147,6 +147,17 @@ namespace FuXuanPet.Core.M4
             if (patience<=0 || satisfied || exhausted) End();
         }
 
+        // A transient patch can disappear between the choice and the
+        // committed gaze. Only retire that slot, never the rest of the room.
+        public void Retire(int id)
+        {
+            if (id<0 || id>=familiar.Length) return;
+            if (Target==id) End();
+            if (candidate==id) candidate=-1;
+            familiar[id]=0;
+            Memory?.Forget(id);
+        }
+
         public void Bid(int id, Vector2 point, float distance, float motion)
         {
             if (Target>=0 || id<0 || id>=familiar.Length || rest>0 && motion<.5f) return;
@@ -155,6 +166,7 @@ namespace FuXuanPet.Core.M4
             {
                 best=value;
                 candidate=id;
+                proposedDetail=false;
                 candidatePoint=point;
             }
         }

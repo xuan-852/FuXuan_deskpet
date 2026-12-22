@@ -22,7 +22,7 @@ Shader "Hidden/FuXuan/CourtyardLooks"
 
         sampler2D _MainTex,_Back,_Normals;
         float4 _Actor,_Place,_Soles,_Letter;
-        float _Clock,_Variant,_LampLevel;
+        float _Clock,_Variant,_LampLevel,_Opening;
         float falloff(float2 p,float2 axes)
         {
             p/=axes;
@@ -92,7 +92,56 @@ Shader "Hidden/FuXuan/CourtyardLooks"
                 pigment=lerp(pigment,float3(.186,.121,.291),saturate(edge)*.58);
                 pigment=lerp(pigment,float3(.201,.172,.325),.08*(1-face));
             }
+            if(_Opening>.5)
+            {
+                // A colder fill on the open span, feathered across both jambs.
+                float sky=smoothstep(.286,.42,uv.x)*(1-smoothstep(.684,.8,uv.x));
+                pigment*=lerp(float3(1.02,.992,.981),float3(1.018,1.08,1.128),sky);
+                pigment+=sky*high*float3(.12,.166,.22)*(.13+beam*.61+.24*rim)*(1-.54*face);
+            }
             return lerp(bg,saturate(pigment),actor.a);
+        }
+        // A pavilion opening. The interior is unpainted. Windows sees the
+        // original desktop through fully zero pixels, including the hit mask.
+        float sill(float2 uv)
+        {
+            float2 p=float2((uv.x-.546)*1.777778,uv.y-.599);
+            float radius=p.y>0 ? .16 : .004;
+            float2 q=abs(p)-float2(.393,.31)+radius;
+            return length(max(q,0))+min(max(q.x,q.y),0)-radius;
+        }
+        float strip(float dist,float halfWidth)
+        {
+            return 1-smoothstep(halfWidth-.00075,halfWidth+.00075,abs(dist));
+        }
+        float3 frameWood(float3 bg,float2 uv,float d)
+        {
+            float warm=1-.82*smoothstep(.2,.68,uv.x);
+            float3 brass=lerp(float3(.643,.419,.287),float3(1,.801,.49),warm);
+            float grain=.5+.5*sin(uv.y*31+sin(uv.x*17));
+            float3 wood=lerp(float3(.113,.085,.173),float3(.33,.184,.216),.20+.55*warm+.095*grain);
+            float lip=strip(d-.003,.0012)+.67*strip(d-.009,.00064)+.75*strip(d-.031,.0013);
+            wood*=1-.34*strip(d-.006,.002)+.32*strip(d-.028,.0024)-.18*strip(d-.034,.0018);
+            float dx=abs(uv.x-.546)*1.777778;
+            float along=uv.y>.77 ? dx : abs(uv.y-.506);
+            float inset=abs(d-.020);
+            float diamond=inset+abs(along-.055);
+            float middle=strip(inset+along-.011,.0012)+strip(along+inset*.73,.0042);
+            float inlay=strip(inset,.00076)*smoothstep(.009,.014,along)*(1-smoothstep(.037,.046,along));
+            float crest=(middle+inlay+strip(diamond,.003))*(uv.y>.255 ? 1 : 0);
+            wood=lerp(wood,brass,saturate(lip*.94+crest));
+            float shadow=1-.36*exp2(-max(d-.037,0)*85);
+            float3 frame=lerp(wood,bg*shadow,smoothstep(.036,.038,d));
+            // Extend the sill past both uprights. Its lower reveal recedes
+            // behind the walkway rather than drawing a border at foot level.
+            float end=1-smoothstep(.431,.436,dx);
+            float band=strip(uv.y-.269,.021)*end;
+            float3 rail=float3(.117,.101,.195)*(.82+.42*smoothstep(.25,.283,uv.y));
+            rail+=strip(uv.y-.284,.0016)*brass*.87+strip(uv.y-.276,.002)*brass*.22;
+            rail+=strip(uv.y-.259,.002)*float3(.10,.065,.04);
+            float foot=strip(dx-.41,.022)*strip(uv.y-.239,.013);
+            frame=lerp(frame,wood*.83,foot);
+            return lerp(frame,rail,band);
         }
         float4 frag(v2f_img i):SV_Target
         {
@@ -114,14 +163,25 @@ Shader "Hidden/FuXuan/CourtyardLooks"
             if(_Variant>1.5 && _Variant<2.5)
                 c=lerp(c,float3(.217,.180,.340),.065);
             c*=1-.255*dot(d,d);
+            float opacity=1;
+            if (_Opening>.5)
+            {
+                float d=sill(uv);
+                opacity=smoothstep(-.00075,.00075,d);
+                c=frameWood(c,uv,d)*opacity;
+            }
             float2 v=uv-_Place.xy;
             if(abs(v.x)<.25 && _Place.z>.5)
             {
                 if(v.y<.045) c=ground(c,uv);
                 float4 a=sampleActor(uv);
-                if(a.a>.002) c=relight(c,uv,a);
+                if(a.a>.002)
+                {
+                    c=relight(c,uv,a);
+                    opacity+=a.a*(1-opacity);
+                }
             }
-            return float4(c,1);
+            return float4(c,opacity);
         }
         ENDCG
     }

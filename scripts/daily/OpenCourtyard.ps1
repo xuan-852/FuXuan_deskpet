@@ -8,14 +8,20 @@
 在手绘书阁中启用独立的无声互动。点击人物、案卷、灯或信匣。
 .PARAMETER Layout
 仅改变书阁初始摆放。exchange 交换两件物品，open 打开远处的匣盖。
+.PARAMETER Threshold
+在书阁中央透出下方的真实桌面，不读取屏幕像素。
+.PARAMETER Observe
+仅搭配 Threshold。授权这个隔离实例根据本机窗口的粗略位置变化产生兴趣。
 .PARAMETER Compare
 在同一窗口实时显示原版与三种美术方案。下排两格共用实体家具。
 #>
 [CmdletBinding()]
-param([switch]$EmptyRoom, [switch]$Compare, [switch]$Study,
+param([switch]$EmptyRoom, [switch]$Compare, [switch]$Study, [switch]$Threshold, [switch]$Observe,
     [ValidateSet('closed','open','exchange','exchange-open')][string]$Layout = 'open')
 
 $ErrorActionPreference = 'Stop'
+if ($Threshold -and (!$Study -or $Compare -or $EmptyRoom)) { throw '观景窗需要单幅书阁 -Study。' }
+if ($Observe -and !$Threshold) { throw '窗口位置权限仅适用于 -Threshold。' }
 $entry = Join-Path $PSScriptRoot 'FuXuan.exe'
 $scratch = 'E:\FuXuanLab\scratch'
 foreach ($file in @($entry, (Join-Path $PSScriptRoot 'DesktopPet.exe'))) {
@@ -48,7 +54,7 @@ $manifest = [ordered]@{
 [IO.File]::WriteAllText((Join-Path $profilePath 'MANIFEST.json'), ($manifest | ConvertTo-Json), $utf8)
 $null = New-Item -ItemType File -Path (Join-Path $profilePath '.test_mode')
 [IO.File]::WriteAllText((Join-Path $profilePath 'life-focus.json'),
-    '{"muteWindows":true,"hideLight":true,"stayNearby":false}', $utf8)
+    (@{ muteWindows = !$Observe.IsPresent; hideLight = $true; stayNearby = $false } | ConvertTo-Json -Compress), $utf8)
 
 $settings = @{
     FU_XUAN_DATA = $profilePath
@@ -65,7 +71,9 @@ $settings = @{
     FX_R26_SEED = [string](Get-Random -Minimum 1 -Maximum 2147483646)
     FX_R26_SECONDS = [NullString]::Value
     FX_R26_BASELINE = '0'
-    FX_R27_GEOMETRY = '0'
+    FX_COURTYARD_THRESHOLD = [string][int]$Threshold.IsPresent
+    FX_R35_PRIVATE_DESKTOP = [NullString]::Value
+    FX_R27_GEOMETRY = [string][int]$Observe.IsPresent
     FX_R27_CONTROL = '0'
 }
 $original = @{}
@@ -87,6 +95,11 @@ finally {
     }
 }
 Write-Host "独立预览账户 $profilePath"
+if ($Threshold) {
+    Write-Host '中间留空处直接使用下方桌面。右键点两翼收阁，按 F8 展开，Shift + 右键点两翼退出。'
+    if ($Observe) { Write-Host '窗口几何观察已开启。收阁或隐身即暂停。' }
+    else { Write-Host '仅展示。没有开启窗口观察。' }
+}
 if ($Study -and !$Compare) { Write-Host '等角色动作就绪后，点击头部或胸前轻唤。点案面、灯或信匣改变物件。' }
 if ($Compare) { Write-Host '上排为原版与 A，下排为 B 和 C。点下排的灯、书案或信匣观察变化。' }
 Write-Host '左键试投光点。右键收回到桌面，F8 切换视角，F9 显隐角色，Shift + 右键退出预览。'

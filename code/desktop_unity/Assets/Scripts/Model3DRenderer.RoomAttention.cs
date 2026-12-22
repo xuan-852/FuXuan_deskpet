@@ -43,14 +43,19 @@ public partial class Model3DRenderer
         _court.Set.Release();
         if (!_court.Study || s.Revoked || s.Away || _motion.HasPhysicalControl || _pet.isDragging)
         {
+            _court.LoseView();
             mind.Clear();
             return;
         }
+        _court.Refresh(_m17Sense,LifeReminder.CanObserveWindows && !s.Sense.Flow && !_lifeQuiet);
         bool attend=available && !_lifeQuiet && !_life.Responding && !_screenAttention.Busy &&
             !s.Sense.Call && !s.Sense.Flow && s.Sense.Strength<=.02f && !ViewingDesktop &&
             p.Look!=M18Focus.Viewer;
+        _court.RememberPosition(s.Stable && attend,mind.Observed && mind.Investment>.5f);
+        bool outside=LifeReview.Threshold && mind.Target==_court.Patch;
         mind.Begin(.25f,attend,s.Drives.Curiosity,mind.Target>=0 &&
             _court.Set.Lift.Payload==mind.Target && mind.Finished);
+        if (outside && mind.Target<0) _court.Looked();
         if (!attend || !(s.Height>0)) return;
         Vector2 actor=new Vector2(s.ActorX*Screen.width,s.ActorY*Screen.height);
         float height=s.Height*Screen.height;
@@ -68,13 +73,27 @@ public partial class Model3DRenderer
                 mind.Consider(i,point,separation,motion && (moving-point).sqrMagnitude<.0025f ? weight:0,
                     set.Portable(i),s.Drives.Curiosity,s.Drives.Absorption,s.Drives.RestDrive);
             }
+            _court.OfferView(actor,height,s.Drives.Curiosity,s.Drives.RestDrive);
             if (mind.Choose()) Debug.Log($"[Room] bid t={_court.Clock:F2} id={mind.Target}");
         }
-        if (mind.Target<0) return;
+        if (mind.Target<0)
+        {
+            if (s.Stable && p.Look==M18Focus.None && p.Turn==0 && !s.Cancel && !LifeReminder.StayNearby &&
+                !_life.Pending && !(_continuity?.Occupied ?? false))
+            {
+                approach=_court.PreferSide(s.Drives.RestDrive);
+                if (approach!=0)
+                {
+                    facing=-90*Mathf.Sign(approach);
+                    p.HoldTravel=true;
+                }
+            }
+            return;
+        }
         var control=_screenAttention.CurrentControl;
         bool fresh=!mind.Observed;
         float prior=mind.Expected;
-        bool witnessed=mind.Observe(now,control.Epoch,set);
+        bool witnessed=mind.Observe(now,control.Epoch,_court);
         if (mind.Target<0) return;
         if (witnessed)
         {
@@ -86,7 +105,9 @@ public partial class Model3DRenderer
         // Follow the real projected surface continuously. Do not sample its value here.
         Vector2 at=_court.World(lifted ? set.Anchor(mind.Target) : mind.Point);
         Vector2 offset=(at-actor)/height;
-        float bearing=Mathf.Atan2(-offset.x,.65f)*Mathf.Rad2Deg;
+        bool through=LifeReview.Threshold && mind.Target==_court.Patch;
+        float bearing=through ? DesktopAttention.Bearing(offset.x*_modelHeightMeters,DesktopDepth,yaw)
+            : Mathf.Atan2(-offset.x,.65f)*Mathf.Rad2Deg;
         float gap=Mathf.Abs(Mathf.DeltaAngle(yaw,bearing));
         // Express a ray of interest. The active motion provider alone owns
         // the turn, wrist path, fingers and whether support permits a reach.
@@ -94,7 +115,8 @@ public partial class Model3DRenderer
         // with the current object. Disagreement alone has no social target.
         float social=mind.SocialBid*(1+s.Drives.SocialDrive);
         bool share=mind.PreferCompany(s.Drives.SocialDrive);
-        facing=share ? Mathf.Clamp(yaw*.36f,-20,20) : Mathf.Clamp(bearing*.91f,-72,72);
+        float turnLimit=through ? 145 : 72;
+        facing=share ? Mathf.Clamp(yaw*.36f,-20,20) : Mathf.Clamp(bearing*.91f,-turnLimit,turnLimit);
         if (lifted && !share) facing=null;
         float distance=Mathf.Abs(offset.x);
         bool study=mind.Investigating && !mind.Finished && mind.Observed;
@@ -151,7 +173,7 @@ public partial class Model3DRenderer
         bool gather=!offer && reserve>.26f && s.Stable && !M17Walking;
         p=new M18Plan {
             Look=share ? M18Focus.Viewer : M18Focus.Horizon, X=at.x/Screen.width, Y=at.y/Screen.height,
-            HoldTravel=true, FollowWithHead=true, Motive=share ? "consult" : "inspect", Result="none",
+            HoldTravel=true, FollowWithHead=true, Desktop=through && !share, Motive=share ? "consult" : "inspect", Result="none",
             Focus=offer ? M18Focus.Cue : gather ? M18Focus.Hand : M18Focus.None,
             Side=offer ? side : gather ? -side : 0,
             Reach=offer ? reach : gather ? .34f+.43f*reserve : 0,

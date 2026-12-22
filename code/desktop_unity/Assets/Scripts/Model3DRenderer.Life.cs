@@ -103,7 +103,7 @@ public partial class Model3DRenderer
         bool free = available && !_lifeQuiet && !_life.Responding && !_life.Pending && !_life.Active &&
             !_lifeWing.Flying && !_repose.Active && !_vigil.Active &&
             !_screenAttention.Observing && !_screenAttention.Busy;
-        bool windows = LifeReminder.CanObserveWindows && (_m17Sense?.ObserveWindows ?? false);
+        bool windows = !LifeReview.Threshold && LifeReminder.CanObserveWindows && (_m17Sense?.ObserveWindows ?? false);
         _inquiry.Propose(ref p,s,now,free,windows,windows ? _m17Sense.Window : default,_m18.AvailableEffort,
             _continuity?.Residue ?? 0,ViewingDesktop);
         _lifeEase = Mathf.Max(_lifeEase,_inquiry.Relief);

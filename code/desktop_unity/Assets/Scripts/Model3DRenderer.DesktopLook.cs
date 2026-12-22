@@ -44,6 +44,9 @@ public partial class Model3DRenderer
     {
         var look=_desktopLook;
         if (look==null) return;
+        // The room projects a visible patch onto its own stage. There must not
+        // also be a second, rear-facing claimant for the same rectangle.
+        if (LifeReview.Threshold) return;
         bool windows=LifeReminder.CanObserveWindows && _m17Sense.ObserveWindows;
         bool visual=_desktopAmbient ? _ambientOptIn : ScreenRegionAuthorized;
         if (!available || _lifeQuiet || _observer!=null || _life.Responding ||

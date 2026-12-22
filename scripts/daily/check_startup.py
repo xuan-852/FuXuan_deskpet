@@ -21,6 +21,7 @@ import uuid
 ROOT = Path(r"E:\FuXuanLab\scratch\20261221-r30")
 COURTYARD_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-courtyard")
 LOOKS_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-looks-r32")
+THRESHOLD_ROOT = Path(r"E:\FuXuanLab\scratch\20261222-threshold-r35")
 H = W.HANDLE
 
 
@@ -35,7 +36,8 @@ class Process(C.Structure):
     _fields_ = [("process", H), ("thread", H), ("pid", W.DWORD), ("tid", W.DWORD)]
 
 
-def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False, study=False, poll=None):
+def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False, study=False, poll=None,
+          threshold=None):
     exe = build / "FuXuan.exe"
     player = build / "DesktopPet.exe"
     marker = account / ".test_mode"
@@ -46,6 +48,10 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False,
     root = LOOKS_ROOT if quad else COURTYARD_ROOT if courtyard else ROOT
     if study:
         root = Path(r"E:\FuXuanLab\scratch\20261222-purpose-r34")
+    if threshold is not None:
+        if not study or poll is not None:
+            raise ValueError("A threshold take requires a single room and no input driver")
+        root = THRESHOLD_ROOT
     if account.parent != root or not (root / "MANIFEST.json").is_file():
         raise ValueError(f"Expected a direct isolated account under {root}")
     if not (10 <= seconds <= 60 and 0 < seed <= 2147483647) or (not courtyard and seconds != 10):
@@ -68,11 +74,16 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False,
             or list(account.iterdir()) != [marker] or marker.stat().st_size or marker.stat().st_nlink != 1):
         raise ValueError("Use a fresh account containing only a zero-byte .test_mode")
     with (account / "life-focus.json").open("x", encoding="ascii") as f:
-        json.dump(dict(muteWindows=True, hideLight=True, stayNearby=False), f)
+        json.dump(dict(muteWindows=threshold is None, hideLight=True, stayNearby=False), f)
     os.environ.update(FU_XUAN_DATA=str(account), FU_XUAN_NO_CLOUD="1", TEMP=str(account),
                       TMP=str(account), FX_R26_REVIEW="1", FX_R26_EMPTY="1", FX_R26_SECONDS=str(seconds),
-                      FX_R26_SEED=str(seed), FX_R27_GEOMETRY="0", FX_COURTYARD="1" if courtyard else "0",
+                      FX_R26_SEED=str(seed), FX_R27_GEOMETRY="1" if threshold is not None else "0",
+                      FX_COURTYARD_THRESHOLD="1" if threshold is not None else "0",
+                      FX_COURTYARD="1" if courtyard else "0",
                       FX_COURTYARD_QUAD="1" if quad else "0", FX_COURTYARD_STUDY="1" if study else "0")
+    if threshold is not None:
+        os.environ.update(FX_R27_CONTROL="0", FX_R26_BASELINE="0", FX_COURTYARD_VACANT="0",
+                          FX_STUDY_LAYOUT="closed")
 
     u = C.WinDLL("user32", use_last_error=True)
     k = C.WinDLL("kernel32", use_last_error=True)
@@ -85,6 +96,10 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False,
     launch = Process()
     child = None
     try:
+        if threshold is not None:
+            threshold.open(u, name, account)
+            # Identity of the private desktop, never geometry, decisions or a schedule.
+            os.environ["FX_R35_PRIVATE_DESKTOP"] = name
         info = Startup(cb=C.sizeof(Startup), desktop=name)
         args = [exe, "--no-cloud", "--ollama", "-logFile", account / "player.log"]
         cmd = C.create_unicode_buffer(subprocess.list2cmdline(args))
@@ -149,6 +164,8 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False,
                     poll(u, H(hwnd), account)
             if exited(launch.process) and child and exited(child):
                 break
+            if threshold is not None:
+                threshold.tick()
             time.sleep(.001 if visible is None else .025)
         else:
             raise TimeoutError("Missing Player or timed review has not exited")
@@ -166,8 +183,13 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False,
         for handle in (child, launch.process):
             if handle:
                 k.CloseHandle(H(handle))
-        u.SetThreadDesktop(H(original))
-        u.CloseDesktop(H(desktop))
+        try:
+            if threshold is not None:
+                os.environ.pop("FX_R35_PRIVATE_DESKTOP", None)
+                threshold.close()
+        finally:
+            u.SetThreadDesktop(H(original))
+            u.CloseDesktop(H(desktop))
 
 
 if __name__ == "__main__":

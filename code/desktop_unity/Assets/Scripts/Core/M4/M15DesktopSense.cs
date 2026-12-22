@@ -61,7 +61,7 @@ namespace FuXuanPet.Core.M4
         {
             if (disposed) return Suppress("disposed");
             Samples++;
-            if (LifeReview.Empty && !LifeReview.Geometry)
+            if (LifeReview.Empty && (!LifeReview.Geometry || LifeReview.Threshold && !ObserveWindows))
             {
                 // No external data or pointer clock in a no-input run.
                 ClearWindows();
@@ -73,6 +73,10 @@ namespace FuXuanPet.Core.M4
             try
             {
                 dpi = WindowsDesktopState.UsePhysicalCoordinates();
+#if FX_DAILY && !UNITY_EDITOR
+                if (LifeReview.Threshold && LifeReview.Geometry && privateDesktop!=null)
+                    return ReadFixture();
+#endif
                 // Use the existing desktop-wide privacy check, never ReadInput (buttons,
                 // clipboard). Keep window metadata and the native title buffer local.
                 var desktop = new WindowsDesktopState().ReadDesktop(Columns, Rows, false);
@@ -105,6 +109,39 @@ namespace FuXuanPet.Core.M4
             return Suppress("unavailable");
 #endif
         }
+
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        // The noninteractive test desktop has no active shell. Its exclusive
+        // source is the one window owned by the harness. Never enumerate other
+        // windows, query titles or fall back to the normal desktop in this mode.
+        static readonly string privateDesktop = Environment.GetEnvironmentVariable("FX_R35_PRIVATE_DESKTOP");
+        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] static extern IntPtr GetThreadDesktop(uint tid);
+        [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool GetUserObjectInformationW(
+            IntPtr handle,int index,System.Text.StringBuilder value,int size,out int needed);
+        [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowW(string cls,string title);
+        [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out DesktopRect bounds);
+
+        M14Sense ReadFixture()
+        {
+            const string prefix="FXQuiet";
+            var name=new System.Text.StringBuilder(64);
+            if (!privateDesktop.StartsWith(prefix,StringComparison.Ordinal) ||
+                !Guid.TryParseExact(privateDesktop.Substring(prefix.Length),"N",out _) ||
+                !int.TryParse(Environment.GetEnvironmentVariable("FX_R26_SECONDS"),out int seconds) ||
+                seconds<10 || seconds>60 || !GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()),
+                    2,name,128,out _) || name.ToString()!=privateDesktop) return Suppress("invalid-fixture");
+            var probe=FindWindowW("Landscape"+privateDesktop,null);
+            var geom=new DesktopGeometry(new DesktopRect(0,0,GetSystemMetrics(0),GetSystemMetrics(1)),Columns,Rows);
+            if (probe==IntPtr.Zero || !geom.Valid || !GetWindowRect(probe,out var box) || !box.Valid)
+                return Suppress("missing-fixture");
+            var samples=IsWindowVisible(probe)
+                ? new[]{new VisibleDesktopWindow(box,geom)} : Array.Empty<VisibleDesktopWindow>();
+            return Observe(clock.Elapsed.TotalSeconds,0,0,0,geom,samples);
+        }
+#endif
 
         M14Sense ObserveAway(double now, uint tick)
         {

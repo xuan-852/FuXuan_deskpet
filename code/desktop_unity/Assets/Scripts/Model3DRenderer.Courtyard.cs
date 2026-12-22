@@ -78,7 +78,7 @@ public partial class Model3DRenderer
         _court = null;
     }
 
-    sealed class CourtRoom : IDisposable
+    sealed class CourtRoom : IDisposable, IStudySurface
     {
         internal static readonly bool Requested = LifeReview.Empty &&
             Environment.GetEnvironmentVariable("FX_COURTYARD") == "1";
@@ -93,6 +93,77 @@ public partial class Model3DRenderer
         internal Vector2 World(Vector2 uv) => _map.ToDesktop(uv);
         internal RoomAttention Mind { get; private set; }
         internal float Clock => _time;
+        readonly PassingInterest outside = new PassingInterest();
+        LifeWindowPulse rectangle;
+        FamiliarPlace familiar;
+        internal void RememberPosition(bool stable, bool engaged)
+        {
+            if (!LifeReview.Threshold) return;
+            float x=_map.Target.x;
+            familiar.Visit(x,x<.318f || x>.771f,stable && engaged,.25f);
+        }
+        internal float PreferSide(float rest)
+        {
+            if (!LifeReview.Threshold) return 0;
+            float x=_map.Target.x;
+            float overlap=Mathf.InverseLerp(0,.06f,Mathf.Min(x-.324f,.768f-x));
+            float toward=familiar.Prefer(x,overlap,rest);
+            return toward*16/(9*CourtyardProjection.Body);
+        }
+        internal void LeftPosition() => familiar.Depart();
+        internal int Patch => Set.Count;
+        Vector2 IStudySurface.Anchor(int id) => id==Patch ? outside.Point : Set.Anchor(id);
+        float IStudySurface.Sample(int id) => id!=Patch ? Set.Sample(id) :
+            outside.Settled ? 1f : float.NaN;
+
+        internal void LoseView()
+        {
+            outside.Clear();
+            rectangle=default;
+            if (LifeReview.Threshold && Mind!=null) Mind.Retire(Patch);
+        }
+
+        internal void Refresh(M15DesktopSense sense, bool canSee)
+        {
+            if (!LifeReview.Threshold) return;
+            if (!canSee || !sense.ObserveWindows) { LoseView(); return; }
+            var w=sense.Window;
+            bool pending=outside.Pending;
+            bool visible=pending && sense.ContainsWindow(rectangle.X,rectangle.Y,rectangle.Width,rectangle.Height);
+            if (pending)
+            {
+                var moved=sense.ContinueWindow(rectangle.X,rectangle.Y,rectangle.Width,rectangle.Height);
+                if (moved.Strength>0) w=moved;
+            }
+            bool changed=w.Strength>0 && !w.Gone;
+            var screen=new Vector2(Screen.width,Screen.height);
+            Vector2 point=default;
+            bool inside=changed && PassingInterest.TryProject(Frame,screen,new Vector2(w.X,w.Y),out point);
+            outside.Tick(.25f,visible || inside);
+            if (pending && (!outside.Pending || inside)) Mind.Retire(Patch);
+            if (inside)
+            {
+                outside.Notice(point,w.Strength);
+                rectangle=w;
+            }
+            else if (!outside.Pending) rectangle=default;
+        }
+
+        internal void OfferView(Vector2 actor,float height,float curiosity,float rest)
+        {
+            if (!LifeReview.Threshold) return;
+            float value=outside.Value(curiosity,rest);
+            if (value<.46f) return;
+            float distance=Vector2.Distance(World(outside.Point),actor)/height;
+            Mind.Consider(Patch,outside.Point,distance,value,false,curiosity,0,rest);
+        }
+
+        internal void Looked()
+        {
+            outside.Leave();
+            rectangle=default;
+            Mind.Retire(Patch);
+        }
         readonly Material _room;
         readonly bool _empty = Environment.GetEnvironmentVariable("FX_COURTYARD_VACANT") == "1";
         bool _f8, _f9, _hide, _aligned;
@@ -132,7 +203,7 @@ public partial class Model3DRenderer
                     {
                         string layout=Environment.GetEnvironmentVariable("FX_STUDY_LAYOUT") ?? "";
                         Set.ConfigureStudy(layout.Contains("exchange"), layout.Contains("open"));
-                        Mind=new RoomAttention(Set.Count);
+                        Mind=new RoomAttention(Set.Count+(LifeReview.Threshold ? 1 : 0));
                         Mind.EnableStudy();
                     }
                 }
@@ -149,11 +220,17 @@ public partial class Model3DRenderer
                 NativeLive2DOverlay.LeaveRoom = false;
                 ChangeView(!Open);
             }
-            if (Pressed(0x78,ref _f9)) _hide = !_hide;
+            if (Pressed(0x78,ref _f9))
+            {
+                _hide = !_hide;
+                if (_hide) LoseView();
+            }
         }
         void ChangeView(bool active)
         {
             if (Open==active) return;
+            LoseView();
+            familiar=default;
             Mind?.Clear();
             if (_study) { Set.Release(); Set.Lift.Reset(); }
             Open = active;
@@ -202,7 +279,7 @@ public partial class Model3DRenderer
             _familiar *= Mathf.Exp(-dt/34);
             bool ongoing = _looking;
             _looking = false;
-            if (!Open || !_aligned || _hide || _empty || !free || plan.Look!=M18Focus.None ||
+            if (LifeReview.Threshold || !Open || !_aligned || _hide || _empty || !free || plan.Look!=M18Focus.None ||
                 plan.Focus!=M18Focus.None || plan.Step!=0 || plan.Turn!=0 || plan.Reach>0 ||
                 !_breeze.TryNotice(_map.Target,out Vector2 point,out float value)) return;
             if (value < (ongoing ? .32f : .55f) + .56f*_familiar) return;

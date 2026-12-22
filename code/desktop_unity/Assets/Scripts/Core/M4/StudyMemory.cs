@@ -23,6 +23,11 @@ namespace FuXuanPet.Core.M4
         readonly Entry[] _entries;
 
         public StudyMemory(int count) => _entries = count > 0 ? new Entry[count] : Array.Empty<Entry>();
+        public void Forget(int id)
+        {
+            if (!Invalid(id)) _entries[id] = default;
+        }
+
         public void Clear() => Array.Clear(_entries, 0, _entries.Length);
 
         public void Tick(float dt)
