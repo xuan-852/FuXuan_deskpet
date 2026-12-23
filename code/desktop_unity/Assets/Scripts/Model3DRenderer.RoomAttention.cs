@@ -50,6 +50,11 @@ public partial class Model3DRenderer
         if (balance==null) return;
         var set=_court.Set;
         set.Release();
+        if (balance.Choosing && !balance.CanObserve && !input.Revoked && !input.Away && !input.Sense.Call)
+        {
+            _thought.Yield(false);
+            return;
+        }
         if (!available || !_court.Study || _lifeQuiet || _life.Responding ||
             input.Sense.Call || input.Cancel || input.Away || input.Revoked || _screenAttention.Busy ||
             !(input.Height>0) || _pet.isDragging || _motion.HasPhysicalControl)
@@ -95,7 +100,11 @@ public partial class Model3DRenderer
             }
         }
         bool effort=balance.Asking;
-        plan=balance.Decide(input,yaw,_m17.Balance.Measured,set.Lift,_court.Daylight);
+        float body=input.Height*Screen.height;
+        float floorX=_court.Projected(actor).x;
+        float step=CourtyardProjection.Body*9f/16;
+        plan=balance.Decide(input,yaw,_m17.Balance.Measured,set.Lift,_court.Daylight,
+            (.135f-floorX)/step,(.865f-floorX)/step,(set.LightCenter.x-floorX)/step,set.LampLevel);
         int target=balance.Target;
         if (target>=0)
         {
@@ -120,6 +129,25 @@ public partial class Model3DRenderer
         _lifeEase=balance.Ease;
         facing=balance.Facing;
         if (!LifeReminder.StayNearby) approach=balance.Travel;
+        if (balance.Choosing)
+        {
+            Debug.Log(System.FormattableString.Invariant($"[Choice] t={_court.Clock:F2} load={balance.Fatigue:F4} active={balance.Target} hand={Mathf.Max(input.LeftProgress,input.RightProgress):F2} work={balance.WorkValue:F3} quiet={balance.RestValue:F3} thread={balance.ThreadValue:F3} seen={balance.QuestionSamples} open={balance.Questions.UnresolvedCount} place={balance.Place} step={approach:F2} x={floorX:F3} walk={input.Walking} lamp={set.LampLevel:F2} motive={plan.Motive}"));
+            if (balance.Resting)
+            {
+                // Attention disengages from detail before the arm relaxes.
+                // Look out into available space. Do not credit a sighting.
+                _thought.Yield(false);
+                _lifeWeariness=Mathf.Lerp(balance.RestTendency,1,balance.Settled);
+                plan.Look=M18Focus.Horizon;
+                plan.FollowWithHead=true;
+                float ahead=-Mathf.Sin(yaw*Mathf.Deg2Rad)*.78f;
+                float dx=balance.Outlook!=0 ? balance.Outlook : ahead;
+                plan.X=(actor.x+dx*body)/Screen.width;
+                plan.Y=(actor.y+(.08f+.31f*balance.Settled)*body)/Screen.height;
+                _lifeEase=Mathf.Max(_lifeEase,balance.Settled*(1-balance.Fatigue));
+                return;
+            }
+        }
         bool quiet=target<0 && set.Lift.Payload<0 && !input.Walking && input.Stable &&
             !_m17Drive.Walking && !_m17Drive.Engaged;
         float arm=_thought.Side>0 ? input.LeftProgress : input.RightProgress;

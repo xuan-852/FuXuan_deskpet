@@ -95,6 +95,7 @@ public partial class Model3DRenderer
         internal RoomAttention Mind { get; private set; }
         internal RoomBalance Balance { get; private set; }
         readonly RoomClock trialClock;
+        readonly RoomElapsed elapsed;
         readonly DateTime? skyOrigin;
         readonly double skyRate;
         double nextClockLog;
@@ -104,11 +105,18 @@ public partial class Model3DRenderer
         readonly bool compactReview;
 
         // Isolated R38 only. A compressed sky never accelerates the actor.
-        void SampleTrialClock()
+        bool SampleTrialClock(Model3DRenderer owner)
         {
-            if (trialClock == null) return;
+            if (trialClock == null) return true;
             var sample = trialClock.Sample();
             Balance.SampleQuestions(sample.ElapsedSeconds);
+            if (elapsed!=null)
+            {
+                var step=elapsed.Step(sample,owner._nativeOverlay.CoveredFraction());
+                Balance.Advance(step);
+                if (step.StateChanged)
+                    Debug.Log($"[Cover] t={sample.ElapsedSeconds:F2} state={step.State} seen={Balance.QuestionSamples} open={Balance.Questions.UnresolvedCount} rest={elapsed.TotalOccludedRestSeconds:F2}");
+            }
             // Start the fixture at the first captured frame, after model warmup.
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
             if (!takeStart.HasValue && _lifeCapture!=null && _lifeCapture.Seen>0)
@@ -125,6 +133,7 @@ public partial class Model3DRenderer
                 nextClockLog = sample.ElapsedSeconds + 1;
                 Debug.Log($"[Night] t={sample.ElapsedSeconds:F2} hour={sky.TimeOfDay.TotalHours:F2} daylight={Daylight:F3} active={sample.ActivitySeconds:F3} rest={Balance.RestTendency:F3} samples={Balance.QuestionSamples} pending={Balance.Questions.UnresolvedCount} closed={Balance.Questions.ClosedCount}");
             }
+            return elapsed==null || elapsed.Last.Drawable || !takeStart.HasValue;
         }
         internal int Subject => Balance?.Target ?? Mind.Target;
         internal float Clock => _time;
@@ -287,6 +296,12 @@ public partial class Model3DRenderer
                                 }
                                 trialClock=new RoomClock();
                                 compactReview=Environment.GetEnvironmentVariable("FX_NIGHT_WIDTH")=="1024";
+                                var previous=Environment.GetEnvironmentVariable("FX_ROOM_LOAD");
+                                if (!string.IsNullOrEmpty(previous) && DataPathConfig.IsTestMode)
+                                {
+                                    elapsed=new RoomElapsed();
+                                    Balance.EnableChoice(float.Parse(previous,System.Globalization.CultureInfo.InvariantCulture));
+                                }
                             }
                         }
                     }
@@ -403,7 +418,7 @@ public partial class Model3DRenderer
             float clock = Time.realtimeSinceStartup;
             if (_start < 0) _start = clock;
             _time = clock - _start;
-            SampleTrialClock();
+            if (!SampleTrialClock(owner)) return; // keep the last presented layer under the opaque window
             float wind = .48f*Mathf.Sin(.78f*_time) + .32f*Mathf.Sin(1.83f*_time) + .20f*Mathf.Sin(.34f*_time);
             const float body = CourtyardProjection.Body;
             _aligned = true;

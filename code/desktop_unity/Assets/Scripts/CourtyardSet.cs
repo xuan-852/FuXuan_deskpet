@@ -282,6 +282,7 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
     static readonly int Fire = Shader.PropertyToID("_Fire");
     float _sampleTime = -1, _weight;
     internal float LampLevel { get; private set; } = 1;
+    internal Vector2 LightCenter => _lampImage.Center;
     Vector2 _target;
     Observation _lampImage, _scrollImage, _lidImage, _letterImage;
 

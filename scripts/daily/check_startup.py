@@ -211,6 +211,8 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False,
             if handle:
                 k.CloseHandle(H(handle))
         try:
+            if poll is not None and hasattr(poll, "close"):
+                poll.close()
             if threshold is not None:
                 os.environ.pop("FX_R35_PRIVATE_DESKTOP", None)
                 threshold.close()

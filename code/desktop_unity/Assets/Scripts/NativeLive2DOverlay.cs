@@ -82,6 +82,33 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
 #if FX_DAILY && UNITY_STANDALONE_WIN
     // An opaque opt-in preview must never pass clicks to a window behind it.
     internal bool CourtyardView;
+    // Private test desktop only. Query just our own HWND and the named
+    // opaque fixture window. No general desktop capture or title enumeration.
+    readonly string _coverName=Environment.GetEnvironmentVariable("FX_ROOM_COVER");
+    bool CoverTest => CourtyardView && !string.IsNullOrEmpty(_coverName) &&
+                      _coverName.StartsWith("FXCover",StringComparison.Ordinal) && DataPathConfig.IsTestMode;
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+    static extern IntPtr FindWindowW(string cls,string title);
+    [DllImport("user32.dll")]
+    static extern IntPtr GetWindow(IntPtr h,uint cmd);
+    internal double CoveredFraction()
+    {
+        if (!CoverTest || _hwnd==IntPtr.Zero) return 0;
+        IntPtr pane=FindWindowW("STATIC",_coverName);
+        if (pane==IntPtr.Zero || !GetWindowRect(_hwnd,out var a) ||
+            !GetWindowRect(pane,out var b) || a.Width<=0 || a.Height<=0) return 0;
+        var prev=_hwnd;
+        for (int n=0;n<16;n++)
+        {
+            prev=GetWindow(prev,3); // GW_HWNDPREV
+            if (prev==IntPtr.Zero) break;
+            if (prev!=pane) continue;
+            double w=Math.Max(0,Math.Min(a.Right,b.Right)-Math.Max(a.Left,b.Left));
+            double h=Math.Max(0,Math.Min(a.Bottom,b.Bottom)-Math.Max(a.Top,b.Top));
+            return w*h/a.Width/a.Height;
+        }
+        return 0;
+    }
     private static IntPtr s_courtyard;
     internal static bool LeaveRoom, TapRoom;
     internal static Vector2 TapPixels;
@@ -249,7 +276,10 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
         _presentedY = destination.Y;
         _lastSuccessfulPresentAt = Time.unscaledTime; _lastFailure = "";
         if (!_visibleDiagnosticLogged) { _visibleDiagnosticLogged = true; Debug.Log("[NativeLive2DOverlay] sync visible: rect=(" + destination.X + "," + destination.Y + "," + width + "," + height + "), targetFps=" + PresentationLimit + ", lastSuccess=" + _lastSuccessfulPresentAt.ToString("F2")); }
-        SetWindowPos(_hwnd, HWND_TOPMOST, destination.X, destination.Y, width, height, 0x0010 | 0x0001 | 0x0002);
+#if FX_DAILY && UNITY_STANDALONE_WIN
+        if (!CoverTest)
+#endif
+            SetWindowPos(_hwnd, HWND_TOPMOST, destination.X, destination.Y, width, height, 0x0010 | 0x0001 | 0x0002);
         if (G0SurfacePresented == null) return true;
 #if FX_DAILY && UNITY_STANDALONE_WIN
         // The gallery is a separate projection, never a desktop support observation.
