@@ -62,7 +62,9 @@ Shader "Hidden/FuXuan/CourtyardSet"
         static const float3 eye = float3(0,4.35,18);
         float flicker(float x)
         {
-            return lerp(_Fire,1+.026*sin(_Air.x*3.12),smoothstep(-1,1,x));
+            float cleanFire = max(0,_Fire);
+            float softFire = cleanFire/(1+.24*max(0,cleanFire-1));
+            return lerp(softFire,1+.026*sin(_Air.x*3.12),smoothstep(-1,1,x));
         }
         float wash(float2 p,float2 stretch)
         {
@@ -191,19 +193,25 @@ Shader "Hidden/FuXuan/CourtyardSet"
                 float3 toLamp = _Lantern-p;
                 float3 toPost = glow-p;
                 float f = flicker(p.x);
-                float bounce = (.42+.62*saturate(dot(n,normalize(toLamp))))/
-                               (1+1.42*dot(toLamp,toLamp));
-                bounce += (.26+.36*saturate(dot(n,normalize(toPost))))/
+                float fPost = 1+.026*sin(_Air.x*3.12);
+                float lampDist2 = dot(toLamp,toLamp);
+                float bounceLamp = (.42+.62*saturate(dot(n,normalize(toLamp))))/
+                               (1+1.42*lampDist2);
+                float deskTopSheen = smoothstep(.35,.95,n.y)*saturate(dot(n,normalize(toLamp+toward)))/(1+1.15*lampDist2);
+                float bouncePost = (.26+.36*saturate(dot(n,normalize(toPost))))/
                             (1+5.6*dot(toPost,toPost));
-                c += amber * bounce * f * (.22+.92*swatch+.30*brass);
+                c += amber * (bounceLamp*f + deskTopSheen*f*.34 + bouncePost*fPost) * (.22+.92*swatch+.30*brass);
                 if (mat>2.5)
                 {
                     float inside = step(0,p.x);
                     float3 lanternUV = lerp(p-_Lantern,(p-glow)/.38,inside);
                     float flame = saturate(1-dot(lanternUV.xy,lanternUV.xy)*1.99);
                     float strip = band(frac(lanternUV.y*8+.5)-.5,.035,.079);
-                    c = lerp(float3(.945,.363,.117),float3(1.11,.925,.61),flame);
-                    c *= (.96+.05*f)*(1-.077*strip);
+                    float3 litGlass = lerp(float3(.945,.363,.117),float3(1.11,.925,.61),flame);
+                    float3 unlitGlass = float3(.22,.18,.30);
+                    float glassLevel = lerp(saturate(f),1,inside);
+                    c = lerp(unlitGlass,litGlass,glassLevel);
+                    c *= (.96+.05*lerp(f,fPost,inside))*(1-.077*strip);
                 }
                 // Darken tucked faces, lift the silhouette against deep sky.
                 c *= 1-.22*(1-smoothstep(.045,.238,abs(dot(n,toward))));
@@ -225,7 +233,7 @@ Shader "Hidden/FuXuan/CourtyardSet"
                 if (p.x>5.91 && p.x<6.92 && p.z>-1.55 && p.z<-1.407)
                     c += _Air.w*float3(.398,.284,.136)*smoothstep(2.36,2.54,p.y);
                 c += _Air.w*wash(p.xy-float2(6.41,1.823),float2(.249,.18))*amber*.65;
-                c += float3(.081,.045,.025)*wash(p.xy-float2(-6.61,1.35),float2(2.1,.84));
+                c += f*float3(.081,.045,.025)*wash(p.xy-float2(-6.61,1.35),float2(2.1,.84));
                 c *= 1-.18*smoothstep(.16,.57,dot(c,float3(.36,.55,.09)))*step(mat,2.50);
                 // Light raised by the field on the actual moving surface.
                 float rim = pow(saturate(1-abs(dot(n,toward))),2);

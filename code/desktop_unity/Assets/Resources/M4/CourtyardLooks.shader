@@ -106,8 +106,11 @@ Shader "Hidden/FuXuan/CourtyardLooks"
             float3 src=actor.rgb/max(actor.a,.002);
             float key=dot(n,normalize(float3(.68,.80,-.25)));
             float unlit=dot(n,normalize(float3(-1,.02,-.26)));
-            float flicker=_Variant<1.5 ? 1+.045*sin(_Clock*2)+.018*sin(_Clock*4.87)+.032*sin(_Clock*.57) : _LampLevel;
+            float rawLamp=_Variant<1.5 ? 1+.045*sin(_Clock*2)+.018*sin(_Clock*4.87)+.032*sin(_Clock*.57) : max(0,_LampLevel);
+            float flicker=rawLamp/(1+.28*max(0,rawLamp-1));
             float lamp=falloff(uv-float2(.075,.423),float2(.266,.35))*flicker;
+            float deskLight=falloff(uv-float2(.20,.43),float2(.46,.42))*flicker;
+            float bodyLamp=_Variant<1.5 ? lamp : max(lamp,deskLight*.82);
             float post=falloff(uv-float2(.88+_Wing.x,.405),float2(.15,.245));
             float high=smoothstep(.01,.38,q.y);
             float flatness=_Variant<1.5 ? .23:.043;
@@ -117,15 +120,19 @@ Shader "Hidden/FuXuan/CourtyardLooks"
                 (_Variant<2.5 ? float3(.674,.627,.843):float3(.644,.692,.914)));
             float3 tint=lerp(ink,float3(.812,.817,.984),plane*(.60+.34*high));
             tint*=.87+.13*high;
-            tint+=float3(.316,.163,.077)*(lamp*warm+post*plane);
-            tint=lerp(tint,float3(.935,.857,.953)+lamp*float3(.109,.052,.016),face*.85);
+            tint+=float3(.316,.163,.077)*(bodyLamp*warm+post*plane);
+            float3 faceTint=min(float3(1.06,1.02,1.02),float3(.935,.857,.953)+max(lamp*.65,deskLight*.55)*float3(.109,.052,.016));
+            tint=lerp(tint,faceTint,face*.85);
             float3 pigment=src*tint+float3(.042,.037,.096)*(1-src)*(.85-.4*face);
             // The glancing side of a turning sleeve catches moonlight. Preserve the face planes.
             float rim=pow(saturate(1-abs(n.z)),2.2)*smoothstep(.18,.88,key);
             float beam=saturate(actor.a-sampleActor(uv+float2(.0016,.0028)).a);
             float left=saturate(actor.a-sampleActor(uv-float2(.0019,.0001)).a);
             pigment+=float3(.20,.32,.435)*(rim*.51+beam*.62)*(.53+.47*high)*(1-.7*face);
-            pigment+=float3(.35,.184,.059)*left*lamp;
+            float edgeLamp=_Variant<1.5 ? lamp : max(lamp,deskLight*.88);
+            pigment+=float3(.35,.184,.059)*left*edgeLamp*(1-.35*face);
+            if(_Variant>=1.5)
+                pigment+=float3(.22,.118,.042)*rim*deskLight*(1-.65*face);
             if(_Variant>1.5 && _Variant<2.5)
             {
                 // Ink edges at the unlit silhouette and subdued violet shadows.

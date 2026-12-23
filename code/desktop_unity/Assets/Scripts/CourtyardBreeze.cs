@@ -10,14 +10,23 @@ internal sealed class CourtyardBreeze : System.IDisposable
     const float Hinge = .83f;
     static readonly int Weather = Shader.PropertyToID("_Weather");
     static readonly int Drifters = Shader.PropertyToID("_Drifters");
+    static readonly int FallTime = Shader.PropertyToID("_FallTime");
     readonly Vector4[] _near = new Vector4[4];
     int _interest = -1;
     readonly float _season = (LifeReview.Seed(31) % 977) / 977f;
+    readonly int _airSeed = LifeReview.Seed(31);
     readonly Material _material;
-    readonly Mesh _frame, _meridian, _orbit, _drop, _silk, _petals;
+    readonly Mesh _frame, _meridian, _orbit, _drop, _silk, _petals, _mist;
+    readonly bool _roomPath, _still;
+    float _windTime, _lastSeconds, _field;
+    bool _haveTime;
 
     public CourtyardBreeze()
     {
+        // The old look is the default. FX_ROOM_LOAD non-empty opts into the
+        // isolated wind/mist field; FX_ROOM_STILL=1 (--still-air) is explicit still air.
+        _roomPath = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("FX_ROOM_LOAD"));
+        _still = _roomPath && System.Environment.GetEnvironmentVariable("FX_ROOM_STILL") == "1";
         var shader = Resources.Load<Shader>("M4/CourtyardBreeze");
         if (!shader || !shader.isSupported) throw new System.InvalidOperationException("Wind shader unavailable");
         _material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
@@ -75,16 +84,47 @@ internal sealed class CourtyardBreeze : System.IDisposable
         _silk = b.Finish("Armillary • silk");
         for (int i = 0; i < 24; ++i) b.Petal(i);
         _petals = b.Finish("Courtyard • drifting blossom");
+        _mist = _roomPath ? b.ScreenQuad() : null;
+    }
+
+    // Seeded, aperiodic, smooth low-frequency noise. It is not a timer or a
+    // fixed cycle: some stretches fall below threshold and are exactly calm.
+    internal static float LocalWindEnvelope(float seconds, int seed)
+    {
+        if (float.IsNaN(seconds) || float.IsInfinity(seconds)) return 0f;
+        float t = seconds + 40f;
+        float n = .52f * SmoothNoise(t * .11f + seed * .17f, seed)
+                + .30f * SmoothNoise(t * .27f + seed * .31f, seed ^ 0x51)
+                + .18f * SmoothNoise(t * .53f + seed * .47f, seed ^ 0xA3);
+        float raw = Mathf.Clamp01((n - .42f) / .18f);
+        return raw * raw * (3f - 2f * raw);
+    }
+
+    static float SmoothNoise(float x, int seed)
+    {
+        int cell = (int)Mathf.Floor(x);
+        float f = x - cell;
+        f = f * f * (3f - 2f * f);
+        float a = Hash(cell, seed), b = Hash(cell + 1, seed);
+        return a + (b - a) * f;
+    }
+
+    static float Hash(int cell, int seed)
+    {
+        uint h = unchecked((uint)(cell * 374761393) + (uint)seed * 668265263u);
+        h = unchecked((h ^ (h >> 13)) * 1274126177u);
+        h ^= h >> 16;
+        return (h & 0xffffff) / 16777215f;
     }
 
     // The only foreground petals eligible for attention use the very same
     // positions for perception and rendering. Distant particles are scenery.
-    void Advect(float t, float gust)
+    void Advect(float fallTime, float gust)
     {
         for (int i=0; i<_near.Length; ++i)
         {
             float phase = Mathf.Repeat((i+1)*.618034f + _season,1);
-            float f = Mathf.Repeat(t/(9+5*phase)+i*.259f+_season,1);
+            float f = Mathf.Repeat(fallTime/(9+5*phase)+i*.259f+_season,1);
             float wave=Tau*(phase+f*(2+phase));
             float x=14.8f-.9f*phase - (7.5f+5.5f*phase)*f
                 + .61f*Mathf.Sin(wave) + .44f*gust*f;
@@ -98,6 +138,11 @@ internal sealed class CourtyardBreeze : System.IDisposable
     {
         target = default;
         strength = 0;
+        if (_roomPath && (_still || _field <= .18f))
+        {
+            _interest = -1;
+            return false;
+        }
         int next = -1;
         // A falling petal matters for a moment when crossing the actor's sightline.
         // Hysteresis keeps the same target until it has really moved away.
@@ -117,23 +162,67 @@ internal sealed class CourtyardBreeze : System.IDisposable
             if (i==_interest) break;
         }
         _interest=next;
+        if (next >= 0 && _roomPath) strength *= .72f;
         return next>=0;
     }
 
     public void Draw(float seconds, float wind)
     {
         if (!_material) return;
-        float t = seconds, gust = Mathf.Clamp(wind, -1f, 1f);
-        Advect(t,gust);
+        float t = seconds, gust = Mathf.Clamp(wind, -1f, 1f), field = 0, fallTime = seconds;
+        if (_roomPath)
+        {
+            if (_still)
+            {
+                t = 0; gust = 0; field = 0; fallTime = 0;
+                _windTime = 0; _lastSeconds = 0; _haveTime = false;
+            }
+            else
+            {
+                float dt = _haveTime ? Mathf.Clamp(seconds - _lastSeconds, 0f, .1f) : 0f;
+                _lastSeconds = seconds;
+                _haveTime = true;
+                field = LocalWindEnvelope(seconds, _airSeed);
+                _windTime += dt * field * 1.35f;
+                t = _windTime;
+                fallTime = seconds;
+                gust = field * (.62f * Mathf.Sin(seconds * .57f + .35f) +
+                    .38f * Mathf.Sin(seconds * 1.31f));
+            }
+            _field = field;
+        }
+        Advect(fallTime,gust);
+        float sway = _roomPath ? field : 1f;
+        float rootX, rootY, rootZ, tailZ, fringeZ, orbitX;
+        if (_roomPath)
+        {
+            rootX = sway * 2 * Mathf.Sin(1.07f * t);
+            rootY = sway * 10 * Mathf.Sin(.42f * t);
+            rootZ = -2.5f * gust + sway * (1.6f * Mathf.Sin(1.81f * t) + .65f * Mathf.Sin(2.7f * t));
+            tailZ = sway * 2.3f * Mathf.Sin(1.81f * t - .84f) - 2 * gust;
+            fringeZ = -5 * gust + sway * (3 * Mathf.Sin(1.81f * t - 1.6f) + Mathf.Sin(3.42f * t));
+            orbitX = 69 + sway * 6 * Mathf.Sin(.65f * t);
+        }
+        else
+        {
+            // Exact legacy path when FX_ROOM_LOAD is empty.
+            rootX = 2 * Mathf.Sin(1.07f * t);
+            rootY = 10 * Mathf.Sin(.42f * t);
+            rootZ = -2.5f * gust + 1.6f * Mathf.Sin(1.81f * t) + .65f * Mathf.Sin(2.7f * t);
+            tailZ = 2.3f * Mathf.Sin(1.81f * t - .84f) - 2 * gust;
+            fringeZ = -5 * gust + 3 * Mathf.Sin(1.81f * t - 1.6f) + Mathf.Sin(3.42f * t);
+            orbitX = 69 + 6 * Mathf.Sin(.65f * t);
+        }
         var root = Matrix4x4.TRS(new Vector3(14.81f, 6.68f, -8),
-            Quaternion.Euler(2 * Mathf.Sin(1.07f * t), 10 * Mathf.Sin(.42f * t),
-                -2.5f * gust + 1.6f * Mathf.Sin(1.81f * t) + .65f * Mathf.Sin(2.7f * t)), Vector3.one);
+            Quaternion.Euler(rootX, rootY, rootZ), Vector3.one);
         var axis = root * Matrix4x4.Translate(Vector3.down * Hinge);
         var tail = root * Matrix4x4.TRS(Vector3.down * 1.188f,
-            Quaternion.Euler(0, 0, 2.3f * Mathf.Sin(1.81f * t - .84f) - 2 * gust), Vector3.one);
-        var fringe = tail * Matrix4x4.TRS(Vector3.down * .47f, Quaternion.Euler(0, 0,
-            -5 * gust + 3 * Mathf.Sin(1.81f * t - 1.6f) + Mathf.Sin(3.42f * t)), Vector3.one);
-        _material.SetVector(Weather, new Vector4(t, gust, 0, 0));
+            Quaternion.Euler(0, 0, tailZ), Vector3.one);
+        var fringe = tail * Matrix4x4.TRS(Vector3.down * .47f, Quaternion.Euler(0, 0, fringeZ), Vector3.one);
+        _material.SetVector(Weather, _roomPath
+            ? new Vector4(t, gust, field, 1f)
+            : new Vector4(t, gust, 0, 0));
+        _material.SetFloat(FallTime, fallTime);
         GL.PushMatrix();
         try
         {
@@ -145,13 +234,15 @@ internal sealed class CourtyardBreeze : System.IDisposable
                 Graphics.DrawMeshNow(_meridian, axis * Matrix4x4.Rotate(
                     Quaternion.Euler(0, 37 + t * 9 + 4 * gust, 0)));
                 Graphics.DrawMeshNow(_orbit, axis * Matrix4x4.Rotate(
-                    Quaternion.Euler(69 + 6 * Mathf.Sin(.65f * t), 0, -19) *
+                    Quaternion.Euler(orbitX, 0, -19) *
                     Quaternion.AngleAxis(12 * t, Vector3.forward)));
                 Graphics.DrawMeshNow(_drop, tail);
                 Graphics.DrawMeshNow(_silk, fringe);
             }
-            if (_material.SetPass(1))
+            if ((!_roomPath || !_still) && _material.SetPass(1))
                 Graphics.DrawMeshNow(_petals, Matrix4x4.identity);
+            if (_roomPath && _material.SetPass(2))
+                Graphics.DrawMeshNow(_mist, Matrix4x4.identity);
         }
         finally { GL.PopMatrix(); }
     }
@@ -159,7 +250,7 @@ internal sealed class CourtyardBreeze : System.IDisposable
     public void Dispose()
     {
         Release(_frame); Release(_meridian); Release(_orbit); Release(_drop);
-        Release(_silk); Release(_petals); Release(_material);
+        Release(_silk); Release(_petals); Release(_mist); Release(_material);
     }
 
     static void Release(Object resource)
@@ -192,6 +283,16 @@ internal sealed class CourtyardBreeze : System.IDisposable
             m.UploadMeshData(true);
             _v.Clear(); _n.Clear(); _c.Clear(); _uv.Clear(); _i.Clear();
             return m;
+        }
+
+        public Mesh ScreenQuad()
+        {
+            Vertex(new Vector3(0, 0, 0), Vector3.forward, new Color32(255, 255, 255, 255), 0, 0);
+            Vertex(new Vector3(16, 0, 0), Vector3.forward, new Color32(255, 255, 255, 255), 1, 0);
+            Vertex(new Vector3(16, 9, 0), Vector3.forward, new Color32(255, 255, 255, 255), 1, 1);
+            Vertex(new Vector3(0, 9, 0), Vector3.forward, new Color32(255, 255, 255, 255), 0, 1);
+            _i.Add(0); _i.Add(1); _i.Add(2); _i.Add(0); _i.Add(2); _i.Add(3);
+            return Finish("Courtyard • window mist");
         }
 
         void Vertex(Vector3 point, Vector3 normal, Color32 color, float u = 0, float v = 0)
