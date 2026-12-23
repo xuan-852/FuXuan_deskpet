@@ -52,6 +52,7 @@ public partial class Model3DRenderer
         set.Release();
         if (balance.Choosing && !balance.CanObserve && !input.Revoked && !input.Away && !input.Sense.Call)
         {
+            _repose.OfferQuiet(ref plan,input,false,0,0,0,0,0);
             _thought.Yield(false);
             return;
         }
@@ -60,6 +61,7 @@ public partial class Model3DRenderer
             !(input.Height>0) || _pet.isDragging || _motion.HasPhysicalControl)
         {
             bool leave=!_court.Study || input.Revoked || input.Away;
+            if (balance.Choosing) _repose.OfferQuiet(ref plan,input,false,0,0,0,0,0);
             balance.Interrupt(leave);
             _thought.Yield(leave || LifeReview.Forget);
             if (_court.Study && _life.Answer(ref plan,input)) _lifeSocial=_life.Social;
@@ -104,7 +106,8 @@ public partial class Model3DRenderer
         float floorX=_court.Projected(actor).x;
         float step=CourtyardProjection.Body*9f/16;
         plan=balance.Decide(input,yaw,_m17.Balance.Measured,set.Lift,_court.Daylight,
-            (.135f-floorX)/step,(.865f-floorX)/step,(set.LightCenter.x-floorX)/step,set.LampLevel);
+            (.135f-floorX)/step,(.865f-floorX)/step,(set.LightCenter.x-floorX)/step,set.LampLevel,
+            restingHands:balance.Choosing && _repose.Composed);
         int target=balance.Target;
         if (target>=0)
         {
@@ -145,8 +148,15 @@ public partial class Model3DRenderer
                 plan.X=(actor.x+dx*body)/Screen.width;
                 plan.Y=(actor.y+(.08f+.31f*balance.Settled)*body)/Screen.height;
                 _lifeEase=Mathf.Max(_lifeEase,balance.Settled*(1-balance.Fatigue));
+                _repose.OfferQuiet(ref plan,input,approach==0 && set.Lift.Payload<0 &&
+                    !balance.Asking && !_m17Drive.Engaged && !_m17Drive.Walking,
+                    balance.Fatigue,balance.Settled,_m17.Balance.Measured,
+                    (.865f-floorX)/step,(floorX-.135f)/step);
+                if (_repose.Composed || _repose.Active)
+                    Debug.Log(System.FormattableString.Invariant($"[Repose] t={_court.Clock:F2} side={plan.Side} effort={plan.Reach:F2} left={input.LeftProgress:F2} right={input.RightProgress:F2} brace={_repose.Composed}"));
                 return;
             }
+            _repose.OfferQuiet(ref plan,input,false,0,0,0,0,0);
         }
         bool quiet=target<0 && set.Lift.Payload<0 && !input.Walking && input.Stable &&
             !_m17Drive.Walking && !_m17Drive.Engaged;

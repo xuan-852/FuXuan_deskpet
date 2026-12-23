@@ -173,11 +173,30 @@ namespace FuXuanPet.Core.M4
             }
         }
 
+        // The room owns sight and travel. Borrow idle hands only while that
+        // owner explicitly offers them. Do not infer permission from a label.
+        public void OfferQuiet(ref M18Plan plan, M18Input body, bool available,
+            float fatigue, float settled, float load, float leftRoom, float rightRoom)
+        {
+            bool free = available && !body.Walking && body.Free && !body.Away &&
+                !body.Revoked && !body.Cancel && !body.Sense.Call && !body.Sense.Flow &&
+                body.Sense.Strength<=.02f && plan.Reach==0 && !plan.Carrying &&
+                plan.Focus==M18Focus.None && plan.Look==M18Focus.Horizon;
+            Sense(body,fatigue,!free,free,leftRoom,rightRoom);
+            if (free && Active && Propose(ref plan,body))
+            {
+                support=0;
+                settle=0;
+                return;
+            }
+            Compose(ref plan,body,free,false,load,false,Mathf.Clamp01(settled));
+        }
+
         // Quiet does not require attention at parade rest. Standing with
         // no task puts some of the load on one leg and lets the hands come
         // together. Explicit input and a competing reach still take priority.
         public void Compose(ref M18Plan p, M18Input s, bool allowed, bool sharing,
-            float biasedLoad = 0, bool attentionElsewhere = false)
+            float biasedLoad = 0, bool attentionElsewhere = false, float? quietDepth = null)
         {
             avoid = Mathf.Max(0,avoid-Dt);
             // Moving cannot start a rest. Existing light arm effort may
@@ -186,11 +205,13 @@ namespace FuXuanPet.Core.M4
             // away. In particular, a free sleeve moving during acquisition
             // is a reason to look, not to put both hands straight back down.
             bool watching = Composed && p.Look==M18Focus.Hand && p.Reach==0;
-            bool passive = allowed && s.Free && !s.Revoked && !s.Cancel && !s.Away &&
+            bool restingHorizon = quietDepth.HasValue && p.Look==M18Focus.Horizon && p.Reach==0;
+            bool holdingObject = p.Focus==M18Focus.Cue || p.Focus==M18Focus.Object || (p.Carrying && !Composed);
+            bool passive = allowed && s.Free && !s.Revoked && !s.Cancel && !s.Away && !holdingObject &&
                 (Composed || !s.Walking && s.Stable) &&
                 !s.Sense.Call && !s.Sense.Flow && s.Sense.Strength<=.02f &&
                 (Composed || s.Activity!=CompanionActivity.Relocate) && s.Activity!=CompanionActivity.EngageUser &&
-                (p.Look==M18Focus.None || watching) && p.Reach==0 && !Active && (Composed || Mathf.Abs(s.Facing)<.61f) &&
+                (p.Look==M18Focus.None || watching || restingHorizon) && p.Reach==0 && !Active && (Composed || restingHorizon || Mathf.Abs(s.Facing)<.61f) &&
                 s.LeftProgress>=0 && s.RightProgress>=0;
             if (!passive)
             {
@@ -199,20 +220,30 @@ namespace FuXuanPet.Core.M4
                 settle = 0;
                 return;
             }
+            float rest = Mathf.Clamp01(s.Drives.RestDrive);
+            float absorption = Mathf.Clamp01(s.Drives.Absorption);
+            float relaxDrive = Mathf.Clamp01(Mathf.Max(quietDepth ?? 0, Mathf.Max(rest, Mathf.Max(tired, ease))));
+            bool outward = s.Activity==CompanionActivity.QuietWatch && !sharing;
+            float targetWeight = Mathf.Clamp01(.41f + .62f*rest + .2f*stiff + .18f*ease - .28f*absorption - (outward ? .34f : 0));
+            float targetDepth = Mathf.Clamp01(.15f + .6f*tired + .22f*ease - .26f*absorption);
             if (!Composed)
             {
                 if (avoid > 0 || s.GoalPending || Mathf.Max(s.LeftProgress,s.RightProgress)>.25f) return;
-                float rest = Mathf.Clamp01(s.Drives.RestDrive);
-                bool outward = s.Activity==CompanionActivity.QuietWatch && !sharing;
-                settle += Dt * (.067f + .058f*rest + (sharing ? .054f : 0) + (outward ? .024f : 0));
+                settle += Dt * (.067f + .058f*relaxDrive + (sharing ? .054f : 0) + (outward ? .024f : 0)
+                    + (quietDepth ?? 0) * (.12f + .12f*stiff)) * (1f - .55f*absorption);
                 if (settle < resistance) return;
                 // Pick a side once from the observed pelvis and the support
                 // line. Don't chase pressure as the new stance takes effect.
                 support = Mathf.Abs(biasedLoad) > .009f ? (biasedLoad>0 ? -1 : 1) :
                     (s.Facing + .42f*(rightLoad-leftLoad) > 0 ? -1 : 1);
-                weight = Mathf.Clamp01(.41f + .62f*rest + .2f*stiff - (outward ? .34f : 0));
-                depth = Mathf.Clamp01(.15f + .6f*tired);
+                weight = targetWeight;
+                depth = targetDepth;
                 carry = 0;
+            }
+            else
+            {
+                weight = Mathf.MoveTowards(weight, targetWeight, Dt * .08f);
+                depth = Mathf.MoveTowards(depth, targetDepth, Dt * .08f);
             }
             // A second demand on attention makes maintaining two raised
             // wrists expensive. Only measured effort counts. Don't change
@@ -229,11 +260,17 @@ namespace FuXuanPet.Core.M4
             }
             p = new M18Plan
             {
-                Motive = "compose", Carrying = true, Result = "none", Focus = M18Focus.Hand, Side = support,
-                Look = watching ? M18Focus.Hand : M18Focus.None, FollowWithHead = watching && p.FollowWithHead,
-                Reach = .67f + .12f*weight, Depth = -.96f, Lift = -.68f - .19f*depth,
-                Spread = -.91f, Pair = .82f + .10f*depth, Offset = -.16f*support,
-                Bend = .33f + .16f*weight, Incline = .19f + .15f*depth
+                Motive = restingHorizon ? p.Motive : "compose",
+                Carrying = true, Result = "none", Focus = M18Focus.Hand, Side = support,
+                Look = restingHorizon ? p.Look : (watching ? M18Focus.Hand : M18Focus.None),
+                FollowWithHead = restingHorizon ? p.FollowWithHead : (watching && p.FollowWithHead),
+                X = restingHorizon ? p.X : 0, Y = restingHorizon ? p.Y : 0,
+                HoldTravel = restingHorizon && p.HoldTravel,
+                Desktop = restingHorizon && p.Desktop,
+                Reach = Mathf.Clamp(.67f + .12f*weight, .1f, .95f), Depth = -.96f,
+                Lift = Mathf.Clamp(-.68f - .19f*depth, -1f, 1f),
+                Spread = -.91f, Pair = Mathf.Clamp(.82f + .10f*depth, 0f, 1f), Offset = -.16f*support,
+                Bend = Mathf.Clamp01(.33f + .16f*weight), Incline = Mathf.Clamp01(.19f + .15f*depth)
             };
         }
 
@@ -326,7 +363,8 @@ namespace FuXuanPet.Core.M4
 
         public bool Propose(ref M18Plan p, M18Input s)
         {
-            if (!Active) return false;
+            if (!Active || p.Focus==M18Focus.Object || p.Focus==M18Focus.Cue ||
+                (p.Carrying && p.Motive!="compose")) return false;
             float lift = arm>0 ? s.LeftProgress : s.RightProgress;
             float need = cover ? tired : stiff;
             float extent = Mathf.Clamp01(.43f*space + .57f*need);

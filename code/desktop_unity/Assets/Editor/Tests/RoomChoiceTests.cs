@@ -7,6 +7,37 @@ using UnityEngine;
 
 public sealed class RoomChoiceTests
 {
+    [Test]
+    public void QuietHandsKeepTheViewAndYieldToAnotherOwner()
+    {
+        var rest=new LifeRepose(42);
+        var body=new M18Input {Stable=true,Free=true,Height=.41f,Aspect=1.77f,
+            Facing=.85f,LeftProgress=.11f,RightProgress=.14f,
+            Drives=new CompanionDrives(.15f,.4f,.1f,.35f)};
+        M18Plan view=new M18Plan {Look=M18Focus.Horizon,X=.74f,Y=.65f,HoldTravel=true,FollowWithHead=true};
+        M18Plan p=view;
+        for(int i=0;i<40 && !rest.Composed;i++)
+        {
+            p=view;
+            rest.OfferQuiet(ref p,body,true,.2f,1,.2f,1,1);
+        }
+        Assert.IsTrue(rest.Composed);
+        Assert.Greater(p.Reach,0);
+        Assert.AreEqual(-1,p.Side);
+        Assert.AreEqual(view.X,p.X);
+        Assert.AreEqual(view.Y,p.Y);
+        Assert.IsTrue(p.HoldTravel && p.FollowWithHead);
+        p=new M18Plan {Focus=M18Focus.Object,Carrying=true,Side=1,Reach=.68f};
+        rest.OfferQuiet(ref p,body,true,.3f,1,0,1,1);
+        Assert.IsFalse(rest.Composed || rest.Active);
+        Assert.AreEqual(.68f,p.Reach);
+        Assert.AreEqual(M18Focus.Object,p.Focus);
+        body.Revoked=true;
+        p=view;
+        for(int i=0;i<160;i++)rest.OfferQuiet(ref p,body,true,1,1,0,1,1);
+        Assert.Zero(p.Reach);
+    }
+
     // Identical visible scene. Never supply a requested mode or target.
     sealed class Room
     {
@@ -21,14 +52,14 @@ public sealed class RoomChoiceTests
             mind.EnableChoice(initial);
             mind.Field[0]=new RoomBalance.Surface { Visible=true,Movable=true,Offset=new Vector2(-.5f,0) };
         }
-        public M18Plan Tick(float coverage=0,float effort=0)
+        public M18Plan Tick(float coverage=0,float effort=0,float other=0,bool restingHands=false)
         {
             now+=.25;
             var sample=clock.Sample();
             mind.SampleQuestions(sample.ElapsedSeconds);
             mind.Advance(elapsed.Step(sample,coverage));
-            return mind.Decide(new M18Input {Stable=true,Free=true,LeftProgress=effort,
-                Drives=new CompanionDrives(.5f,.5f,.2f,.25f)},0,0,lift,0,-.8f,2,-.66f,1);
+            return mind.Decide(new M18Input {Stable=true,Free=true,LeftProgress=effort,RightProgress=other,
+                Drives=new CompanionDrives(.5f,.5f,.2f,.25f)},0,0,lift,0,-.8f,2,-.66f,1,restingHands);
         }
         public void Read()
         {
@@ -37,6 +68,21 @@ public sealed class RoomChoiceTests
             Assert.IsTrue(mind.Receipt(now+.01,5));
             mind.Observe(.5f,.72f,true,false);
         }
+    }
+
+    [Test]
+    public void RestingHandsOnlyRecoverWhenTheOtherWristArrives()
+    {
+        var paired=new Room(.48f);
+        var alone=new Room(.48f);
+        for(int i=0;i<4;i++){ paired.Tick(); alone.Tick(); }
+        for(int i=0;i<28;i++)
+        {
+            paired.Tick(effort:.44f,other:.34f,restingHands:true);
+            alone.Tick(effort:.44f,other:.12f,restingHands:true);
+        }
+        Assert.Less(paired.mind.Fatigue,.48f);
+        Assert.Greater(alone.mind.Fatigue,.48f);
     }
 
     [Test]

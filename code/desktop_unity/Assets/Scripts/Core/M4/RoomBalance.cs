@@ -258,7 +258,7 @@ namespace FuXuanPet.Core.M4
         // Compare the value of maintaining the current relationships with
         // releasing them. Quiet is a valid result, even with an empty schedule.
         public M18Plan Decide(M18Input s, float yaw,float weight, StudyLift lift, float? daylight=null,
-            float left=0,float right=0,float lightX=0,float lamp=0)
+            float left=0,float right=0,float lightX=0,float lamp=0,bool restingHands=false)
         {
             var plan=new M18Plan { HoldTravel=true, Motive="rest", Result="none" };
             Travel=0;
@@ -277,7 +277,11 @@ namespace FuXuanPet.Core.M4
             // Holding an unbalanced pose or remaining still builds a need to
             // redistribute the load. A supported pose or walking relieves it.
             float imbalance=Mathf.Abs(s.LeftProgress-s.RightProgress);
-            pressure=Mathf.Clamp01(pressure+Dt*(supported ? -.14f*(.38f+arm) :
+            // Only credit the previous quiet bid after both wrists arrive.
+            // A unilateral reach, a prop, or a step still costs normal effort.
+            float paired=Mathf.InverseLerp(.14f,.35f,Mathf.Min(s.LeftProgress,s.RightProgress));
+            bool sharing=restingHands && Resting && still>0 && lift.Payload<0 && !Asking && paired>0;
+            pressure=Mathf.Clamp01(pressure+Dt*(supported || sharing ? -.14f*(.38f+arm) :
                 .034f*still+.15f*imbalance-.10f*(1-still)-.085f*pressure));
             strain=Mathf.Lerp(strain,s.LeftProgress-s.RightProgress,.08f);
             if (Choosing)
@@ -289,7 +293,7 @@ namespace FuXuanPet.Core.M4
                 haveArm=true;
                 // Redistributing load is only credited when the other wrist
                 // actually comes up. Requesting support isn't recovery.
-                float shared=supported ? Mathf.InverseLerp(.14f,.35f,Mathf.Min(s.LeftProgress,s.RightProgress)) : 0;
+                float shared=supported || sharing ? paired : 0;
                 float exertion=arm*(1-.82f*shared);
                 float work=.16f*exertion*exertion+.024f*Mathf.Clamp01(Mathf.Abs(s.Speed))+.032f*Focus;
                 float relief=(1-exertion)*still*Mathf.Lerp(.006f,.016f,settled);

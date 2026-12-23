@@ -20,6 +20,7 @@ public partial class Model3DRenderer
     private LifeExpression _lifeExpression;
     private float _releaseEyes;
     private float _breath, _unwind, _reserved, _welcomed;
+    private float _exhale, _settle, _prevConcentration;
 
     private void ReleaseM18Face()
     {
@@ -29,6 +30,7 @@ public partial class Model3DRenderer
         _astralDemand = _astralRelief = _astralGuard = 0;
         _lifeExpression = default;
         _releaseEyes = _breath = _unwind = _reserved = _welcomed = 0;
+        _exhale = _settle = _prevConcentration = 0;
         _m19?.Clear();
         System.Array.Clear(_m18Intensity, 0, _m18Intensity.Length);
     }
@@ -180,6 +182,31 @@ public partial class Model3DRenderer
             w[5]*=1-_releaseEyes;
             w[7]=Mathf.Max(w[7],38*_thought.Ease);
         }
+        // Evidence-driven transition from engagement to calm relaxation.
+        // No playback clock: exhale responds only to genuine focus release,
+        // and eyelid softening is restrained while still holding an object.
+        float safeDt = dt > 0 && !float.IsInfinity(dt) ? Mathf.Min(dt, .1f) : 0;
+        bool holdingObject = _m18Plan.Focus == M18Focus.Cue || _m18Plan.Focus == M18Focus.Object ||
+            (_m18Plan.Carrying && !(_repose.Composed && _m18Plan.Focus==M18Focus.Hand));
+        float attentiveGuard = holdingObject ? .25f : 1f;
+        float calmReady = (1 - f.Startle) * (1 - f.Priority) * (1 - f.Concern);
+        float releaseDrop = Mathf.Clamp01((_prevConcentration - f.Concentration) * 3.5f) * calmReady;
+        _prevConcentration = Mathf.Lerp(_prevConcentration, f.Concentration, 1 - Mathf.Exp(-safeDt * 2.2f));
+        float exhaleTarget = Mathf.Max(releaseDrop, .45f * _repose.Relief * (1 - f.Concentration) * calmReady) * attentiveGuard;
+        _exhale = Mathf.Lerp(_exhale, exhaleTarget, 1 - Mathf.Exp(-safeDt * (exhaleTarget > _exhale ? 6f : 1.35f)));
+        float easeEvidence = Mathf.Max(f.Tired, Mathf.Max(Mathf.Clamp01(_lifeEase), _repose.Relief));
+        float settleTarget = (1 - f.Concentration) * Mathf.Clamp01(.35f * f.Tired + .75f * easeEvidence) * calmReady * attentiveGuard;
+        _settle = Mathf.Lerp(_settle, settleTarget, 1 - Mathf.Exp(-safeDt * (settleTarget > _settle ? 2.4f : 4.2f)));
+        float easeOut = Mathf.Clamp01(Mathf.Max(_exhale, _settle));
+        w[0] *= 1 - .72f * easeOut;
+        w[5] *= 1 - .65f * easeOut;
+        w[14] *= 1 - .65f * easeOut;
+        w[17] *= 1 - .65f * easeOut;
+        w[4] = Mathf.Max(w[4], 36 * _settle);
+        w[7] = Mathf.Max(w[7], 2 + 26 * _settle);
+        w[8] = Mathf.Max(w[8], 26 * _exhale);
+        float softLid = holdingObject ? Mathf.Min(18f, 24f * easeOut) : Mathf.Max(42f * _settle, 52f * _exhale);
+        w[19] = Mathf.Max(w[19], softLid);
         float closing = Mathf.InverseLerp(25,90,w[19]);
         w[3] *= 1 - closing;
         w[4] *= 1 - closing;
