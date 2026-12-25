@@ -85,6 +85,7 @@ docs/
 | 办公工具 | [`modules/office-tools.md`](modules/office-tools.md) | PPT / Word / Excel / LaTeX 生成链路 |
 | 运行时状态 | [`modules/runtime-readiness.md`](modules/runtime-readiness.md) | 启动自检、请求状态、停止恢复与云端保护 |
 | 多角色运行时 | [`modules/character-pack-system6.md`](modules/character-pack-system6.md) | 角色包导入、切换与记忆隔离 |
+| 灵魂层 | [`modules/soul-layer.md`](modules/soul-layer.md) | 非脚本心智—真实账本—连续参数身体闭环与跨日习惯 |
 
 ---
 
