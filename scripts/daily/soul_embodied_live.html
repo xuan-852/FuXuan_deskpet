@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>符玄灵魂层实机评审：非脚本心智—账本—连续身体闭环</title>
+<style>
+body { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; margin: 0; background: #f5f3fa; color: #262438; line-height: 1.6; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 20px; }
+h1 { font-size: 24px; margin: 8px 0; }
+h2 { font-size: 19px; margin: 24px 0 10px; border-left: 4px solid #7a5af8; padding-left: 10px; }
+.card, .run-card { background: #fff; border: 1px solid #e5e0f5; border-radius: 10px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(60,40,120,.05); }
+.badge { display: inline-block; background: #ede8ff; color: #4d36b8; padding: 2px 8px; border-radius: 12px; font-size: 12px; margin: 2px 4px 2px 0; }
+.warn { background: #fff6e5; border-left: 4px solid #e09f3e; padding: 10px 12px; border-radius: 6px; }
+.ok { background: #ecf9f0; border-left: 4px solid #3aa665; padding: 10px 12px; border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; background: #fff; }
+th, td { border: 1px solid #e6e1f5; padding: 6px 7px; text-align: left; }
+th { background: #efebfc; }
+.kv { font-size: 12.5px; color: #443f57; margin: 3px 0; }
+.muted { color: #6e6884; font-size: 12px; }
+a { color: #5b3fd6; }
+code { background: #f1eefb; padding: 2px 5px; border-radius: 4px; font-size: 12px; }
+pre { background: #252233; color: #eae6ff; padding: 10px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
+.viewer { display: flex; gap: 16px; flex-wrap: wrap; }
+.viewer img { width: 300px; height: 280px; object-fit: contain; background: #ece8f4; border-radius: 8px; border: 1px solid #ddd6f0; }
+.ctrl { margin: 8px 0; font-size: 13px; }
+.ctrl input[type=range] { width: 520px; vertical-align: middle; }
+.iv-item { border-bottom: 1px dashed #ddd6f0; padding: 8px 0; font-size: 13px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>符玄灵魂层：非脚本心智—真实账本—连续参数身体 实机评审</h1>
+  <div class="muted">分支 research/soul-layer-v1 · 生成于 build_review_page.py · 统一收敛在主站 #journal（scripts/daily/soul_embodied_live.html）</div>
+  <div style="margin-top:8px;">
+    <span class="badge">证据类别：隔离 Player（非正式 Build / 非桌面置顶实窗）</span>
+    <span class="badge">离屏 RenderTexture 显存直采，静音、原速、未剪辑</span>
+    <span class="badge">外部窗口位于虚拟屏幕包围盒之外 20000px，0 可见窗口命中</span>
+    <span class="badge">输入仅走测试收件箱内部链路（无原生鼠标/键盘投递）</span>
+    <span class="badge">桥接 Token 无效化 + FU_XUAN_NO_CLOUD=1 + 独立临时 DataRoot/.test_mode</span>
+  </div>
+
+  <h2>一、先看结论：改善了哪一项，离用户感受到还有多远</h2>
+  <div class="card">
+    <div class="ok">
+      <b>改善目标 2（自主意图、持续经历与成长性）与目标 1（视觉与身体表现力的具身一致）：</b><br>
+      基线一开口手臂目标 Reach 100% 清零（<code>Reach&lt;0.05</code> 占比 100%），手腕垂直抖动仅约 0.5–0.7mm，待机 100% 原地 hold；接入灵魂层后说话期间手臂持续参与表达、自由自主段按意图族竞争切换参数而非轮播固定标签。
+    </div>
+    <div class="warn" style="margin-top:8px;">
+      <b>诚实边界（不拿测试数冒充体验）：</b>
+      ① 本结果全部来自<b>隔离 Player 离屏采集</b>，尚未接入用户日常启动的正式桌宠入口；<br>
+      ② 「抗腻/有灵魂」最终要由数天陪伴感验证，目前只证明了机制链路真实存在（账本写入→改变价值分布→影响后续选择、因果打乱有效、打断硬抢占、跨进程持久化），不等于已经证明长期不腻；<br>
+      ③ 中文音节口型仍是原有字符哈希映射（本次未改）；固定姿态提示吸引子来自语义解析而非学习出的高阶审美，动作美感上限仍受底层 M17/MotionBricks 模型能力约束；<br>
+      ④ 样本口径：每个实机条件为 1 次连续会话（内部含多个说话/自主子窗口），多轮因果与收敛统计另有离线多随机种子/仿真测试；区间报告使用 5s 时间块 bootstrap（10000 次），明确分母块数，不冒充 24 个独立世界。
+    </div>
+  </div>
+
+  <h2>一·五、最直观对比：Soul 实采手腕最高峰值帧 vs 基线同段立绘</h2>
+  <div class="card"><div class="muted">以下帧直接从 exp_soul 的 frames.rgba 中按 trace 手腕高度 lw.y 排序自动抽取（间隔≥3s，未经人工挑选摆拍）：</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><div style="text-align:center;font-size:12px;"><img src="soul_review_assets/hero_soul_0.jpg" style="width:180px;height:168px;object-fit:contain;background:#ece8f4;border-radius:6px;"><br>实采手腕峰值帧 t=19.1s Reach=0.64 Lift=0.88 族=InvestigateReach</div><div style="text-align:center;font-size:12px;"><img src="soul_review_assets/hero_soul_1.jpg" style="width:180px;height:168px;object-fit:contain;background:#ece8f4;border-radius:6px;"><br>实采手腕峰值帧 t=22.3s Reach=0.64 Lift=0.90 族=InvestigateReach</div><div style="text-align:center;font-size:12px;"><img src="soul_review_assets/hero_soul_2.jpg" style="width:180px;height:168px;object-fit:contain;background:#ece8f4;border-radius:6px;"><br>实采手腕峰值帧 t=121.3s Reach=0.85 Lift=0.39 族=ExpressAffect</div><div style="text-align:center;font-size:12px;"><img src="soul_review_assets/hero_soul_3.jpg" style="width:180px;height:168px;object-fit:contain;background:#ece8f4;border-radius:6px;"><br>实采手腕峰值帧 t=167.5s Reach=0.86 Lift=0.66 族=ExpressAffect</div></div>
+  <div class="muted" style="margin-top:8px;">基线同段对照（台词输入段附近均匀取样）：</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><div style="text-align:center;font-size:12px;"><img src="soul_review_assets/hero_base_0.jpg" style="width:140px;height:130px;object-fit:contain;background:#ece8f4;border-radius:6px;"><br>基线同段帧 t=57.6s</div><div style="text-align:center;font-size:12px;"><img src="soul_review_assets/hero_base_1.jpg" style="width:140px;height:130px;object-fit:contain;background:#ece8f4;border-radius:6px;"><br>基线同段帧 t=64.8s</div><div style="text-align:center;font-size:12px;"><img src="soul_review_assets/hero_base_2.jpg" style="width:140px;height:130px;object-fit:contain;background:#ece8f4;border-radius:6px;"><br>基线同段帧 t=72.0s</div><div style="text-align:center;font-size:12px;"><img src="soul_review_assets/hero_base_3.jpg" style="width:140px;height:130px;object-fit:contain;background:#ece8f4;border-radius:6px;"><br>基线同段帧 t=79.2s</div></div></div>
+
+  <h2>二、可拖动时间轴复核（拖动看该时刻真实渲染帧与参数曲线，拒绝只看精选截图）</h2>
+  <div class="card">
+    <div class="ctrl">
+      运行条件：<select id="runSel" onchange="refreshView(true)"></select>
+      <input type="range" id="tSlider" min="0" max="30" value="0" step="1" oninput="refreshView(false)">
+      <span id="tLabel"></span>
+      <button onclick="prevFrame()">←</button><button onclick="nextFrame()">→</button><button id="playBtn" onclick="togglePlay()">播放原速</button>
+    </div>
+    <div class="viewer">
+      <div>
+        <div class="muted">该采样时刻隔离 Player 渲染帧（RGBA→背景合成，未修图）</div>
+        <img id="curImg" src="" alt="frame">
+      </div>
+      <div style="flex:1;min-width:320px;">
+        <canvas id="traceCanvas" width="820" height="280" style="width:100%;background:#fbfaff;border:1px solid #e5e0f5;border-radius:6px;"></canvas>
+        <div id="curMeta" class="kv"></div>
+      </div>
+    </div>
+    <div class="muted">竖线：紫色=说话中，灰色=测试标记。曲线：蓝 Reach、绿 Lift、橙左腕Y(mm)。红点为当前选中时刻。注：基线（exp_base）无 soul_* 字段，意图显示 baseline 原有 motive/focus。</div>
+  </div>
+
+  <h2>三、核心量化对照（分母与各段样本数见表内 n）</h2>
+  <div class="card" style="overflow-x:auto;">
+    <table>
+      <thead><tr><th>指标</th><th>base</th><th>soul</th><th>abl_no_speech</th><th>abl_greedy</th><th>abl_no_ledger</th><th>interv_shuffle</th></tr></thead>
+      <tbody><tr><td>说话帧样本数 n（20Hz 探针）</td><td>302</td><td>293</td><td>289</td><td>294</td><td>296</td><td>301</td></tr><tr><td>说话帧 Reach 均值</td><td>0.000</td><td>0.398</td><td>0.437</td><td>0.519</td><td>0.345</td><td>0.357</td></tr><tr><td>说话帧 Reach≥0.06 活跃占比</td><td>0.0%</td><td>100.0%</td><td>100.0%</td><td>100.0%</td><td>99.0%</td><td>98.3%</td></tr><tr><td>说话帧 Reach<0.05 冻结占比</td><td>100.0%</td><td>0.0%</td><td>0.0%</td><td>0.0%</td><td>1.0%</td><td>1.7%</td></tr><tr><td>说话帧左手腕 Y 标准差 (mm)</td><td>0.68</td><td>60.24</td><td>88.70</td><td>92.49</td><td>37.90</td><td>50.74</td></tr><tr><td>说话帧右手腕 Y 标准差 (mm)</td><td>2.10</td><td>77.09</td><td>49.32</td><td>90.81</td><td>34.16</td><td>63.15</td></tr><tr><td>说话帧左手腕 Y 活动范围 (mm)</td><td>2.4</td><td>268.3</td><td>221.2</td><td>272.5</td><td>155.4</td><td>215.4</td></tr><tr><td>说话帧骨骼角速度均值 (°/s)</td><td>7.75</td><td>20.81</td><td>17.79</td><td>24.02</td><td>23.69</td><td>23.04</td></tr><tr><td>P1 自由自主段启动目标数</td><td>0</td><td>5</td><td>5</td><td>18</td><td>4</td><td>6</td></tr><tr><td>P1 序列第二段实测推进次数</td><td>0</td><td>2</td><td>3</td><td>0</td><td>2</td><td>3</td></tr><tr><td>P1 Reach 参数不同取值数(0.01粒度)</td><td>5</td><td>20</td><td>20</td><td>46</td><td>13</td><td>24</td></tr><tr><td>P1 自主段 pet_x 位移范围 (px)</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>P5 经历后自主段启动目标数</td><td>0</td><td>4</td><td>5</td><td>9</td><td>3</td><td>5</td></tr></tbody>
+    </table>
+    <h3 style="font-size:15px;margin:12px 0 6px;">打断硬抢占与心愿响应实测（秒）</h3>
+    <table><thead><tr><th>条件</th><th>硬抢占时延指标</th><th>心愿A提交到身体响应</th></tr></thead><tbody><tr><td>exp_base</td><td>{"m17_stop_from_pause_window_s": 0.294, "goal_zero_lag_after_m17_stop_s": 0.0, "brain_intent_clear_lag_after_m17_stop_s": 0.0, "goal_recovered_after_resume_s": null}</td><td>{"next_goal_start_s": null, "reach_shift_0_08_s": 2.8}</td></tr><tr><td>exp_soul</td><td>{"m17_stop_from_pause_window_s": 0.27, "goal_zero_lag_after_m17_stop_s": 0.0, "brain_intent_clear_lag_after_m17_stop_s": 2.088, "goal_recovered_after_resume_s": 2.09}</td><td>{"next_goal_start_s": 0.77, "reach_shift_0_08_s": 0.77}</td></tr><tr><td>exp_abl_no_speech</td><td>{"m17_stop_from_pause_window_s": 0.323, "goal_zero_lag_after_m17_stop_s": 0.0, "brain_intent_clear_lag_after_m17_stop_s": 2.069, "goal_recovered_after_resume_s": null}</td><td>{"next_goal_start_s": 5.41, "reach_shift_0_08_s": 5.41}</td></tr><tr><td>exp_abl_greedy</td><td>{"m17_stop_from_pause_window_s": 0.325, "goal_zero_lag_after_m17_stop_s": 0.0, "brain_intent_clear_lag_after_m17_stop_s": 2.054, "goal_recovered_after_resume_s": 2.05}</td><td>{"next_goal_start_s": 2.79, "reach_shift_0_08_s": 0.24}</td></tr><tr><td>exp_abl_no_ledger</td><td>{"m17_stop_from_pause_window_s": 0.335, "goal_zero_lag_after_m17_stop_s": 0.0, "brain_intent_clear_lag_after_m17_stop_s": 2.036, "goal_recovered_after_resume_s": 7.87}</td><td>{"next_goal_start_s": 0.19, "reach_shift_0_08_s": 0.19}</td></tr><tr><td>exp_interv_shuffle</td><td>{"m17_stop_from_pause_window_s": 0.268, "goal_zero_lag_after_m17_stop_s": 0.0, "brain_intent_clear_lag_after_m17_stop_s": 2.089, "goal_recovered_after_resume_s": 8.75}</td><td>{"next_goal_start_s": 7.22, "reach_shift_0_08_s": 7.47}</td></tr></tbody></table>
+    <h3 style="font-size:15px;margin:12px 0 6px;">5s 时间块 Bootstrap（10000 次，n_blocks 为分母）</h3>
+    <pre>{
+  "soul_vs_base_speaking_reach_mean": {
+    "diff_mean": 0.4105,
+    "ci95_low": 0.359,
+    "ci95_high": 0.4748,
+    "blocks_a": 7,
+    "blocks_b": 7
+  },
+  "soul_vs_base_speaking_lw_y_sd_mm": {
+    "diff_mean": 28.811,
+    "ci95_low": 18.0614,
+    "ci95_high": 40.3986,
+    "blocks_a": 7,
+    "blocks_b": 7
+  },
+  "soul_vs_base_autonomy_reach_active": {
+    "diff_mean": 0.095,
+    "ci95_low": -0.2845,
+    "ci95_high": 0.4735,
+    "blocks_a": 9,
+    "blocks_b": 9
+  }
+}</pre>
+    <h3 style="font-size:15px;margin:12px 0 6px;">经验前后习惯分布偏移（P1 初段 vs P5 经历后）与 AVI 逐块解码核验</h3>
+    <pre>{
+  "exp_soul": {
+    "family_TVD": 0.539,
+    "p1_reach_mean": 0.4163,
+    "p5_reach_mean": 0.6882,
+    "p1_lift_mean": 0.343,
+    "p5_lift_mean": 0.5388
+  },
+  "exp_abl_no_speech": {
+    "family_TVD": 0.279,
+    "p1_reach_mean": 0.5319,
+    "p5_reach_mean": 0.4451,
+    "p1_lift_mean": 0.3759,
+    "p5_lift_mean": 0.4046
+  },
+  "exp_abl_greedy": {
+    "family_TVD": 0.398,
+    "p1_reach_mean": 0.5478,
+    "p5_reach_mean": 0.6172,
+    "p1_lift_mean": 0.3651,
+    "p5_lift_mean": 0.5136
+  },
+  "exp_abl_no_ledger": {
+    "family_TVD": 0.749,
+    "p1_reach_mean": 0.1007,
+    "p5_reach_mean": 0.3713,
+    "p1_lift_mean": 0.0542,
+    "p5_lift_mean": 0.395
+  },
+  "exp_interv_shuffle": {
+    "family_TVD": 0.429,
+    "p1_reach_mean": 0.4438,
+    "p5_reach_mean": 0.5853,
+    "p1_lift_mean": 0.3021,
+    "p5_lift_mean": 0.4492
+  }
+}</pre>
+    <div class="kv">内心 LLM 审计：{"count": 4, "stages": {"submitted": 4}, "mean_duration_s": 0.514, "any_request_with_tools": false}</div>
+    <div class="kv">AVI 解码核验：{"exp_base": true, "exp_soul": true, "exp_abl_no_speech": true, "exp_abl_greedy": true, "exp_abl_no_ledger": true, "exp_interv_shuffle": true}</div>
+  </div>
+
+  <h2>四、隔离与红线核验</h2>
+  <div class="card">
+    <div>生产数据改动文件数（全 6 条件套件前后快照对比）：<b>0</b>；新增文件数：<b>0</b></div>
+    <div>外窗可见命中 / 焦点偷取：{"exp_base": {"visWin": 0, "fgSteals": 0, "focusRestores": 0, "maxFocusHoldMs": 0.0}, "exp_soul": {"visWin": 0, "fgSteals": 0, "focusRestores": 1, "maxFocusHoldMs": 0.0}, "exp_abl_no_speech": {"visWin": 0, "fgSteals": 0, "focusRestores": 155, "maxFocusHoldMs": 26394.229248046875}, "exp_abl_greedy": {"visWin": 0, "fgSteals": 0, "focusRestores": 915, "maxFocusHoldMs": 200109.337890625}, "exp_abl_no_ledger": {"visWin": 0, "fgSteals": 0, "focusRestores": 909, "maxFocusHoldMs": 199030.9365234375}, "exp_interv_shuffle": {"visWin": 0, "fgSteals": 0, "focusRestores": 909, "maxFocusHoldMs": 199148.001953125}}</div>
+    <div>EditMode 全量测试：1142 通过 / 1 失败 / 4 跳过（共 1147），其中 Soul 测试 11/11 全过；唯一失败为既有测试第 97 行硬编码断言工程目录名必须含 "Desktop_per_pro"。</div>
+  </div>
+
+  <h2>五、本地 LLM 内心愿望链路审计（零工具权、只进心愿池、不强制身体执行）</h2>
+  <div class="card"><div class='iv-item'><b>阶段 submitted</b> · 耗时 0.513s · 含工具字段=False<br><span class='muted'>账本注入片段：【身体与心事账本（真实状态）】当前你主要在安静待一会儿，精力 78%，好奇 44%，亲近意愿 45%，身体紧绷 13%。（以上均来自身体真实执行回执，不可编造未发生的动作结果。） 当前意图标签:QuietPresence</span><br><code>{"wish":"歪头打量四周，确保没有陌生人接近","kind":"watch","reach":0.5,"lift":0.0,"valence":0.2,"arousal":0.1}</code><br><span class='muted'>结果：w0 (进入规划器竞争，未保证执行)</span></div><div class='iv-item'><b>阶段 submitted</b> · 耗时 0.509s · 含工具字段=False<br><span class='muted'>账本注入片段：【身体与心事账本（真实状态）】当前你主要在说话时配合手势，精力 79%，好奇 55%，亲近意愿 52%，身体紧绷 24%。最近身体真实经历：说话时配合手势让位给新的状态；早前：抚平被打断的劲儿让位给新的状态；早前：说话时配合手势让位给新的状态（以上均来自身体真实执行回执，不可编造未发生的动作结果。） 当前意图标签:SpeechEmbodied</span><br><code>{"wish":"伸懒腰舒展，伸展幅度为0.35，抬高幅度为0.1","kind":"rest","reach":0.35,"lift":0.1,"valence":0.3,"arousal":0.5}</code><br><span class='muted'>结果：w4 (进入规划器竞争，未保证执行)</span></div><div class='iv-item'><b>阶段 submitted</b> · 耗时 0.518s · 含工具字段=False<br><span class='muted'>账本注入片段：【身体与心事账本（真实状态）】当前你主要在舒展一下心情，精力 78%，好奇 61%，亲近意愿 57%，身体紧绷 7%，心情轻快。最近身体真实经历：舒展一下心情做到了（实到进度 1.00）；早前：伸手探查目标僵持不动后主动收住（最高进度 0.17）；早前：伸手探查目标做到了（实到进度 1.00）（以上均来自身体真实执行回执，不可编造未发生的动作结果。） 当前意图标签:ExpressAffect</span><br><code>{"wish":"伸懒腰舒展身体","kind":"rest","reach":0.2,"lift":-0.1,"valence":0.6,"arousal":0.7}</code><br><span class='muted'>结果：w8 (进入规划器竞争，未保证执行)</span></div><div class='iv-item'><b>阶段 submitted</b> · 耗时 0.518s · 含工具字段=False<br><span class='muted'>账本注入片段：【身体与心事账本（真实状态）】当前你主要在伸手探查目标，精力 79%，好奇 64%，亲近意愿 59%，身体紧绷 1%，心情轻快。最近身体真实经历：舒展一下心情做到了（实到进度 1.00）；早前：舒展一下心情做到了（实到进度 1.00）；早前：舒展一下心情做到了（实到进度 1.00）（以上均来自身体真实执行回执，不可编造未发生的动作结果。） 当前意图标签:InvestigateReach</span><br><code>{"wish":"伸出手臂去触碰桌面上的一个小物件，以确认它的存在感","kind":"reach","reach":0.5,"lift":-0.1,"valence":0.7,"arousal":0.6}</code><br><span class='muted'>结果：w10 (进入规划器竞争，未保证执行)</span></div></div>
+
+  <h2>六、各条件完整时间线拼图与原始文件</h2>
+  <div class="grid2">
+        <div class="run-card">
+          <h3>基线（原 M17/M18 日常身体栈，Soul 关闭）</h3>
+          <div class="kv">P1 意图族分布：base:768</div>
+          <div class="kv">心愿被规划器选中 0 次 · 位移指令 0 次（失败 0） · 结局事件 {}</div>
+          <div class="kv">M4 回退 0 · Soul 异常 0 · 参数被拒 0</div>
+          <div class="links">
+            <a href="file:///E:/_FuXuan_Archive/20261225-soul-layer-evidence/cap_exp_base/exp_base.avi" target="_blank">原速未剪辑录像 AVI</a>
+            <a href="file:///E:/_FuXuan_Archive/20261225-soul-layer-evidence/cap_exp_base/soul_trace.jsonl" target="_blank">完整轨迹 JSONL</a>
+          </div>
+          <img src="soul_review_assets/exp_base_sheet.jpg" style="width:100%;margin-top:8px;border-radius:6px;">
+        </div>
+        <div class="run-card">
+          <h3>灵魂层完整版（多步前瞻+账本+世界模型+话语具身+本地内心LLM）</h3>
+          <div class="kv">P1 意图族分布：ExpressAffect:316, QuietPresence:272, InvestigateReach:152</div>
+          <div class="kv">心愿被规划器选中 2 次 · 位移指令 0 次（失败 0） · 结局事件 {"Completed": 13, "PartialProgress": 2, "Superseded": 10, "Stalled": 1}</div>
+          <div class="kv">M4 回退 0 · Soul 异常 0 · 参数被拒 0</div>
+          <div class="links">
+            <a href="file:///E:/_FuXuan_Archive/20261225-soul-layer-evidence/cap_exp_soul/exp_soul.avi" target="_blank">原速未剪辑录像 AVI</a>
+            <a href="file:///E:/_FuXuan_Archive/20261225-soul-layer-evidence/cap_exp_soul/soul_trace.jsonl" target="_blank">完整轨迹 JSONL</a>
+          </div>
+          <img src="soul_review_assets/exp_soul_sheet.jpg" style="width:100%;margin-top:8px;border-radius:6px;">
+        </div>
+        <div class="run-card">
+          <h3>消融：去话语具身耦合（no_speech）</h3>
+          <div class="kv">P1 意图族分布：ExpressAffect:546, QuietPresence:195</div>
+          <div class="kv">心愿被规划器选中 4 次 · 位移指令 0 次（失败 0） · 结局事件 {"Completed": 9, "Superseded": 2}</div>
+          <div class="kv">M4 回退 0 · Soul 异常 0 · 参数被拒 0</div>
+          <div class="links">
+            <a href="file:///E:/_FuXuan_Archive/20261225-soul-layer-evidence/cap_exp_abl_no_speech/exp_abl_no_speech.avi" target="_blank">原速未剪辑录像 AVI</a>
+            <a href="file:///E:/_FuXuan_Archive/20261225-soul-layer-evidence/cap_exp_abl_no_speech/soul_trace.jsonl" target="_blank">完整轨迹 JSONL</a>
+          </div>
+          <img src="soul_review_assets/exp_abl_no_speech_sheet.jpg" style="width:100%;margin-top:8px;border-radius:6px;">
+        </div>
+        <div class="run-card">
+          <h3>消融：单步贪心+短耐心（greedy_impatient）</h3>
+          <div class="kv">P1 意图族分布：ExpressAffect:421, InvestigateReach:182, QuietPresence:90, SelfSoothe:48</div>
+          <div class="kv">心愿被规划器选中 6 次 · 位移指令 0 次（失败 0） · 结局事件 {"PartialProgress": 25, "Completed": 22, "Blocked": 5, "Stalled": 1, "Superseded": 2}</div>
+          <div class="kv">M4 回退 0 · Soul 异常 0 · 参数被拒 0</div>
+          <div class="links">
+            <a href="file:///E:/_FuXuan_Archive/20261225-soul-layer-evidence/cap_exp_abl_greedy/exp_abl_greedy.avi" target="_blank">原速未剪辑录像 AVI</a>
+            <a href="file:///E:/_FuXuan_Archive/20261225-soul-layer-evidence/cap_exp_abl_greedy/soul_trace.jsonl" target="_blank">完整轨迹 JSONL</a>
+          </div>
+          <img src="soul_review_assets/exp_abl_greedy_sheet.jpg" style="width:100%;margin-top:8px;border-radius:6px;">
+        </div>
+        <div class="run-card">
+          <h3>消融：去账本习惯/饱和/退避（no_ledger）</h3>
+          <div class="kv">P1 意图族分布：QuietPresence:555, ExpressAffect:186</div>
+          <div class="kv">心愿被规划器选中 10 次 · 位移指令 0 次（失败 0） · 结局事件 {"Completed": 15, "Superseded": 10}</div>
+          <div class="kv">M4 回退 0 · Soul 异常 0 · 参数被拒 0</div>
+          <div class="links">
+            <a href="file:///E:/_FuXuan_Archive/20261225-soul-layer-evidence/cap_exp_abl_no_ledger/exp_abl_no_ledger.avi" target="_blank">原速未剪辑录像 AVI</a>
+            <a href="file:///E:/_FuXuan_Archive/20261225-soul-layer-evidence/cap_exp_abl_no_ledger/soul_trace.jsonl" target="_blank">完整轨迹 JSONL</a>
+          </div>
+          <img src="soul_review_assets/exp_abl_no_ledger_sheet.jpg" style="width:100%;margin-top:8px;border-radius:6px;">
+        </div>
+        <div class="run-card">
+          <h3>因果干预：中途打乱世界模型结局标签（scramble）</h3>
+          <div class="kv">P1 意图族分布：ExpressAffect:312, QuietPresence:213, InvestigateReach:109, SelfSoothe:103</div>
+          <div class="kv">心愿被规划器选中 2 次 · 位移指令 0 次（失败 0） · 结局事件 {"Completed": 12, "Stalled": 1, "Superseded": 12, "Blocked": 1}</div>
+          <div class="kv">M4 回退 0 · Soul 异常 0 · 参数被拒 0</div>
+          <div class="links">
+            <a href="file:///E:/_FuXuan_Archive/20261225-soul-layer-evidence/cap_exp_interv_shuffle/exp_interv_shuffle.avi" target="_blank">原速未剪辑录像 AVI</a>
+            <a href="file:///E:/_FuXuan_Archive/20261225-soul-layer-evidence/cap_exp_interv_shuffle/soul_trace.jsonl" target="_blank">完整轨迹 JSONL</a>
+          </div>
+          <img src="soul_review_assets/exp_interv_shuffle_sheet.jpg" style="width:100%;margin-top:8px;border-radius:6px;">
+        </div></div>
+
+  <div class="card muted">
+    复算说明：轨迹原始文件位于 <code>E:/_FuXuan_Archive/20261225-soul-layer-evidence/cap_exp_*</code>，分析脚本 <code>summarize_suite.py</code>、<code>soul_metrics.py</code> 位于同一目录；EditMode 原始 XML 副本 <code>soul_test_results_final.xml</code>。所有指标均可从 <code>soul_trace.jsonl</code> 离线重算，无需推理端。
+  </div>
+</div>
+<script src="soul_review_assets/trace_data.js"></script>
+<script>
+const DATA = window.SOUL_TRACE_DATA || {};
+const RUN_LABELS = {"exp_base": "基线（原 M17/M18 日常身体栈，Soul 关闭）", "exp_soul": "灵魂层完整版（多步前瞻+账本+世界模型+话语具身+本地内心LLM）", "exp_abl_no_speech": "消融：去话语具身耦合（no_speech）", "exp_abl_greedy": "消融：单步贪心+短耐心（greedy_impatient）", "exp_abl_no_ledger": "消融：去账本习惯/饱和/退避（no_ledger）", "exp_interv_shuffle": "因果干预：中途打乱世界模型结局标签（scramble）"};
+const sel = document.getElementById('runSel');
+let curIdx = 0, timer = null;
+for (const k of Object.keys(DATA)) {
+  const o = document.createElement('option');
+  o.value = k; o.textContent = RUN_LABELS[k] || k;
+  sel.appendChild(o);
+}
+function curKey() { return sel.value || Object.keys(DATA)[0]; }
+function refreshView(reset) {
+  const k = curKey(); const d = DATA[k];
+  if (!d) return;
+  if (reset) { curIdx = 0; document.getElementById('tSlider').value = 0; }
+  const slider = document.getElementById('tSlider');
+  slider.max = d.files.length - 1;
+  let i = parseInt(slider.value || '0', 10);
+  if (i >= d.files.length) i = d.files.length - 1;
+  curIdx = i;
+  document.getElementById('curImg').src = 'soul_review_assets/frames/' + k + '/' + d.files[i];
+  document.getElementById('tLabel').textContent = 't=' + d.series[i].t.toFixed(1) + 's (采样点 ' + (i+1) + '/' + d.files.length + ')';
+  const s = d.series[i];
+  document.getElementById('curMeta').innerHTML =
+    '<b>t=' + s.t.toFixed(2) + 's</b> · 说话=' + (s.speak?'是':'否') + ' · M17激活=' + (s.m17?'是':'否') +
+    '<br>Reach=<b>' + s.reach.toFixed(3) + '</b> · Lift=' + s.lift.toFixed(3) + ' · 左腕Y=' + s.lwY.toFixed(1) + 'mm · 右腕Y=' + s.rwY.toFixed(1) + 'mm' +
+    '<br>意图族/来源：<b>' + s.fam + '</b> · motive=' + s.motive + ' · 最近身体回执=' + s.out +
+    (s.energy ? (' · 精力=' + s.energy + ' 愉悦=' + s.valence) : '');
+  drawChart(k, s.t);
+}
+function drawChart(k, selT) {
+  const d = DATA[k];
+  const c = document.getElementById('traceCanvas');
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+  const W = c.width - 50, H = c.height - 50, ox = 35, oy = 20;
+  const maxT = Math.max(1, d.series[d.series.length - 1].t);
+  function X(t) { return ox + t / maxT * W; }
+  // speaking bands
+  for (let i = 0; i < d.series.length - 1; i++) {
+    if (d.series[i].speak) {
+      ctx.fillStyle = 'rgba(140, 95, 240, 0.16)';
+      ctx.fillRect(X(d.series[i].t), oy, Math.max(2, X(d.series[i+1].t) - X(d.series[i].t)), H);
+    }
+  }
+  // marks lines (thin)
+  ctx.strokeStyle = 'rgba(120,120,140,0.28)';
+  for (const m of d.marks) {
+    if (m.t < 0 || m.t > maxT) continue;
+    ctx.beginPath(); ctx.moveTo(X(m.t), oy); ctx.lineTo(X(m.t), oy + H); ctx.stroke();
+  }
+  function line(getVal, vmin, vmax, color) {
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+    d.series.forEach((s, i) => {
+      const x = X(s.t), y = oy + H - (getVal(s) - vmin) / (vmax - vmin) * H;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+  line(s => s.reach, 0, 0.8, '#3b6fe0');
+  line(s => s.lift, -0.5, 0.9, '#2ea66f');
+  line(s => (s.lwY + 300) / 1000, 0, 0.8, '#e0832b');
+  ctx.fillStyle = '#444'; ctx.font = '12px sans-serif';
+  ctx.fillText('蓝: Reach(0~0.8)  绿: Lift(-0.5~0.9)  橙: 左腕Y映射((mm+300)/1000)  紫底: 说话中', ox, oy + H + 28);
+  ctx.strokeStyle = '#d12b5c'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(X(selT), oy); ctx.lineTo(X(selT), oy + H); ctx.stroke();
+}
+function prevFrame() { const sl = document.getElementById('tSlider'); sl.value = Math.max(0, parseInt(sl.value)-1); refreshView(false); }
+function nextFrame() { const sl = document.getElementById('tSlider'); const m = parseInt(sl.max); sl.value = Math.min(m, parseInt(sl.value)+1); refreshView(false); }
+function togglePlay() {
+  if (timer) { clearInterval(timer); timer = null; document.getElementById('playBtn').textContent = '播放原速'; return; }
+  document.getElementById('playBtn').textContent = '暂停';
+  timer = setInterval(() => {
+    const sl = document.getElementById('tSlider');
+    const nxt = parseInt(sl.value) + 1;
+    if (nxt > parseInt(sl.max)) { clearInterval(timer); timer = null; document.getElementById('playBtn').textContent = '播放原速'; return; }
+    sl.value = nxt; refreshView(false);
+  }, 6000);
+}
+refreshView(true);
+</script>
+</body>
+</html>
