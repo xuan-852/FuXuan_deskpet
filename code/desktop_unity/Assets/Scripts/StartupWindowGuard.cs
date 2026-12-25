@@ -84,6 +84,8 @@ internal static class StartupWindowGuard
         if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("FX_BOOT_PARENT"))) return false;
         if (Environment.GetEnvironmentVariable("FU_XUAN_NO_BOOT_HIDE") == "1") return false;
         if ((Application.productName ?? "").IndexOf("Probe", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+        // 独立洞天壁纸 Player 需要自行接管桌面 WorkerW 子窗口层级，跳过浮窗遮罩的 WS_EX_LAYERED/玻璃边距注入
+        if ((Application.productName ?? "").IndexOf("DongtianWallpaper", StringComparison.OrdinalIgnoreCase) >= 0) return false;
         return true;
     }
 

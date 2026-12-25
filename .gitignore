@@ -137,3 +137,6 @@ installer/dist/
 
 # Local assistant tool state
 .workbuddy-ai/
+
+# 洞天独立壁纸 Player 本地构建产物（不入库）
+BuildWallpaper/
