@@ -21,7 +21,7 @@ namespace FuXuanPet.Soul
     /// access, zero animation clips. Drives real continuous body goals and learns
     /// only from measured execution receipts supplied back into Tick().
     /// </summary>
-    public sealed class SoulBrain
+    public sealed partial class SoulBrain
     {
         private readonly SoulPlanner _planner;
         private readonly Random _rng;
@@ -79,6 +79,7 @@ namespace FuXuanPet.Soul
             _planner = new SoulPlanner(bodyHeightMetres);
             Drives = SoulDriveState.Baseline();
             SmoothedAffect = SoulAffectParam.Calm();
+            InitOpenGoals();
         }
 
         public void ClearActiveForAblationSwitch()
@@ -166,6 +167,7 @@ namespace FuXuanPet.Soul
             _lastNow = now;
             _lastKnownTime = now;
             Ledger.EnsureSessionReanchored(now);
+            TickOpenGoalsPre(s, now);
 
             // Expire wishes on TTL or epoch mismatch (stale LLM/user turn responses silently discarded)
             for (int i = _pendingWishes.Count - 1; i >= 0; i--)
@@ -381,6 +383,7 @@ namespace FuXuanPet.Soul
         {
             string bucket = Drives.ContextBucket(s.UserFlow > 0.45f, s.HourOfDay);
             var wishes = BuildWishCandidates(s, now);
+            AppendOpenThreadCandidates(wishes, s, now);
             var proposal = _planner.Propose(s, Drives, bucket, Ledger, WorldModel, Ablation,
                 wishes, GetSpeechProfile(s), _current, false, 0, _rng);
             LastDecisionExplanation = proposal.Explanation;
@@ -408,6 +411,7 @@ namespace FuXuanPet.Soul
         {
             string bucket = Drives.ContextBucket(s.UserFlow > 0.45f, s.HourOfDay);
             var wishes = BuildWishCandidates(s, now);
+            AppendOpenThreadCandidates(wishes, s, now);
             var proposal = _planner.Propose(s, Drives, bucket, Ledger, WorldModel, Ablation,
                 wishes, GetSpeechProfile(s), _current, _hasCurrent, CurrentStepElapsed, _rng);
             LastDecisionExplanation = proposal.Explanation;
@@ -470,6 +474,7 @@ namespace FuXuanPet.Soul
             _peakProgress = 0f; _lastProgress01 = 0f; _stallDuration = 0; _goalSatisfiedTime = 0;
             _lastSpeechGestureRefresh = now;
             TotalGoalsStarted++;
+            OnOpenGoalStart(s, opt, now);
             if (!string.IsNullOrEmpty(opt.ReasonTag) && opt.ReasonTag.StartsWith("wish:"))
             {
                 string wid = opt.ReasonTag.Substring(5);
@@ -512,8 +517,15 @@ namespace FuXuanPet.Soul
             }
         }
 
+        partial void InitOpenGoals();
+        partial void TickOpenGoalsPre(SoulStimulus s, double now);
+        partial void AppendOpenThreadCandidates(List<SoulIntentOption> target, SoulStimulus s, double now);
+        partial void OnOpenGoalStart(SoulStimulus s, SoulIntentOption opt, double now);
+        partial void OnOpenGoalTerminal(SoulStimulus s, SoulOutcomeKind kind, string reason, double now);
+
         private void EmitTerminalReceipt(SoulStimulus s, SoulOutcomeKind kind, float progress, string reason, double now)
         {
+            OnOpenGoalTerminal(s, kind, reason, now);
             string bucket = Drives.ContextBucket(s.UserFlow > 0.45f, s.HourOfDay);
             var r = new SoulReceipt
             {

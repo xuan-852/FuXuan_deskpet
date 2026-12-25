@@ -29,7 +29,7 @@ namespace FuXuanPet.Core.M4
         // preserves only a place in the work, never the next command or pose.
         int bookmark=-1;
         float commitment;
-        public int Unfinished => commitment>.08f ? bookmark : -1;
+        public int Unfinished => bookmark >= 0 && bookmark < familiar.Length && (Memory == null || !Memory.Complete(bookmark)) ? bookmark : -1;
         public bool ReconsiderWork(float change, float curiosity, float absorption)
         {
             if (!Observed || !Investigating || Finished || Memory==null || Unfinished>=0 ||
@@ -140,7 +140,10 @@ namespace FuXuanPet.Core.M4
             Relief*=Mathf.Exp(-dt/6);
             Memory?.Tick(dt);
             practice*=Mathf.Exp(-dt/48f);
-            commitment*=Mathf.Exp(-dt/75f);
+            // 书签代表未完成的事项本身（不按 75s 常数过期作废）；commitment 仅作 urgency 调制且有下限，
+            // 只有目标被实测完成、失效退休或显式撤回时才移除书签。
+            if (bookmark>=0 && Memory!=null && Memory.Complete(bookmark)) { bookmark=-1; commitment=0; }
+            commitment = Unfinished >= 0 ? Mathf.Max(.45f, commitment*Mathf.Exp(-dt/75f)) : 0f;
             if (Unfinished>=0 && Target<0) rest=Mathf.Min(rest,1.25f);
             best = .56f;
             urgent=false;
@@ -209,7 +212,7 @@ namespace FuXuanPet.Core.M4
             // Previously occupied places have nearby unfinished business.
             // A settled surface has zero want, even in a familiar place.
             value+=Mathf.Clamp01(association)*want*(.74f+.45f*Memory.Progress(id))/effort;
-            if (id==Unfinished && portable && Memory.Progress(id)>.01f)
+            if (id==Unfinished && Memory.Progress(id)>.01f)
                 value+=commitment*want*(1+.55f*Memory.Progress(id))/Mathf.Sqrt(effort);
             // A live interruption outranks reopening the work it displaced.
             // If the change has gone there is no reservation for it.

@@ -84,6 +84,7 @@ public partial class Model3DRenderer
         try
         {
             if (_soulLedger != null && _soulLedgerPath != null) _soulLedger.Save(_soulLedgerPath);
+            if (_soulBrain != null) _soulBrain.PersistOpenGoals();
         }
         catch { }
         if (_soulBodyLayer != null)
@@ -509,6 +510,11 @@ public partial class Model3DRenderer
         sb.Append(",\"soul_valence\":").Append(SNum(_soulBrain.Drives.Valence));
         sb.Append(",\"soul_last_outcome\":\"").Append((_soulBrain.LastOutcomeLabel ?? "none").Replace("\"", "")).Append('"');
         sb.Append(",\"soul_can_arm_goal\":").Append(_soulLastCanArmGoal ? "true" : "false");
+        sb.Append(",\"open_goals\":").Append(_soulBrain.OpenGoalCount);
+        sb.Append(",\"open_closed\":").Append(_soulBrain.ClosedGoalCount);
+        sb.Append(",\"open_key\":\"").Append((_soulBrain.ActiveOpenGoalKey ?? "").Replace("\"", "")).Append("\"");
+        sb.Append(",\"open_loaded\":").Append(_soulBrain.OpenGoalsLoadedFromDisk ? "true" : "false");
+        sb.Append(",\"open_resuming\":").Append(_soulBrain.ActiveIsOpenThreadResume ? "true" : "false");
     }
 
     partial void SoulExtraInbox(string body)
@@ -539,6 +545,7 @@ public partial class Model3DRenderer
                     case "impatient": a = SoulPlannerAblation.Impatient; break;
                     case "greedy_impatient": a = SoulPlannerAblation.SingleStepOnly | SoulPlannerAblation.Impatient; break;
                     case "no_speech": a = SoulPlannerAblation.NoSpeechCoupling; break;
+                    case "no_open": a = SoulPlannerAblation.NoOpenThread; break;
                     case "shuffle_causal": a = SoulPlannerAblation.None; scramble = true; break;
                     default: break;
                 }
@@ -580,10 +587,17 @@ public partial class Model3DRenderer
                 Debug.Log("[Soul] ledger and brain reset to fresh priors");
                 return;
             }
+            if (arg.Equals("save_open", StringComparison.OrdinalIgnoreCase))
+            {
+                _soulBrain.PersistOpenGoals();
+                Debug.Log($"[Soul] open goals persisted count={_soulBrain.OpenGoalCount}");
+                return;
+            }
             if (arg.Equals("rebirth", StringComparison.OrdinalIgnoreCase))
             {
                 // Simulate tomorrow's restart: save, create fresh ledger from disk, fresh world model, same seed
                 _soulLedger.Save(_soulLedgerPath);
+                _soulBrain.PersistOpenGoals();
                 _soulBrain.ProactiveUtterance -= OnSoulProactiveUtterance;
                 bool wasOn = SoulBridgeEnabled;
                 SetSoulEnabled(false, "rebirth");

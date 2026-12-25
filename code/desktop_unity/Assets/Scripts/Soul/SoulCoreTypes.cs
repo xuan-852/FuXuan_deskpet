@@ -263,6 +263,8 @@ namespace FuXuanPet.Soul
         public string ReasonTag;          // why this candidate was proposed (auditable)
         public bool FromLlmWish;
         public bool TargetsCue;
+        // Soft open-loop pull for resuming an unresolved goal thread (scoring only, never body-forced).
+        public float OpenThreadScoreBonus;
     }
 
     public struct SoulReceipt

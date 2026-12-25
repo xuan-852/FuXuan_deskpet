@@ -62,7 +62,9 @@ public partial class Model3DRenderer
         {
             bool leave=!_court.Study || input.Revoked || input.Away;
             if (balance.Choosing) _repose.OfferQuiet(ref plan,input,false,0,0,0,0,0);
-            balance.Interrupt(leave);
+            // 呼唤/权限短暂切换(input.Revoked/input.Away)只是打断挂起，绝不 CancelAll 永久拉黑；
+            // 只有真正退出研究场景(!_court.Study)才执行撤回取消。
+            balance.Interrupt(!_court.Study);
             _thought.Yield(leave || LifeReview.Forget);
             if (_court.Study && _life.Answer(ref plan,input)) _lifeSocial=_life.Social;
             return;

@@ -11,7 +11,8 @@ namespace FuXuanPet.Soul
         NoWorldModel = 2,
         SingleStepOnly = 4,
         Impatient = 8,
-        NoSpeechCoupling = 16
+        NoSpeechCoupling = 16,
+        NoOpenThread = 32
     }
 
     public sealed class SoulPlanProposal
@@ -730,6 +731,7 @@ namespace FuXuanPet.Soul
             }
 
             net += 0.06 * pred.Uncertainty * d.Curiosity * (1 - s.UserFlow);
+            net += opt.OpenThreadScoreBonus; // bounded open-loop pull from real unfinished progress; never forces selection
             if (opt.FromLlmWish) net += 0.03; // tiny tie-break only; never forces selection
             return net;
         }
