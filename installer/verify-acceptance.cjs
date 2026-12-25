@@ -81,7 +81,8 @@ async function main() {
     // ── 1. 安装产物 ──
     log('── 1. 安装产物 ──');
     const exe = path.join(installDir, 'DesktopPet.exe');
-    const files = [['DesktopPet.exe', exe], ['version.txt', path.join(installDir, 'version.txt')],
+    const files = [['DesktopPet.exe', exe], ['FuXuan.exe', path.join(installDir, 'FuXuan.exe')],
+        ['version.txt', path.join(installDir, 'version.txt')],
         ['bridge', path.join(installDir, 'bridge', 'openclaw_bridge.js')],
         ['Bridge authority', path.join(installDir, 'bridge', 'phase2-authority.mjs')],
         ['Bridge SQLite adapter', path.join(installDir, 'bridge', 'bridge-storage.mjs')],

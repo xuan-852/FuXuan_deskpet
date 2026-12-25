@@ -447,8 +447,21 @@ try {
         exit 1
     }
 
-    if ($logText -match '(?i)\berror\s+CS\d{4}\b|Scripts have compiler errors|Compilation failed|Build failed|BuildFailed') {
-        Write-Host "[FAIL] Unity 日志报告编译或构建失败" -ForegroundColor Red
+    # Tundra 在资产刚导入/切宏后的首轮可能拿旧文件清单报 error CS，随后自动重编成功。
+    # 以最后一次编译错误之后是否存在成功恢复标记为准，避免误杀实际已成功的构建。
+    $compilerErrorMatches = [regex]::Matches($logText, '(?i)\berror\s+CS\d{4}\b|Scripts have compiler errors|Compilation failed')
+    $otherBuildFailure = $logText -match '(?i)\bBuild failed\b|\bBuildFailed\b'
+    if ($compilerErrorMatches.Count -gt 0) {
+        $lastErrorAt = $compilerErrorMatches[$compilerErrorMatches.Count - 1].Index
+        $recoveryMatches = [regex]::Matches($logText, '(?i)Tundra build success|\[BuildScript\] 构建完成: Succeeded|Exiting batchmode successfully now!')
+        $lastRecoveryAt = if ($recoveryMatches.Count -gt 0) { $recoveryMatches[$recoveryMatches.Count - 1].Index } else { -1 }
+        if ($lastRecoveryAt -lt $lastErrorAt -or $otherBuildFailure) {
+            Write-Host "[FAIL] Unity 日志报告编译失败（最后一次编译错误后无重编成功记录）" -ForegroundColor Red
+            exit 1
+        }
+        Write-Host "[WARN] 首轮 Tundra 旧清单报错已由后续重编成功覆盖，继续校验本次构建产物" -ForegroundColor Yellow
+    } elseif ($otherBuildFailure) {
+        Write-Host "[FAIL] Unity 日志报告构建失败" -ForegroundColor Red
         exit 1
     }
 
@@ -498,8 +511,11 @@ try {
             $exeName = if ($ProbeWindow) { "Live2DProbe.exe" } else { "DesktopPet.exe" }
             $exe = Join-Path $exeOutputDir $exeName
             $exeItem = Get-Item -LiteralPath $exe -ErrorAction SilentlyContinue
-            if ($null -eq $exeItem -or $exeItem.PSIsContainer -or $exeItem.Length -eq 0 -or
-                $exeItem.LastWriteTimeUtc -lt $buildStartedAt.ToUniversalTime()) {
+            $exeFresh = ($null -ne $exeItem -and $exeItem.LastWriteTimeUtc -ge $buildStartedAt.ToUniversalTime())
+            # 增量无变化时 BuildPipeline 直接返回 Succeeded，不会重写内容相同的 exe 时间戳。
+            $managedAssembly = Join-Path $exeOutputDir "DesktopPet_Data\Managed\Assembly-CSharp.dll"
+            $unchangedIncremental = ($playerBuildSuccessLog -and (Test-Path -LiteralPath $managedAssembly -PathType Leaf))
+            if ($null -eq $exeItem -or $exeItem.PSIsContainer -or $exeItem.Length -eq 0 -or (-not $exeFresh -and -not $unchangedIncremental)) {
                 Write-Host "[FAIL] 缺少本次构建的新鲜 Player 主产物：$exe" -ForegroundColor Red
                 exit 1
             }
@@ -510,33 +526,49 @@ try {
             $size = [math]::Round($exeItem.Length / 1MB, 1)
             Write-Host "[OK] Output: $exe ($size MB)" -ForegroundColor Green
             if (-not $ProbeWindow) {
-                if ($env:FU_XUAN_BUILD_DAILY -eq '1') {
-                    # A daily Player without its native window would silently reopen classic chat.
-                    # Stage into a fresh output only. Never replace a running WebView installation.
-                    $chatDir = Join-Path $exeOutputDir 'Chat'
-                    try {
-                        $hostBuilder = Get-Command pwsh.exe -CommandType Application -ErrorAction SilentlyContinue |
-                            Select-Object -ExpandProperty Source -First 1
-                        if (-not $hostBuilder) { $hostBuilder = Join-Path $PSHOME 'powershell.exe' }
-                        & $hostBuilder -NoProfile -File (Join-Path $RootDir 'frontend\launch_app.ps1') -StageOnly -StageDirectory $chatDir
-                        if ($LASTEXITCODE -ne 0) { throw 'WebView2 package verification failed.' }
-                        if (-not (Test-Path -LiteralPath (Join-Path $chatDir 'FuXuan.WebView.exe') -PathType Leaf)) {
-                            throw 'Bundled WebView2 host not found.'
-                        }
-                    } catch {
-                        Write-Host "[FAIL] Daily WebView2: $($_.Exception.Message)" -ForegroundColor Red
-                        exit 1
+                # F2 WebView2 chat frontend belongs to EVERY full Player build, not only FX_DAILY:
+                # omitting Chat/ in default builds makes the F2 frontend appear to vanish.
+                # Stage into a fresh output only. Never replace a running WebView installation.
+                $chatDir = Join-Path $exeOutputDir 'Chat'
+                $chatStage = Join-Path $exeOutputDir ('Chat.stage.' + [Guid]::NewGuid().ToString('N'))
+                try {
+                    $runningHost = Get-Process -Name 'FuXuan.WebView' -ErrorAction SilentlyContinue |
+                        Where-Object { $_.Path -and $_.Path.StartsWith($chatDir + '\', [StringComparison]::OrdinalIgnoreCase) }
+                    if ($runningHost) { throw "WebView2 host still running from $chatDir; close it before rebuilding into this directory." }
+                    $hostBuilder = Get-Command pwsh.exe -CommandType Application -ErrorAction SilentlyContinue |
+                        Select-Object -ExpandProperty Source -First 1
+                    if (-not $hostBuilder) { $hostBuilder = Join-Path $PSHOME 'powershell.exe' }
+                    & $hostBuilder -NoProfile -File (Join-Path $RootDir 'frontend\launch_app.ps1') -StageOnly -StageDirectory $chatStage
+                    if ($LASTEXITCODE -ne 0) { throw 'WebView2 package verification failed.' }
+                    if (-not (Test-Path -LiteralPath (Join-Path $chatStage 'FuXuan.WebView.exe') -PathType Leaf)) {
+                        throw 'Bundled WebView2 host not found in staged directory.'
                     }
-                    Write-Host "[OK] Bundled WebView2 -> $chatDir" -ForegroundColor Green
-                    # A Windows GUI entry with no console and no visible loading window.
-                    $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
-                    $entry = Join-Path $exeOutputDir 'FuXuan.exe'
-                    & $compiler /nologo /target:winexe /platform:x86 /optimize+ "/out:$entry" (Join-Path $RootDir 'scripts\daily\QuietStart.cs')
-                    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $entry -PathType Leaf)) {
-                        throw 'Failed to build the daily Windows entry.'
-                    }
-                    Write-Host "[OK] Quiet entry -> $entry" -ForegroundColor Green
+                    if (Test-Path -LiteralPath $chatDir) { Remove-Item -LiteralPath $chatDir -Recurse -Force -ErrorAction Stop }
+                    Move-Item -LiteralPath $chatStage -Destination $chatDir -ErrorAction Stop
+                } catch {
+                    if (Test-Path -LiteralPath $chatStage) { Remove-Item -LiteralPath $chatStage -Recurse -Force -ErrorAction SilentlyContinue }
+                    Write-Host "[FAIL] Bundled WebView2: $($_.Exception.Message)" -ForegroundColor Red
+                    exit 1
                 }
+                Write-Host "[OK] Bundled WebView2 -> $chatDir" -ForegroundColor Green
+                # Quiet entry (FuXuan.exe) ships in EVERY full build so shortcuts, installer
+                # icons and autostart never fall back to flashing raw DesktopPet.exe.
+                $entry = Join-Path $exeOutputDir 'FuXuan.exe'
+                $entryTmp = Join-Path $exeOutputDir ('FuXuan.entry.' + [Guid]::NewGuid().ToString('N') + '.exe')
+                try {
+                    $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+                    & $compiler /nologo /target:winexe /platform:x86 /optimize+ "/out:$entryTmp" (Join-Path $RootDir 'scripts\daily\QuietStart.cs')
+                    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $entryTmp -PathType Leaf)) {
+                        throw 'Failed to compile FuXuan.exe quiet entry.'
+                    }
+                    [System.IO.File]::Copy($entryTmp, $entry, $true)
+                    Remove-Item -LiteralPath $entryTmp -Force -ErrorAction SilentlyContinue
+                } catch {
+                    if (Test-Path -LiteralPath $entryTmp) { Remove-Item -LiteralPath $entryTmp -Force -ErrorAction SilentlyContinue }
+                    Write-Host "[FAIL] Quiet entry: $($_.Exception.Message)" -ForegroundColor Red
+                    exit 1
+                }
+                Write-Host "[OK] Quiet entry -> $entry" -ForegroundColor Green
                 $bundledSrc = Join-Path $RootDir "motion_gen\exports\v6_heading"
                 $onnxSrc = Join-Path $bundledSrc "fuxuan_cfm_v1.onnx"
                 $manifestSrc = Join-Path $bundledSrc "model_manifest.json"

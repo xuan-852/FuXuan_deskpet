@@ -185,11 +185,14 @@ if ($Test) {
     Write-Host "    校验安装产物..."
     $checks = @(
         @("DesktopPet.exe", "$testDir\DesktopPet.exe"),
+        @("quiet launcher", "$testDir\FuXuan.exe"),
         @("version.txt", "$testDir\version.txt"),
         @("bridge", "$testDir\bridge\openclaw_bridge.js"),
         @("bridge authority", "$testDir\bridge\phase2-authority.mjs"),
         @("bridge storage", "$testDir\bridge\bridge-storage.mjs"),
         @("bridge character registry", "$testDir\bridge\character-pack-registry.mjs"),
+        @("bridge task world projection", "$testDir\bridge\task-world-projection.mjs"),
+        @("bridge task lamp", "$testDir\bridge\task-lamp.cjs"),
         @("character templates", "$testDir\characters\templates\fuxuan\character.json"),
         @("character pack schema", "$testDir\schemas\character-pack.v1.json"),
         @("bridge memory copy", "$testDir\scripts\maintenance\bridge_memory_copy.mjs"),

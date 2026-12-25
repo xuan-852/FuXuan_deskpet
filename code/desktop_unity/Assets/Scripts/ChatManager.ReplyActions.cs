@@ -110,8 +110,10 @@ public partial class ChatManager
             string actName = match.Groups[1].Value.Trim();
             string mapped = MapActionName(actName);
             Debug.Log($"[ChatManager] 🛡 已阻止未认证动作标记: {actName} → {mapped}");
+#if UNITY_EDITOR || FX_DAILY
             var m3Soul = FindObjectOfType<Model3DRenderer>();
             if (m3Soul != null && m3Soul.SoulBridgeEnabled) m3Soul.NotifySoulActionHint(actName);
+#endif
             return "";
         });
 
@@ -131,8 +133,10 @@ public partial class ChatManager
                 else
                 {
                     Debug.Log($"[ChatManager] 🛡 已阻止未认证自然动作: {desc} → {mapped}");
+#if UNITY_EDITOR || FX_DAILY
                     var m3Soul = FindObjectOfType<Model3DRenderer>();
                     if (m3Soul != null && m3Soul.SoulBridgeEnabled) m3Soul.NotifySoulActionHint(desc);
+#endif
                 }
             }
             return ""; // 无论如何都从文本中移除

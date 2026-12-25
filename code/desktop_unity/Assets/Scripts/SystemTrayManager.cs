@@ -429,11 +429,8 @@ public class SystemTrayManager : MonoBehaviour
             if (enabled)
             {
                 string exePath = Process.GetCurrentProcess().MainModule.FileName;
-                if (DailyMotion.Enabled)
-                {
-                    string entry = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(exePath), "FuXuan.exe");
-                    if (System.IO.File.Exists(entry)) exePath = entry;
-                }
+                string entry = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(exePath), "FuXuan.exe");
+                if (System.IO.File.Exists(entry)) exePath = entry;
                 // 修复阶段的自启动固定进入本地 Ollama 模式，避免启动桌宠就触发云端请求。
                 // 手动启动不带参数时仍是常规云端模式；后续切回云端只需移除该参数。
                 string value = $"\"{exePath}\" --ollama";

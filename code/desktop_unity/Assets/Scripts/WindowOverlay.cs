@@ -261,7 +261,6 @@ public class WindowOverlay : MonoBehaviour
     private int _origW;
     private int _origH;
     private WindowProcDelegate _windowProcDelegate;
-#if FX_DAILY && !UNITY_EDITOR
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
     [DllImport("user32.dll", SetLastError = true)]
@@ -274,12 +273,15 @@ public class WindowOverlay : MonoBehaviour
     private IntPtr _bootSurface;
     private bool _bootWaiting;
 
+    // Available in ALL Windows Player builds (not only FX_DAILY): any launch
+    // through FuXuan.exe (FX_BOOT_PARENT) adopts its hidden child surface and
+    // keeps it hidden until ApplyNow finishes DWM transparency setup.
     private bool PrepareDailyWindow()
     {
         string value = Environment.GetEnvironmentVariable("FX_BOOT_PARENT");
         if (string.IsNullOrEmpty(value)) return true;
         Environment.SetEnvironmentVariable("FX_BOOT_PARENT", null);
-        if (!int.TryParse(value, out int raw) || raw == 0) return false;
+        if (!long.TryParse(value, out long raw) || raw == 0) return false;
         IntPtr parent = new IntPtr(raw);
         IntPtr child = FindWindowEx(parent, IntPtr.Zero, "UnityWndClass", null);
         if (child == IntPtr.Zero) return false;
@@ -296,6 +298,7 @@ public class WindowOverlay : MonoBehaviour
         return true;
     }
 
+#if FX_DAILY && !UNITY_EDITOR
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW", ExactSpelling = true, SetLastError = true)]
     private static extern IntPtr GetDailyWindowLong(IntPtr hwnd, int index);
     private bool _dailyClosing;
@@ -340,7 +343,6 @@ public class WindowOverlay : MonoBehaviour
 
     private void Start()
     {
-#if FX_DAILY && !UNITY_EDITOR
         if (!PrepareDailyWindow())
         {
             LogError("无法接管启动窗口，保持隐藏并退出");
@@ -348,7 +350,7 @@ public class WindowOverlay : MonoBehaviour
             Application.Quit(1);
             return;
         }
-#endif
+
         // 强制相机设置
         ForceCameraSettings();
 
@@ -373,9 +375,7 @@ public class WindowOverlay : MonoBehaviour
     private void Update()
     {
         if (System.Environment.GetEnvironmentVariable("FU_XUAN_SOUL_SILENT") == "1") return;
-#if FX_DAILY && !UNITY_EDITOR
         if (_bootWaiting) return; // the watchdog must not reveal an unpainted surface
-#endif
         if (Application.isEditor || _suspended || SystemTrayManager.LifeHidden) return;
 
         float now = Time.unscaledTime;
@@ -386,6 +386,7 @@ public class WindowOverlay : MonoBehaviour
 
     private void EnsureTopMostAndVisible()
     {
+        if (_bootWaiting) return; // never reveal an unpainted boot surface from the watchdog
         if (System.Environment.GetEnvironmentVariable("FU_XUAN_SOUL_SILENT") == "1") return;
         if (_hwnd == IntPtr.Zero || !IsWindow(_hwnd))
         {
@@ -469,7 +470,8 @@ public class WindowOverlay : MonoBehaviour
 
     private System.Collections.IEnumerator RetryApply()
     {
-        for (int i = 0; i < startupDelayFrames; i++)
+        int initialFrames = _bootWaiting ? 1 : startupDelayFrames;
+        for (int i = 0; i < initialFrames; i++)
             yield return null;
 
         for (int attempt = 1; attempt <= maxRetries; attempt++)
@@ -477,11 +479,14 @@ public class WindowOverlay : MonoBehaviour
             Log($"第 {attempt}/{maxRetries} 次尝试...");
 
             // 每次重试前重新找窗口（窗口可能在延迟后才有正确标题）
-            _hwnd = FindUnityWindow();
+            // Keep an adopted hidden boot handle: FindUnityWindow prefers _bootSurface,
+            // and for direct launches the pre-hidden handle may have lost WS_VISIBLE.
+            if (!_bootWaiting || _hwnd == IntPtr.Zero || !IsWindow(_hwnd))
+                _hwnd = FindUnityWindow();
 
             if (_hwnd != IntPtr.Zero)
             {
-                bool ok = ApplyNow();
+                bool ok = ApplyNow(true);
                 if (ok)
                 {
                     Log($"✅ 第 {attempt} 次尝试成功");
@@ -493,7 +498,14 @@ public class WindowOverlay : MonoBehaviour
             yield return null;
         }
 
-        LogError($"❌ 经过 {maxRetries} 次尝试仍无法完成透明窗口设置");
+        // Fail-safe: never leave the user with an invisible pet stuck off-screen.
+        LogError($"❌ 经过 {maxRetries} 次尝试仍无法完成透明窗口设置，安全兜底显示主窗并交由后台重试");
+        _bootWaiting = false;
+        if (_hwnd != IntPtr.Zero && IsWindow(_hwnd))
+        {
+            ShowWindow(_hwnd, SW_SHOWNA);
+            SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        }
     }
 
     private int _startupDelayFrames = 5;
@@ -546,8 +558,11 @@ public class WindowOverlay : MonoBehaviour
     /// <summary>
     /// 应用透明窗口设置
     /// </summary>
-    public bool ApplyNow()
+    public bool ApplyNow(bool fromBootRetry = false)
     {
+        // While a boot surface is hidden awaiting its first transparent frame, ONLY
+        // RetryApply may reveal it. Watchdog / pause-resume / delayed rebuilds must wait.
+        if (_bootWaiting && !fromBootRetry) return false;
         if (System.Environment.GetEnvironmentVariable("FU_XUAN_SOUL_SILENT") == "1") return false;
         if (SystemTrayManager.LifeHidden) return false;
         if (_hwnd == IntPtr.Zero)
@@ -659,9 +674,8 @@ public class WindowOverlay : MonoBehaviour
             Log($"窗口已刷新: {w}x{h}");
         }
 
-#if FX_DAILY && !UNITY_EDITOR
+        bool wasBootWaiting = _bootWaiting;
         _bootWaiting = false;
-#endif
         _applied = true;
 
         // ★ 启动时开启穿透，让桌面点击正常通过。
@@ -672,24 +686,13 @@ public class WindowOverlay : MonoBehaviour
         if (dragHandler != null)
             dragHandler.ResetClickState();
 
-        // ★★★ 确保窗口能接收输入事件
-#if FX_DAILY && !UNITY_EDITOR
-        if (inset || DailyMotion.Enabled)
-        {
-            ShowWindow(_hwnd, 8); // SW_SHOWNA
-            SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, w, h,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | SWP_NOACTIVATE);
-        }
-        else
-#endif
-        {
-            ShowWindow(_hwnd, 5);
-            SetForegroundWindow(_hwnd);
-            SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, w, h,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-        }
+        // ★★★ 显示窗口但绝不抢占夜间用户焦点（SW_SHOWNA + SWP_NOACTIVATE）
+        ShowWindow(_hwnd, SW_SHOWNA);
+        SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, w, h,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | SWP_NOACTIVATE);
 
         Log($"✅ 透明窗口已就绪: {w}x{h}, 句柄={_hwnd.ToInt64():X8}, 标题='{title}'");
+        if (wasBootWaiting) Log("[WindowOverlay] 启动首窗已在透明就绪后显示（无白屏交接、无焦点抢占）");
         return true;
 
         }
@@ -715,13 +718,13 @@ public class WindowOverlay : MonoBehaviour
     /// </summary>
     private IntPtr FindUnityWindow()
     {
-#if FX_DAILY && !UNITY_EDITOR
+        if (StartupWindowGuard.ShieldedChildHandle != IntPtr.Zero && IsWindow(StartupWindowGuard.ShieldedChildHandle))
+            return StartupWindowGuard.ShieldedChildHandle;
         if (_bootSurface != IntPtr.Zero && IsWindow(_bootSurface))
         {
             GetWindowThreadProcessId(_bootSurface, out uint owner);
             if (owner == (uint)Process.GetCurrentProcess().Id) return _bootSurface;
         }
-#endif
         uint currentPid = (uint)Process.GetCurrentProcess().Id;
         string productName = Application.productName;
 

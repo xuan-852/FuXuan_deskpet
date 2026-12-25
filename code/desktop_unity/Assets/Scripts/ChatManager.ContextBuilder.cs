@@ -139,8 +139,10 @@ public partial class ChatManager
         prompt += "\n\n【当前时刻】" + DateTime.Now.ToString("yyyy-MM-dd HH:mm") +
                   "（主人电脑的本地时间。用法阵术式填入时辰时，务必以此刻为准推算。）";
 
+#if UNITY_EDITOR || FX_DAILY
         var m3Soul = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
         if (m3Soul != null && m3Soul.SoulBridgeEnabled) prompt += "\n" + m3Soul.SoulPromptContextBlock();
+#endif
         return prompt;
     }
 }

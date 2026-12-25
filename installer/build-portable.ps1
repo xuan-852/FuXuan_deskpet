@@ -104,6 +104,15 @@ Write-Host "[Build] 便携目录: $OutDir"
 # ── 3. 拷贝桌宠本体（整目录：exe + _Data + TuanjiePlayer.dll + MonoBleedingEdge 等根级支撑文件，缺一不可）──
 Write-Host "`n── 桌宠本体 ──"
 Copy-Tree $BuildDir $OutDir
+# 无白屏静默入口必须随包存在（旧 BuildDir 缺 FuXuan.exe 时现场编译补齐）。
+$quietEntry = Join-Path $OutDir "FuXuan.exe"
+if (-not (Test-Path -LiteralPath $quietEntry -PathType Leaf)) {
+    $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+    & $compiler /nologo /target:winexe /platform:x86 /optimize+ "/out:$quietEntry" (Join-Path $RootDir 'scripts\daily\QuietStart.cs')
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $quietEntry -PathType Leaf)) {
+        throw '未能生成便携包静默启动器 FuXuan.exe'
+    }
+}
 
 # ── 4. 拷贝桥接 ──
 Write-Host "`n── 桥接层 ──"
@@ -111,6 +120,8 @@ Copy-Tree (Join-Path $ProjectDir "openclaw_bridge.js") (Join-Path $OutDir "bridg
 Copy-Tree (Join-Path $ProjectDir "phase2-authority.mjs") (Join-Path $OutDir "bridge")
 Copy-Tree (Join-Path $ProjectDir "bridge-storage.mjs") (Join-Path $OutDir "bridge")
 Copy-Tree (Join-Path $ProjectDir "character-pack-registry.mjs") (Join-Path $OutDir "bridge")
+Copy-Tree (Join-Path $ProjectDir "task-world-projection.mjs") (Join-Path $OutDir "bridge")
+Copy-Tree (Join-Path $ProjectDir "reading\starmaking\task-lamp.cjs") (Join-Path $OutDir "bridge")
 if (Test-Path (Join-Path $RootDir "schemas\character-pack.v1.json")) {
     Copy-Tree (Join-Path $RootDir "schemas\character-pack.v1.json") (Join-Path $OutDir "schemas")
 }
@@ -273,7 +284,7 @@ rem Launch FuXuan pet from the portable directory
 setlocal
 set "ROOT=%~dp0"
 call "%ROOT%set-env.cmd"
-start "" /D "%ROOT%" "%ROOT%DesktopPet.exe"
+start "" /D "%ROOT%" "%ROOT%FuXuan.exe"
 "@
 Write-CmdFile (Join-Path $OutDir "start-pet.cmd") $startPet
 
@@ -309,7 +320,8 @@ Version: $version
 4. 停止桥接:  双击 stop-bridge.cmd
 
 ## 目录
-- DesktopPet.exe / DesktopPet_Data\  桌宠本体
+- FuXuan.exe                       桌宠静默入口（防启动白屏，请双击或从快捷方式启动）
+- DesktopPet.exe / DesktopPet_Data\  桌宠本体（直接双击会绕过静默启动器）
 - bridge\                            桥接服务器（含 openclaw npm 包，目标机免全局安装）
 - bridge\node\                       便携 Node（可选，缺失回退系统 node）
 - scripts\                           办公/LaTeX/知识脚本层

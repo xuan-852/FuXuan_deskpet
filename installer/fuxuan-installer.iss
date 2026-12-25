@@ -15,6 +15,7 @@
 #endif
 #define MyAppName "符玄桌宠 FuXuan"
 #define MyAppExeName "DesktopPet.exe"
+#define MyQuietExeName "FuXuan.exe"
 #define MyAppMutex "FuXuanDesktopPetMutex"
 #define DefaultDataDir "{localappdata}\FuXuan\DesktopPetData"
 #define MyAppPublisher "xuan"
@@ -64,12 +65,12 @@ Name: "autostart"; Description: "登录时自动启动桌宠"; GroupDescription:
 Source: "portable\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Components: core; Excludes: "crash_log.txt,test-bridge*.log,test-bridge*.err.log"
 
 [Icons]
-Name: "{group}\符玄桌宠"; Filename: "{app}\{#MyAppExeName}"; Components: core
+Name: "{group}\符玄桌宠"; Filename: "{app}\{#MyQuietExeName}"; Components: core
 Name: "{group}\启动桥接"; Filename: "{app}\start-bridge.cmd"; Components: core
 Name: "{group}\停止桥接"; Filename: "{app}\stop-bridge.cmd"; Components: core
 Name: "{group}\检查运行环境"; Filename: "{app}\extras\components\verify-runtime.cmd"; Components: core
 Name: "{group}\卸载符玄桌宠"; Filename: "{uninstallexe}"; Components: core
-Name: "{autodesktop}\符玄桌宠"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; Components: core
+Name: "{autodesktop}\符玄桌宠"; Filename: "{app}\{#MyQuietExeName}"; Tasks: desktopicon; Components: core
 
 [Run]
 ; ── 阶段3 组件自动化（可按组件条件运行；/SKIPCOMPONENTS 时全部跳过，用于本地测试）──
@@ -77,7 +78,7 @@ Filename: "{app}\extras\components\install-vcredist.cmd"; WorkingDir: "{app}"; F
 Filename: "{app}\extras\components\install-miktex.cmd"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated skipifdoesntexist; Components: tex; Check: not SkipComps(); StatusMsg: "安装 MiKTeX..."
 Filename: "{app}\extras\components\install-everything.cmd"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated skipifdoesntexist; Components: extras; Check: not SkipComps(); StatusMsg: "配置 Everything 搜索..."
 Filename: "{app}\extras\components\install-service.cmd"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated skipifdoesntexist; Components: core; Check: not SkipComps(); StatusMsg: "注册桥接为 Windows 服务..."
-Filename: "{app}\{#MyAppExeName}"; Description: "立即运行符玄桌宠"; Flags: postinstall nowait skipifsilent; Components: core
+Filename: "{app}\{#MyQuietExeName}"; Description: "立即运行符玄桌宠"; Flags: postinstall nowait skipifsilent; Components: core
 
 [UninstallRun]
 Filename: "{app}\extras\components\uninstall-service.cmd"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "UninstallBridgeService"
