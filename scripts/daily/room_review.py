@@ -139,8 +139,22 @@ def main():
                         help="Accelerate only sky time. Activity and motion keep real elapsed time.")
     parser.add_argument("--review-width", type=int, choices=(1024,1536),
                         help="Optional isolation control for the cost of room rendering and readback.")
+    parser.add_argument("--auto-seat", action="store_true", help="Enable a ledge in autonomous room choices")
+    parser.add_argument("--seat-mode",
+                        choices=("compare_back", "compare_lap", "compare_chin", "cycle", "interrupt"),
+                        help="R06 isolated animation-line ledge seat skill verification.")
+    parser.add_argument("--seat-height", type=float, default=1.08,
+                        help="Ledge top height in CourtyardSet units (0.72..1.55, default 1.08).")
+    parser.add_argument("--seat-start", type=float, default=0.0,
+                        help="Additional horizontal start offset in pixels for alternate-start captures.")
     args = parser.parse_args()
-    for key in ("FX_NIGHT_START", "FX_NIGHT_RATE", "FX_NIGHT_WIDTH", "FX_ROOM_COVER", "FX_ROOM_LOAD", "FX_ROOM_STILL"):
+    if args.auto_seat and (not args.choices or args.seat_mode or args.experiment != "balance"):
+        parser.error("--auto-seat requires --choices --experiment balance without --seat-mode")
+    if args.seat_mode:
+        run_seat_review(args)
+        return
+    for key in ("FX_NIGHT_START", "FX_NIGHT_RATE", "FX_NIGHT_WIDTH", "FX_ROOM_COVER", "FX_ROOM_LOAD", "FX_ROOM_STILL",
+                "FX_COURTYARD_SEAT", "FX_SEAT_MODE", "FX_SEAT_HEIGHT", "FX_SEAT_START"):
         os.environ.pop(key, None)
     if args.local_day:
         if args.account.parent != check_startup.NIGHT_ROOT or args.experiment != "balance" or args.hours_per_second:
@@ -174,6 +188,10 @@ def main():
             os.environ["FX_ROOM_STILL"]="1"
     elif args.carry_from or args.cover_test or args.still_air:
         parser.error("History and cover require --choices")
+    if args.auto_seat:
+        if not 0.72 <= args.seat_height <= 1.55:
+            parser.error("Invalid ledge height")
+        os.environ.update(FX_COURTYARD_SEAT="1", FX_SEAT_MODE="auto", FX_SEAT_HEIGHT=str(args.seat_height))
     poll = Cover() if args.cover_test else Events(args.event)
     if check_startup.check(args.build, args.account, courtyard=True, study=True,
                            poll=poll, seconds=args.seconds, seed=args.seed,
@@ -184,7 +202,7 @@ def main():
         last=None
         with (args.account/"player.log").open(encoding="utf8",errors="replace") as stream:
             for line in stream:
-                if line.startswith("[Choice] "):
+                if line.startswith(("[Choice] ", "[SeatChoice] ")) and "load=" in line:
                     last=float(re.search(r"load=([0-9.]+)",line)[1])
         if last is None or not 0 <= last <= 1:
             raise RuntimeError("Missing measured load")
@@ -192,6 +210,111 @@ def main():
             json.dump(dict(build=build_id,origin=args.carry_from,initial=load,
                            load=last,movie=digest(args.account/"room.mp4")),f)
         print(f"measured load {load} -> {last}")
+
+
+def run_seat_review(args):
+    """Launch an isolated FX_DAILY Player under R06's own scratch root (no edits to check_startup.py)."""
+    import struct
+    import subprocess
+
+    seat_root = Path(r"E:\FuXuanLab\scratch\20261223-workshop-r06-anim")
+    account = args.account
+    build = args.build
+    if account.parent != seat_root or not (seat_root / "MANIFEST.json").is_file():
+        raise ValueError(f"Expected a direct isolated account under {seat_root} with MANIFEST.json")
+    if not (0.72 <= args.seat_height <= 1.55) or not (-600 <= args.seat_start <= 600):
+        raise ValueError("Invalid seat height or start offset")
+    exe = build / "FuXuan.exe"
+    player = build / "DesktopPet.exe"
+    if not exe.is_file() or not player.is_file():
+        raise FileNotFoundError(f"Missing Player binaries under {build}")
+    if account.exists():
+        raise FileExistsError(f"Account must be fresh: {account}")
+    account.mkdir(parents=True, exist_ok=False)
+    (account / ".test_mode").touch(exist_ok=False)
+    with (account / "life-focus.json").open("x", encoding="ascii") as f:
+        json.dump(dict(muteWindows=True, hideLight=True, stayNearby=False), f)
+
+    os.environ.update(
+        FU_XUAN_DATA=str(account), FU_XUAN_NO_CLOUD="1", TEMP=str(account), TMP=str(account),
+        FX_R26_REVIEW="1", FX_R26_EMPTY="1", FX_R26_SECONDS=str(args.seconds),
+        FX_R26_SEED=str(args.seed), FX_R27_GEOMETRY="0", FX_COURTYARD_THRESHOLD="0",
+        FX_COURTYARD="1", FX_COURTYARD_QUAD="0", FX_COURTYARD_STUDY="1",
+        FX_STUDY_LAYOUT="closed", FX_R38_MODE="", FX_R26_BASELINE="0", FX_R27_CONTROL="0",
+        FX_COURTYARD_VACANT="0", FX_COURTYARD_SEAT="1", FX_SEAT_MODE=args.seat_mode,
+        FX_SEAT_HEIGHT=str(args.seat_height), FX_SEAT_START=str(args.seat_start),
+    )
+
+    u = C.WinDLL("user32", use_last_error=True)
+    k = C.WinDLL("kernel32", use_last_error=True)
+    u.GetThreadDesktop.restype = u.CreateDesktopW.restype = k.OpenProcess.restype = W.HANDLE
+    original = u.GetThreadDesktop(k.GetCurrentThreadId())
+    dname = "FXSeat" + uuid.uuid4().hex
+    desktop = u.CreateDesktopW(dname, None, None, 0, 0xC3, None)
+    if not desktop or not u.SetThreadDesktop(W.HANDLE(desktop)):
+        raise C.WinError(C.get_last_error())
+    launch = check_startup.Process()
+    child = None
+    try:
+        info = check_startup.Startup(cb=C.sizeof(check_startup.Startup), desktop=dname)
+        cmd = C.create_unicode_buffer(subprocess.list2cmdline(
+            [str(exe), "--no-cloud", "--ollama", "-logFile", str(account / "player.log")]))
+        start = time.monotonic()
+        if not k.CreateProcessW(str(exe), cmd, None, None, False, 0, None, str(build),
+                                C.byref(info), C.byref(launch)):
+            raise C.WinError(C.get_last_error())
+        k.CloseHandle(W.HANDLE(launch.thread))
+        samples = []
+
+        @C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
+        def observe(hwnd, _):
+            pid = W.DWORD()
+            u.GetWindowThreadProcessId(W.HANDLE(hwnd), C.byref(pid))
+            if pid.value == launch.pid:
+                u.EnumChildWindows(W.HANDLE(hwnd), observe, 0)
+                return True
+            cls = C.create_unicode_buffer(64)
+            u.GetClassNameW(W.HANDLE(hwnd), cls, len(cls))
+            if cls.value in ("UnityWndClass", "FuXuanNativeLive2DOverlay"):
+                samples.append((pid.value, hwnd, cls.value, bool(u.IsWindowVisible(W.HANDLE(hwnd)))))
+            return True
+
+        def exited(handle):
+            res = k.WaitForSingleObject(W.HANDLE(handle), 0)
+            if res == 258:
+                return False
+            code = W.DWORD()
+            if res or not k.GetExitCodeProcess(W.HANDLE(handle), C.byref(code)) or code.value:
+                raise RuntimeError("Seat review Player exited abnormally")
+            return True
+
+        pid = None
+        while time.monotonic() - start < args.seconds + 60:
+            samples.clear()
+            u.EnumDesktopWindows(W.HANDLE(desktop), observe, 0)
+            for owner, _hwnd, cls, _shown in samples:
+                if not child and cls == "UnityWndClass":
+                    child = k.OpenProcess(0x101000, False, owner)
+                    pid = owner
+            if exited(launch.process) and child and exited(child):
+                break
+            time.sleep(0.05)
+        else:
+            raise TimeoutError("Seat review Player timed out")
+        with (account / "life.bin").open("rb") as cap:
+            cap.seek(-9, os.SEEK_END)
+            seen, requested, complete = struct.unpack("<ii?", cap.read(9))
+        if not (seen > 0 and requested == args.seconds and complete):
+            raise RuntimeError(f"Incomplete seat capture: seen={seen} req={requested} complete={complete}")
+        print(json.dumps(dict(ok=True, pid=pid, mode=args.seat_mode, height=args.seat_height,
+                              start=args.seat_start, seen=seen, seconds=args.seconds)), flush=True)
+    finally:
+        for handle in (child, launch.process):
+            if handle:
+                k.CloseHandle(W.HANDLE(handle))
+        u.SetThreadDesktop(W.HANDLE(original))
+        u.CloseDesktop(W.HANDLE(desktop))
+    courtyard_review.encode(account, args.seconds)
 
 
 if __name__ == "__main__":

@@ -65,7 +65,7 @@ def check(build, account, *, courtyard=False, seconds=10, seed=6149, quad=False,
         root = NIGHT_ROOT if account.parent == NIGHT_ROOT else BALANCE_ROOT
     if account.parent != root or not (root / "MANIFEST.json").is_file():
         raise ValueError(f"Expected a direct isolated account under {root}")
-    if not (10 <= seconds <= 60 and 0 < seed <= 2147483647) or (not courtyard and seconds != 10):
+    if not (10 <= seconds <= (130 if experiment == "balance" and root == NIGHT_ROOT and courtyard else 60) and 0 < seed <= 2147483647) or (not courtyard and seconds != 10):
         raise ValueError("Invalid review duration or seed")
     for file in (exe, player, root / "MANIFEST.json"):
         if (not file.is_absolute() or file.resolve(strict=True) != file or not file.is_file()
