@@ -1,5 +1,6 @@
 import { openRoleStorage, turnLimit } from './bridge-storage.mjs';
 import { createCharacterPackRegistry } from './character-pack-registry.mjs';
+import { createTaskWorldProjector } from './task-world-projection.mjs';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -79,6 +80,7 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
     let previousTasks = store.history?.tasks ? [...store.history.tasks] : [];
     const listeners = new Set();
     const nativeApprovals = new Map();
+    const taskWorld = createTaskWorldProjector({ now });
     let control = { epoch: 0, priority: 4, reason: 'ready', origin: 'bridge' };
     let snapshot = null;
     let snapshotStamp = -Infinity;
@@ -271,7 +273,8 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
             }
             if (wasOffline || body.grabActive) publish();
             const approvals = active ? [...nativeApprovals.values()].filter(a => a.turnId === active.id) : [];
-            return send(res, 200, { ...profile(), turn: active ? publicTurn(active) : null, approvals });
+            return send(res, 200, { ...profile(), turn: active ? publicTurn(active) : null, approvals,
+                taskWorld: taskWorld.project({ taskStore, nativeApprovals }) });
         }
 
         if (path === '/v1/runtime/reply' && method === 'POST') {

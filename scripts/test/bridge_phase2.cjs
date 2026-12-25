@@ -25,6 +25,8 @@ async function run() {
     fs.copyFileSync(path.join(root, 'code/desktop_unity/phase2-authority.mjs'), path.join(temporary, 'phase2-authority.mjs'));
     fs.copyFileSync(path.join(root, 'code/desktop_unity/bridge-storage.mjs'), path.join(temporary, 'bridge-storage.mjs'));
     fs.copyFileSync(path.join(root, 'code/desktop_unity/character-pack-registry.mjs'), path.join(temporary, 'character-pack-registry.mjs'));
+    fs.copyFileSync(path.join(root, 'code/desktop_unity/task-world-projection.mjs'), path.join(temporary, 'task-world-projection.mjs'));
+    fs.copyFileSync(path.join(root, 'code/desktop_unity/reading/starmaking/task-lamp.cjs'), path.join(temporary, 'task-lamp.cjs'));
     const dataRoot = path.join(temporary, 'data');
     const gateway = path.join(temporary, 'gateway');
     fs.mkdirSync(dataRoot);

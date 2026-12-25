@@ -129,8 +129,9 @@ async function main() {
     }));
     // Copy only source/static assets. The live service, desktop and user memory are not used.
     fs.writeFileSync(path.join(bridgeDir, 'package.json'), '{"type":"module"}');
-    for (const name of ['openclaw_bridge.js', 'phase2-authority.mjs', 'bridge-storage.mjs', 'character-pack-registry.mjs'])
+    for (const name of ['openclaw_bridge.js', 'phase2-authority.mjs', 'bridge-storage.mjs', 'character-pack-registry.mjs', 'task-world-projection.mjs'])
         fs.copyFileSync(path.join(root, 'code/desktop_unity', name), path.join(bridgeDir, name));
+    fs.copyFileSync(path.join(root, 'code/desktop_unity/reading/starmaking/task-lamp.cjs'), path.join(bridgeDir, 'task-lamp.cjs'));
     fs.mkdirSync(path.join(stage, 'frontend'));
     for (const name of ['index.html', 'app.js', 'ambient.js', 'styles', 'assets'])
         fs.cpSync(path.join(root, 'frontend', name), path.join(stage, 'frontend', name), { recursive: true });

@@ -212,6 +212,15 @@ public sealed class BridgeRuntime : MonoBehaviour
             JObject state = null;
             yield return _connection.Request("POST", "/v1/runtime", heartbeat,
                 (code, value) => { if (code == 200) state = value; });
+            if (state != null)
+            {
+                if (state["taskWorld"] is JObject taskWorldJson)
+                {
+                    var renderer = FindObjectOfType<Model3DRenderer>();
+                    if (renderer != null)
+                        renderer.ApplyTaskWorldSignal(FuXuanPet.Core.Continuum.TaskWorldSignal.FromJson(taskWorldJson));
+                }
+            }
             if (state != null && ApplyControl(state))
             {
                 _onlineUntil = Time.realtimeSinceStartup + OnlineTimeout;

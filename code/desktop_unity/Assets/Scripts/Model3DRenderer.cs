@@ -406,8 +406,10 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             $"physSpec={_springBone.HasOfficialPhysicsSpec} " +
             $"cols={_springBone.ColliderCount} dyn={_springBone.DynamicNodeCount} xlinks={_springBone.CrossLinkCount}"
         );
+#if UNITY_EDITOR || FX_DAILY
         StartSoulProbeIfRequested();
         StartSoulBridgeIfConfigured();
+#endif
     }
 
     private void SetupOverlayRendering()
@@ -624,6 +626,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
         UpdateImportedMovementLock();
         UpdateWorldPoseAndFraming();
+        TickTrinityVisuals();
         RenderDialogueBubble();
     }
 
@@ -1053,7 +1056,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     public void SpeakText(string text, float durationOverride = -1f)
     {
         if (!IsReady) return;
+#if UNITY_EDITOR || FX_DAILY
         if (SoulBridgeEnabled) NotifySoulUtterance(text);
+#endif
         _expressionController?.SpeakText(text, durationOverride);
     }
 
@@ -1204,7 +1209,10 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     private void OnDestroy()
     {
         StopSoulRecording();
+#if UNITY_EDITOR || FX_DAILY
         DisposeSoulBridge();
+#endif
+        DisposeTrinityVisuals();
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
         CloseCourtyard();
 #endif

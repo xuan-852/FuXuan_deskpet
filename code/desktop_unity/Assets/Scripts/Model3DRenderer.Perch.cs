@@ -23,7 +23,7 @@ public partial class Model3DRenderer
         }
 #endif
         bool review = _perchReview.HasValue;
-        bool autonomous = !ChatManager.IsTestMode && !_v1ReviewHold && !_stageReview;
+        bool autonomous = !ChatManager.IsTestMode && !_v1ReviewHold && !_stageReview && (_continuum == null || !_continuum.SuppressProactive);
 #if UNITY_EDITOR || FX_DAILY
         autonomous &= _m17 == null;
 #endif

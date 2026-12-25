@@ -112,6 +112,29 @@ public partial class RightPanel
             return;
         }
 
+        // 三位一体切片测试命令：@@trinity:alone|return|idle:<sec>|clear-idle|status|shot:<name>
+        if (content.StartsWith("@@trinity:", StringComparison.Ordinal))
+        {
+            if (!ChatManager.IsTestMode) return;
+            string sub = content.Substring("@@trinity:".Length).Trim();
+            var model = FindObjectOfType<Model3DRenderer>();
+            if (model == null) return;
+            if (sub == "alone") model.TriggerContinuumAloneForTest(18f);
+            else if (sub == "return") model.ForceContinuumReturnForTest();
+            else if (sub.StartsWith("idle:", StringComparison.Ordinal) &&
+                float.TryParse(sub.Substring(5), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out float idleSec))
+                model.SetContinuumIdleOverrideForTest(Mathf.Max(0f, idleSec));
+            else if (sub == "clear-idle") model.SetContinuumIdleOverrideForTest(null);
+            else if (sub == "status") model.LogContinuumAndTaskStatusForTest();
+            else if (sub.StartsWith("shot:", StringComparison.Ordinal))
+            {
+                string safe = sub.Substring(5).Replace("..", "_").Replace("\\", "_").Replace("/", "_").Trim();
+                model.SaveContinuumCaptureForTest(safe);
+            }
+            return;
+        }
+
         // Test-only model capture: save the actual Live2D render, excluding
         // the external window/background, for frame-by-frame action review.
         if (content.StartsWith("@@shot:"))

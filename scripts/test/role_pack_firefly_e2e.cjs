@@ -81,6 +81,8 @@ function startBridge(port, token, dataRoot, runtimeDir, extraEnv = {}) {
     fs.copyFileSync(path.join(REPO_ROOT, 'code', 'desktop_unity', 'phase2-authority.mjs'), path.join(bridgeDir, 'phase2-authority.mjs'));
     fs.copyFileSync(path.join(REPO_ROOT, 'code', 'desktop_unity', 'bridge-storage.mjs'), path.join(bridgeDir, 'bridge-storage.mjs'));
     fs.copyFileSync(path.join(REPO_ROOT, 'code', 'desktop_unity', 'character-pack-registry.mjs'), path.join(bridgeDir, 'character-pack-registry.mjs'));
+    fs.copyFileSync(path.join(REPO_ROOT, 'code', 'desktop_unity', 'task-world-projection.mjs'), path.join(bridgeDir, 'task-world-projection.mjs'));
+    fs.copyFileSync(path.join(REPO_ROOT, 'code', 'desktop_unity', 'reading', 'starmaking', 'task-lamp.cjs'), path.join(bridgeDir, 'task-lamp.cjs'));
     fs.cpSync(path.join(REPO_ROOT, 'characters', 'templates'), path.join(runtimeDir, 'characters', 'templates'), { recursive: true });
     fs.mkdirSync(path.join(runtimeDir, 'schemas'), { recursive: true });
     fs.copyFileSync(path.join(REPO_ROOT, 'schemas', 'character-pack.v1.json'), path.join(runtimeDir, 'schemas', 'character-pack.v1.json'));
