@@ -14,7 +14,7 @@ Unity（团结引擎 Tuanjie 2022.3.62t7）+ Live2D 的 Windows 桌面 AI 伴侣
 
 ## 3D 具身架构
 
-涉及 3D 自治、传感器、动作小脑、手部、接触或训练数据时，先读[具身桌面生命体长期愿景](docs/decisions/2026-12-10-embodied-physical-life-vision.md)与[符玄 3D 生理启发式控制架构](docs/decisions/2026-12-05-physiology-inspired-motion-architecture.md)。已有 RTOS 按多天、小时、约 4 Hz 桌面状态消费和逐帧身体控制分工。目标是手、身体与接触响应在同一动作小脑内共同训练、统一出姿态。上层给目标与态度，物理提供实际接触和支撑。现有规则姿态只用于兼容、回退或对照，新增能力不得以手 K 或固定情境剧本替代联合学习。用连续实机录像验收上下文变化、打断及恢复。
+涉及 3D 自治、传感器、动作小脑、手部、接触或训练数据时，先读[具身桌面生命体长期愿景](docs/decisions/2026-12-10-embodied-physical-life-vision.md)与[符玄 3D 生理启发式控制架构](docs/decisions/2026-12-05-physiology-inspired-motion-architecture.md)。已有 RTOS 按多天、小时、约 4 Hz 桌面状态消费和逐帧身体控制分工。按[硬约束第 1–3 节](docs/governance/AGENT_CONSTRAINTS.md)选线。春节桌宠和洞天长台默认走动画表现线，上层给目标与态度，允许参考姿态、MotionBricks 和在线 IK 协同，经 BodyPoseCommit 统一出姿态。用连续实机录像验收观感、打断及恢复。真实受力、闭环平衡与联合训练归独立物理研究，双门禁仅适用于该线。
 
 ## 技术栈速览
 
@@ -111,3 +111,9 @@ Python 脚本 → 桥接端点（curl 验证）→ OpenClawBridge.cs 方法 → 
 3. 任务结束前必须：`git worktree remove` + `git worktree prune` 自己建的 worktree，删除自己建的临时目录，并在最终汇报中列出新增目录路径与大小。
 4. 移动/归档目录前先检查同名（Windows 大小写不敏感，`Fuxuan` 与 `FuXuan` 相同）冲突与占用进程；失败时禁止重试覆盖。
 5. `scripts/maintenance/scratch_cleanup.py` 每日自动清理过期 scratch；AI 只能提议删除其他目录，不得自行批量删除。
+
+## 单一前端观看网站规约（2026-12-23 起强制）
+1. **本机只允许一个前端观看网站**：`D:\Unity\projects\Desktop_per_pro\docs\site\dist\index.html`（研发总览，分发版为 `manual.html`）。详细规则见 [`docs/site/README.md`](docs/site/README.md)。
+2. 各个分支产出的 HTML（包括 **FX Journey**、验收板、`docs/decisions/*.html`、`scripts/daily/*.html`、`scripts/docs/reading_board.html` 等）最终必须收敛到 `docs/site/` 并经 `python docs/site/build.py --mode dev` 统一收录进 `#journal`（「纪要」），**禁止另起独立观看网站**。
+3. 临时 `.mp4`/`.zip` 等大媒体不得复制进 `docs/site/dist/`；通过 `file:///` 或原位置相对路径复用。
+4. 后续各家 AI 项目设想直接粘贴至 `docs/site/visions/ai_1.md`、`ai_2.md`、`ai_3.md`、`ai_4.md`（可按需继续新增 `ai_N.md`），重跑 `build.py --mode dev` 即可在 `#future` / `#visions` 查看。

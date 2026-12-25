@@ -35,6 +35,7 @@ docs/
 | [`PROJECT_OVERVIEW.md`](PROJECT_OVERVIEW.md) | **核心架构、演进脉络与开发见解总览（2026-12-16）** | 快速掌握全盘现状与 G4.2 路线 |
 | [`governance/AGENT_CONSTRAINTS.md`](governance/AGENT_CONSTRAINTS.md) | **最高优先级工程红线**（双轨隔离、双门禁、隐私与证据口径） | **任何开发、测试或 Git 操作前必读** |
 | [`../AGENTS.md`](../AGENTS.md) | AI 协作入口、常用命令、铁律与防乱规约 | AI 代理开工前 |
+| [`site/README.md`](site/README.md) | **单一前端观看网站规范**（`docs/site/dist/index.html`、FX Journey 收敛与三家 AI 设想入口） | 查看或新增评审 HTML、更新项目设想 |
 | [`../record/Latex/report.pdf`](../record/Latex/report.pdf) | **符玄桌面生命体完整技术白皮书与演进编年史**（23 页论文体例，源码 [`../record/Latex/report.tex`](../record/Latex/report.tex)） | 系统性研读架构设计、RTOS、3D 动作与完整历史演进 |
 
 ---
