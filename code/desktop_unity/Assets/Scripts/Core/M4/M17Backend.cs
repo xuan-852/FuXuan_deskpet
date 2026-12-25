@@ -83,6 +83,8 @@ namespace FuXuanPet.Core.M4
         public int Tick => tick - skipped;
         public bool ExtendedHold { get; set; }
         public bool ReserveResponse { get; set; }
+        // Only raised by RoomSeat while feet are genuinely lifted off the floor.
+        public bool SuppressFootLock { get; set; }
         public int PlanId => active?.seq ?? 0;
         // A superseded prediction is not evidence that a revision made it
         // into the displayed motion.
@@ -516,7 +518,7 @@ namespace FuXuanPet.Core.M4
             // actual stage translation. Anchor in that final coordinate system.
             bool planted=Operation=="hold" && (!ExtendedHold ||
                 facingGate.Ready(Mathf.DeltaAngle(yaw,-angle),Mathf.DeltaAngle(Current.Yaw,yaw),dt));
-            Balance.Support(pose,planted,dt,ExtendedHold ? stage : (Vector3?)null);
+            Balance.Support(pose,planted && !SuppressFootLock,dt,ExtendedHold ? stage : (Vector3?)null);
             Vector3 localBody=(Vector3)pose.WorldMatrix(HumanBodyBones.Hips).GetColumn(3)+stage;
             Quaternion pelvis=pose.WorldRotation(HumanBodyBones.Hips);
             pose.SetRootPose(Vector3.zero,heading);

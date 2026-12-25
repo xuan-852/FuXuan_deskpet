@@ -45,7 +45,10 @@ public partial class Model3DRenderer
     internal void TestCourtyard(string command)
     {
         if (CourtyardRequested && DataPathConfig.IsTestMode && _court != null)
+        {
+            if (command.StartsWith("seat:",StringComparison.Ordinal)) { ControlRoomSeat(command); return; }
             _court.Control(command);
+        }
     }
     bool PresentCourtyard(float x, float y, float height)
     {
@@ -277,6 +280,7 @@ public partial class Model3DRenderer
                     {
                         string layout=Environment.GetEnvironmentVariable("FX_STUDY_LAYOUT") ?? "";
                         Set.ConfigureStudy(layout.Contains("exchange"), layout.Contains("open"));
+                        if (LifeReview.SeatEnabled) Set.ConfigureSeat(true, LifeReview.SeatHeightSet);
                         Mind=new RoomAttention(Set.Count+(LifeReview.Threshold ? 1 : 0));
                         Mind.EnableStudy();
                         if (LifeReview.Balance)
@@ -343,6 +347,7 @@ public partial class Model3DRenderer
         {
             if (command=="room" || command=="desktop") { ChangeView(command=="room"); return; }
             if (command=="empty" || command=="actor") _hide=command=="empty";
+            else if (command.StartsWith("seat:",StringComparison.Ordinal)) { /* handled via owner below */ }
             else if (command.StartsWith("point:",StringComparison.Ordinal))
             {
                 var parts=command.Split(':');
@@ -425,6 +430,9 @@ public partial class Model3DRenderer
             float step = body*9f/(16*height);
             float center = (LifeReview.Wings ? 1 : CourtyardProjection.Centre) + (x - Screen.width*.5f)*step;
             _map = new CourtyardProjection(new Vector2(x,y),new Vector2(center,.164f),height,body);
+            if (_grid != null && Set.ShowLedge)
+                owner.UpdateRoomSeatFromCourtyard(center, height, Set.LedgeHeight,
+                    CourtyardSet.LedgeFrontEdgeX, CourtyardSet.LedgeDepth, CourtyardSet.LedgeHalfZ);
             Rect bounds = owner._overlayDrawRect;
             var bl = _map.Project(new Vector2(bounds.xMin,bounds.yMax));
             var tr = _map.Project(new Vector2(bounds.xMax,bounds.yMin));

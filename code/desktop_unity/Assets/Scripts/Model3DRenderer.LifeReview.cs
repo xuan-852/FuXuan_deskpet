@@ -24,6 +24,31 @@ internal static class LifeReview
         Environment.GetEnvironmentVariable("FX_COURTYARD")=="1" &&
         Environment.GetEnvironmentVariable("FX_COURTYARD_STUDY")=="1" &&
         (mode=="balance" || mode=="forget");
+    internal static readonly bool SeatEnabled = Empty &&
+        Environment.GetEnvironmentVariable("FX_COURTYARD")=="1" &&
+        Environment.GetEnvironmentVariable("FX_COURTYARD_STUDY")=="1" &&
+        Environment.GetEnvironmentVariable("FX_COURTYARD_SEAT")=="1";
+    internal static readonly string SeatMode = Environment.GetEnvironmentVariable("FX_SEAT_MODE") ?? "";
+    internal static float SeatHeightSet
+    {
+        get
+        {
+            string raw = Environment.GetEnvironmentVariable("FX_SEAT_HEIGHT");
+            if (float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out float h) && h >= 0.72f && h <= 1.55f)
+                return h;
+            return 1.08f;
+        }
+    }
+    internal static float SeatStartOffsetPx
+    {
+        get
+        {
+            string raw = Environment.GetEnvironmentVariable("FX_SEAT_START");
+            if (float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out float v) && v >= -600f && v <= 600f)
+                return v;
+            return 0f;
+        }
+    }
     internal static readonly bool Forget = Balance && mode=="forget";
     internal static readonly bool Wings = Threshold && Environment.GetEnvironmentVariable("FX_R36_WINGS")=="1";
     internal static readonly bool Reverie = Wings && Environment.GetEnvironmentVariable("FX_R37_REVERIE")=="1";

@@ -307,6 +307,12 @@ public partial class Model3DRenderer
                 _desktopLook.YieldFacing();
         }
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (AutonomousSeat && _roomSeat.Active)
+        {
+            // No background standing task may move the root or claim the occupied hands.
+            _m17.SetGoal(default);
+            return;
+        }
         if (RoomListening && _m17Drive.Recall) _m17Drive.RebaseFacing(_listeningBearing);
         if (roomFacing.HasValue && !M17Walking && _m17.Settled && available)
         {
@@ -423,6 +429,11 @@ public partial class Model3DRenderer
             toward = _m18Plan.Desktop && _desktopLook!=null ?
                 new Vector3(delta.x*_modelHeightMeters,-delta.y*_modelHeightMeters,DesktopDepth) :
                 new Vector3(delta.x, -delta.y, -.65f);
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if (AutonomousSeat && _seatFeedback.PelvisOnLedge>.9f && _thought.Active &&
+                _m18Plan.Motive=="recall")
+                toward.z=-.095f; // A wrist-length target, not the far wall.
+#endif
         }
         float bearing = _m18Plan.Desktop && _desktopLook!=null ?
             DesktopAttention.Bearing(toward.x,DesktopDepth,yaw) : Mathf.Atan2(-toward.x, -toward.z) * Mathf.Rad2Deg;

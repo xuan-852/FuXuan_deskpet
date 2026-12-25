@@ -8,6 +8,13 @@ using Object = UnityEngine.Object;
 /// The off-axis frustum places the stage origin on the shared foot line.</summary>
 public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
 {
+    internal const float LedgeFrontEdgeX = 1.35f;
+    internal const float LedgeDepth = 1.50f;
+    internal const float LedgeHalfZ = 1.15f;
+    internal const float DefaultLedgeHeight = 1.08f;
+    internal bool ShowLedge { get; private set; }
+    internal float LedgeHeight { get; private set; } = DefaultLedgeHeight;
+    Mesh _ledge;
     readonly Mesh _stage, _light, _pool, _aura;
     readonly Part _desk, _scroll, _lantern, _stand, _roof, _letter;
     readonly Material _paint;
@@ -82,7 +89,18 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
         _stage = b.Finish("Moon pavilion");
         b.WritingDesk();
         _desk = new Part(b.Finish("Desk and brush pot",true));
-        b.Scroll();
+        Vector2[] chart=null;
+        if (LifeReview.Balance && DataPathConfig.IsTestMode)
+        {
+            string data=Environment.GetEnvironmentVariable("FX_SHARED_INK");
+            if (!string.IsNullOrEmpty(data))
+            {
+                chart=DecodeInk(data);
+                if (chart==null) throw new ArgumentException("Invalid shared ink");
+                Debug.Log($"[SharedInk] scroll vertices={chart.Length}");
+            }
+        }
+        b.Scroll(chart);
         _scroll = new Part(b.Finish("Open scroll",true),b.Figure);
         b.StandingLamp();
         _lantern = new Part(b.Finish("Lantern",true));
@@ -90,7 +108,9 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
         _stand = new Part(b.Finish("Letter stand",true));
         b.LetterLid();
         _roof = new Part(b.Finish("Hinged lid",true));
-        b.Letter();
+        string second=LifeReview.Balance && DataPathConfig.IsTestMode
+            ? Environment.GetEnvironmentVariable("FX_OTHER_INK") : null;
+        b.Letter(DecodeInk(second));
         _letter = new Part(b.Finish("Sealed letter",true),b.Figure);
         _toPost=Matrix4x4.TRS(_letter.Model.bounds.center, Quaternion.Euler(90,0,0), Vector3.one*.68f)
             *Matrix4x4.Translate(-_scroll.Model.bounds.center);
@@ -161,6 +181,17 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
         _exchange=exchange;
         _deskSlot=exchange ? 2 : 1;
         _boxSlot=exchange ? 1 : 2;
+    }
+    internal void ConfigureSeat(bool show, float height)
+    {
+        ShowLedge = show;
+        LedgeHeight = Mathf.Clamp(height, 0.72f, 1.55f);
+        Free(_ledge);
+        _ledge = null;
+        if (!show) return;
+        var b = new Builder();
+        b.RestLedge(LedgeFrontEdgeX, LedgeDepth, LedgeHalfZ, LedgeHeight);
+        _ledge = b.Finish("Rest ledge");
     }
     Part Cargo(int slot) => slot==1 ? _scroll : _letter;
     internal Vector2[] Markings(int slot) => Portable(slot) && Visible(slot) ? Cargo(slot).Figure : null;
@@ -402,6 +433,7 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
             GL.LoadProjectionMatrix(_lens);
             if (propsOnly) Render(_pool,Matrix4x4.identity,2);
             else Render(_stage,Matrix4x4.identity,0);
+            if (ShowLedge && _ledge) Render(_ledge,Matrix4x4.identity,0);
             DrawPart(_desk); DrawPart(_lantern);
             DrawPart(_stand); DrawPart(_roof);
             if (Lift.Payload>=0)
@@ -432,9 +464,25 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
     }
     public void Dispose()
     {
-        Free(_paint); Free(_stage); Free(_light); Free(_pool); Free(_aura);
+        Free(_paint); Free(_stage); Free(_ledge); Free(_light); Free(_pool); Free(_aura);
         Free(_desk.Model); Free(_scroll.Model); Free(_lantern.Model);
         Free(_stand.Model); Free(_roof.Model); Free(_letter.Model);
+    }
+
+    // Only a bounded, normalized line can enter the room. Never pass text, paths or actions.
+    public static Vector2[] DecodeInk(string value)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length>48) return null;
+        var parts=value.Split(',');
+        if (parts.Length<3 || parts.Length>8) return null;
+        var result=new Vector2[parts.Length];
+        for(int i=0;i<parts.Length;i++)
+        {
+            if (!int.TryParse(parts[i],System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture,out int v) || v>1000) return null;
+            result[i]=new Vector2(Mathf.Lerp(-.45f,.45f,i/(parts.Length-1f)),(v-500)*.00042f);
+        }
+        return result;
     }
 
     sealed class Builder
@@ -678,7 +726,7 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
         // Local ink geometry is also the visual vocabulary exposed to a close
         // observer. A figure does not contain a hand, timings or an action.
         public Vector2[] Figure { get; private set; }
-        public void Scroll()
+        public void Scroll(Vector2[] chart)
         {
             // Silk-mounted ephemeris. Ink is on the same mesh as its physical rollers.
             const float x=-6.18f,z=-.84f;
@@ -706,6 +754,19 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
                 Stroke(-.57f,s*.325f,.57f,s*.325f,.043f,red);
                 Stroke(-.54f,s*.275f,.54f,s*.275f,.009f,Bronze);
                 Stroke(.53f*s,-.31f,.53f*s,.31f,.017f,red);
+            }
+            if (chart!=null)
+            {
+                Figure=chart;
+                for(int i=0;i<chart.Length;i++)
+                {
+                    var p=chart[i];
+                    // Raising the page rotates local -Z toward screen up.
+                    // Figure stays in the same +Y-up convention as the hand trace.
+                    if(i>0) Stroke(chart[i-1].x,-chart[i-1].y,p.x,-p.y,.029f,blue);
+                    Block(x+p.x,1.555f,z-p.y,.054f,.008f,.054f,red);
+                }
+                return;
             }
             // Linked stars, compass ring, seal and broken vertical strokes.
             for (int j=0;j<32;j++)
@@ -799,12 +860,27 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
             Turn(x,2.684f,z,.118f,.091f,.086f,Bronze);
             Turn(x,2.77f,z,.074f,.027f,.132f,Jade);
         }
-        public void Letter()
+        public void Letter(Vector2[] chart)
         {
             const float half=.38f,rise=.224f;
             Figure=new[]{new Vector2(-half,rise),Vector2.zero,new Vector2(half,rise),
                 new Vector2(half,-rise),new Vector2(-half,-rise),new Vector2(-half,rise),new Vector2(half,rise)};
             Block(6.41f,2.116f,-1.51f,.81f,.50f,.055f,Paper);
+            if (chart!=null)
+            {
+                Figure=chart;
+                for(int i=0;i<chart.Length;i++)
+                {
+                    var p=chart[i]*.78f;
+                    Block(6.41f+p.x,2.116f+p.y,-1.46f,.042f,.042f,.025f,Rose);
+                    if(i==0) continue;
+                    var q=chart[i-1]*.78f;
+                    var m=(p+q)*.5f;
+                    Block(6.41f+m.x,2.116f+m.y,-1.475f,(p-q).magnitude,.025f,.015f,
+                        Ink,Mathf.Atan2(p.y-q.y,p.x-q.x));
+                }
+                return;
+            }
             foreach(int s in Signs)
             {
                 Block(6.41f+.201f*s,2.207f,-1.475f,.437f,.022f,.017f,Bronze,.429f*s);
@@ -817,6 +893,44 @@ public sealed class CourtyardSet : IDisposable, FuXuanPet.Core.M4.IStudySurface
             }
             Block(6.41f,2.116f,-1.46f,.132f,.132f,.026f,Rose,.7854f);
             Block(6.41f,2.116f,-1.443f,.065f,.065f,.023f,Gilt,.7854f);
+        }
+        public void RestLedge(float frontX, float depth, float halfZ, float topY)
+        {
+            // Independent moonlit carved bench geometry. Left edge sits exactly at
+            // x = frontX, top surface exactly at y = topY with a gilt lip for clear contact reading.
+            float cx = frontX + depth * 0.5f;
+            float spanZ = halfZ * 2f;
+            // Seat slab & dark inlay.
+            Block(cx, topY - 0.045f, 0f, depth, 0.09f, spanZ, Plum);
+            Block(cx, topY - 0.006f, 0f, depth - 0.08f, 0.012f, spanZ - 0.08f, Ink);
+            // Crisp gilded edge trim right at y = topY so hip/thigh/hand contact is unmistakable.
+            Block(frontX + 0.018f, topY - 0.020f, 0f, 0.036f, 0.040f, spanZ + 0.02f, Gilt);
+            Block(cx, topY - 0.082f, halfZ + 0.012f, depth + 0.03f, 0.032f, 0.024f, Bronze);
+            Block(cx, topY - 0.082f, -halfZ - 0.012f, depth + 0.03f, 0.032f, 0.024f, Bronze);
+            // Apron rail underneath slab.
+            float apronH = Mathf.Min(0.18f, topY * 0.22f);
+            Block(cx, topY - 0.09f - apronH * 0.5f, 0f, depth - 0.14f, apronH, spanZ - 0.16f, Rose);
+            Block(frontX + 0.09f, topY - 0.09f - apronH, 0f, 0.045f, 0.032f, spanZ - 0.12f, Bronze);
+            // Four carved corner legs with bronze plinth shoes resting cleanly on y = 0.
+            float legH = Mathf.Max(0.15f, topY - 0.09f);
+            foreach (int sx in Signs)
+            {
+                float lx = cx + sx * (depth * 0.5f - 0.16f);
+                foreach (int sz in Signs)
+                {
+                    float lz = sz * (halfZ - 0.18f);
+                    Block(lx, legH * 0.5f, lz, 0.13f, legH, 0.13f, Plum);
+                    Block(lx, 0.055f, lz, 0.165f, 0.11f, 0.165f, Lacquer);
+                    Block(lx, 0.115f, lz, 0.15f, 0.028f, 0.15f, Bronze);
+                }
+            }
+            // Rear stretcher bar connecting the two rear legs (keeps front-left clear for dangling calves).
+            float rearLegX = cx + (depth * 0.5f - 0.16f);
+            float legSpanZ = (halfZ - 0.18f) * 2f;
+            Block(rearLegX, 0.28f, 0f, 0.08f, 0.055f, legSpanZ, Bronze);
+            // Side stretchers connecting front & rear legs on both left/right ends.
+            foreach (int sz in Signs)
+                Block(cx, 0.28f, sz * (halfZ - 0.18f), depth - 0.32f, 0.055f, 0.08f, Bronze);
         }
         public void Aura() => Face(Vector3.zero,X*1.1f,Y*.86f,Jade);
         public void Pools() => Face(new Vector3(0,0,-.05f),Z*6.07f,X*13f,Floor);

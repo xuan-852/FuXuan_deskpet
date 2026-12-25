@@ -13,14 +13,114 @@ namespace FuXuanPet.Core.M4
             public bool Visible, Movable, Pivot, Shifting;
             public Vector2 Offset; // from the chest, in body heights, screen y down
             public float Change;
+            public Vector4 Contour;
         }
+
+        // Low resolution visual cue. No positions, slot indices or stored action.
+        public Vector4 Practice;
+        public static Vector4 Silhouette(Vector2[] points)
+        {
+            if (points==null || points.Length<2) return default;
+            float total=0;
+            for(int i=1;i<points.Length;i++) total+=Vector2.Distance(points[i-1],points[i]);
+            if(total<.0001f) return default;
+            Vector4 result=default;
+            int k=0;
+            float walked=0, last=points[0].y;
+            for(int i=1;i<points.Length && k<4;i++)
+            {
+                float span=Vector2.Distance(points[i-1],points[i]);
+                while (span>0 && k<4 && total*(k+1)*.25f<=walked+span+.00001f)
+                {
+                    float y=Mathf.Lerp(points[i-1].y,points[i].y,(total*(k+1)*.25f-walked)/span);
+                    result[k++]=y-last;
+                    last=y;
+                }
+                walked+=span;
+            }
+            return result.normalized;
+        }
+
+        public void Reinforce(WakingRest trace,float error)
+        {
+            if (trace==null || trace.Progress<1 || !(error>=0 && error<1)) return;
+            Vector4 feature=default;
+            for(int i=0;i<4;i++)
+                feature[i]=trace.At((i+1)*.25f).y-trace.At(i*.25f).y;
+            // One running prototype, weighted by actual control accuracy.
+            Practice=Vector4.Lerp(Practice,feature.normalized,1f/(1f+4f*error));
+        }
+
+        public float Familiarity(int i) => !Field[i].Visible || !CanObserve ? 0 :
+            Mathf.Clamp01(Vector4.Dot(Practice,Field[i].Contour))*(1-past[i].Known);
 
         struct Experience
         {
             public float Known, Expense, Clarity, LastState;
             public bool Seen;
+            public float Untried;
         }
 
+        // One unresolved observation per visible surface. Looking is cheap;
+        // travel competes against rest and current work in Decide.
+        struct Lead
+        {
+            public float Amount;
+            public double Until;
+            public bool Offered, Changed;
+        }
+        readonly Lead[] leads;
+        readonly bool[] lastVisible;
+        bool continuousView;
+        public bool FollowResults;
+        public bool HandsBusy;
+        // Daily factorial probe. Untried control and hand framing are independent.
+        public bool Probe, ExploreControl, FrameDetail;
+        public bool Framing { get; private set; }
+        public string Bid { get; private set; }
+        double leadTime;
+        public void TrackChanges(double now,bool occupied)
+        {
+            HandsBusy=occupied;
+            double dt=System.Math.Max(0,now-leadTime);
+            bool compare=continuousView && dt<1 && dt>=0;
+            continuousView=FollowResults && CanObserve;
+            leadTime=now;
+            for(int i=0;i<Field.Length;i++)
+            {
+                ref Lead l=ref leads[i];
+                var a=Field[i];
+                bool appeared=compare && !lastVisible[i] && a.Visible;
+                lastVisible[i]=a.Visible;
+                if (!continuousView || !a.Visible) { l=default; past[i].Untried=0; continue; }
+                if (Probe && appeared && i!=Target && (occupied || Target>=0))
+                    past[i].Untried=1;
+                else past[i].Untried*=Mathf.Exp(-(float)dt/12);
+                if (now>=l.Until) l=default;
+                l.Amount*=Mathf.Exp(-(float)dt/12f);
+                // Don't feed motion of the object being manipulated back as a new task.
+                // Newly revealed surfaces have no previous pixels to register velocity.
+                // The first frame after losing the view cannot establish an onset.
+                if (i!=Target && (occupied || Target>=0) && (appeared || a.Change>.12f))
+                    Remember(i,appeared ? 1f : a.Change,true);
+            }
+        }
+        void Remember(int id,float amount,bool changed=false)
+        {
+            if (amount<=leads[id].Amount) return;
+            leads[id]=new Lead { Amount=Mathf.Clamp01(amount), Changed=changed || leads[id].Changed, Until=leadTime+30 };
+        }
+        public void CompareResult(int id,float discrepancy)
+        {
+            if (!FollowResults || !CanObserve || id<0 || id>=Field.Length ||
+                !Field[id].Visible || !past[id].Seen || !(discrepancy>0)) return;
+            Remember(id,Mathf.Clamp01(discrepancy)*(1f-past[id].Known));
+        }
+        public float Pending(int id) => FollowResults && CanObserve && Field[id].Visible &&
+            leadTime<leads[id].Until ? leads[id].Amount : 0;
+        public float Notice(int id) => !FollowResults ? Field[id].Change :
+            HandsBusy ? 0 : Mathf.Max(Field[id].Change,leads[id].Offered ? 0 : Pending(id));
+        public void Offered(int id) { leads[id].Offered=true; }
         readonly Experience[] past;
         public readonly Surface[] Field;
         readonly bool forget;
@@ -33,7 +133,21 @@ namespace FuXuanPet.Core.M4
         public int QuestionSamples { get; private set; }
         public bool Choosing { get; private set; }
         public bool CanObserve { get; private set; }
+        // Actual support from the previous body step. A request alone earns no relief.
+        public static bool PreferSeat(float need,float burden,float unfinished,float distance)
+        {
+            if (distance<.02f || distance>1.65f) return false;
+            return need+.3f*burden > .35f+.10f*distance+.45f*Mathf.Max(0,unfinished);
+        }
+        // Remember the reason for standing until a stable reading, not for a fixed walk duration.
+        int pendingInspection=-1;
+        float inspectionValue;
+        public float SeatSupport;
+        public bool SeatOccupied;
         public bool Resting { get; private set; }
+        // R05 integration: while resting, measured surface changes are owned
+        // by RestAttention (glance/turn/empty) instead of waking the work bid.
+        public bool RestAttentionOwnsChanges { get; set; }
         public float Settled => settled;
         public float RestValue { get; private set; }
         public float WorkValue { get; private set; }
@@ -48,6 +162,43 @@ namespace FuXuanPet.Core.M4
         public float? Facing { get; private set; }
         public float Effort { get; private set; }
         public float Knowledge(int id) => past[id].Known;
+        public bool Supported => supported;
+        public int SupportedSide => restSide;
+        public float SupportedStrength => supported
+            ? Mathf.Clamp01(pressure + .4f * Fatigue + .22f * Focus) : 0f;
+        // Existing viewing expense/familiarity and real thread state feed the
+        // rest attention projection without inventing new object names.
+        public float AttentionExpense(int id)
+        {
+            if (id < 0 || id >= past.Length) return 1f;
+            return Mathf.Clamp01(past[id].Expense);
+        }
+        // A clue or attempt changes the real unresolved state. The stepped
+        // component makes that evidence visible to RestAttention's rearm test.
+        public float AttentionUnfinished(int id)
+        {
+            if (id < 0 || id >= keys.Length || Questions == null) return 0f;
+            RoomThreadSnapshot snap;
+            if (!Questions.TryGetThread(keys[id], out snap)) return 0f;
+            if (!snap.IsUnresolved) return 0f;
+            int steps = Mathf.Min(6, Mathf.Max(0, snap.ClueRevision) +
+                Mathf.Max(0, snap.Generation - 1) * 2 + Mathf.Max(0, snap.AttemptCount));
+            return Mathf.Clamp01(.15f + .12f * steps + .25f * Mathf.Clamp01(snap.Progress));
+        }
+        // P8 measured arm progress range (plan.csv/log): resting/hanging arms
+        // near .10, composed brace hands .30-.45. Map that observed range to
+        // RestSupport's normalized wrist position without altering its rule.
+        public const float RestWristFloor = .10f;
+        public const float RestWristCeiling = .45f;
+        public static float NormalizeRestWrist(float measured)
+        {
+            if (float.IsNaN(measured) || measured <= RestWristFloor) return 0f;
+            return Mathf.Clamp01((measured - RestWristFloor) / (RestWristCeiling - RestWristFloor));
+        }
+        public static float RestWristReadiness(float measured)
+        {
+            return RestSupport.WristReadiness(NormalizeRestWrist(measured));
+        }
         public bool Asking { get; private set; }
         public bool Tilting { get; private set; }
         public int Side { get; private set; }
@@ -69,6 +220,8 @@ namespace FuXuanPet.Core.M4
         {
             Field=new Surface[count];
             past=new Experience[count];
+            leads=new Lead[count];
+            lastVisible=new bool[count];
             keys=new string[count];
             for(int i=0;i<count;i++) keys[i]="surface-"+i;
             forget=forgetHistory;
@@ -157,7 +310,11 @@ namespace FuXuanPet.Core.M4
                 else Questions.Interrupt("control changed",Questions.Now);
             }
             if (Target>=0 && forget) past[Target]=default;
-            if (withdraw) System.Array.Clear(past,0,past.Length);
+            if (withdraw) {
+                System.Array.Clear(past,0,past.Length);
+                System.Array.Clear(leads,0,leads.Length);
+                continuousView=false;
+            }
             gaze=default;
             epoch=-1;
             readPermit=false;
@@ -170,6 +327,8 @@ namespace FuXuanPet.Core.M4
             Facing=null;
             Travel=Effort=Focus=Surprise=involvement=conflict=0;
             if (withdraw) Ease=calm=strain=pressure=0;
+            pendingInspection=-1;
+            inspectionValue=0;
         }
 
         // Only the committed head/eyes can supply a sample. Discard samples
@@ -228,6 +387,12 @@ namespace FuXuanPet.Core.M4
             e.Seen=true;
             if (moving || !stable) { witnessed=false; return; }
             witnessed=true;
+            if (pendingInspection==Target && clarity>.35f)
+            {
+                pendingInspection=-1;
+                inspectionValue=0;
+            }
+            if (clarity>.35f) leads[Target]=default;
             e.Clarity=clarity;
             float gain=Mathf.Min(1-e.Known,Dt*clarity*(.19f+.24f*(1-Focus)));
             e.Known+=gain;
@@ -260,6 +425,8 @@ namespace FuXuanPet.Core.M4
         public M18Plan Decide(M18Input s, float yaw,float weight, StudyLift lift, float? daylight=null,
             float left=0,float right=0,float lightX=0,float lamp=0,bool restingHands=false)
         {
+            Framing=false;
+            Bid=null;
             var plan=new M18Plan { HoldTravel=true, Motive="rest", Result="none" };
             Travel=0;
             Facing=null;
@@ -294,9 +461,9 @@ namespace FuXuanPet.Core.M4
                 // Redistributing load is only credited when the other wrist
                 // actually comes up. Requesting support isn't recovery.
                 float shared=supported || sharing ? paired : 0;
-                float exertion=arm*(1-.82f*shared);
+                float exertion=arm*(1-.82f*shared)*(1-Mathf.Clamp01(SeatSupport));
                 float work=.16f*exertion*exertion+.024f*Mathf.Clamp01(Mathf.Abs(s.Speed))+.032f*Focus;
-                float relief=(1-exertion)*still*Mathf.Lerp(.006f,.016f,settled);
+                float relief=(1-exertion)*still*(Mathf.Lerp(.006f,.016f,settled)+.012f*SeatSupport);
                 Fatigue=Mathf.Clamp01(Fatigue+dt*(work-relief)+.035f*change);
                 settled=Mathf.MoveTowards(settled,Resting && still>0 && exertion<.2f ? 1 : 0,dt*.28f);
             }
@@ -329,9 +496,24 @@ namespace FuXuanPet.Core.M4
                 }
                 if (!a.Visible) continue;
                 float distance=a.Offset.magnitude;
-                float unsettled=1-e.Known;
+                // A changed view makes old familiarity and old viewing cost less predictive.
+                float revision=FollowResults && !HandsBusy && leads[i].Changed ? Pending(i) : 0;
+                float unsettled=1-e.Known*(1-revision);
+                float changeWeight=RestAttentionOwnsChanges && Resting ? 0f : .84f;
+                // A visible disturbance can merit inspection even during rest.
+                // Cost to leave support falls with recovery. A glance does not count as a receipt.
+                if (SeatOccupied)
+                    changeWeight = (.96f-.46f*Fatigue) * (1f-.48f*e.Known);
                 float value=(.57f+.48f*appetite+.18f*curiosity)*unsettled/(1+.23f*distance)
-                    + a.Change*.84f - .46f*e.Expense;
+                    + (FollowResults && HandsBusy ? 0 : a.Change)*changeWeight - .46f*e.Expense*(1-revision);
+                // Familiarity can offset effort but cannot displace active work.
+                if (Target<0 && !HandsBusy && !a.Shifting && Choosing)
+                    value+=Familiarity(i)*(1-Fatigue);
+                if (FollowResults && !HandsBusy && !a.Shifting && Target<0)
+                {
+                    float persisted=Mathf.Max(0,Pending(i)-a.Change);
+                    value+=persisted*(1-.58f*Fatigue);
+                }
                 if (i==Target)
                     value+=.38f*(1-e.Known)+.15f*involvement-.51f*conflict;
                 else
@@ -339,7 +521,14 @@ namespace FuXuanPet.Core.M4
                 if (Choosing)
                 {
                     float unfinished=Unfinished(i,a);
+                    if (SeatOccupied && i != Target) value -= .07f + .1f*Fatigue;
                     value+=unfinished-Fatigue*(.18f+.08f*distance);
+                    if (i==pendingInspection && i==Target)
+                    {
+                        // Effort consumes commitment if an inspection never succeeds.
+                        if (!SeatOccupied) inspectionValue=Mathf.Max(0,inspectionValue-dt*(.04f+.07f*Fatigue));
+                        value=Mathf.Max(value,inspectionValue);
+                    }
                     if (value>WorkValue) { WorkValue=value; ThreadValue=unfinished; }
                 }
                 if (value>best) { best=value; choice=i; }
@@ -350,6 +539,11 @@ namespace FuXuanPet.Core.M4
                 Interrupt(false);
                 // Let a relinquished surface return before selecting its successor.
                 if (lift.Payload<0) Target=choice;
+                if (SeatOccupied && Target>=0)
+                {
+                    pendingInspection=Target;
+                    inspectionValue=best+.18f;
+                }
                 calm=0;
             }
             if (Choosing)
@@ -399,17 +593,39 @@ namespace FuXuanPet.Core.M4
                 // Raising a surface costs actual wrist load. Once committed,
                 // measure the improvement before giving the wrist back.
                 float value=need+.13f*involvement-.29f*Fatigue;
+                // Knowing the appearance does not predict the effect of acting.
+                float extra=ExploreControl ? e.Untried*(1-e.Known)*(.5f+.35f*curiosity) : 0;
+                float price=a.Pivot ? .18f : .33f;
                 // A local rotation ties up less effort than sustained levitation.
                 // After the surface moves, require fresh evidence before
                 // escalating. Old poor visibility cannot authorise a second try.
                 bool begin=witnessed && s.Stable && gap<24 && excess<.32f &&
-                    value>(a.Pivot ? .18f : .33f);
+                    value+extra>price;
                 bool extend=(a.Movable || a.Pivot) && !a.Shifting && !s.Walking && Travel==0 &&
                     (Asking ? Tilting==a.Pivot : begin) && (lift.Payload<0 || held);
                 if (extend && !Asking) Side=a.Offset.x>0 ? 1 : -1;
                 if (!extend) armed=engaged=false;
                 Asking=extend;
                 Tilting=extend && a.Pivot;
+                if (Probe && e.Untried>0)
+                    Bid=System.FormattableString.Invariant($"id={Target} clear={clarity:F2} known={e.Known:F2} base={value:F3} extra={extra:F3} price={price:F2} seen={witnessed} gap={gap:F1} excess={excess:F2} stable={s.Stable} moving={a.Shifting} movable={a.Movable} ask={Asking}");
+                if (held) e.Untried=0;
+                // An optical measure of the viewed detail at arm's length. No payload,
+                // no artificial receipt, no change in motive, target, or travel cost.
+                Framing=FrameDetail && e.Untried>0 && !Asking && witnessed && s.Stable &&
+                    gap<24 && excess<.32f && !s.Walking && !s.GoalPending && Travel==0 &&
+                    lift.Payload<0 && !a.Shifting && !s.Cancel && !s.Revoked;
+                if (Framing)
+                {
+                    plan.Focus=M18Focus.Cue;
+                    plan.Side=a.Offset.x>0 ? 1 : -1;
+                    plan.Reach=.40f+.28f*Focus;
+                    plan.Lift=Mathf.Clamp(.34f-.8f*a.Offset.y,-.4f,.6f);
+                    plan.Depth=.3f+.28f*Mathf.Clamp01(distance);
+                    plan.Spread=plan.Side*Mathf.Clamp((yaw-bearing)/68,-.52f,.52f);
+                    plan.Bend=.18f+.5f*e.Known;
+                    plan.Incline=.28f*Focus;
+                }
                 if (Asking)
                 {
                     float leverage=Tilting ? .64f : 1;
@@ -437,7 +653,7 @@ namespace FuXuanPet.Core.M4
 
             // One continuous effort to unload the busier arm. The eyes may
             // still be occupied. Its duration depends on actual arm movement.
-            bool spare=!Asking && lift.Payload<0 && Travel==0 && !s.Walking && s.Stable;
+            bool spare=!Asking && !Framing && lift.Payload<0 && Travel==0 && !s.Walking && s.Stable;
             float discomfort=pressure+.5f*Mathf.Abs(strain);
             if (Choosing) discomfort+=Fatigue*.34f;
             if (!spare || pressure<.18f || Fatigue>.75f) supported=false;

@@ -22,6 +22,14 @@ public partial class Model3DRenderer
         float yaw=Mathf.DeltaAngle(_frontFacingYaw,_smoothYaw);
         float effort=_court.Balance?.Focus ?? Mathf.Max(mind.Investment,_life.Focus);
         float load=Mathf.InverseLerp(.13f,.65f,Mathf.Max(_m18Left,_m18Right));
+        if (AutonomousSeat && _roomSeat.Active)
+        {
+            _seatNotice = 0;
+            if (_seatFeedback.PelvisOnLedge < .5f) _roomSeat.CancelImmediate();
+            else RequestRoomSeat(new RoomSeatIntent { Active=true, Action=RoomSeatAction.Hold,
+                Silhouette=SeatSilhouette.ForwardHandsOnLap, LookAway=true,
+                LookOffsetDeg=new Vector2(-50f,-4f), ViewTurnDeg=-16f });
+        }
         _court.Set.Release();
         _thought.Yield(LifeReview.Forget);
         _court.Balance?.Interrupt(false);
@@ -32,6 +40,122 @@ public partial class Model3DRenderer
         CancelM18();
         _motion.SetGaze(new Vector2(Mathf.Clamp(-yaw/25,-1,1),0),true);
         Debug.Log($"[Room] call t={_court.Clock:F2} focus={mind.Target} effort={effort:F2} yaw={yaw:F1} kept={mind.Carry.Yaw:F1}");
+        return true;
+    }
+
+    static readonly bool HistoryDemo=System.Environment.GetEnvironmentVariable("FX_PRACTICE")=="1"
+        && LifeReview.Balance && DataPathConfig.IsTestMode;
+    bool _practiceRead;
+    static readonly string ProbeArm=System.Environment.GetEnvironmentVariable("FX_ROOM_PROBE");
+    static readonly bool FollowRoomResults=System.Environment.GetEnvironmentVariable("FX_ROOM_RESULTS")=="1";
+    float _roomStrokeError, _roomStrokeSamples;
+    private float _seatNotice;
+    private int _seatSubject=-1;
+
+    Vector2 SeatedEyes(Vector2 fallback)
+    {
+        var head=_animator.GetBoneTransform(HumanBodyBones.Head);
+        return head ? M0AnchorScreenPoint(head.position) : fallback;
+    }
+
+    static Vector2 SeatBearing(Vector2 offset,float yaw)
+    {
+        float bearing=Mathf.Atan2(-offset.x,.65f)*Mathf.Rad2Deg;
+        return new Vector2(Mathf.Clamp(Mathf.DeltaAngle(yaw,bearing),-55,55),
+            Mathf.Clamp(Mathf.Atan2(offset.y,Mathf.Max(.32f,Mathf.Abs(offset.x)))*Mathf.Rad2Deg,-20,22));
+    }
+
+    bool CoordinateSeat(ref M18Plan plan, M18Input input, RoomBalance b, float yaw,
+        Vector2 actor, float body, bool available, double now, ref float? facing)
+    {
+        bool usable=_seatUsable && _court.Set.ShowLedge && _seatHasGeom;
+        if (!_roomSeat.Active)
+        {
+            _seatSubject=-1;
+            _seatNotice=0;
+            if (!usable || !b.Resting || _court.Set.Lift.Payload>=0 || b.Asking ||
+                input.Walking || !input.Stable || input.GoalPending || LifeReminder.StayNearby ||
+                !RoomBalance.PreferSeat(b.RestTendency,b.Fatigue,b.ThreadValue,_seatDistance)) return false;
+            _m17Drive.SuspendTravel();
+            _repose.Release();
+            _thought.Yield(false);
+            RequestRoomSeat(new RoomSeatIntent { Active=true, Action=RoomSeatAction.Enter,
+                Silhouette=SeatSilhouette.ForwardHandsOnLap, ViewTurnDeg=-16f });
+            Debug.Log($"[SeatChoice] seek t={_court.Clock:F2} load={b.Fatigue:F2} need={b.RestTendency:F2} distance={_seatDistance:F2}");
+        }
+        plan=default;
+        plan.HoldTravel=true;
+        facing=null;
+        var phase=_roomSeat.Phase;
+        if (!usable) { _roomSeat.CancelImmediate(); return true; }
+        if (phase==RoomSeatPhase.Rising || phase==RoomSeatPhase.Departing ||
+            phase==RoomSeatPhase.Cancelling) return true;
+        if (b.Target>=0)
+        {
+            if (_thought.Active) _thought.Yield(false);
+            if (phase==RoomSeatPhase.Shifting) return true;
+            if (phase==RoomSeatPhase.Seated &&
+                (_roomSeat.CurrentSilhouette==SeatSilhouette.ChinProp || _seatSubject!=b.Target))
+            {
+                // Locate what won the bid before getting up. Unload the supporting hand first.
+                _seatSubject=b.Target;
+                _seatNotice=1f;
+                RequestRoomSeat(new RoomSeatIntent { Active=true, Action=RoomSeatAction.Hold,
+                    Silhouette=SeatSilhouette.ForwardHandsOnLap, ViewTurnDeg=-16f, LookAway=true,
+                    LookOffsetDeg=SeatBearing(b.Field[b.Target].Offset+(actor-SeatedEyes(actor))/body,yaw) });
+                return true;
+            }
+            Debug.Log($"[SeatChoice] leave t={_court.Clock:F2} target={b.Target} load={b.Fatigue:F2} work={b.WorkValue:F2} quiet={b.RestValue:F2}");
+            RequestRoomSeat(new RoomSeatIntent { Active=true, Action=RoomSeatAction.Exit });
+            return true;
+        }
+        if (phase!=RoomSeatPhase.Seated && phase!=RoomSeatPhase.Shifting) return true;
+
+        // Attention decays with novelty and distance. A new observation can replace it immediately.
+        _seatNotice *= Mathf.Exp(-.25f*(.85f+b.Fatigue));
+        ApplyRoomRest(ref plan,input,b,yaw,actor,body,available,ref facing);
+        facing=null;
+        bool looking=_seatNotice>.07f && _seatSubject>=0 && _seatSubject<b.Field.Length &&
+            b.Field[_seatSubject].Visible;
+        Vector2 gaze=Vector2.zero;
+        if (looking)
+        {
+            var offset=b.Field[_seatSubject].Offset;
+            gaze=SeatBearing(offset+(actor-SeatedEyes(actor))/body,yaw);
+            plan.Look=M18Focus.Horizon;
+            plan.X=input.ActorX+offset.x*body/Screen.width;
+            plan.Y=input.ActorY+offset.y*body/Screen.height;
+            _lifeFocus=_seatNotice;
+        }
+        // Only learned outlines can claim a hand. A fresh account has no remembered outline.
+        // Advance through the same gaze receipts used while standing.
+        bool wasThinking=_thought.Active;
+        bool free=!looking && !input.GoalPending && !input.Walking &&
+            _seatFeedback.PelvisOnLedge>.9f && (_thought.Active || phase==RoomSeatPhase.Seated);
+        RevisitRoom(ref plan,input,now,free,actor,true);
+        if (_thought.Active)
+        {
+            Vector2 point=_court.World(_thought.Project(_thought.Progress));
+            var delta=(point-SeatedEyes(actor))/body;
+            // Eye rig handles local fixation. Only the residual recruits neck rotation.
+            float turn=Mathf.DeltaAngle(yaw,Mathf.Atan2(-delta.x,.095f)*Mathf.Rad2Deg);
+            gaze=new Vector2(.4f*turn,-Mathf.Clamp(delta.y*55f,-8f,10f));
+            looking=true;
+        }
+        if (wasThinking!=_thought.Active)
+            Debug.Log($"[SeatMemory] t={_court.Clock:F2} source={_thought.Source} active={_thought.Active} progress={_thought.Progress:F2}");
+        // A supporting hand must release before a large turn. Hysteresis avoids pose chatter.
+        float lean=b.Fatigue*.55f+b.Settled*.55f-_seatNotice;
+        bool slight=b.FollowResults && looking && !_thought.Active && _seatNotice<.25f &&
+            _roomSeat.CurrentSilhouette==SeatSilhouette.ChinProp && Mathf.Abs(gaze.x)<30;
+        bool prop=!_thought.Active && (!looking || slight) && lean>(_roomSeat.CurrentSilhouette==SeatSilhouette.ChinProp ? .47f : .68f);
+        var pose=prop ? SeatSilhouette.ChinProp : SeatSilhouette.ForwardHandsOnLap;
+        if (phase!=RoomSeatPhase.Shifting || pose==_roomSeat.CurrentSilhouette)
+            RequestRoomSeat(new RoomSeatIntent { Active=true, Action=RoomSeatAction.Hold,
+                ViewTurnDeg=-16f, Silhouette=pose, LookAway=looking, LookOffsetDeg=gaze,
+                FreeHandSide=_thought.Active ? _thought.Side : 0,
+                HandOffset=_thought.Active ? _thought.At(_thought.Progress) : Vector2.zero });
+        Debug.Log($"[SeatChoice] t={_court.Clock:F2} load={b.Fatigue:F3} work={b.WorkValue:F2} quiet={b.RestValue:F2} gaze={(looking?_seatSubject:-1)} yaw={gaze.x:F1} pose={pose} memory={_thought.Source} free={free} trace={_thought.Progress:F2}");
         return true;
     }
 
@@ -63,22 +187,50 @@ public partial class Model3DRenderer
             bool leave=!_court.Study || input.Revoked || input.Away;
             if (balance.Choosing) _repose.OfferQuiet(ref plan,input,false,0,0,0,0,0);
             balance.Interrupt(leave);
+            if (leave)
+            {
+                ResetRoomRest();
+                if (AutonomousSeat) { _roomSeat.CancelImmediate(); _seatNotice=0; }
+            }
             _thought.Yield(leave || LifeReview.Forget);
             if (_court.Study && _life.Answer(ref plan,input)) _lifeSocial=_life.Social;
             return;
         }
 
         var actor=new Vector2(input.ActorX*Screen.width,input.ActorY*Screen.height);
+        if (HistoryDemo && !_practiceRead)
+        {
+            _practiceRead=true;
+            string data=System.Environment.GetEnvironmentVariable("FX_PRACTICE_PRIOR");
+            if (!string.IsNullOrEmpty(data) && data.Length<=256)
+            {
+                var v=JsonUtility.FromJson<Vector4>(data);
+                if (v.sqrMagnitude<=1.001f) balance.Practice=v;
+            }
+            Debug.Log($"[Practice] restored={balance.Practice}");
+        }
         bool changed=set.Motion(out var moving,out float strength);
         for(int id=0;id<set.Count;id++)
         {
             var point=_court.At(id);
             balance.Field[id]=new RoomBalance.Surface {
                 Visible=set.Visible(id), Movable=set.Portable(id),
+                Contour=HistoryDemo ? RoomBalance.Silhouette(set.Markings(id)) : default,
                 Pivot=set.FreeHinge(id), Shifting=set.InMotion(id),
                 Offset=(_court.World(point)-actor)/(input.Height*Screen.height),
                 Change=changed && (point-moving).sqrMagnitude<.0025f ? strength : 0
             };
+        }
+        balance.FollowResults=FollowRoomResults && balance.Choosing;
+        balance.Probe=balance.FollowResults && DataPathConfig.IsTestMode &&
+            (ProbeArm=="A" || ProbeArm=="B" || ProbeArm=="C" || ProbeArm=="D");
+        balance.ExploreControl=balance.Probe && (ProbeArm=="B" || ProbeArm=="D");
+        balance.FrameDetail=balance.Probe && (ProbeArm=="C" || ProbeArm=="D");
+        if (balance.FollowResults)
+        {
+            balance.TrackChanges(now,_thought.Active || set.Lift.Payload>=0 || balance.Asking);
+            if (changed && strength>.12f && balance.HandsBusy)
+                Debug.Log($"[After] busy t={_court.Clock:F2} strength={strength:F2}");
         }
         int previous=balance.Target;
         if (balance.Receipt(now,_screenAttention.CurrentControl.Epoch))
@@ -89,10 +241,13 @@ public partial class Model3DRenderer
             float clarity=carried ? set.Lift.Stability : surface.Movable ?
                 set.FaceClarity(previous,distance) : surface.Pivot ? 0 : Mathf.Clamp01(1.35f-.38f*distance);
             float prior=balance.Knowledge(previous);
+            float pending=balance.Pending(previous);
             balance.Observe(set.Sample(previous),clarity,input.Stable,
                 surface.Shifting || carried && set.Lift.Stability<.1f);
+            if (pending>0 && balance.Pending(previous)==0)
+                Debug.Log($"[After] verified id={previous} clarity={clarity:F2} t={_court.Clock:F2}");
             float learned=balance.Knowledge(previous)-prior;
-            if (learned>0 && clarity>.5f)
+            if (learned>0 && clarity>.5f && !(balance.FollowResults && _thought.Source==previous && _thought.Progress>=1))
             {
                 int side=surface.Offset.x>0 ? 1 : -1;
                 _thought.Learn(previous,_court.At(previous),set.Markings(previous),
@@ -105,10 +260,25 @@ public partial class Model3DRenderer
         float body=input.Height*Screen.height;
         float floorX=_court.Projected(actor).x;
         float step=CourtyardProjection.Body*9f/16;
+        balance.RestAttentionOwnsChanges=RestAttentionEnabled;
+        balance.SeatOccupied=AutonomousSeat && _roomSeat.Active;
+        balance.SeatSupport=balance.SeatOccupied ? _seatFeedback.PelvisOnLedge *
+            (.5f*(_seatFeedback.LeftHandContact+_seatFeedback.RightHandContact)) : 0f;
         plan=balance.Decide(input,yaw,_m17.Balance.Measured,set.Lift,_court.Daylight,
             (.135f-floorX)/step,(.865f-floorX)/step,(set.LightCenter.x-floorX)/step,set.LampLevel,
             restingHands:balance.Choosing && _repose.Composed);
         int target=balance.Target;
+        if (HistoryDemo && target>=0 && previous!=target)
+            Debug.Log($"[Practice] choice={target} similarity={balance.Familiarity(target):F3} at={_court.Clock:F2}");
+        if (balance.FollowResults && target>=0 && previous!=target)
+            Debug.Log($"[After] chose id={target} pending={balance.Pending(target):F2} t={_court.Clock:F2}");
+        if (AutonomousSeat && balance.Choosing &&
+            CoordinateSeat(ref plan,input,balance,yaw,actor,body,available,now,ref facing))
+        {
+            _lifeWeariness=balance.Fatigue;
+            _lifeEase=Mathf.Max(_lifeEase,balance.Settled);
+            return;
+        }
         if (target>=0)
         {
             var at=_court.World(_court.At(target));
@@ -122,6 +292,8 @@ public partial class Model3DRenderer
                 else set.Ask(target,balance.Side,balance.Effort,_court.Clock);
             }
         }
+        if (balance.Probe && (balance.Bid!=null || balance.Asking || set.Lift.Payload>=0 || previous!=target))
+            Debug.Log(System.FormattableString.Invariant($"[Factor] arm={ProbeArm} t={_court.Clock:F2} from={previous} to={target} {balance.Bid} frame={balance.Framing} request={plan.Reach:F2} side={plan.Side} left={input.LeftProgress:F2} right={input.RightProgress:F2} payload={set.Lift.Payload} amount={set.Lift.Amount:F2} steady={set.Lift.Stability:F2}"));
         // Working memory can borrow a free gaze, never the other way round.
         // Both the trace and the remembered cost leave together in the control.
         if (LifeReview.Forget && previous>=0 && target!=previous) _thought.Clear();
@@ -154,23 +326,67 @@ public partial class Model3DRenderer
                     (.865f-floorX)/step,(floorX-.135f)/step);
                 if (_repose.Composed || _repose.Active)
                     Debug.Log(System.FormattableString.Invariant($"[Repose] t={_court.Clock:F2} side={plan.Side} effort={plan.Reach:F2} left={input.LeftProgress:F2} right={input.RightProgress:F2} brace={_repose.Composed}"));
+                ApplyRoomRest(ref plan, input, balance, yaw, actor, body, available, ref facing);
                 return;
             }
             _repose.OfferQuiet(ref plan,input,false,0,0,0,0,0);
         }
         bool quiet=target<0 && set.Lift.Payload<0 && !input.Walking && input.Stable &&
             !_m17Drive.Walking && !_m17Drive.Engaged;
-        float arm=_thought.Side>0 ? input.LeftProgress : input.RightProgress;
-        bool occupied=_thought.Active;
-        _thought.Step(.25f,quiet,arm,input.Drives.Curiosity,input.Drives.RestDrive,input.Drives.Absorption);
+        RevisitRoom(ref plan,input,now,quiet,actor,false);
         if (_thought.Active)
         {
-            _thought.Attend(now,_screenAttention.CurrentControl.Epoch,.25f,arm,input.Drives.Curiosity,quiet);
+            var point=_court.World(_thought.Project(_thought.Progress));
+            facing=Mathf.Clamp(Mathf.Atan2(actor.x-point.x,.65f*input.Height*Screen.height)*Mathf.Rad2Deg*.86f,-62,62);
+        }
+    }
+
+    void RevisitRoom(ref M18Plan plan,M18Input input,double now,bool quiet,Vector2 actor,bool seated)
+    {
+        float arm=_thought.Side>0 ? input.LeftProgress : input.RightProgress;
+        bool occupied=_thought.Active;
+        float support=0;
+        if (seated)
+        {
+            support=_seatFeedback.PelvisOnLedge*Mathf.Max(_seatFeedback.LeftHandContact,_seatFeedback.RightHandContact);
+            // The seat layer owns the wrist; the underlying walker's reach is not its motion.
+            arm=1-Mathf.Clamp01(_thought.Side>0 ? _seatFeedback.LeftHandContact : _seatFeedback.RightHandContact);
+        }
+        _thought.Step(.25f,quiet,arm,input.Drives.Curiosity,input.Drives.RestDrive,input.Drives.Absorption,support);
+        if (_thought.Active)
+        {
+            if (!occupied && seated) _thought.FrameSeated(_court.Projected(SeatedEyes(actor)),
+                CourtyardProjection.Body,_seatFeedback.DesiredFacingYaw);
+            if (FollowRoomResults && (!occupied && _thought.Progress==0)) _roomStrokeError=_roomStrokeSamples=0;
+            if (FollowRoomResults && _thought.Progress>0 && arm>.5f)
+            {
+                var tip=_animator.GetBoneTransform(_thought.Side>0 ? HumanBodyBones.LeftIndexDistal : HumanBodyBones.RightIndexDistal);
+                if (tip!=null)
+                {
+                    var offset=_court.Projected(M0AnchorScreenPoint(tip.position))-_thought.Project(_thought.Progress);
+                    _roomStrokeError+=Vector2.Scale(offset,new Vector2(16f/9f,1f)).magnitude/CourtyardProjection.Body;
+                    _roomStrokeSamples++;
+                }
+            }
+            bool completed=_thought.Attend(now,_screenAttention.CurrentControl.Epoch,.25f,arm,input.Drives.Curiosity,quiet);
+            if (FollowRoomResults && completed && _roomStrokeSamples>0 && _court.Balance!=null)
+            {
+                float error=_roomStrokeError/_roomStrokeSamples;
+                if (HistoryDemo)
+                {
+                    _court.Balance.Reinforce(_thought,error);
+                    string data=JsonUtility.ToJson(_court.Balance.Practice);
+                    string path=System.IO.Path.Combine(DataPathConfig.DataRoot,"practice.json");
+                    System.IO.File.WriteAllText(path,data);
+                    Debug.Log($"[Practice] earned={data} samples={_roomStrokeSamples}");
+                }
+                _court.Balance.CompareResult(_thought.Source,Mathf.InverseLerp(.035f,.16f,error));
+                Debug.Log($"[After] outcome t={_court.Clock:F2} source={_thought.Source} delta={error:F3} pending={_court.Balance.Pending(_thought.Source):F2}");
+            }
             if (_thought.Active)
             {
                 var point=_court.World(_thought.Project(_thought.Progress));
                 _thought.Offer(ref plan,new Vector2(point.x/Screen.width,point.y/Screen.height));
-                facing=Mathf.Clamp(Mathf.Atan2(actor.x-point.x,.65f*input.Height*Screen.height)*Mathf.Rad2Deg*.86f,-62,62);
                 _lifeFocus=_thought.Recall*.61f;
             }
         }

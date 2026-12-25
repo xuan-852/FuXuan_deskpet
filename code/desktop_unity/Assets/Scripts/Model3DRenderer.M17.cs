@@ -40,6 +40,7 @@ public partial class Model3DRenderer
             _m17Drive = new M14Initiative(seed, BuildRtosDriveBias());
             InitializeM18(root, seed);
             AttachReadingStage();
+            InitRoomSeat();
             _m17Sense = new M15DesktopSense { ActivityOutsideStage = true };
             _m17DirectorIdle = _motionDirector.enableAutonomousIdle;
             _m17 = new M17Backend(_bodyPoseCommit, _frontFacingYaw, _brain.Source.Current.Bones, root)
@@ -192,6 +193,7 @@ public partial class Model3DRenderer
                 _m17Call=false;
             }
             float yaw=called ? 0 : -_m17Facing;
+            if ((!called || (AutonomousSeat && _roomSeat.Active)) && StepRoomSeat(Time.fixedDeltaTime, ppm, token)) return true;
             Vector3 velocity=_m17Drive.Walking && !called
                 ? Quaternion.Euler(0,yaw,0)*Vector3.forward*.36f : Vector3.zero;
             var frame=_motion.AdvanceLocomotion(new LocomotionIntent(velocity,yaw,token.Epoch),Time.fixedDeltaTime);
@@ -248,6 +250,7 @@ public partial class Model3DRenderer
 #endif
         if (_m21Fit!=null && _bodyPoseCommit!=null) _bodyPoseCommit.UnregisterLayer(_m21Fit);
         _m21Fit=null;
+        DisposeRoomSeat();
         DisposeM18();
         if (error != null)
             Debug.LogWarning("[DailyMotion] M4 fallback (" + error.GetType().Name + ")");

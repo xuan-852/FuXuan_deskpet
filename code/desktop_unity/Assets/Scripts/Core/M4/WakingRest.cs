@@ -43,6 +43,16 @@ namespace FuXuanPet.Core.M4
             nearBody=new Vector2(Mathf.Clamp(center.x,.085f,.915f),Mathf.Clamp(center.y,.56f,.69f));
             Revision++;
         }
+        // Anchor once at the seated eye line. The desk may now be behind us.
+        public void FrameSeated(Vector2 head,float height,float yaw)
+        {
+            if (Count<2 || height<=0) return;
+            fullRoom=true;
+            float front=-Mathf.Sin(yaw*Mathf.Deg2Rad);
+            nearBody=new Vector2(Mathf.Clamp(head.x+front*.34f*height*9f/16f,.085f,.915f),
+                Mathf.Clamp(head.y-.115f*height,.15f,.86f));
+            Revision++;
+        }
         public Vector2 Project(float t)
         {
             if (fullRoom)
@@ -136,7 +146,7 @@ namespace FuXuanPet.Core.M4
             ResetLook();
         }
 
-        public void Step(float dt,bool free,float arm,float curiosity,float fatigue,float absorption)
+        public void Step(float dt,bool free,float arm,float curiosity,float fatigue,float absorption,float support=0)
         {
             if (!(dt>0 && dt<=.35f)) return;
             energy*=Mathf.Exp(-dt/52);
@@ -155,7 +165,11 @@ namespace FuXuanPet.Core.M4
             // The full room hands back partial views; rehearsing a fragment
             // takes less commitment than reconstructing a completed study.
             float threshold=fullRoom ? Mathf.Lerp(.16f,.43f,confidence*confidence) : .43f;
-            if (!Active && quiet*pull>threshold+.32f*load+.14f*fatigue)
+            // A supported body lowers the effort of rehearsing an impression.
+            // It cannot supply missing information or renew a spent trace.
+            float relief=fullRoom ? Mathf.Clamp01(support)*still : 0;
+            float cost=threshold+.32f*load+.14f*fatigue;
+            if (!Active && quiet*pull>cost*Mathf.Lerp(1f,.43f,relief))
             {
                 Active=true;
                 SoftEyes=0;
