@@ -134,3 +134,6 @@ installer/dist/
 /code/desktop_unity/Assets/Plugins/FuXuanMotion/
 /code/desktop_unity/Assets/Plugins/FuXuanMotion.meta
 /motion_gen/__pycache__/
+
+# Local assistant tool state
+.workbuddy-ai/
