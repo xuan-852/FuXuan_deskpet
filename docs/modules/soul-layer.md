@@ -82,9 +82,11 @@
 - **本地 LLM 内心链路审计**：`exp_soul` 中真实 Ollama `qwen2.5:3b` 内心请求 4 次全部 `submitted`（进心愿池竞争），平均耗时 **0.514s**（后台 `HttpClient` 异步，不阻塞主线程），请求 JSON 中 `any_request_with_tools=False`（零工具权）；提示词携带真实账本经历，模型产出如「伸个懒腰放松一下」由规划器决定是否执行。`LocalLLMClient` 修复系统代理 502 后本地 Ollama 对话恢复健康检查与请求可用（本地工具规划多轮串行链在 40s 测试窗内仍偏慢，本次未将慢工具链得分当作灵魂层效果）。
 - **证据与复算位置**：长期证据归档 `E:\_FuXuan_Archive\20261225-soul-layer-evidence\`（6 组完整 AVI 均通过容器块数核对与 25/25 抽检 JPEG 真实解码、完整 `soul_trace.jsonl`、参数与统计 JSON、EditMode 最终 XML、复算脚本）；最终 EditMode 测试 XML 时间戳 2026-12-25 18:44:16，`total=1147, passed=1142, failed=1（仅既有目录名硬编码断言）, skipped=4`，Soul 11/11 全过。评审交互页位于主站 `#journal` 内 `scripts/daily/soul_embodied_live.html`（统一入口 `docs/site/dist/index.html`）。
 
+- **未完目标跨重启续接（2026-12-25 记忆连续性迭代，详见 `memory-personality.md` 同名节）**：`SoulBrain` 现挂接 `OpenGoals`（`RoomThread` 非时间衰减账本）并落盘 `soul_open_threads.json`，硬打断挂起保留进度与目标参数、重启后以 `open_thread:` 软候选进入规划器同一竞技场；完成仍只由实测身体回执判定。隔离离屏 Player 实测：恢复后 `open_resuming` 94 帧（单段 5.59s 连续抬手），真实杀进程重启后找回 `InvestigateReach` 线程并在 t=21.91 以 `Completed:InvestigateReach` 完成关闭；`no_open` 消融全为 0。负结果：续接非排他锁定、两组预暂停时长不完全配对；书阁外壳 `FX_ROOM_CONTINUITY` 在线测试因非静默覆盖层可见/抢焦点且未开出线程**未验证**。长期证据归档：`E:\_FuXuan_Archive\20261225-memory-continuity-evidence\`。
+
 ## 四、注意
 
 - **不是动作播放器**：规划器只输出连续参数与空间步进目标，骨骼由 M17 神经动作块实时生成；任何新增候选族都不得引入片段名或固定关键帧时间轴。
-- **测试隔离与后台静默**：测试必须设独立 `FU_XUAN_DATA`（含 `.test_mode` 空文件、无祖先 ReparsePoint），错误 `BRIDGE_TOKEN` 保证不会通过生产桥鉴权，`FU_XUAN_NO_CLOUD=1` 关闭云端。后台离屏测试需 `FU_XUAN_SOUL_SILENT=1` + 将窗口 `SetWindowPos` 到虚拟屏幕包围盒之外（不要 `SW_HIDE` 隐藏主窗，否则 D3D11 交换链遮挡不渲染导致 RT 全透明）。
+- **测试隔离与后台静默**：测试必须设独立 `FU_XUAN_DATA`（含 `.test_mode` 空文件、无祖先 ReparsePoint），错误 `BRIDGE_TOKEN` 保证不会通过生产桥鉴权，`FU_XUAN_NO_CLOUD=1` 关闭云端。后台离屏测试需 `FU_XUAN_SOUL_SILENT=1` + 将窗口 `SetWindowPos` 到虚拟屏幕包围盒之外（创建后可由外部 10ms `SetWindowPos` 驻外停放且不隐藏主窗，保持 D3D11 交换链不被标遮挡；初始 `STARTUPINFO.wShowWindow=0` 仅防首帧闪屏实测亦不影响后续 RT 出图。另：Player 输出目录必须有官方 `InstallMotion.ps1` 安装且哈希匹配的 `Motion` 文件夹，否则 M17 因缺 `stance.json`/worker 哈希不符退回 M4）。
 - **M17 激活依赖 `Motion` 哈希一致**：`M13Link.CheckInstall` 逐文件核对 `python`/`sample`/`worker` SHA256，且 `worker` 必须恰好 11 个条目、无符号链接；Player 的 `Motion` 需与当前 worktree `scripts/motion` 哈希对齐（测试包用同盘硬链接零额外空间对齐）。
 - **额度与上下文**：本轮在隔离 worktree 开发，主仓脏工作区与他人未提交的 `docs/site/` 保持不动；成果展示收敛进主仓唯一 `docs/site` 的 `#journal`（`scripts/daily/` 收录机制），大视频只存 scratch 原路径不复制进 `dist/`。
