@@ -1,0 +1,22 @@
+.n9{max-width:1200px;margin:auto;line-height:1.8;color:#eae5fa;background:#17172c;border:1px solid #49405b;padding:22px;border-radius:18px}
+.n9 header,.n9 footer,.n9 header>div+div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.n9 header{justify-content:space-between;margin-bottom:16px}
+.n9 h2,.n9 h3{margin:0;font-family:serif;color:#fff2db}
+.n9 small,.n9 summary{color:#e5c285;letter-spacing:1px}
+.n9grid{display:grid;grid-template-columns:2.25fr minmax(300px,1fr);gap:20px}
+.n9 svg{display:block;width:100%;border-radius:12px}
+.n9 aside{padding:16px 22px;background:#22213a;border-radius:14px;font-size:15px;line-height:2}
+.n9 hr{border:0;border-top:1px solid #43405d;margin:13px 0}
+.n9 footer{margin-top:14px}
+.n9 button,.n9 select{font:inherit;font-size:14px;color:#fde4bb;background:#2d2945;border-radius:24px;padding:7px 15px;border:1px solid #605575;cursor:pointer}
+.n9 button:hover,.n9 [data-go]{background:#f0d29f;color:#2a2140}
+.n9 button:disabled{opacity:.46;cursor:default}
+.n9 p,.n9log{color:#c6c1da;font-size:14px;margin:9px 0}
+.n9log{white-space:pre-wrap}
+.n9 summary{cursor:pointer}
+.n9dots{display:inline-flex;gap:5px;vertical-align:middle}
+.n9dots i{width:12px;height:12px;border-radius:50%}
+.n9actor,.n9bird,.n9wing{transition:transform .47s ease}
+.n9bird{transform-origin:0 270px}.n9wing{transform-origin:-9px 270px}
+.n9lamp,.n9dial{transition:all .5s}
+@media(max-width:900px){.n9grid{grid-template-columns:1fr}.n9{padding:12px}}

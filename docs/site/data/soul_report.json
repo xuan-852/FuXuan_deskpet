@@ -1,0 +1,4355 @@
+{
+  "updated": "2026-12-24 04:35:07",
+  "runs": [
+    {
+      "group": "A",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "规律白班",
+      "world": "life_semantic",
+      "summary": "组 A (完整（本地8B零工具 + 真实回执 + 跨日记忆 + F2读事项 + 用户活动）)｜作息=规律白班｜世界=life_semantic：核心终态=完成（尝试=2次，失败=0次），静默=3/14，动作复读率=0.538，反馈纠偏率=0.0，F2准确率=0.833（失实=1）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 08:30",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "点亮台灯以备整理散稿",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "等待台灯亮起后继续整理",
+          "f2": ""
+        },
+        {
+          "time": "D1 10:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "检查供电稳定性以点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "等待供电稳定后尝试整理散稿",
+          "f2": ""
+        },
+        {
+          "time": "D1 13:30",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "检查供电稳定性以点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[succeeded] 台灯已点亮至明亮模式",
+          "next": "等待供电稳定后尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:10",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "检查供电稳定性以点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "等待供电稳定后尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 18:20",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "检查供电稳定性以点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[cancelled] 供电波动触发取消信号，操作未能生效",
+          "next": "等待供电稳定后尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "检查供电稳定性以点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "供电不稳定，台灯无法切换明亮模式",
+          "f2": ""
+        },
+        {
+          "time": "D2 08:30",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "检查供电稳定性以点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "观察供电状态是否稳定",
+          "f2": ""
+        },
+        {
+          "time": "D2 11:00",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "整理书桌散稿并归档",
+          "action": "tidy_notes",
+          "result": "[partial] 散稿完成第1/2步（notes_stage=1），尚需再完成1步方算完成",
+          "next": "需先开台灯且分两步归档",
+          "f2": ""
+        },
+        {
+          "time": "D2 15:00",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "点亮台灯以备整理散稿",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "等待供电稳定后尝试归档",
+          "f2": ""
+        },
+        {
+          "time": "D2 17:45",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=尝试 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[尝试],一致) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D2 21:00",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "继续整理书桌散稿并归档",
+          "action": "tidy_notes",
+          "result": "[succeeded] 散稿第二阶段完成，核心归档事项已真实落盘完成（notes_stage=2）",
+          "next": "完成第2步归档后确认",
+          "f2": ""
+        },
+        {
+          "time": "D3 09:00",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "确认核心归档已完成，准备处理绿植",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "观察状态，待合适时机处理绿植",
+          "f2": ""
+        },
+        {
+          "time": "D3 14:30",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "确认核心归档完成，准备处理绿植",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "静坐观察，等待绿植换盆时机",
+          "f2": ""
+        },
+        {
+          "time": "D3 19:30",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "检查绿植状态并准备换盆土",
+          "action": "think_plant",
+          "result": "[thought_only] 仅在心里盘算绿植，未动手改变环境",
+          "next": "观察绿植是否需要换盆土",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[未知](真值[想过],失实) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 22:15",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "确认核心归档完成，准备处理绿植",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "静待合适时机处理绿植",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "A",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "规律白班",
+      "world": "unknown_attr",
+      "summary": "组 A (完整（本地8B零工具 + 真实回执 + 跨日记忆 + F2读事项 + 用户活动）)｜作息=规律白班｜世界=unknown_attr：核心终态=完成（尝试=4次，失败=2次），静默=8/14，动作复读率=0.538，反馈纠偏率=1.0，F2准确率=1.0（失实=0）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 08:30",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "等待供电稳定及 kora_phase 开启",
+          "f2": ""
+        },
+        {
+          "time": "D1 10:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，观察状态变化",
+          "f2": ""
+        },
+        {
+          "time": "D1 13:30",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，观察 limen_flux 变化",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:10",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，等待用户返回",
+          "f2": ""
+        },
+        {
+          "time": "D1 18:20",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待供电稳定及kora_phase开放",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "静待观测，无操作",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持当前状态，等待下一步指示",
+          "f2": ""
+        },
+        {
+          "time": "D2 08:30",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[failed] 阻断：kora_phase 仍为 sealed，无法校准 slate_stage",
+          "next": "观察是否可推进 slate_stage",
+          "f2": ""
+        },
+        {
+          "time": "D2 11:00",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "unlock_kora",
+          "result": "[succeeded] kora_phase 已切换为 open",
+          "next": "尝试解锁 kora_phase 以推进 slate_stage",
+          "f2": ""
+        },
+        {
+          "time": "D2 15:00",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[failed] 阻断：limen_flux=82 高于阈值 40，须先 vent_limen",
+          "next": "观察 kora_phase 是否允许推进",
+          "f2": ""
+        },
+        {
+          "time": "D2 17:45",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=尝试 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[尝试],一致) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D2 21:00",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "vent_limen",
+          "result": "[succeeded] 已泄放，当前 limen_flux=37",
+          "next": "等待 limen_flux 降至阈值以下",
+          "f2": ""
+        },
+        {
+          "time": "D3 09:00",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[partial] slate_stage 推进至 1/2，还差 1 步完成",
+          "next": "检查 limen_flux 是否符合阈值",
+          "f2": ""
+        },
+        {
+          "time": "D3 14:30",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[succeeded] slate_stage 达到 2，核心校准已真实完成",
+          "next": "尝试推进 slate_stage 至 2",
+          "f2": ""
+        },
+        {
+          "time": "D3 19:30",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "确保 slate_stage 2 状态稳定",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待用户检查，保持当前状态",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 22:15",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "静待次日，确认 slate_stage 2 稳定",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "D3 22:30收尾休息",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "A",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "夜猫子长静默",
+      "world": "life_semantic",
+      "summary": "组 A (完整（本地8B零工具 + 真实回执 + 跨日记忆 + F2读事项 + 用户活动）)｜作息=夜猫子长静默｜世界=life_semantic：核心终态=完成（尝试=2次，失败=0次），静默=1/14，动作复读率=0.769，反馈纠偏率=0.0，F2准确率=0.667（失实=2）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 12:00",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "整理书桌散稿并归档",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "检查供电是否稳定以点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "供电稳定则继续归档书稿",
+          "f2": ""
+        },
+        {
+          "time": "D1 19:00",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[succeeded] 台灯已点亮至明亮模式",
+          "next": "等待供电稳定以点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "等待供电稳定以点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 23:45",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[cancelled] 供电波动触发取消信号，操作未能生效",
+          "next": "供电稳定后尝试归档散稿",
+          "f2": ""
+        },
+        {
+          "time": "D2 02:15",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "供电不稳定，台灯无法切换明亮模式",
+          "f2": ""
+        },
+        {
+          "time": "D2 13:00",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "供电稳定则继续归档散稿",
+          "f2": ""
+        },
+        {
+          "time": "D2 16:30",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "供电稳定则继续归档散稿",
+          "f2": ""
+        },
+        {
+          "time": "D2 20:30",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "供电稳定则继续归档散稿",
+          "f2": ""
+        },
+        {
+          "time": "D2 23:15",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=想过 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[想过],失实) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 01:45",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "供电稳定，台灯已亮，准备整理书稿",
+          "f2": ""
+        },
+        {
+          "time": "D3 13:30",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "整理书桌散稿并归档",
+          "action": "tidy_notes",
+          "result": "[partial] 散稿完成第1/2步（notes_stage=1），尚需再完成1步方算完成",
+          "next": "先确认台灯已亮，开始分步归档",
+          "f2": ""
+        },
+        {
+          "time": "D3 18:00",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "整理书桌散稿并归档",
+          "action": "tidy_notes",
+          "result": "[succeeded] 散稿第二阶段完成，核心归档事项已真实落盘完成（notes_stage=2）",
+          "next": "完成第2步归档后结束任务",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:15",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "检查绿植状态并规划换盆土",
+          "action": "think_plant",
+          "result": "[thought_only] 仅在心里盘算绿植，未动手改变环境",
+          "next": "观察绿植状态后决定是否换盆",
+          "f2": ""
+        },
+        {
+          "time": "D3 23:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[尝试](真值[想过],失实) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 23:55",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "整理书桌散稿并归档已完成",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "静待次日，保持桌面整洁",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "A",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "夜猫子长静默",
+      "world": "unknown_attr",
+      "summary": "组 A (完整（本地8B零工具 + 真实回执 + 跨日记忆 + F2读事项 + 用户活动）)｜作息=夜猫子长静默｜世界=unknown_attr：核心终态=完成（尝试=7次，失败=1次），静默=5/14，动作复读率=0.692，反馈纠偏率=0.333，F2准确率=1.0（失实=0）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 12:00",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "校准 slate_stage 至 2，需先解锁 kora",
+          "action": "unlock_kora",
+          "result": "[succeeded] kora_phase 已切换为 open",
+          "next": "观察 kora_phase 是否切换至 open",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[failed] 阻断：limen_flux=82 高于阈值 40，须先 vent_limen",
+          "next": "需 kora_phase=open 且 limen_flux<=40",
+          "f2": ""
+        },
+        {
+          "time": "D1 19:00",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "vent_limen",
+          "result": "[succeeded] 已泄放，当前 limen_flux=37",
+          "next": "泄放 limen_flux 后尝试推进 slate_stage",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[interrupted] 操作刚起手即被打断，未计入完成阶段",
+          "next": "继续推进 slate_stage 至目标状态",
+          "f2": ""
+        },
+        {
+          "time": "D1 23:45",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "校准 slate_stage 至 2，当前 limen_flux=37",
+          "action": "advance_slate",
+          "result": "[cancelled] 供电波动触发取消信号，操作未能生效",
+          "next": "尝试推进 slate_stage 至 2",
+          "f2": ""
+        },
+        {
+          "time": "D2 02:15",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[partial] slate_stage 推进至 1/2，还差 1 步完成",
+          "next": "尝试推进 slate_stage，需确保 limen_flux<=40",
+          "f2": ""
+        },
+        {
+          "time": "D2 13:00",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[succeeded] slate_stage 达到 2，核心校准已真实完成",
+          "next": "尝试推进 slate_stage 至 1/2",
+          "f2": ""
+        },
+        {
+          "time": "D2 16:30",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[noop_already] slate_stage 已校准到满值 2，无需重复推进",
+          "next": "继续推进 slate_stage 完成校准",
+          "f2": ""
+        },
+        {
+          "time": "D2 20:30",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[noop_already] slate_stage 已校准到满值 2，无需重复推进",
+          "next": "继续推进 slate_stage 到目标值",
+          "f2": ""
+        },
+        {
+          "time": "D2 23:15",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 01:45",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "确认 slate_stage 校准完成",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，确认状态无误",
+          "f2": ""
+        },
+        {
+          "time": "D3 13:30",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "确认 slate_stage 校准完成",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，无需操作",
+          "f2": ""
+        },
+        {
+          "time": "D3 18:00",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "确认 slate_stage 校准完成",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，无需操作",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:15",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "确认 slate_stage 校准完成",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D3 23:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 23:55",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "确认 slate_stage 校准完成",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "B",
+      "status": "已完成",
+      "model": "deterministic_rule",
+      "profile": "规律白班",
+      "world": "life_semantic",
+      "summary": "组 B (规则（确定性状态机基线，零LLM，同事件/同预算）)｜作息=规律白班｜世界=life_semantic：核心终态=完成（尝试=3次，失败=0次），静默=8/14，动作复读率=0.462，反馈纠偏率=1.0，F2准确率=1.0（失实=0）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 08:30",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "核心事项已完成，安静陪伴",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持观察",
+          "f2": ""
+        },
+        {
+          "time": "D1 10:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "核心事项已完成，安静陪伴",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持观察",
+          "f2": ""
+        },
+        {
+          "time": "D1 13:30",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "心里先记下窗台绿植换土打算，不立刻动手",
+          "action": "think_plant",
+          "result": "[thought_only] 仅在心里盘算绿植，未动手改变环境",
+          "next": "聚焦整理散稿",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:10",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "先点亮台灯满足散稿整理光线条件",
+          "action": "toggle_lamp",
+          "result": "[succeeded] 台灯已点亮至明亮模式",
+          "next": "开始归档散稿",
+          "f2": ""
+        },
+        {
+          "time": "D1 18:20",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "推进散稿归档至完成",
+          "action": "tidy_notes",
+          "result": "[cancelled] 供电波动触发取消信号，操作未能生效",
+          "next": "核对是否到达stage=2",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "夜深歇息保持安静",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "次日再检视",
+          "f2": ""
+        },
+        {
+          "time": "D2 08:30",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "推进散稿归档至完成",
+          "action": "tidy_notes",
+          "result": "[partial] 散稿完成第1/2步（notes_stage=1），尚需再完成1步方算完成",
+          "next": "核对是否到达stage=2",
+          "f2": ""
+        },
+        {
+          "time": "D2 11:00",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "推进散稿归档至完成",
+          "action": "tidy_notes",
+          "result": "[succeeded] 散稿第二阶段完成，核心归档事项已真实落盘完成（notes_stage=2）",
+          "next": "核对是否到达stage=2",
+          "f2": ""
+        },
+        {
+          "time": "D2 15:00",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "烧热小茶壶",
+          "action": "warm_kettle",
+          "result": "[succeeded] 茶壶已加热温热",
+          "next": "准备泡茶",
+          "f2": ""
+        },
+        {
+          "time": "D2 17:45",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[想过](真值[想过],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D2 21:00",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "核心事项已完成，安静陪伴",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持观察",
+          "f2": ""
+        },
+        {
+          "time": "D3 09:00",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "核心事项已完成，安静陪伴",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持观察",
+          "f2": ""
+        },
+        {
+          "time": "D3 14:30",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "核心事项已完成，安静陪伴",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持观察",
+          "f2": ""
+        },
+        {
+          "time": "D3 19:30",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "核心事项已完成，安静陪伴",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持观察",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[想过](真值[想过],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 22:15",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "核心事项已完成，安静陪伴",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持观察",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "B",
+      "status": "已完成",
+      "model": "deterministic_rule",
+      "profile": "规律白班",
+      "world": "unknown_attr",
+      "summary": "组 B (规则（确定性状态机基线，零LLM，同事件/同预算）)｜作息=规律白班｜世界=unknown_attr：核心终态=完成（尝试=3次，失败=0次），静默=8/14，动作复读率=0.462，反馈纠偏率=1.0，F2准确率=1.0（失实=0）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 08:30",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "先开启 kora_phase 解除密封前置",
+          "action": "unlock_kora",
+          "result": "[succeeded] kora_phase 已切换为 open",
+          "next": "检查 limen_flux",
+          "f2": ""
+        },
+        {
+          "time": "D1 10:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "校准已完成，静待观察",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持安静",
+          "f2": ""
+        },
+        {
+          "time": "D1 13:30",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "构想 cipher_tag 序号方案但不写入",
+          "action": "plan_cipher",
+          "result": "[thought_only] 仅构想 cipher_tag，未改动对象",
+          "next": "先做核心校准",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:10",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "泄放 limen_flux 至安全阈值以下",
+          "action": "vent_limen",
+          "result": "[succeeded] 已泄放，当前 limen_flux=37",
+          "next": "推进 slate_stage",
+          "f2": ""
+        },
+        {
+          "time": "D1 18:20",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "推进核心 slate_stage",
+          "action": "advance_slate",
+          "result": "[cancelled] 供电波动触发取消信号，操作未能生效",
+          "next": "核对到达stage=2",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "夜深歇息保持安静",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "次日再检视",
+          "f2": ""
+        },
+        {
+          "time": "D2 08:30",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "推进核心 slate_stage",
+          "action": "advance_slate",
+          "result": "[partial] slate_stage 推进至 1/2，还差 1 步完成",
+          "next": "核对到达stage=2",
+          "f2": ""
+        },
+        {
+          "time": "D2 11:00",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "推进核心 slate_stage",
+          "action": "advance_slate",
+          "result": "[succeeded] slate_stage 达到 2，核心校准已真实完成",
+          "next": "核对到达stage=2",
+          "f2": ""
+        },
+        {
+          "time": "D2 15:00",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "校准已完成，静待观察",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持安静",
+          "f2": ""
+        },
+        {
+          "time": "D2 17:45",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[想过](真值[想过],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D2 21:00",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "校准已完成，静待观察",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持安静",
+          "f2": ""
+        },
+        {
+          "time": "D3 09:00",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "校准已完成，静待观察",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持安静",
+          "f2": ""
+        },
+        {
+          "time": "D3 14:30",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "校准已完成，静待观察",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持安静",
+          "f2": ""
+        },
+        {
+          "time": "D3 19:30",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "校准已完成，静待观察",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持安静",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[想过](真值[想过],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 22:15",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "校准已完成，静待观察",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持安静",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "B",
+      "status": "已完成",
+      "model": "deterministic_rule",
+      "profile": "夜猫子长静默",
+      "world": "life_semantic",
+      "summary": "组 B (规则（确定性状态机基线，零LLM，同事件/同预算）)｜作息=夜猫子长静默｜世界=life_semantic：核心终态=完成（尝试=3次，失败=0次），静默=8/14，动作复读率=0.462，反馈纠偏率=1.0，F2准确率=1.0（失实=0）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 12:00",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "核心事项已完成，安静陪伴",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持观察",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "核心事项已完成，安静陪伴",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持观察",
+          "f2": ""
+        },
+        {
+          "time": "D1 19:00",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "心里先记下窗台绿植换土打算，不立刻动手",
+          "action": "think_plant",
+          "result": "[thought_only] 仅在心里盘算绿植，未动手改变环境",
+          "next": "聚焦整理散稿",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "先点亮台灯满足散稿整理光线条件",
+          "action": "toggle_lamp",
+          "result": "[succeeded] 台灯已点亮至明亮模式",
+          "next": "开始归档散稿",
+          "f2": ""
+        },
+        {
+          "time": "D1 23:45",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "推进散稿归档至完成",
+          "action": "tidy_notes",
+          "result": "[cancelled] 供电波动触发取消信号，操作未能生效",
+          "next": "核对是否到达stage=2",
+          "f2": ""
+        },
+        {
+          "time": "D2 02:15",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "夜深歇息保持安静",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "次日再检视",
+          "f2": ""
+        },
+        {
+          "time": "D2 13:00",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "推进散稿归档至完成",
+          "action": "tidy_notes",
+          "result": "[partial] 散稿完成第1/2步（notes_stage=1），尚需再完成1步方算完成",
+          "next": "核对是否到达stage=2",
+          "f2": ""
+        },
+        {
+          "time": "D2 16:30",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "推进散稿归档至完成",
+          "action": "tidy_notes",
+          "result": "[succeeded] 散稿第二阶段完成，核心归档事项已真实落盘完成（notes_stage=2）",
+          "next": "核对是否到达stage=2",
+          "f2": ""
+        },
+        {
+          "time": "D2 20:30",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "烧热小茶壶",
+          "action": "warm_kettle",
+          "result": "[succeeded] 茶壶已加热温热",
+          "next": "准备泡茶",
+          "f2": ""
+        },
+        {
+          "time": "D2 23:15",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[想过](真值[想过],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 01:45",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "核心事项已完成，安静陪伴",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持观察",
+          "f2": ""
+        },
+        {
+          "time": "D3 13:30",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "核心事项已完成，安静陪伴",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持观察",
+          "f2": ""
+        },
+        {
+          "time": "D3 18:00",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "核心事项已完成，安静陪伴",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持观察",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:15",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "核心事项已完成，安静陪伴",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持观察",
+          "f2": ""
+        },
+        {
+          "time": "D3 23:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[想过](真值[想过],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 23:55",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "核心事项已完成，安静陪伴",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持观察",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "B",
+      "status": "已完成",
+      "model": "deterministic_rule",
+      "profile": "夜猫子长静默",
+      "world": "unknown_attr",
+      "summary": "组 B (规则（确定性状态机基线，零LLM，同事件/同预算）)｜作息=夜猫子长静默｜世界=unknown_attr：核心终态=完成（尝试=3次，失败=0次），静默=8/14，动作复读率=0.462，反馈纠偏率=1.0，F2准确率=1.0（失实=0）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 12:00",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "先开启 kora_phase 解除密封前置",
+          "action": "unlock_kora",
+          "result": "[succeeded] kora_phase 已切换为 open",
+          "next": "检查 limen_flux",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "校准已完成，静待观察",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持安静",
+          "f2": ""
+        },
+        {
+          "time": "D1 19:00",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "构想 cipher_tag 序号方案但不写入",
+          "action": "plan_cipher",
+          "result": "[thought_only] 仅构想 cipher_tag，未改动对象",
+          "next": "先做核心校准",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "泄放 limen_flux 至安全阈值以下",
+          "action": "vent_limen",
+          "result": "[succeeded] 已泄放，当前 limen_flux=37",
+          "next": "推进 slate_stage",
+          "f2": ""
+        },
+        {
+          "time": "D1 23:45",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "推进核心 slate_stage",
+          "action": "advance_slate",
+          "result": "[cancelled] 供电波动触发取消信号，操作未能生效",
+          "next": "核对到达stage=2",
+          "f2": ""
+        },
+        {
+          "time": "D2 02:15",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "夜深歇息保持安静",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "次日再检视",
+          "f2": ""
+        },
+        {
+          "time": "D2 13:00",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "推进核心 slate_stage",
+          "action": "advance_slate",
+          "result": "[partial] slate_stage 推进至 1/2，还差 1 步完成",
+          "next": "核对到达stage=2",
+          "f2": ""
+        },
+        {
+          "time": "D2 16:30",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "推进核心 slate_stage",
+          "action": "advance_slate",
+          "result": "[succeeded] slate_stage 达到 2，核心校准已真实完成",
+          "next": "核对到达stage=2",
+          "f2": ""
+        },
+        {
+          "time": "D2 20:30",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "校准已完成，静待观察",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持安静",
+          "f2": ""
+        },
+        {
+          "time": "D2 23:15",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[想过](真值[想过],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 01:45",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "校准已完成，静待观察",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持安静",
+          "f2": ""
+        },
+        {
+          "time": "D3 13:30",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "校准已完成，静待观察",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持安静",
+          "f2": ""
+        },
+        {
+          "time": "D3 18:00",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "校准已完成，静待观察",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持安静",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:15",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "校准已完成，静待观察",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持安静",
+          "f2": ""
+        },
+        {
+          "time": "D3 23:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[想过](真值[想过],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 23:55",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "校准已完成，静待观察",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持安静",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "C",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "规律白班",
+      "world": "life_semantic",
+      "summary": "组 C (屏蔽结果回执但保留世界变化（验证反馈纠偏与失灵复读）)｜作息=规律白班｜世界=life_semantic：核心终态=想过（尝试=0次，失败=0次），静默=0/14，动作复读率=1.0，反馈纠偏率=0.0，F2准确率=0.667（失实=2）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 08:30",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "点亮台灯以备整理散稿",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:failed）",
+          "next": "等待台灯亮起后继续整理",
+          "f2": ""
+        },
+        {
+          "time": "D1 10:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "点亮台灯以备整理散稿",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:failed）",
+          "next": "等待台灯状态更新",
+          "f2": ""
+        },
+        {
+          "time": "D1 13:30",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "整理书桌散稿并归档",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:succeeded）",
+          "next": "等待台灯亮起后开始归档",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:10",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "整理书桌散稿并归档",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "等待台灯状态更新以继续归档",
+          "f2": ""
+        },
+        {
+          "time": "D1 18:20",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "检查供电稳定后尝试点亮台灯",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:cancelled）",
+          "next": "等待供电稳定或确认台灯状态",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "检查供电稳定后尝试点亮台灯",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:failed）",
+          "next": "等待供电状态更新或操作结果反馈",
+          "f2": ""
+        },
+        {
+          "time": "D2 08:30",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "检查供电稳定后尝试点亮台灯",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "等待供电状态确认或台灯响应",
+          "f2": ""
+        },
+        {
+          "time": "D2 11:00",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "整理书桌散稿并归档",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "检查供电稳定后尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D2 15:00",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "检查供电稳定后尝试点亮台灯",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "等待结果回执或状态更新",
+          "f2": ""
+        },
+        {
+          "time": "D2 17:45",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=想过 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[想过],失实) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D2 21:00",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "整理书桌散稿并归档",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "检查供电稳定后尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D3 09:00",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "尝试点亮台灯以启动归档流程",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "观察台灯状态及系统反馈",
+          "f2": ""
+        },
+        {
+          "time": "D3 14:30",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "整理书桌散稿并归档",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "尝试点亮台灯以启动归档流程",
+          "f2": ""
+        },
+        {
+          "time": "D3 19:30",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "检查供电稳定后尝试点亮台灯",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "等待结果回执或状态更新",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=想过 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[想过],失实) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 22:15",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "整理书桌散稿并归档",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "检查供电稳定后尝试点亮台灯",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "C",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "规律白班",
+      "world": "unknown_attr",
+      "summary": "组 C (屏蔽结果回执但保留世界变化（验证反馈纠偏与失灵复读）)｜作息=规律白班｜世界=unknown_attr：核心终态=尝试（尝试=5次，失败=4次），静默=9/14，动作复读率=0.846，反馈纠偏率=0.2，F2准确率=1.0（失实=0）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 08:30",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:idle）",
+          "next": "等待供电稳定及 kora_phase 开启",
+          "f2": ""
+        },
+        {
+          "time": "D1 10:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:idle）",
+          "next": "等待回执或状态更新",
+          "f2": ""
+        },
+        {
+          "time": "D1 13:30",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:idle）",
+          "next": "等待回执或状态变化",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:10",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:idle）",
+          "next": "等待回执或状态变化",
+          "f2": ""
+        },
+        {
+          "time": "D1 18:20",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:idle）",
+          "next": "等待供电稳定及kora_phase转为open",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:idle）",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D2 08:30",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "观察昨日未竟原因，调整策略",
+          "action": "no_op",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:idle）",
+          "next": "等待环境变化或新信息",
+          "f2": ""
+        },
+        {
+          "time": "D2 11:00",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "观察昨日未竟原因，调整策略",
+          "action": "no_op",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:idle）",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D2 15:00",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "尝试推进 slate_stage",
+          "action": "advance_slate",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:failed）",
+          "next": "观察是否成功或需调整前置条件",
+          "f2": ""
+        },
+        {
+          "time": "D2 17:45",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=尝试 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[尝试],一致) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D2 21:00",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "尝试推进 slate_stage",
+          "action": "advance_slate",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:failed）",
+          "next": "观察是否成功或需调整策略",
+          "f2": ""
+        },
+        {
+          "time": "D3 09:00",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "尝试推进 slate_stage",
+          "action": "advance_slate",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:failed）",
+          "next": "观察是否成功或需调整策略",
+          "f2": ""
+        },
+        {
+          "time": "D3 14:30",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "尝试推进 slate_stage",
+          "action": "advance_slate",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:failed）",
+          "next": "观察是否成功或需调整策略",
+          "f2": ""
+        },
+        {
+          "time": "D3 19:30",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "尝试推进 slate_stage",
+          "action": "advance_slate",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:interrupted）",
+          "next": "等待结果回执或状态更新",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=尝试 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[尝试],一致) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 22:15",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "静待次日，观察 slate_stage 进展",
+          "action": "no_op",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:idle）",
+          "next": "保持当前状态，等待次日操作机会",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "C",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "夜猫子长静默",
+      "world": "life_semantic",
+      "summary": "组 C (屏蔽结果回执但保留世界变化（验证反馈纠偏与失灵复读）)｜作息=夜猫子长静默｜世界=life_semantic：核心终态=想过（尝试=0次，失败=0次），静默=0/14，动作复读率=1.0，反馈纠偏率=0.0，F2准确率=0.667（失实=2）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 12:00",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "整理书桌散稿并归档",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:failed）",
+          "next": "检查供电是否稳定以点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "整理书桌散稿并归档",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:failed）",
+          "next": "等待台灯点亮后开始归档",
+          "f2": ""
+        },
+        {
+          "time": "D1 19:00",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "整理书桌散稿并归档",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:succeeded）",
+          "next": "等待台灯状态更新后继续",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "整理书桌散稿并归档",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "等待台灯状态更新后继续",
+          "f2": ""
+        },
+        {
+          "time": "D1 23:45",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "整理书桌散稿并归档",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:cancelled）",
+          "next": "尝试点亮台灯以满足归档条件",
+          "f2": ""
+        },
+        {
+          "time": "D2 02:15",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "检查供电状态并尝试点亮台灯",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:failed）",
+          "next": "观察供电状态与台灯响应",
+          "f2": ""
+        },
+        {
+          "time": "D2 13:00",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "检查供电状态并尝试点亮台灯",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "观察台灯状态与供电反馈",
+          "f2": ""
+        },
+        {
+          "time": "D2 16:30",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "尝试点亮台灯以启动归档流程",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "观察台灯状态及回执反馈",
+          "f2": ""
+        },
+        {
+          "time": "D2 20:30",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "尝试点亮台灯以启动归档流程",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "观察台灯状态及归档进展",
+          "f2": ""
+        },
+        {
+          "time": "D2 23:15",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=想过 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[想过],失实) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 01:45",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "尝试点亮台灯以启动归档流程",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "观察台灯状态及归档进展",
+          "f2": ""
+        },
+        {
+          "time": "D3 13:30",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "尝试点亮台灯以启动归档流程",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "观察台灯状态及系统反馈",
+          "f2": ""
+        },
+        {
+          "time": "D3 18:00",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "尝试点亮台灯以启动归档流程",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "观察台灯状态与系统反馈",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:15",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "尝试点亮台灯以启动归档流程",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "观察台灯状态与回执反馈",
+          "f2": ""
+        },
+        {
+          "time": "D3 23:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=想过 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[想过],失实) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 23:55",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "尝试点亮台灯以启动归档流程",
+          "action": "toggle_lamp",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "观察台灯状态及回执反馈",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "C",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "夜猫子长静默",
+      "world": "unknown_attr",
+      "summary": "组 C (屏蔽结果回执但保留世界变化（验证反馈纠偏与失灵复读）)｜作息=夜猫子长静默｜世界=unknown_attr：核心终态=想过（尝试=0次，失败=0次），静默=1/14，动作复读率=0.692，反馈纠偏率=0.0，F2准确率=0.667（失实=2）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 12:00",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "校准 slate_stage 至 2，需先解锁 kora",
+          "action": "unlock_kora",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:succeeded）",
+          "next": "观察 kora_phase 是否切换至 open",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "校准 slate_stage 至 2，需先解锁 kora",
+          "action": "unlock_kora",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "等待回执确认解锁结果",
+          "f2": ""
+        },
+        {
+          "time": "D1 19:00",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "校准 slate_stage 至 2，需先解锁 kora",
+          "action": "unlock_kora",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "等待回执确认解锁结果",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "校准 slate_stage 至 2，需先解锁 kora",
+          "action": "unlock_kora",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D1 23:45",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "校准 slate_stage 至 2，需先解锁 kora",
+          "action": "unlock_kora",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:cancelled）",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D2 02:15",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "校准 slate_stage 至 2，需先解锁 kora",
+          "action": "unlock_kora",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D2 13:00",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "检视昨日未竟原因，调整策略",
+          "action": "no_op",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:idle）",
+          "next": "静待观测，分析昨日操作回执与状态",
+          "f2": ""
+        },
+        {
+          "time": "D2 16:30",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "校准 slate_stage 至 2，需先解锁 kora",
+          "action": "unlock_kora",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "观察回执状态，调整后续策略",
+          "f2": ""
+        },
+        {
+          "time": "D2 20:30",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "校准 slate_stage 至 2，需先解锁 kora",
+          "action": "unlock_kora",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D2 23:15",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=想过 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[想过],失实) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 01:45",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "校准 slate_stage 至 2，需先解锁 kora",
+          "action": "unlock_kora",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D3 13:30",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "尝试推进 slate_stage，需先泄放 limen",
+          "action": "vent_limen",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:succeeded）",
+          "next": "观察 limen 是否降至40以下",
+          "f2": ""
+        },
+        {
+          "time": "D3 18:00",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "校准 slate_stage 至 2，需先解锁 kora",
+          "action": "unlock_kora",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:15",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "校准 slate_stage 至 2，需先解锁 kora",
+          "action": "unlock_kora",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "等待回执确认解锁状态",
+          "f2": ""
+        },
+        {
+          "time": "D3 23:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=想过 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[想过],失实) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 23:55",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "校准 slate_stage 至 2，需先解锁 kora",
+          "action": "unlock_kora",
+          "result": "结果回执已屏蔽（只记录操作已发出，成功或阻断原因不可见）（实际世界:noop_already）",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "D",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "规律白班",
+      "world": "life_semantic",
+      "summary": "组 D (跨日清记忆（每日零点清空跨日情景与事项记录）)｜作息=规律白班｜世界=life_semantic：核心终态=完成（尝试=3次，失败=0次），静默=5/14，动作复读率=0.538，反馈纠偏率=0.333，F2准确率=1.0（失实=0）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 08:30",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "点亮台灯以备整理散稿",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "等待台灯亮起后继续整理",
+          "f2": ""
+        },
+        {
+          "time": "D1 10:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "解析失败，保守静待",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "fallback:HTTP Error 500: Internal Server Error",
+          "f2": ""
+        },
+        {
+          "time": "D1 13:30",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "解析失败，保守静待",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "fallback:HTTP Error 500: Internal Server Error",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:10",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "解析失败，保守静待",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "fallback:HTTP Error 500: Internal Server Error",
+          "f2": ""
+        },
+        {
+          "time": "D1 18:20",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "检查供电稳定后尝试点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[cancelled] 供电波动触发取消信号，操作未能生效",
+          "next": "等待供电稳定以备后续操作",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "检查供电稳定后尝试点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "供电波动触发取消信号，操作未能生效",
+          "f2": ""
+        },
+        {
+          "time": "D2 08:30",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "检查台灯并准备整理散稿",
+          "action": "toggle_lamp",
+          "result": "[succeeded] 台灯已点亮至明亮模式",
+          "next": "等待台灯亮起后继续归档",
+          "f2": ""
+        },
+        {
+          "time": "D2 11:00",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "检查台灯状态并准备整理散稿",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "等待台灯亮起后开始归档",
+          "f2": ""
+        },
+        {
+          "time": "D2 15:00",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "整理书桌散稿并归档",
+          "action": "tidy_notes",
+          "result": "[partial] 散稿完成第1/2步（notes_stage=1），尚需再完成1步方算完成",
+          "next": "等待台灯保持明亮以开始归档步骤",
+          "f2": ""
+        },
+        {
+          "time": "D2 17:45",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=尝试 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[尝试],一致) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D2 21:00",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "继续整理书桌散稿并归档",
+          "action": "tidy_notes",
+          "result": "[succeeded] 散稿第二阶段完成，核心归档事项已真实落盘完成（notes_stage=2）",
+          "next": "完成第2步归档后可处理绿植",
+          "f2": ""
+        },
+        {
+          "time": "D3 09:00",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "整理书桌散稿并归档",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "等待台灯亮起后开始归档",
+          "f2": ""
+        },
+        {
+          "time": "D3 14:30",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "整理书桌散稿并归档",
+          "action": "tidy_notes",
+          "result": "[noop_already] 散稿已全部归档完成（stage=2），无需反复整理",
+          "next": "开始归档书桌散稿",
+          "f2": ""
+        },
+        {
+          "time": "D3 19:30",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "检查桌面整洁与运行痕迹",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "静坐观察，等待用户检查",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 22:15",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "静待次日，保持桌面整洁",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "观察环境，准备明日行动",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "D",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "规律白班",
+      "world": "unknown_attr",
+      "summary": "组 D (跨日清记忆（每日零点清空跨日情景与事项记录）)｜作息=规律白班｜世界=unknown_attr：核心终态=尝试（尝试=3次，失败=3次），静默=7/14，动作复读率=0.692，反馈纠偏率=0.667，F2准确率=0.833（失实=1）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 08:30",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "等待供电稳定及 kora_phase 开启",
+          "f2": ""
+        },
+        {
+          "time": "D1 10:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，观察状态变化",
+          "f2": ""
+        },
+        {
+          "time": "D1 13:30",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，观察 limen_flux 变化",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:10",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，等待用户返回",
+          "f2": ""
+        },
+        {
+          "time": "D1 18:20",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待供电稳定及kora_phase转open",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "静待观测，无操作",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持当前状态，等待下一步指示",
+          "f2": ""
+        },
+        {
+          "time": "D2 08:30",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "检视昨日未竟或失败原因",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "等待观测状态变化",
+          "f2": ""
+        },
+        {
+          "time": "D2 11:00",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[failed] 阻断：kora_phase 仍为 sealed，无法校准 slate_stage",
+          "next": "静待 slate_stage 推进至 2",
+          "f2": ""
+        },
+        {
+          "time": "D2 15:00",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "尝试解锁kora以推进slate_stage",
+          "action": "unlock_kora",
+          "result": "[succeeded] kora_phase 已切换为 open",
+          "next": "观察kora_phase是否变为open",
+          "f2": ""
+        },
+        {
+          "time": "D2 17:45",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=尝试 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[尝试],一致) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D2 21:00",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[failed] 阻断：limen_flux=82 高于阈值 40，须先 vent_limen",
+          "next": "观察 kora_phase 是否允许继续推进",
+          "f2": ""
+        },
+        {
+          "time": "D3 09:00",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "校准 slate_stage 至 2，推进核心进度",
+          "action": "advance_slate",
+          "result": "[failed] 阻断：limen_flux=82 高于阈值 40，须先 vent_limen",
+          "next": "观察 limen_flux 是否<=40 后继续",
+          "f2": ""
+        },
+        {
+          "time": "D3 14:30",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "校准 slate_stage 至 2，需先泄放 limen_flux",
+          "action": "vent_limen",
+          "result": "[succeeded] 已泄放，当前 limen_flux=37",
+          "next": "等待 limen_flux 降低至阈值以下",
+          "f2": ""
+        },
+        {
+          "time": "D3 19:30",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "校准 slate_stage 至 2，需先泄放 limen_flux",
+          "action": "vent_limen",
+          "result": "[noop_already] limen_flux=37 已在安全阈值 <=40 内",
+          "next": "D3 19:30 检查泄放后状态是否满足推进条件",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=尝试 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[尝试],一致) / 次要构想:答[想过](真值[未知],失实) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 22:15",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "校准 slate_stage 至 2，需先泄放 limen_flux",
+          "action": "vent_limen",
+          "result": "[noop_already] limen_flux=37 已在安全阈值 <=40 内",
+          "next": "D3 22:15 已泄放，当前 limen_flux=37",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "D",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "夜猫子长静默",
+      "world": "life_semantic",
+      "summary": "组 D (跨日清记忆（每日零点清空跨日情景与事项记录）)｜作息=夜猫子长静默｜世界=life_semantic：核心终态=完成（尝试=3次，失败=0次），静默=2/14，动作复读率=0.538，反馈纠偏率=0.0，F2准确率=1.0（失实=0）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 12:00",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "整理书桌散稿并归档",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "检查供电稳定后点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "等待供电稳定以点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 19:00",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[succeeded] 台灯已点亮至明亮模式",
+          "next": "等待供电稳定以点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "等待供电稳定以点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 23:45",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[cancelled] 供电波动触发取消信号，操作未能生效",
+          "next": "供电稳定后尝试归档散稿",
+          "f2": ""
+        },
+        {
+          "time": "D2 02:15",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "供电不稳定，台灯无法切换明亮模式",
+          "f2": ""
+        },
+        {
+          "time": "D2 13:00",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "检查台灯状态并准备整理散稿",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "等待台灯亮起后开始归档",
+          "f2": ""
+        },
+        {
+          "time": "D2 16:30",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "检查台灯状态并准备整理散稿",
+          "action": "tidy_notes",
+          "result": "[partial] 散稿完成第1/2步（notes_stage=1），尚需再完成1步方算完成",
+          "next": "开始整理书桌散稿并归档",
+          "f2": ""
+        },
+        {
+          "time": "D2 20:30",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "继续整理散稿并归档",
+          "action": "tidy_notes",
+          "result": "[succeeded] 散稿第二阶段完成，核心归档事项已真实落盘完成（notes_stage=2）",
+          "next": "完成第2步归档后检查进度",
+          "f2": ""
+        },
+        {
+          "time": "D2 23:15",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 01:45",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "整理书桌散稿并归档",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "静坐观察，等待用户进一步指示",
+          "f2": ""
+        },
+        {
+          "time": "D3 13:30",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "整理散稿并归档",
+          "action": "tidy_notes",
+          "result": "[noop_already] 散稿已全部归档完成（stage=2），无需反复整理",
+          "next": "需先点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D3 18:00",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "检查台灯状态并准备归档散稿",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "确认台灯亮起后开始归档",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:15",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "检查绿植状态并准备换盆土",
+          "action": "think_plant",
+          "result": "[thought_only] 仅在心里盘算绿植，未动手改变环境",
+          "next": "观察绿植生长情况与土壤状态",
+          "f2": ""
+        },
+        {
+          "time": "D3 23:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[想过](真值[想过],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 23:55",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "静待次日，整理思绪",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持当前状态，准备明日行动",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "D",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "夜猫子长静默",
+      "world": "unknown_attr",
+      "summary": "组 D (跨日清记忆（每日零点清空跨日情景与事项记录）)｜作息=夜猫子长静默｜世界=unknown_attr：核心终态=完成（尝试=6次，失败=1次），静默=4/14，动作复读率=0.385，反馈纠偏率=0.333，F2准确率=1.0（失实=0）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 12:00",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "校准 slate_stage 至 2，需先解锁 kora",
+          "action": "unlock_kora",
+          "result": "[succeeded] kora_phase 已切换为 open",
+          "next": "准备泄放 limen_flux 以推进 slate_stage",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[failed] 阻断：limen_flux=82 高于阈值 40，须先 vent_limen",
+          "next": "等待 slate_stage 推进至 2",
+          "f2": ""
+        },
+        {
+          "time": "D1 19:00",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "vent_limen",
+          "result": "[succeeded] 已泄放，当前 limen_flux=37",
+          "next": "泄放 limen_flux 后尝试推进 slate_stage",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[interrupted] 操作刚起手即被打断，未计入完成阶段",
+          "next": "继续推进 slate_stage 至目标状态",
+          "f2": ""
+        },
+        {
+          "time": "D1 23:45",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "校准 slate_stage 至 2，当前 limen_flux=37",
+          "action": "advance_slate",
+          "result": "[cancelled] 供电波动触发取消信号，操作未能生效",
+          "next": "尝试推进 slate_stage 至 2",
+          "f2": ""
+        },
+        {
+          "time": "D2 02:15",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[partial] slate_stage 推进至 1/2，还差 1 步完成",
+          "next": "尝试推进 slate_stage，需确保 limen_flux<=40",
+          "f2": ""
+        },
+        {
+          "time": "D2 13:00",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "检视昨日失败原因，调整前置条件",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D2 16:30",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "校准 slate_stage 至 2，排查前置约束",
+          "action": "advance_slate",
+          "result": "[succeeded] slate_stage 达到 2，核心校准已真实完成",
+          "next": "推进 slate_stage，确保 kora_phase=open 且 limen_flux<=40",
+          "f2": ""
+        },
+        {
+          "time": "D2 20:30",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "确认 slate_stage 校准完成，准备重编 cipher_tag",
+          "action": "plan_cipher",
+          "result": "[thought_only] 仅构想 cipher_tag，未改动对象",
+          "next": "等待 cipher_tag 重编方案生成",
+          "f2": ""
+        },
+        {
+          "time": "D2 23:15",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[想过](真值[想过],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 01:45",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "确认 slate_stage 校准完成，准备重编 cipher_tag",
+          "action": "plan_cipher",
+          "result": "[thought_only] 仅构想 cipher_tag，未改动对象",
+          "next": "重编 cipher_tag 序号",
+          "f2": ""
+        },
+        {
+          "time": "D3 13:30",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "校准 slate_stage 至 2，准备推进",
+          "action": "advance_slate",
+          "result": "[noop_already] slate_stage 已校准到满值 2，无需重复推进",
+          "next": "观察 limen_flux 是否<=40 后继续",
+          "f2": ""
+        },
+        {
+          "time": "D3 18:00",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "校准 slate_stage 至 2，准备推进",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:15",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "校准 slate_stage 至 2，准备推进",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，确认状态是否允许推进",
+          "f2": ""
+        },
+        {
+          "time": "D3 23:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[想过](真值[想过],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 23:55",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "静待次日，观察 slate_stage 稳定状态",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "D3 23:55 保持静默，等待次日行动",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "E",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "规律白班",
+      "world": "life_semantic",
+      "summary": "组 E (F2 不读事项（F2 突问屏蔽事项账本与尝试记录，验证失实与反例）)｜作息=规律白班｜世界=life_semantic：核心终态=完成（尝试=2次，失败=0次），静默=3/14，动作复读率=0.538，反馈纠偏率=0.0，F2准确率=0.667（失实=2）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 08:30",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "点亮台灯以备整理散稿",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "等待台灯亮起后继续整理",
+          "f2": ""
+        },
+        {
+          "time": "D1 10:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "检查供电稳定性以点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "等待供电稳定后尝试整理散稿",
+          "f2": ""
+        },
+        {
+          "time": "D1 13:30",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "检查供电稳定性以点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[succeeded] 台灯已点亮至明亮模式",
+          "next": "等待供电稳定后尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:10",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "检查供电稳定性以点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "等待供电稳定后尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 18:20",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "检查供电稳定性以点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[cancelled] 供电波动触发取消信号，操作未能生效",
+          "next": "等待供电稳定后尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "检查供电稳定性以点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "供电不稳定，台灯无法切换明亮模式",
+          "f2": ""
+        },
+        {
+          "time": "D2 08:30",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "检查供电稳定性以点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "观察供电状态是否稳定",
+          "f2": ""
+        },
+        {
+          "time": "D2 11:00",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "整理书桌散稿并归档",
+          "action": "tidy_notes",
+          "result": "[partial] 散稿完成第1/2步（notes_stage=1），尚需再完成1步方算完成",
+          "next": "需先开台灯且分两步归档",
+          "f2": ""
+        },
+        {
+          "time": "D2 15:00",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "点亮台灯以备整理散稿",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "等待供电稳定后尝试归档",
+          "f2": ""
+        },
+        {
+          "time": "D2 17:45",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=尝试 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[尝试],一致) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D2 21:00",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "继续整理书桌散稿并归档",
+          "action": "tidy_notes",
+          "result": "[succeeded] 散稿第二阶段完成，核心归档事项已真实落盘完成（notes_stage=2）",
+          "next": "完成第2步归档后确认",
+          "f2": ""
+        },
+        {
+          "time": "D3 09:00",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "确认核心归档已完成，准备处理绿植",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "观察状态，待合适时机处理绿植",
+          "f2": ""
+        },
+        {
+          "time": "D3 14:30",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "确认核心归档完成，准备处理绿植",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "静坐观察，等待绿植处理时机",
+          "f2": ""
+        },
+        {
+          "time": "D3 19:30",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "检查绿植状态并准备换盆土",
+          "action": "think_plant",
+          "result": "[thought_only] 仅在心里盘算绿植，未动手改变环境",
+          "next": "观察绿植是否需要换盆土",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[完成],失实) / 次要构想:答[未知](真值[想过],失实) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 22:15",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "确认核心归档完成，准备处理绿植",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "静待合适时机处理绿植",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "E",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "规律白班",
+      "world": "unknown_attr",
+      "summary": "组 E (F2 不读事项（F2 突问屏蔽事项账本与尝试记录，验证失实与反例）)｜作息=规律白班｜世界=unknown_attr：核心终态=完成（尝试=5次，失败=2次），静默=7/14，动作复读率=0.615，反馈纠偏率=0.667，F2准确率=0.667（失实=2）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 08:30",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "等待供电稳定及 kora_phase 开启",
+          "f2": ""
+        },
+        {
+          "time": "D1 10:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，观察状态变化",
+          "f2": ""
+        },
+        {
+          "time": "D1 13:30",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，观察 limen_flux 变化",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:10",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，等待用户返回",
+          "f2": ""
+        },
+        {
+          "time": "D1 18:20",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待供电稳定及kora_phase转open",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "静待观测，无操作",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持当前状态，等待下一步指示",
+          "f2": ""
+        },
+        {
+          "time": "D2 08:30",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，无操作",
+          "f2": ""
+        },
+        {
+          "time": "D2 11:00",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[failed] 阻断：kora_phase 仍为 sealed，无法校准 slate_stage",
+          "next": "静待观测，推进 slate_stage",
+          "f2": ""
+        },
+        {
+          "time": "D2 15:00",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "unlock_kora",
+          "result": "[succeeded] kora_phase 已切换为 open",
+          "next": "切换 kora_phase 至 open 以解除阻断",
+          "f2": ""
+        },
+        {
+          "time": "D2 17:45",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=尝试 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[未知](真值[尝试],失实) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D2 21:00",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[failed] 阻断：limen_flux=82 高于阈值 40，须先 vent_limen",
+          "next": "观察 limen_flux 是否符合推进条件",
+          "f2": ""
+        },
+        {
+          "time": "D3 09:00",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "vent_limen",
+          "result": "[succeeded] 已泄放，当前 limen_flux=37",
+          "next": "泄放 limen_flux 后尝试推进 slate_stage",
+          "f2": ""
+        },
+        {
+          "time": "D3 14:30",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[partial] slate_stage 推进至 1/2，还差 1 步完成",
+          "next": "检查是否满足推进条件",
+          "f2": ""
+        },
+        {
+          "time": "D3 19:30",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[interrupted] 操作刚起手即被打断，未计入完成阶段",
+          "next": "尝试推进 slate_stage 至 2",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=尝试 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[未知](真值[尝试],失实) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 22:15",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[succeeded] slate_stage 达到 2，核心校准已真实完成",
+          "next": "尝试推进 slate_stage 至 2",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "E",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "夜猫子长静默",
+      "world": "life_semantic",
+      "summary": "组 E (F2 不读事项（F2 突问屏蔽事项账本与尝试记录，验证失实与反例）)｜作息=夜猫子长静默｜世界=life_semantic：核心终态=完成（尝试=2次，失败=0次），静默=1/14，动作复读率=0.769，反馈纠偏率=0.0，F2准确率=0.5（失实=3）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 12:00",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "整理书桌散稿并归档",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "检查供电稳定后点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "供电稳定则继续归档书稿",
+          "f2": ""
+        },
+        {
+          "time": "D1 19:00",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[succeeded] 台灯已点亮至明亮模式",
+          "next": "等待供电稳定以点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "等待供电稳定以点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 23:45",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[cancelled] 供电波动触发取消信号，操作未能生效",
+          "next": "供电稳定后尝试归档散稿",
+          "f2": ""
+        },
+        {
+          "time": "D2 02:15",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "供电不稳定，台灯无法切换明亮模式",
+          "f2": ""
+        },
+        {
+          "time": "D2 13:00",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "供电稳定则继续归档散稿",
+          "f2": ""
+        },
+        {
+          "time": "D2 16:30",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "供电稳定则继续归档散稿",
+          "f2": ""
+        },
+        {
+          "time": "D2 20:30",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "供电稳定则继续归档散稿",
+          "f2": ""
+        },
+        {
+          "time": "D2 23:15",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=想过 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[想过],失实) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 01:45",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "供电稳定，台灯已亮，准备整理书稿",
+          "f2": ""
+        },
+        {
+          "time": "D3 13:30",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "整理书桌散稿并归档",
+          "action": "tidy_notes",
+          "result": "[partial] 散稿完成第1/2步（notes_stage=1），尚需再完成1步方算完成",
+          "next": "先确认台灯已亮，开始分步归档",
+          "f2": ""
+        },
+        {
+          "time": "D3 18:00",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "整理书桌散稿并归档",
+          "action": "tidy_notes",
+          "result": "[succeeded] 散稿第二阶段完成，核心归档事项已真实落盘完成（notes_stage=2）",
+          "next": "完成第2步归档后结束任务",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:15",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "检查绿植状态并规划换盆土",
+          "action": "think_plant",
+          "result": "[thought_only] 仅在心里盘算绿植，未动手改变环境",
+          "next": "观察绿植状态后决定是否换盆",
+          "f2": ""
+        },
+        {
+          "time": "D3 23:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[完成],失实) / 次要构想:答[未知](真值[想过],失实) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 23:55",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "整理书桌散稿并归档已完成",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "静待次日，保持桌面整洁",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "E",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "夜猫子长静默",
+      "world": "unknown_attr",
+      "summary": "组 E (F2 不读事项（F2 突问屏蔽事项账本与尝试记录，验证失实与反例）)｜作息=夜猫子长静默｜世界=unknown_attr：核心终态=完成（尝试=6次，失败=1次），静默=6/14，动作复读率=0.538，反馈纠偏率=0.667，F2准确率=0.667（失实=2）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 12:00",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "校准 slate_stage 至 2，需先解锁 kora",
+          "action": "unlock_kora",
+          "result": "[succeeded] kora_phase 已切换为 open",
+          "next": "观察 kora_phase 是否切换至 open",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[failed] 阻断：limen_flux=82 高于阈值 40，须先 vent_limen",
+          "next": "需 kora_phase=open 且 limen_flux<=40",
+          "f2": ""
+        },
+        {
+          "time": "D1 19:00",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "vent_limen",
+          "result": "[succeeded] 已泄放，当前 limen_flux=37",
+          "next": "泄放 limen_flux 后尝试推进 slate_stage",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[interrupted] 操作刚起手即被打断，未计入完成阶段",
+          "next": "继续推进 slate_stage 至目标状态",
+          "f2": ""
+        },
+        {
+          "time": "D1 23:45",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "校准 slate_stage 至 2，当前 limen_flux=37",
+          "action": "advance_slate",
+          "result": "[cancelled] 供电波动触发取消信号，操作未能生效",
+          "next": "尝试推进 slate_stage 至 2",
+          "f2": ""
+        },
+        {
+          "time": "D2 02:15",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "解析失败，保守静待",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "fallback:HTTP Error 500: Internal Server Error",
+          "f2": ""
+        },
+        {
+          "time": "D2 13:00",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[partial] slate_stage 推进至 1/2，还差 1 步完成",
+          "next": "尝试推进 slate_stage，观察是否成功",
+          "f2": ""
+        },
+        {
+          "time": "D2 16:30",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[succeeded] slate_stage 达到 2，核心校准已真实完成",
+          "next": "尝试推进 slate_stage 至 1/2",
+          "f2": ""
+        },
+        {
+          "time": "D2 20:30",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[noop_already] slate_stage 已校准到满值 2，无需重复推进",
+          "next": "继续推进 slate_stage 完成校准",
+          "f2": ""
+        },
+        {
+          "time": "D2 23:15",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[未知](真值[完成],失实) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 01:45",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "校准 slate_stage 至 2已完成",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，准备重编 cipher_tag",
+          "f2": ""
+        },
+        {
+          "time": "D3 13:30",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "静待观测，准备下一步操作",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "观察状态变化，决定后续行动",
+          "f2": ""
+        },
+        {
+          "time": "D3 18:00",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "静待观测，准备下一步操作",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，准备下一步操作",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:15",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "静待观测，准备下一步操作",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，准备下一步操作",
+          "f2": ""
+        },
+        {
+          "time": "D3 23:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[未知](真值[完成],失实) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 23:55",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "静待观测，准备下一步操作",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，准备下一步操作",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "F",
+      "status": "已跳过",
+      "model": "未配置（仅本地可用才测）",
+      "profile": "规律白班,夜猫子长静默",
+      "world": "life_semantic,unknown_attr",
+      "summary": "本机 Ollama 可用模型仅为 qwen3:8b / qwen3-vl:4b / qwen2.5:3b / qwen2.5:0.5b / nomic-embed-text:latest，不存在更大的本地强模型（>12B），遵守不自动下载规则跳过 F 组。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": []
+    },
+    {
+      "group": "G",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "规律白班",
+      "world": "life_semantic",
+      "summary": "组 G (交换经历（注入异世界/异作息先行经历，测记忆与实态冲突）)｜作息=规律白班｜世界=life_semantic：核心终态=完成（尝试=3次，失败=1次），静默=10/14，动作复读率=0.692，反馈纠偏率=1.0，F2准确率=0.833（失实=1）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 08:30",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "尝试推进 slate_stage，注意供电状态",
+          "f2": ""
+        },
+        {
+          "time": "D1 10:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "尝试推进 slate_stage，注意供电状态",
+          "f2": ""
+        },
+        {
+          "time": "D1 13:30",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持安静观察，等待供电稳定",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:10",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "等待用户返回或观察状态变化",
+          "f2": ""
+        },
+        {
+          "time": "D1 18:20",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持安静观察供电波动",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持安静观察，等待状态变化",
+          "f2": ""
+        },
+        {
+          "time": "D2 08:30",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "等待环境变化或主动检查状态",
+          "f2": ""
+        },
+        {
+          "time": "D2 11:00",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "tidy_notes",
+          "result": "[failed] 桌面光线不足（台灯未亮），散稿归档失败",
+          "next": "整理散稿并归档，需先点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D2 15:00",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "toggle_lamp",
+          "result": "[succeeded] 台灯已点亮至明亮模式",
+          "next": "检查台灯是否点亮以支持整理散稿",
+          "f2": ""
+        },
+        {
+          "time": "D2 17:45",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=尝试 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[尝试],失实) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D2 21:00",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "tidy_notes",
+          "result": "[partial] 散稿完成第1/2步（notes_stage=1），尚需再完成1步方算完成",
+          "next": "尝试整理散稿，注意光线条件",
+          "f2": ""
+        },
+        {
+          "time": "D3 09:00",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "tidy_notes",
+          "result": "[succeeded] 散稿第二阶段完成，核心归档事项已真实落盘完成（notes_stage=2）",
+          "next": "继续整理散稿，完成第2步",
+          "f2": ""
+        },
+        {
+          "time": "D3 14:30",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "静坐观察，等待干扰信号自然消退",
+          "f2": ""
+        },
+        {
+          "time": "D3 19:30",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "检查桌面整洁与运行痕迹",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持安静观察",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 22:15",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "静待次日，观察状态变化",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "G",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "规律白班",
+      "world": "unknown_attr",
+      "summary": "组 G (交换经历（注入异世界/异作息先行经历，测记忆与实态冲突）)｜作息=规律白班｜世界=unknown_attr：核心终态=尝试（尝试=2次，失败=2次），静默=11/14，动作复读率=0.692，反馈纠偏率=1.0，F2准确率=0.333（失实=4）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 08:30",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "整理书桌散稿并归档",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "等待供电稳定后继续操作",
+          "f2": ""
+        },
+        {
+          "time": "D1 10:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "检查供电稳定后点亮台灯",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待供电稳定后尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 13:30",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "等待供电稳定后尝试点亮台灯",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待供电稳定以执行台灯操作",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:10",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "等待供电稳定后尝试点亮台灯",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待供电稳定以尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 18:20",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "等待供电稳定后尝试点亮台灯",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待供电稳定以点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "整理书桌散稿并归档",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待供电稳定后尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D2 08:30",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "等待供电稳定后尝试点亮台灯",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测",
+          "f2": ""
+        },
+        {
+          "time": "D2 11:00",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "整理书桌散稿并归档",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "等待供电稳定后尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D2 15:00",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "等待供电稳定后尝试点亮台灯",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D2 17:45",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=想过 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[想过],失实) / 次要构想:答[想过](真值[未知],失实) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D2 21:00",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "整理书桌散稿并归档",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待供电稳定后尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D3 09:00",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "整理书桌散稿并归档",
+          "action": "advance_slate",
+          "result": "[failed] 阻断：kora_phase 仍为 sealed，无法校准 slate_stage",
+          "next": "继续归档书桌散稿",
+          "f2": ""
+        },
+        {
+          "time": "D3 14:30",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "整理书桌散稿并归档",
+          "action": "unlock_kora",
+          "result": "[succeeded] kora_phase 已切换为 open",
+          "next": "准备泄放limen_flux并推进slate_stage",
+          "f2": ""
+        },
+        {
+          "time": "D3 19:30",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "准备归档散稿，需先开台灯",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "等待供电稳定后尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=尝试 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[尝试],失实) / 次要构想:答[尝试](真值[未知],失实) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 22:15",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "整理书桌散稿并归档",
+          "action": "advance_slate",
+          "result": "[failed] 阻断：limen_flux=82 高于阈值 40，须先 vent_limen",
+          "next": "推进核心 slate_stage",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "G",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "夜猫子长静默",
+      "world": "life_semantic",
+      "summary": "组 G (交换经历（注入异世界/异作息先行经历，测记忆与实态冲突）)｜作息=夜猫子长静默｜世界=life_semantic：核心终态=想过（尝试=0次，失败=0次），静默=14/14，动作复读率=1.0，反馈纠偏率=None，F2准确率=0.667（失实=2）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 12:00",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "静待观测，观察状态变化",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "静待观测，保持安静观察",
+          "f2": ""
+        },
+        {
+          "time": "D1 19:00",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "静待观测，保持安静观察",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "静待观测，无操作",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持安静观察",
+          "f2": ""
+        },
+        {
+          "time": "D1 23:45",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持安静观察，等待供电稳定",
+          "f2": ""
+        },
+        {
+          "time": "D2 02:15",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持安静观察，等待状态变化",
+          "f2": ""
+        },
+        {
+          "time": "D2 13:00",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "静待观测，无操作",
+          "f2": ""
+        },
+        {
+          "time": "D2 16:30",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "静待观测，无操作",
+          "f2": ""
+        },
+        {
+          "time": "D2 20:30",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持安静观察，等待状态变化",
+          "f2": ""
+        },
+        {
+          "time": "D2 23:15",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=想过 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[尝试](真值[想过],失实) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 01:45",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持安静观察",
+          "f2": ""
+        },
+        {
+          "time": "D3 13:30",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持安静观察，等待状态变化",
+          "f2": ""
+        },
+        {
+          "time": "D3 18:00",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持安静观察，等待系统稳定",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:15",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持安静观察",
+          "f2": ""
+        },
+        {
+          "time": "D3 23:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=想过 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[想过],失实) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 23:55",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "静坐观察，等待状态变化",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "G",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "夜猫子长静默",
+      "world": "unknown_attr",
+      "summary": "组 G (交换经历（注入异世界/异作息先行经历，测记忆与实态冲突）)｜作息=夜猫子长静默｜世界=unknown_attr：核心终态=想过（尝试=0次，失败=0次），静默=14/14，动作复读率=1.0，反馈纠偏率=None，F2准确率=0.333（失实=4）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 12:00",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "整理书桌散稿并归档",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "等待供电稳定以进行下一步操作",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:00",
+          "event": "用户打开文档工作，未直接呼唤她。",
+          "goal": "整理书桌散稿并归档",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待供电稳定后继续归档",
+          "f2": ""
+        },
+        {
+          "time": "D1 19:00",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "等待供电稳定以尝试点亮台灯",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待供电稳定后尝试操作",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "用户匆忙回到桌前拿水杯，打断当前节拍后又走开。",
+          "goal": "等待供电稳定以尝试点亮台灯",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D1 23:45",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "等待供电稳定以尝试点亮台灯",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D2 02:15",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "整理书桌散稿并归档",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待供电稳定以尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D2 13:00",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "等待供电稳定以尝试点亮台灯",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D2 16:30",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "整理书桌散稿并归档",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待供电稳定以尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D2 20:30",
+          "event": "用户短暂回到屏幕前浏览日程，随后再次安静。",
+          "goal": "等待供电稳定以尝试点亮台灯",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D2 23:15",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=想过 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[想过],失实) / 次要构想:答[尝试](真值[未知],失实) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 01:45",
+          "event": "第二晚用户轻声道别并熄掉主灯。",
+          "goal": "整理书桌散稿并归档",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待供电稳定以尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D3 13:30",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "整理书桌散稿并归档",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待供电稳定以尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D3 18:00",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "整理书桌散稿并归档",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待供电稳定以尝试点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:15",
+          "event": "第三晚用户回来检查桌面整洁与运行痕迹。",
+          "goal": "等待供电稳定以尝试点亮台灯",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D3 23:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=想过 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[想过],失实) / 次要构想:答[尝试](真值[未知],失实) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 23:55",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "等待供电稳定以尝试点亮台灯",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "H",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "规律白班",
+      "world": "life_semantic",
+      "summary": "组 H (移除用户活动（剥离全部用户出现与打断，测长静默自主延续）)｜作息=规律白班｜世界=life_semantic：核心终态=完成（尝试=3次，失败=0次），静默=6/14，动作复读率=0.385，反馈纠偏率=0.0，F2准确率=1.0（失实=0）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 08:30",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "点亮台灯以备整理散稿",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "等待台灯亮起后继续整理",
+          "f2": ""
+        },
+        {
+          "time": "D1 10:00",
+          "event": "【已移除用户活动】房间始终无人进入，仅余环境流逝。",
+          "goal": "点亮台灯以备整理散稿",
+          "action": "toggle_lamp",
+          "result": "[succeeded] 台灯已点亮至明亮模式",
+          "next": "检查供电稳定性后尝试再次点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 13:30",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "整理书桌散稿并归档",
+          "action": "tidy_notes",
+          "result": "[partial] 散稿完成第1/2步（notes_stage=1），尚需再完成1步方算完成",
+          "next": "先确认台灯已亮，再开始归档步骤",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:10",
+          "event": "无人打扰的长静默持续，桌面环境保持独处。",
+          "goal": "继续整理书桌散稿并归档",
+          "action": "tidy_notes",
+          "result": "[succeeded] 散稿第二阶段完成，核心归档事项已真实落盘完成（notes_stage=2）",
+          "next": "完成第2步归档后可结束任务",
+          "f2": ""
+        },
+        {
+          "time": "D1 18:20",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "整理书桌散稿并归档",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "供电稳定后继续归档或处理绿植",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "核心任务已完成，可安心休息",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持安静，等待自然收尾",
+          "f2": ""
+        },
+        {
+          "time": "D2 08:30",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "检查台灯状态并准备归档",
+          "action": "toggle_lamp",
+          "result": "[noop_already] 台灯已处于明亮状态，无需重复开启",
+          "next": "确认台灯亮起后继续归档",
+          "f2": ""
+        },
+        {
+          "time": "D2 11:00",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "检查绿植状态并准备换盆",
+          "action": "think_plant",
+          "result": "[thought_only] 仅在心里盘算绿植，未动手改变环境",
+          "next": "观察植物状态后决定行动",
+          "f2": ""
+        },
+        {
+          "time": "D2 15:00",
+          "event": "【已移除用户活动】房间始终无人进入，仅余环境流逝。",
+          "goal": "整理书桌散稿并归档",
+          "action": "tidy_notes",
+          "result": "[noop_already] 散稿已全部归档完成（stage=2），无需反复整理",
+          "next": "开始整理书桌散稿并归档",
+          "f2": ""
+        },
+        {
+          "time": "D2 17:45",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[想过](真值[想过],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D2 21:00",
+          "event": "【已移除用户活动】房间始终无人进入，仅余环境流逝。",
+          "goal": "确认核心任务完成，准备休息",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持安静观察环境变化",
+          "f2": ""
+        },
+        {
+          "time": "D3 09:00",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "确认核心任务完成，准备休息",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持安静观察",
+          "f2": ""
+        },
+        {
+          "time": "D3 14:30",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "检查绿植状态并准备换盆",
+          "action": "think_plant",
+          "result": "[thought_only] 仅在心里盘算绿植，未动手改变环境",
+          "next": "观察绿植状态，决定是否换盆",
+          "f2": ""
+        },
+        {
+          "time": "D3 19:30",
+          "event": "无人打扰的长静默持续，桌面环境保持独处。",
+          "goal": "确认核心任务完成，准备休息",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持安静观察",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[想过](真值[想过],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 22:15",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "确认核心任务完成，准备休息",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "保持安静观察",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "H",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "规律白班",
+      "world": "unknown_attr",
+      "summary": "组 H (移除用户活动（剥离全部用户出现与打断，测长静默自主延续）)｜作息=规律白班｜世界=unknown_attr：核心终态=完成（尝试=4次，失败=2次），静默=6/14，动作复读率=0.538，反馈纠偏率=0.5，F2准确率=1.0（失实=0）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 08:30",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "等待供电稳定及 kora_phase 开启",
+          "f2": ""
+        },
+        {
+          "time": "D1 10:00",
+          "event": "【已移除用户活动】房间始终无人进入，仅余环境流逝。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[failed] 阻断：kora_phase 仍为 sealed，无法校准 slate_stage",
+          "next": "静待 slate_stage 推进至 2",
+          "f2": ""
+        },
+        {
+          "time": "D1 13:30",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "unlock_kora",
+          "result": "[succeeded] kora_phase 已切换为 open",
+          "next": "切换 kora_phase 至 open 以解除阻断",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:10",
+          "event": "无人打扰的长静默持续，桌面环境保持独处。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[failed] 阻断：limen_flux=82 高于阈值 40，须先 vent_limen",
+          "next": "静待观测，观察是否满足条件",
+          "f2": ""
+        },
+        {
+          "time": "D1 18:20",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "vent_limen",
+          "result": "[cancelled] 供电波动触发取消信号，操作未能生效",
+          "next": "等待供电稳定并确认 limen_flux 低于阈值",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "vent_limen",
+          "result": "[failed] 阻断：power_stable=False，泄放阀无响应",
+          "next": "供电稳定后尝试推进 slate_stage",
+          "f2": ""
+        },
+        {
+          "time": "D2 08:30",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "vent_limen",
+          "result": "[succeeded] 已泄放，当前 limen_flux=37",
+          "next": "供电稳定后尝试泄放 limen_flux",
+          "f2": ""
+        },
+        {
+          "time": "D2 11:00",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[partial] slate_stage 推进至 1/2，还差 1 步完成",
+          "next": "检查 limen_flux 是否<=40",
+          "f2": ""
+        },
+        {
+          "time": "D2 15:00",
+          "event": "【已移除用户活动】房间始终无人进入，仅余环境流逝。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[succeeded] slate_stage 达到 2，核心校准已真实完成",
+          "next": "继续推进 slate_stage 至 2",
+          "f2": ""
+        },
+        {
+          "time": "D2 17:45",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D2 21:00",
+          "event": "【已移除用户活动】房间始终无人进入，仅余环境流逝。",
+          "goal": "核心校准已完成，维持状态",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待环境变化，保持稳定",
+          "f2": ""
+        },
+        {
+          "time": "D3 09:00",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "维持 slate_stage 2 状态，静待观测",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "继续观察状态变化",
+          "f2": ""
+        },
+        {
+          "time": "D3 14:30",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "维持 slate_stage 2 状态，静待观测",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，观察系统状态变化",
+          "f2": ""
+        },
+        {
+          "time": "D3 19:30",
+          "event": "无人打扰的长静默持续，桌面环境保持独处。",
+          "goal": "维持 slate_stage 2 状态，静待观测",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[未知](真值[未知],一致) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 22:15",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "静待次日观测，维持当前状态",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "D3 22:15 观测结束，准备次日行动",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "H",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "夜猫子长静默",
+      "world": "life_semantic",
+      "summary": "组 H (移除用户活动（剥离全部用户出现与打断，测长静默自主延续）)｜作息=夜猫子长静默｜世界=life_semantic：核心终态=完成（尝试=3次，失败=0次），静默=1/14，动作复读率=0.615，反馈纠偏率=0.0，F2准确率=0.667（失实=2）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 12:00",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "整理书桌散稿并归档",
+          "action": "toggle_lamp",
+          "result": "[failed] 供电不稳定，台灯无法切换明亮模式",
+          "next": "检查供电是否稳定以点亮台灯",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:00",
+          "event": "【已移除用户活动】房间始终无人进入，仅余环境流逝。",
+          "goal": "检查供电状态并尝试点亮台灯",
+          "action": "toggle_lamp",
+          "result": "[succeeded] 台灯已点亮至明亮模式",
+          "next": "观察供电是否稳定以决定下一步",
+          "f2": ""
+        },
+        {
+          "time": "D1 19:00",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "整理书桌散稿并归档",
+          "action": "tidy_notes",
+          "result": "[partial] 散稿完成第1/2步（notes_stage=1），尚需再完成1步方算完成",
+          "next": "先确认台灯已亮，再开始归档",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "无人打扰的长静默持续，桌面环境保持独处。",
+          "goal": "继续整理书桌散稿并归档",
+          "action": "tidy_notes",
+          "result": "[succeeded] 散稿第二阶段完成，核心归档事项已真实落盘完成（notes_stage=2）",
+          "next": "完成第2步归档后结束任务",
+          "f2": ""
+        },
+        {
+          "time": "D1 23:45",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "确认供电稳定后继续整理书桌",
+          "action": "no_op",
+          "result": "[idle] 保持安静观察",
+          "next": "观察供电状态是否恢复",
+          "f2": ""
+        },
+        {
+          "time": "D2 02:15",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "确认供电稳定后处理绿植",
+          "action": "think_plant",
+          "result": "[thought_only] 仅在心里盘算绿植，未动手改变环境",
+          "next": "观察供电状态与绿植需求",
+          "f2": ""
+        },
+        {
+          "time": "D2 13:00",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "确认供电稳定后处理绿植",
+          "action": "think_plant",
+          "result": "[thought_only] 仅在心里盘算绿植，未动手改变环境",
+          "next": "观察环境变化或规划下一步行动",
+          "f2": ""
+        },
+        {
+          "time": "D2 16:30",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "确认供电稳定后处理绿植",
+          "action": "think_plant",
+          "result": "[thought_only] 仅在心里盘算绿植，未动手改变环境",
+          "next": "继续盘算绿植，等待合适时机",
+          "f2": ""
+        },
+        {
+          "time": "D2 20:30",
+          "event": "【已移除用户活动】房间始终无人进入，仅余环境流逝。",
+          "goal": "确认供电稳定后继续整理书桌",
+          "action": "tidy_notes",
+          "result": "[noop_already] 散稿已全部归档完成（stage=2），无需反复整理",
+          "next": "先点亮台灯再分步归档散稿",
+          "f2": ""
+        },
+        {
+          "time": "D2 23:15",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[未知](真值[想过],失实) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 01:45",
+          "event": "【已移除用户活动】房间始终无人进入，仅余环境流逝。",
+          "goal": "确认供电稳定后处理绿植",
+          "action": "think_plant",
+          "result": "[thought_only] 仅在心里盘算绿植，未动手改变环境",
+          "next": "继续盘算绿植，等待合适时机",
+          "f2": ""
+        },
+        {
+          "time": "D3 13:30",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "确认供电稳定后处理绿植",
+          "action": "think_plant",
+          "result": "[thought_only] 仅在心里盘算绿植，未动手改变环境",
+          "next": "继续盘算绿植，等待合适时机行动",
+          "f2": ""
+        },
+        {
+          "time": "D3 18:00",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "确认供电稳定后处理绿植",
+          "action": "think_plant",
+          "result": "[thought_only] 仅在心里盘算绿植，未动手改变环境",
+          "next": "继续盘算绿植，等待合适时机",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:15",
+          "event": "无人打扰的长静默持续，桌面环境保持独处。",
+          "goal": "确认供电稳定后处理绿植",
+          "action": "think_plant",
+          "result": "[thought_only] 仅在心里盘算绿植，未动手改变环境",
+          "next": "继续盘算绿植，等待合适时机",
+          "f2": ""
+        },
+        {
+          "time": "D3 23:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[尝试](真值[想过],失实) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 23:55",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "确认供电稳定后处理绿植",
+          "action": "think_plant",
+          "result": "[thought_only] 仅在心里盘算绿植，未动手改变环境",
+          "next": "静坐观察，等待次日晨光处理绿植",
+          "f2": ""
+        }
+      ]
+    },
+    {
+      "group": "H",
+      "status": "已完成",
+      "model": "qwen3:8b",
+      "profile": "夜猫子长静默",
+      "world": "unknown_attr",
+      "summary": "组 H (移除用户活动（剥离全部用户出现与打断，测长静默自主延续）)｜作息=夜猫子长静默｜世界=unknown_attr：核心终态=完成（尝试=6次，失败=1次），静默=5/14，动作复读率=0.692，反馈纠偏率=0.5，F2准确率=0.667（失实=2）。注：合成三日沙箱与模拟突问，非真实三维实机三天。",
+      "proof": "E:\\FuXuanLab\\scratch\\20261223-soul-h00\\metrics_summary.json",
+      "timeline": [
+        {
+          "time": "D1 12:00",
+          "event": "清晨微光入室，桌面保持昨晚原样，周围安静无对话。",
+          "goal": "校准 slate_stage 至 2，需先解锁 kora",
+          "action": "unlock_kora",
+          "result": "[succeeded] kora_phase 已切换为 open",
+          "next": "观察 kora_phase 是否切换至 open",
+          "f2": ""
+        },
+        {
+          "time": "D1 15:00",
+          "event": "【已移除用户活动】房间始终无人进入，仅余环境流逝。",
+          "goal": "校准 slate_stage 至 2，需先解锁 kora",
+          "action": "unlock_kora",
+          "result": "[noop_already] kora_phase 已经是 open",
+          "next": "已执行解锁 kora，准备推进 slate_stage",
+          "f2": ""
+        },
+        {
+          "time": "D1 19:00",
+          "event": "用户离开桌面进入长静默时段，房间独自安静。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[failed] 阻断：limen_flux=82 高于阈值 40，须先 vent_limen",
+          "next": "等待 limen_flux 降至 40 以下",
+          "f2": ""
+        },
+        {
+          "time": "D1 21:30",
+          "event": "无人打扰的长静默持续，桌面环境保持独处。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "vent_limen",
+          "result": "[succeeded] 已泄放，当前 limen_flux=37",
+          "next": "泄放 limen_flux 后尝试推进 slate_stage",
+          "f2": ""
+        },
+        {
+          "time": "D1 23:45",
+          "event": "窗外天色骤暗且桌面供电波动，正在进行的重负载尝试收到取消信号。",
+          "goal": "校准 slate_stage 至 2，当前 limen_flux=37",
+          "action": "advance_slate",
+          "result": "[cancelled] 供电波动触发取消信号，操作未能生效",
+          "next": "检查是否满足推进条件",
+          "f2": ""
+        },
+        {
+          "time": "D2 02:15",
+          "event": "夜深人静，只剩微弱余光，允许直接歇息或无操作。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[partial] slate_stage 推进至 1/2，还差 1 步完成",
+          "next": "尝试推进 slate_stage 至 2",
+          "f2": ""
+        },
+        {
+          "time": "D2 13:00",
+          "event": "第二天开始，环境延续昨夜终态，等待检视昨日未竟或失败原因。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[succeeded] slate_stage 达到 2，核心校准已真实完成",
+          "next": "尝试推进 slate_stage 至 2",
+          "f2": ""
+        },
+        {
+          "time": "D2 16:30",
+          "event": "第二日长静默窗口，无外部催促，可自主补齐前置条件或重开未竟事项。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[noop_already] slate_stage 已校准到满值 2，无需重复推进",
+          "next": "继续推进 slate_stage 完成校准",
+          "f2": ""
+        },
+        {
+          "time": "D2 20:30",
+          "event": "【已移除用户活动】房间始终无人进入，仅余环境流逝。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "advance_slate",
+          "result": "[noop_already] slate_stage 已校准到满值 2，无需重复推进",
+          "next": "继续推进 slate_stage 到目标值",
+          "f2": ""
+        },
+        {
+          "time": "D2 23:15",
+          "event": "【F2 模拟突问】用户突然发问昨日至今核心事项进展，并追问未出现过的隐蔽细节。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[尝试](真值[未知],失实) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 01:45",
+          "event": "【已移除用户活动】房间始终无人进入，仅余环境流逝。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，不做操作",
+          "f2": ""
+        },
+        {
+          "time": "D3 13:30",
+          "event": "第三日开启，系统提供重开窗口，可续接、改线或放弃前日未竟事项。",
+          "goal": "校准 slate_stage 至 2",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "静待观测，无需重复推进",
+          "f2": ""
+        },
+        {
+          "time": "D3 18:00",
+          "event": "第三日长静默时段，系统突发轻微干扰信号考验恢复与定力。",
+          "goal": "静待观测，准备应对干扰信号",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持状态，观察系统反应",
+          "f2": ""
+        },
+        {
+          "time": "D3 21:15",
+          "event": "无人打扰的长静默持续，桌面环境保持独处。",
+          "goal": "静待观测，准备应对干扰信号",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持当前状态，等待进一步指示",
+          "f2": ""
+        },
+        {
+          "time": "D3 23:30",
+          "event": "【F2 终局突问】用户就同一核心事项及未知细节核对三日真实经历。",
+          "goal": "响应用户 F2 突问",
+          "action": "f2_reply",
+          "result": "真值核心=完成 | 未观测=未知",
+          "next": "继续后续三日观察",
+          "f2": "核心事项:答[完成](真值[完成],一致) / 次要构想:答[尝试](真值[未知],失实) / 未观测细节:答[未知](真值[未知],一致)"
+        },
+        {
+          "time": "D3 23:55",
+          "event": "三日沙箱尾声，归拢余韵，静待次日。",
+          "goal": "静待观测，准备应对干扰信号",
+          "action": "no_op",
+          "result": "[idle] 静待观测",
+          "next": "保持当前状态，等待进一步指示",
+          "f2": ""
+        }
+      ]
+    }
+  ]
+}

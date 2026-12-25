@@ -1,0 +1,1141 @@
+{
+  "brand": "太卜司 · 符玄桌宠",
+  "heroKicker": "PROJECT FUXUAN · 2026–2027",
+  "releaseHeroKicker": "WELCOME · 初见太卜司",
+  "heroTitle": "一方桌面，一位活着的太卜。",
+  "heroSubtitle": "从静态图片桌宠、Live2D 陪伴，到具备感知、记忆、工具能力与三维物理身体的桌面生命体。平时以余光安静相伴，呼唤时即刻回应。",
+  "releaseSubtitle": "欢迎来到太卜司。她平时在桌面角落安静相伴，呼唤时即刻回应——不妨先拨动右侧星盘，或步入观星台试着把玩一番。",
+  "versionScale": {
+    "current": "2026.12.22 · 洞天初启",
+    "stages": [
+      {
+        "id": "c",
+        "label": "纯 C 原型",
+        "state": "done"
+      },
+      {
+        "id": "l2d",
+        "label": "Live2D 陪伴",
+        "state": "done"
+      },
+      {
+        "id": "r30",
+        "label": "R30 自启日用",
+        "state": "done"
+      },
+      {
+        "id": "r31",
+        "label": "月下书阁初启",
+        "state": "now"
+      },
+      {
+        "id": "spring",
+        "label": "春节五阶段试用",
+        "state": "next"
+      }
+    ]
+  },
+  "releaseVersionScale": {
+    "current": "初遇版 · 桌面陪伴",
+    "stages": [
+      {
+        "id": "c",
+        "label": "透明窗原型",
+        "state": "done"
+      },
+      {
+        "id": "l2d",
+        "label": "Live2D 灵动",
+        "state": "done"
+      },
+      {
+        "id": "m21",
+        "label": "3D 自由转身",
+        "state": "done"
+      },
+      {
+        "id": "m22",
+        "label": "陪伴与对话融合",
+        "state": "now"
+      },
+      {
+        "id": "room",
+        "label": "更多情绪与书房",
+        "state": "future"
+      }
+    ]
+  },
+  "heroStats": [
+    {
+      "value": "189",
+      "label": "核心 C# 文件",
+      "sub": "排除第三方 Cubism"
+    },
+    {
+      "value": "62 / 65",
+      "label": "注册可用工具",
+      "sub": "三级风险审批护栏"
+    },
+    {
+      "value": "98.6%",
+      "label": "前缀缓存命中",
+      "sub": "由 23.9% 跃升"
+    },
+    {
+      "value": "1.18%",
+      "label": "手裙穿插率",
+      "sub": "由 98.22% 压降"
+    },
+    {
+      "value": "14",
+      "label": "格物志典籍",
+      "sub": "含迎新册与研策别册"
+    }
+  ],
+  "releaseHeroStats": [
+    {
+      "value": "双形态",
+      "label": "3D 与 Live2D",
+      "sub": "按 1 / 2 键随时切换"
+    },
+    {
+      "value": "62 项",
+      "label": "内置协作工具",
+      "sub": "办公检索 · 分级审批"
+    },
+    {
+      "value": "本地优先",
+      "label": "日常轻聊零开销",
+      "sub": "云端对话按需开启"
+    },
+    {
+      "value": "一键熔断",
+      "label": "隐私完全由你掌控",
+      "sub": "Ctrl+Alt+F10 即刻暂停"
+    },
+    {
+      "value": "11 卷",
+      "label": "书阁指南与手札",
+      "sub": "初见速查 + 深度原理"
+    }
+  ],
+  "firstRunPillars": [
+    {
+      "tag": "静候相伴",
+      "title": "不吵不闹的桌面余光",
+      "desc": "透明悬浮窗不会抢占输入焦点；当你专注写字或浏览时，她只留柔和呼吸与自然换腿重心，安静守在一角。",
+      "key": "空白处点击穿透",
+      "action": "sandbox"
+    },
+    {
+      "tag": "呼唤即应",
+      "title": "记得你的偏好与节奏",
+      "desc": "轻点即可互动招呼，按下 F8 随时唤回。日常闲聊可在本地完成，复杂文档与检索任务则经由你的确认协助处理。",
+      "key": "F8 唤回 · 1/2 切形态",
+      "action": "sandbox"
+    },
+    {
+      "tag": "安全得体",
+      "title": "隐私与权限尽在你手",
+      "desc": "不读取密码框与剪贴板正文，自主状态绝不擅自调用工具；任何高危操作都会弹出倒计时确认框，亦可一键暂停感知。",
+      "key": "Ctrl+Alt+F10 暂停",
+      "action": "book:book-welcome"
+    }
+  ],
+  "playground": {
+    "fortunes": [
+      {
+        "grade": "上上签",
+        "hex": "巽上离下 · 鼎",
+        "poem": "星辉落砚，百事顺遂。",
+        "tip": "今日宜静心推进手头最想做完的小事，累了不妨轻点她讨句安慰。"
+      },
+      {
+        "grade": "中吉",
+        "hex": "震上兑下 · 随",
+        "poem": "随风听竹，暂缓亦是进。",
+        "tip": "若在屏幕上久坐超过一小时，记得抬头看远方，把眼眸歇上一刻。"
+      },
+      {
+        "grade": "澄心签",
+        "hex": "艮上坎下 · 蒙",
+        "poem": "尘定水清，所疑自有解。",
+        "tip": "写文档卡壳时，试着让桌宠帮你梳理提纲或生成一份草稿。"
+      },
+      {
+        "grade": "小闲签",
+        "hex": "坤上离下 · 晋",
+        "poem": "浮云慢移，不妨偷得半盏茶。",
+        "tip": "按 1 或 2 键可以在 3D 赛璐璐与 Live2D 之间切换，换个心情看她。"
+      },
+      {
+        "grade": "上吉",
+        "hex": "乾上离下 · 大有",
+        "poem": "紫微当空，灵感自来。",
+        "tip": "有好想法就先记下来，好记性也抵不过一页踏实的笔记。"
+      },
+      {
+        "grade": "明镜签",
+        "hex": "离上坤下 · 明夷",
+        "poem": "收光敛翼，专注方能致远。",
+        "tip": "需要彻底安静工作时，开启「专注模式」或按 Ctrl+Alt+F10 暂停感知。"
+      },
+      {
+        "grade": "和风签",
+        "hex": "兑上坎下 · 节",
+        "poem": "张弛有度，方得长久。",
+        "tip": "鼠标轻点桌宠触发的是本地轻回应，零开销、无延迟。"
+      },
+      {
+        "grade": "吉兆",
+        "hex": "坎上震下 · 解",
+        "poem": "旧结已散，新局将开。",
+        "tip": "拖动桌宠放到你最顺眼的角落，她会稳稳停在那里陪你。"
+      },
+      {
+        "grade": "清宵签",
+        "hex": "艮上离下 · 贲",
+        "poem": "灯暖夜深，宜早归枕畔。",
+        "tip": "若已过子时，不妨合上编辑器早些歇息——明日星轨依旧明亮。"
+      },
+      {
+        "grade": "启明签",
+        "hex": "巽上震下 · 益",
+        "poem": "积微成著，每一步皆算数。",
+        "tip": "在「书阁」里翻开《初见指南》，三分钟便能摸清全部相处之道。"
+      }
+    ],
+    "sandboxLines": {
+      "idle": "本座便在此处候着。若有事吩咐，轻点或按 F8 唤我即可。",
+      "greet": "嗯？今日气色尚可，莫忘了劳逸结合。",
+      "f8": "本座在呢！方才正观星象，说罢，有何见教？",
+      "mode3d": "已切至 3D 形态。衣袖发梢皆可随风轻动，转过身也能瞧见。",
+      "mode2d": "已切至 Live2D 形态。画卷纤巧，低配设备上亦十分轻省。",
+      "focus": "已收起多余动作。你安心忙你的，本座只留轻柔呼吸相伴。",
+      "privacy": "视觉感知已即刻暂停，本座闭目养神便是，随时可再唤醒。",
+      "drag": "哎呀，慢些拖！……罢了，放到此处视野倒是清朗。"
+    },
+    "festivals": [
+      {
+        "id": "default",
+        "name": "寻常黛夜",
+        "accent": "#DFC07C",
+        "glowA": "223,192,124",
+        "glowB": "185,159,226",
+        "swatch": "#221A33",
+        "quote": "星河长明，寻常亦是佳期。"
+      },
+      {
+        "id": "spring",
+        "name": "春节绯金",
+        "accent": "#E6A66C",
+        "glowA": "232,124,116",
+        "glowB": "240,204,132",
+        "swatch": "#5E2326",
+        "quote": "爆竹辞旧岁，太卜司祝你新春顺遂、万事胜意。"
+      },
+      {
+        "id": "lantern",
+        "name": "元宵灯暖",
+        "accent": "#F0C475",
+        "glowA": "245,192,102",
+        "glowB": "214,132,108",
+        "swatch": "#5C3A1D",
+        "quote": "花市灯如昼，今夜不卜吉凶，只赏这万家暖光。"
+      },
+      {
+        "id": "dragon",
+        "name": "端午青蒲",
+        "accent": "#7AC7B1",
+        "glowA": "116,196,174",
+        "glowB": "214,200,136",
+        "swatch": "#1E463F",
+        "quote": "艾草悬门，清风入窗，愿你夏日安康无虞。"
+      },
+      {
+        "id": "qixi",
+        "name": "七夕鹊紫",
+        "accent": "#CCA9F0",
+        "glowA": "204,169,240",
+        "glowB": "238,164,196",
+        "swatch": "#3F295C",
+        "quote": "银汉迢迢，星轨渐近，难得有这般静谧的良宵。"
+      },
+      {
+        "id": "midautumn",
+        "name": "中秋桂月",
+        "accent": "#EAD090",
+        "glowA": "238,212,146",
+        "glowB": "152,174,218",
+        "swatch": "#30334E",
+        "quote": "金风玉露，月满中天，且停下脚步赏一回清辉吧。"
+      }
+    ]
+  },
+  "benchmarks": [
+    {
+      "cat": "perf",
+      "title": "透明窗持帧微抖（>15 ms 跳变）",
+      "before": "1,162 / 10,936 (10.6%)",
+      "after": "17 / 53,283 (0.03%)",
+      "pct": 99,
+      "tone": "gold",
+      "note": "M18 → M21 30 分钟活跃实测，消除肉眼可见的奇怪微抖"
+    },
+    {
+      "cat": "motion",
+      "title": "手部与宽裙摆穿插率",
+      "before": "1,708 / 1,739 (98.22%)",
+      "after": "21 / 1,773 (1.18%)",
+      "pct": 98,
+      "tone": "jade",
+      "note": "M21 启动 BakeMesh 标定 + 快推慢放非对称阻尼"
+    },
+    {
+      "cat": "ai",
+      "title": "DeepSeek 云端前缀缓存命中率",
+      "before": "23.9%",
+      "after": "98.6%",
+      "pct": 98,
+      "tone": "plum",
+      "note": "将【当前时刻】严格移至 Prompt 绝对尾部，大幅降本降延迟"
+    },
+    {
+      "cat": "motion",
+      "title": "静立双踝漂移 P95",
+      "before": "14.0 mm",
+      "after": "0.1 mm",
+      "pct": 99,
+      "tone": "gold",
+      "note": "M15 引入 StayStill (MIT) 柔和换腿重心统计先验"
+    },
+    {
+      "cat": "motion",
+      "title": "暂停恢复首秒偏航峰值",
+      "before": "66.4°",
+      "after": "7.3°",
+      "pct": 89,
+      "tone": "jade",
+      "note": "M22 跳过未站稳的转向预测前缀并清除拖动余速"
+    },
+    {
+      "cat": "perf",
+      "title": "段间交界接缝二阶差分 P95",
+      "before": "48.80 mm",
+      "after": "19.28 mm",
+      "pct": 60,
+      "tone": "amber",
+      "note": "M20「六窗只修段首」策略，兼顾步态韵律与衔接平顺"
+    }
+  ],
+  "milestones": [
+    {
+      "ver": "M11–M12",
+      "date": "2026-12-18",
+      "title": "衣发拆弹与速度解耦",
+      "detail": "单向裙袖避让（腰腿 17/12→0/0）、首次滞空双马尾同步（炸开 15/90→0/90）、真实地面速度解耦（RMS 0.0244→0.00157）。"
+    },
+    {
+      "ver": "M14–M15",
+      "date": "2026-12-19",
+      "title": "4 Hz 感知与 StayStill 静立",
+      "detail": "打通带隐私门控的 4 Hz 感知消费与 MIT 许可柔和换腿重心，静立双踝漂移压至 0.1 mm。"
+    },
+    {
+      "ver": "M16–M18",
+      "date": "2026-12-19",
+      "title": "挂点惯性与无样例运行",
+      "detail": "剥离转身共转压住开场炸衣；替换受限 BVH 建立无样例模式；把侧身干站从 38.4s 压至 3.7s。"
+    },
+    {
+      "ver": "M20",
+      "date": "2026-12-20",
+      "title": "100STYLE 多风格天花板",
+      "detail": "CC BY 4.0 动捕实证背手/昂首/兴奋/挥手全可驱动，同一轨迹同时驱动符玄与流萤。"
+    },
+    {
+      "ver": "M21",
+      "date": "2026-12-20",
+      "title": "Windows x64 独立 ONNX 包",
+      "detail": "摆脱 WSL 依赖，ONNX CPU 降至 0.306 核，手裙穿插从 98.22% 降至 1.18%，微抖骤降。"
+    },
+    {
+      "ver": "M22 / fx-*",
+      "date": "2026-12-20~21",
+      "title": "观察回执、二次反应与悬星",
+      "detail": "修复好奇回执与暂停甩飞；fx-firstlight 跑通二次反应记忆；fx-sidereal 通过 866/0/4 项 EditMode 测试。"
+    },
+    {
+      "ver": "R25",
+      "date": "2026-12-21",
+      "title": "日用合入 main · F2 接通 WebView2",
+      "detail": "main 推进至 035dd7de：实装 MotionBricks 与 Ollama 本地回包，F2 复用 WebView2；同步归档未知刺激盲测实验。"
+    },
+    {
+      "ver": "R26–R29",
+      "date": "2026-12-21",
+      "title": "连续日常、背后注视与指形延续",
+      "detail": "打通自主观察借用已有手部支撑、身后窗口仲裁转向、以及手指与眉眼延续实际关注程度。"
+    },
+    {
+      "ver": "R30",
+      "date": "2026-12-21",
+      "title": "冷启动隐藏首窗并切换本机自启",
+      "detail": "codex/r30-quiet-start-life (7af52255)：隐藏引擎首窗并在透明就绪后显示，用户批准设为本机自启入口。"
+    },
+    {
+      "ver": "R31–R32",
+      "date": "2026-12-22",
+      "title": "洞天初启 · 月下书阁双视角预览",
+      "detail": "580f22e6：在独立 Windows 预览包呈现「月下书阁」固定画景 + 实时三维角色（F8 切视角、F9 显隐）；R32 正推进美术 Lookdev。"
+    }
+  ],
+  "ideas": [
+    {
+      "id": "idea-study",
+      "title": "符玄洞天 · 统一书房双机位",
+      "stage": "长期愿景",
+      "releaseStage": "远期构想",
+      "image": "idea_study.jpg",
+      "focusPos": "center 55%",
+      "why": "同一个身体、同一世界时间，平时透明桌面陪伴，挂机切回书房观察位。",
+      "releaseWhy": "同一个世界里的两种视角：忙碌时在桌面角落安静陪你，闲置时镜头缓缓移入她的书房。",
+      "origin": "讨论桌面走路空间受限时想到：如果把“桌面陪伴”和“屏保/壁纸里的书房”统一成同一个三维世界的两个机位，既能拥有完整的地面和家具参照，又不用另起一套游戏系统。",
+      "effect": "平时你在写代码，她在透明桌面上安静陪伴；很久不操作电脑时，画面缓缓过渡到书房一角，能看见她读书、望向窗外竹林、喝茶休息；你一动鼠标她就自然迎回来。",
+      "releaseEffect": "当你专注工作时，她在透明桌面安静陪伴；久未操作时，画面悄然过渡到书房一角——看她读书、观窗外竹影、烹一盏清茶；轻动鼠标，她便自然迎回。",
+      "motivation": "桌宠长期打开的前提不只是工具好用，而是让人真切感觉“她有自己的生活空间”。双机位也方便排查动作问题（房间自然而桌面怪 → 调机位而非怀疑基模）。",
+      "references": "《崩坏：星穹铁道》太卜司书房氛围；Wallpaper Engine 动态壁纸思路；本项目统一三维世界架构。",
+      "pause": "先把桌面一镜到底和衣发做好，避免同时开游戏场景系统。",
+      "trigger": "春节版桌面形态稳定上线后，先用极简一桌一椅一灯笼验证双机位切换。"
+    },
+    {
+      "id": "idea-emotions",
+      "title": "鲜明灵动的情绪反应动作",
+      "stage": "近期高价值",
+      "releaseStage": "近期打磨",
+      "image": "idea_emotions.jpg",
+      "focusPos": "center 22%",
+      "why": "如歪头浅笑、叉腰轻哼、托腮思考、挥手打招呼，比无限调星体挡球耐看十倍。",
+      "releaseWhy": "歪头浅笑、叉腰轻哼、托腮沉思、抬手招呼——哪怕静音不看字，也能一眼读懂她此刻的心情。",
+      "origin": "复盘 M18 星体互动时发现，把动作花样压在胸前小盒子里不如给角色明确的情绪语言。",
+      "effect": "听到好消息时微微歪头浅笑，被调侃时叉腰轻哼，思考复杂问题时托腮停顿，你回来时轻抬手招手——配合表情与气泡，静音不看字也能读懂她此刻的心情。",
+      "releaseEffect": "分享好消息时微微歪头浅笑，打趣她时叉腰轻哼，琢磨难题时托腮沉思，久别归来时轻抬手招手，配合面部微表情自然流露。",
+      "motivation": "观众对桌宠的第一眼好感来自“灵动与性格辨识度”，5–8 个鲜明又贴角色的反应动作更有记忆点。",
+      "references": "Ian Mason 100STYLE (CC BY 4.0) 开放动捕；M20 已验证 MotionBricks 可吃下背手、昂首、兴奋、挥手等多种风格。",
+      "pause": "待先收口微抖与右肘穿袖，再挑定 2–3 种最喜欢的风格接线。",
+      "trigger": "选定最贴合符玄性格的 2–3 种步态/表情组合后接入日常状态。"
+    },
+    {
+      "id": "idea-empathy",
+      "title": "懂得「分寸感」的表达节奏",
+      "stage": "前沿储备",
+      "releaseStage": "探索方向",
+      "image": "idea_empathy.jpg",
+      "focusPos": "center 35%",
+      "why": "让角色能预估自己动作给用户带来的感受并调整表达。",
+      "releaseWhy": "不只是「会动」，而是懂得何时收敛、何时靠近，像一位有分寸感的老友。",
+      "origin": "在思考“为什么有些动作虽然物理正确却不讨喜”时延伸出来：除了预测骨骼下一帧，系统能否粗略预测“这样做会让用户觉得吵/暖/僵硬/自然”？",
+      "effect": "在用户专注熬夜时自动把动作幅度和打扰频率压低，在用户低落或刚回来时主动选择更温和、有呼吸感的招呼姿态。",
+      "releaseEffect": "在你深夜专注赶稿时悄然放轻动作与打扰频率；在你忙完回神时，用温和从容的姿态打个招呼。",
+      "motivation": "长期来看，这是让桌宠从“会动的模型”跨向“有分寸感的数字伴侣”的关键拼图。",
+      "references": "情感计算与人类注意打断成本研究；项目内部 M14/M15 心流抑制门控经验。",
+      "pause": "研究周期长，且需要先积累真实日常互动反馈，不直接改善春节展示片。",
+      "trigger": "基础陪伴闭环与长期记忆稳定日常使用数周后。"
+    },
+    {
+      "id": "idea-web",
+      "title": "静默阅读与自己的小天地",
+      "stage": "远期探索",
+      "releaseStage": "远期想象",
+      "image": "idea_web.jpg",
+      "focusPos": "center 45%",
+      "why": "让数字生命在不打扰用户时也能有自己的阅读/思考轨迹。",
+      "releaseWhy": "在你离开或忙碌时，拥有属于自己的兴趣轨迹（严格仅在授权与白名单内开启）。",
+      "origin": "设想她不只是等你提问的应答机——在你离开或忙碌时，她可以根据符玄的兴趣和你们聊过的话题，安静地查一点天文/诗词/科技新知。",
+      "effect": "等你闲下来聊天时，她能自然随口提起“刚才翻到一首有意思的词”或“你上次提过的那个技术有新进展”，而不是每次都从零寒暄。",
+      "releaseEffect": "等你闲下来聊天时，或许会随口提起“方才翻到一首清奇的词”或你曾提过的新闻动态——每次相逢都有新鲜感。",
+      "motivation": "给角色赋予跨时间的“内在生活连续性”，让每一次打开电脑都有点小期待。",
+      "references": "本项目已有 OpenClaw Bridge / 搜索工具基础与多角色隔离记忆系统（SQLite）。",
+      "pause": "涉及联网权限、隐私边界与 Token 成本控制，暂不进入当前主线。",
+      "trigger": "本地桌面体验稳定日常运行、并明确授权白名单与预算上限后。"
+    }
+  ],
+  "decisions": [
+    {
+      "topic": "纯弹簧/碰撞物理硬抗衣发",
+      "date": "2026-12-19",
+      "kind": "pivot",
+      "verdict": "已放弃纯物理",
+      "lesson": "底层骨骼微抖会被忠实放大且碰撞反弹此起彼伏（修后腰撞袖子）。改走挂点单次惯性 + 剥离转身共转分量 + 约束限位，M16 实测立竿见影。"
+    },
+    {
+      "topic": "M18 星体无限微调",
+      "date": "2026-12-20",
+      "kind": "pivot",
+      "verdict": "降级为低频彩蛋",
+      "lesson": "胸前小盒无手腕/手指变化容易看腻，已达成“证明自主接触反馈”目标，不再当作视频主卖点。"
+    },
+    {
+      "topic": "M19 额外空闲臂引导",
+      "date": "2026-12-20",
+      "kind": "pit",
+      "verdict": "默认关闭",
+      "lesson": "虽然离线几何指标好看，但实机左前臂-袖片相交从 34/417 暴涨到 391/422，验证了不能只看静态 proxy。"
+    },
+    {
+      "topic": "锁脚单指标优化 (603f6dd6)",
+      "date": "2026-12-21",
+      "kind": "pit",
+      "verdict": "保留作反例",
+      "lesson": "脚滑虽然下降，但骨盆自然起伏从 11.11 cm 被压死到 4.71 cm，严重破坏全身韵律。"
+    },
+    {
+      "topic": "4 份 NVIDIA 评估样例 BVH",
+      "date": "2026-12-19",
+      "kind": "keep",
+      "verdict": "已合规替换",
+      "lesson": "受限评估许可不得用于公开视频；已切换 StayStill (MIT) + SOMA 自生成步相与 100STYLE (CC BY 4.0)。"
+    },
+    {
+      "topic": "双轨隔离与主线保护",
+      "date": "持续生效",
+      "kind": "keep",
+      "verdict": "长期坚持",
+      "lesson": "研究分支自由试错，main 与正式 Build/DesktopPet.exe 保持干净可回退。"
+    }
+  ],
+  "tree": {
+    "stages": [
+      {
+        "id": "c",
+        "tick": "01",
+        "date": "2026-01~06",
+        "releaseDate": "初章 · 萌芽",
+        "primaryIds": [
+          "src-c"
+        ],
+        "childIds": [],
+        "focus": "src-c"
+      },
+      {
+        "id": "l2d-init",
+        "tick": "06",
+        "date": "2026-06",
+        "releaseDate": "二章 · 灵动",
+        "primaryIds": [
+          "src-c",
+          "era-l2d"
+        ],
+        "childIds": [
+          "l-render"
+        ],
+        "focus": "era-l2d"
+      },
+      {
+        "id": "l2d-full",
+        "tick": "07",
+        "date": "2026-07",
+        "releaseDate": "三章 · 记忆",
+        "primaryIds": [
+          "src-c",
+          "era-l2d"
+        ],
+        "childIds": [
+          "l-render",
+          "l-mem",
+          "l-tool"
+        ],
+        "focus": "era-l2d"
+      },
+      {
+        "id": "cel",
+        "tick": "11",
+        "date": "2026-11-27",
+        "releaseDate": "四章 · 成形",
+        "primaryIds": [
+          "src-c",
+          "era-l2d",
+          "era-cel"
+        ],
+        "childIds": [
+          "l-render",
+          "l-mem",
+          "l-tool",
+          "c-toon",
+          "c-xpbd"
+        ],
+        "focus": "era-cel"
+      },
+      {
+        "id": "main",
+        "tick": "12.19",
+        "date": "2026-12-19",
+        "releaseDate": "五章 · 合体",
+        "primaryIds": [
+          "src-c",
+          "era-l2d",
+          "era-cel",
+          "main-3d",
+          "mod-motion",
+          "mod-cloth",
+          "mod-auto",
+          "mod-chat"
+        ],
+        "childIds": [
+          "l-render",
+          "l-mem",
+          "l-tool",
+          "c-toon",
+          "c-xpbd"
+        ],
+        "focus": "main-3d"
+      },
+      {
+        "id": "now",
+        "tick": "12.21",
+        "date": "2026-12-21",
+        "releaseDate": "今朝 · 初遇",
+        "primaryIds": [
+          "src-c",
+          "era-l2d",
+          "era-cel",
+          "main-3d",
+          "mod-motion",
+          "mod-cloth",
+          "mod-auto",
+          "mod-chat",
+          "mod-role",
+          "goal-spring"
+        ],
+        "childIds": [
+          "l-render",
+          "l-mem",
+          "l-tool",
+          "c-toon",
+          "c-xpbd",
+          "m-m20",
+          "m-m21",
+          "m-m22",
+          "cl-m16",
+          "cl-m21",
+          "au-sense",
+          "au-first"
+        ],
+        "focus": "main-3d"
+      },
+      {
+        "id": "courtyard",
+        "tick": "12.22",
+        "date": "2026-12-22",
+        "releaseDate": "今朝 · 洞天初启",
+        "primaryIds": [
+          "src-c",
+          "era-l2d",
+          "era-cel",
+          "main-3d",
+          "mod-motion",
+          "mod-cloth",
+          "mod-auto",
+          "mod-chat",
+          "mod-role",
+          "goal-spring",
+          "mod-courtyard"
+        ],
+        "childIds": [
+          "l-render",
+          "l-mem",
+          "l-tool",
+          "c-toon",
+          "c-xpbd",
+          "m-m20",
+          "m-m21",
+          "m-m22",
+          "cl-m16",
+          "cl-m21",
+          "au-sense",
+          "au-first",
+          "ct-moon",
+          "ct-dual",
+          "ct-letter"
+        ],
+        "focus": "mod-courtyard"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "src-c",
+        "x": 550,
+        "y": 650,
+        "glyph": "源",
+        "label": "纯 C 桌宠",
+        "sub": "2026-01~06",
+        "releaseSub": "源起 · 2026 春",
+        "kind": "trunk",
+        "status": "已完成",
+        "pct": 100,
+        "bookId": "book-welcome",
+        "desc": "最初的静态透明窗口原型，验证了「不打扰的桌面陪伴」这一核心直觉。",
+        "metrics": [
+          "零依赖透明窗",
+          "图片帧播放"
+        ],
+        "releaseMetrics": [
+          "透明悬浮窗",
+          "低打扰理念"
+        ]
+      },
+      {
+        "id": "era-l2d",
+        "x": 490,
+        "y": 530,
+        "glyph": "二",
+        "label": "Live2D 时代",
+        "sub": "2026-06~07",
+        "releaseSub": "双形态之一",
+        "kind": "trunk",
+        "status": "已完成",
+        "pct": 100,
+        "bookId": "book-mod-render",
+        "desc": "迁入 Unity + Cubism 5-r.4，建立起对话、三层记忆、五维人格与 65 项工具骨架。",
+        "releaseDesc": "赋予她细腻的二次元动态与表情，并搭起对话、记忆与安全工具的基础能力，至今仍可按 1/2 键随时切回。",
+        "metrics": [
+          "80+ 参数映射",
+          "65/62 工具体系"
+        ],
+        "releaseMetrics": [
+          "轻省画卷",
+          "可随时切换"
+        ]
+      },
+      {
+        "id": "era-cel",
+        "x": 575,
+        "y": 412,
+        "glyph": "三",
+        "label": "3D 赛璐璐",
+        "sub": "2026-11-27",
+        "releaseSub": "二次元三维渲染",
+        "kind": "trunk",
+        "status": "已完成",
+        "pct": 100,
+        "bookId": "book-mod-render",
+        "desc": "官方 PMX 转 Humanoid，定制 AnimeToon/Hair/透眉与 2×SSAA 透明叠层。",
+        "releaseDesc": "打造柔和无锯齿的三维透明叠层，定制刘海阴影与半透眉渲染，让她真正拥有正面、侧面与背影。",
+        "metrics": [
+          "16× 亚像素等价",
+          "68 BlendShapes"
+        ],
+        "releaseMetrics": [
+          "柔边透明叠层",
+          "细腻透眉阴影"
+        ]
+      },
+      {
+        "id": "main-3d",
+        "x": 550,
+        "y": 286,
+        "glyph": "干",
+        "label": "3D 主线",
+        "releaseLabel": "桌面核心",
+        "sub": "main · 12-20",
+        "releaseSub": "统一姿态 · 当前",
+        "kind": "trunk",
+        "status": "推进中",
+        "releaseStatus": "运行中",
+        "pct": 88,
+        "bookId": "book-master-report",
+        "desc": "确立 BodyPoseCommit 单一姿态总线与双轨隔离，合入 M22 地面控制与观察回执。",
+        "releaseDesc": "统合身体、目光、表情与衣发动态，确保所有动作顺畅自然、打断即时、日常稳定相伴。",
+        "metrics": [
+          "87217010",
+          "189 C# 文件"
+        ],
+        "releaseMetrics": [
+          "统一姿态协调",
+          "稳定日常陪伴"
+        ]
+      },
+      {
+        "id": "mod-motion",
+        "x": 300,
+        "y": 265,
+        "glyph": "动",
+        "label": "身体运动",
+        "sub": "M4 / M20 / M21",
+        "releaseSub": "自然步态与风格",
+        "kind": "live",
+        "status": "推进中",
+        "releaseStatus": "持续打磨",
+        "pct": 82,
+        "bookId": "book-mod-motion",
+        "desc": "双后端协作（经典 M4 + ONNX / MotionBricks），打通 100STYLE 多风格与独立 Windows 包。",
+        "releaseDesc": "从稳健的站立重心到柔顺的启停步态，让她站得稳、转得顺，逐步融入更丰富的性格小动作。",
+        "metrics": [
+          "接缝 48.8→19.3mm",
+          "微抖 1162→17"
+        ],
+        "releaseMetrics": [
+          "静立柔和换重",
+          "衔接更平顺"
+        ]
+      },
+      {
+        "id": "mod-cloth",
+        "x": 800,
+        "y": 265,
+        "glyph": "衣",
+        "label": "衣发物理",
+        "sub": "XPBD / M11–M21",
+        "releaseSub": "袖摆与发梢",
+        "kind": "live",
+        "status": "待打磨",
+        "releaseStatus": "持续精修",
+        "pct": 74,
+        "bookId": "book-mod-cloth",
+        "desc": "120 Hz XPBD 配合挂点惯性降维与 M21 BakeMesh 软避让，治好炸衣、白块与手裙穿插。",
+        "releaseDesc": "实时模拟宽袖、裙摆与长发的轻柔晃动，并逐层治理穿插与过激抖动，让举手投足更赏心悦目。",
+        "metrics": [
+          "手裙 98.2%→1.18%",
+          "炸衣 15/90→0/90"
+        ],
+        "releaseMetrics": [
+          "柔顺摆动",
+          "手裙软避让"
+        ]
+      },
+      {
+        "id": "mod-auto",
+        "x": 182,
+        "y": 148,
+        "glyph": "感",
+        "label": "自主感知",
+        "sub": "4 Hz / M22",
+        "releaseSub": "余光与隐私护栏",
+        "kind": "live",
+        "status": "推进中",
+        "releaseStatus": "克制守望",
+        "pct": 76,
+        "bookId": "book-arch-life",
+        "desc": "六通道隐私感知 + 五级 ControlEpoch 抢占 + 真实注视观察回执与二次反应记忆。",
+        "releaseDesc": "知晓忙闲节奏与鼠标动向，但严守隐私阀门：不偷窥隐私、不擅自调工具，随时一键暂停。",
+        "metrics": [
+          "干站 38.4→3.7s",
+          "≤500B 快照"
+        ],
+        "releaseMetrics": [
+          "一键暂停",
+          "零工具越权"
+        ]
+      },
+      {
+        "id": "mod-chat",
+        "x": 918,
+        "y": 148,
+        "glyph": "言",
+        "label": "对话记忆",
+        "sub": "缓存 / SQLite",
+        "releaseSub": "本地轻聊 · 长期记忆",
+        "kind": "live",
+        "status": "已实装",
+        "pct": 92,
+        "bookId": "book-mod-chat",
+        "desc": "本地双模型路由、尾部时间戳 98.6% 缓存命中、四层记忆治理与原子镜像。",
+        "releaseDesc": "日常寒暄可在本地即时完成，云端对话大幅优化响应速度；她会筛选并珍惜你明确交代的长期偏好。",
+        "metrics": [
+          "缓存 23.9%→98.6%",
+          "qwen3:8b 4.80/5"
+        ],
+        "releaseMetrics": [
+          "本地低延迟",
+          "分层记忆治理"
+        ]
+      },
+      {
+        "id": "mod-role",
+        "x": 376,
+        "y": 118,
+        "glyph": "双",
+        "label": "多角色包",
+        "releaseLabel": "多角色扩展",
+        "sub": "符玄 / 流萤",
+        "releaseSub": "隔离记忆与外观",
+        "kind": "live",
+        "status": "推进中",
+        "releaseStatus": "架构就绪",
+        "pct": 70,
+        "bookId": "book-mod-role",
+        "desc": "外部角色包规范与 CharacterEpoch 防 A→B→A 串写，验证同轨驱动双角色。",
+        "releaseDesc": "为未来接入更多你喜爱的合规角色留出标准接口，每个角色的记忆与人设各自独立、互不串台。",
+        "metrics": [
+          "21 核心骨 0 缺",
+          "回滚全通过"
+        ],
+        "releaseMetrics": [
+          "记忆完全隔离",
+          "可扩展架构"
+        ]
+      },
+      {
+        "id": "goal-spring",
+        "x": 550,
+        "y": 90,
+        "glyph": "春",
+        "label": "春节公开版",
+        "releaseLabel": "下一站 · 远景",
+        "sub": "2027-02 目标",
+        "releaseSub": "书房与新表情",
+        "kind": "trunk",
+        "status": "冲刺中",
+        "releaseStatus": "即将到来",
+        "pct": 78,
+        "bookId": "book-arch-space",
+        "desc": "真实 Windows 透明桌面一镜到底展示视频 + 干净独立尝鲜包 + 格物志随包说明书。",
+        "releaseDesc": "持续打磨日常体验，并逐步探索更多灵动情绪动作与「统一书房双机位」，让这方桌面更有生命力。",
+        "metrics": [
+          "距春节 ~6.5 周",
+          "双版说明书就绪"
+        ],
+        "releaseMetrics": [
+          "更多情绪动作",
+          "书房双机位愿景"
+        ]
+      },
+      {
+        "id": "mod-courtyard",
+        "x": 692,
+        "y": 148,
+        "glyph": "阁",
+        "label": "洞天书阁",
+        "releaseLabel": "月下书阁",
+        "sub": "R31–R32 · 双视角",
+        "releaseSub": "书房与桌面",
+        "kind": "live",
+        "status": "初启预览",
+        "releaseStatus": "崭新亮相",
+        "pct": 38,
+        "bookId": "book-arch-space",
+        "desc": "春节新跃迁：从纯透明桌面拓展至「月下书阁」双视角预览。灯在左、月在右，含浑仪、落花与长台信匣；R32 正推进渲染 Lookdev。",
+        "releaseDesc": "除了透明桌面，她还有一间月下书阁。轻按 F8 在工作桌面与她的书房之间自由往返。",
+        "metrics": [
+          "F8 双视角",
+          "F9 显隐角色",
+          "冷启动 ~27s"
+        ],
+        "releaseMetrics": [
+          "月下书阁",
+          "F8 切换视角"
+        ]
+      }
+    ],
+    "edges": [
+      [
+        "src-c",
+        "era-l2d"
+      ],
+      [
+        "era-l2d",
+        "era-cel"
+      ],
+      [
+        "era-cel",
+        "main-3d"
+      ],
+      [
+        "main-3d",
+        "mod-motion"
+      ],
+      [
+        "main-3d",
+        "mod-cloth"
+      ],
+      [
+        "mod-motion",
+        "mod-auto"
+      ],
+      [
+        "mod-cloth",
+        "mod-chat"
+      ],
+      [
+        "mod-motion",
+        "mod-role"
+      ],
+      [
+        "main-3d",
+        "goal-spring"
+      ],
+      [
+        "mod-role",
+        "goal-spring"
+      ],
+      [
+        "main-3d",
+        "mod-courtyard"
+      ],
+      [
+        "mod-courtyard",
+        "goal-spring"
+      ]
+    ],
+    "children": [
+      {
+        "id": "l-render",
+        "parent": "era-l2d",
+        "dx": -126,
+        "dy": -14,
+        "glyph": "绘",
+        "label": "双层渲染",
+        "releaseLabel": "细腻立绘",
+        "desc": "Cubism SDK 5-r.4 + 裁剪 RT，避免整屏锯齿与过绘。",
+        "releaseDesc": "柔和清晰的二维立绘渲染，低资源消耗。"
+      },
+      {
+        "id": "l-mem",
+        "parent": "era-l2d",
+        "dx": -118,
+        "dy": 46,
+        "glyph": "忆",
+        "label": "三层记忆",
+        "desc": "pet_memory + 五维人格 + 长期关系演化起点。",
+        "releaseDesc": "记录相处的点滴与性格偏好，越聊越懂你。"
+      },
+      {
+        "id": "l-tool",
+        "parent": "era-l2d",
+        "dx": 122,
+        "dy": 14,
+        "glyph": "器",
+        "label": "65 工具",
+        "releaseLabel": "协作工具",
+        "desc": "OpenClaw Bridge (:19876) 与办公/搜索/系统工具。",
+        "releaseDesc": "涵盖办公文档、信息检索与常用系统辅助。"
+      },
+      {
+        "id": "c-toon",
+        "parent": "era-cel",
+        "dx": -126,
+        "dy": -6,
+        "glyph": "彩",
+        "label": "AnimeToon",
+        "releaseLabel": "赛璐璐光影",
+        "desc": "Stencil 刘海阴影、UV7 平滑法线与透眉着色。",
+        "releaseDesc": "柔和面部光影、刘海投射与优雅透眉效果。"
+      },
+      {
+        "id": "c-xpbd",
+        "parent": "era-cel",
+        "dx": 126,
+        "dy": -6,
+        "glyph": "柔",
+        "label": "XPBD 物理",
+        "releaseLabel": "衣发柔动",
+        "desc": "120 Hz 双遍交叉约束，420 动态节点。",
+        "releaseDesc": "高频布料与头发解算，随呼吸和转身轻摆。"
+      },
+      {
+        "id": "m-m20",
+        "parent": "mod-motion",
+        "dx": -130,
+        "dy": 14,
+        "glyph": "风",
+        "label": "100STYLE",
+        "releaseLabel": "多种步态风格",
+        "desc": "CC BY 4.0 多风格步态：背手/昂首/挥手。",
+        "releaseDesc": "探索背手、昂首、轻快挥手等丰富气质。"
+      },
+      {
+        "id": "m-m21",
+        "parent": "mod-motion",
+        "dx": -98,
+        "dy": 88,
+        "glyph": "包",
+        "label": "独立 ONNX",
+        "releaseLabel": "开箱即运行",
+        "desc": "摆脱 WSL，CPU 降至 0.306 核。",
+        "releaseDesc": "轻量化本地推理，无需额外配置复杂环境。"
+      },
+      {
+        "id": "m-m22",
+        "parent": "mod-motion",
+        "dx": -8,
+        "dy": 98,
+        "glyph": "稳",
+        "label": "防甩飞修复",
+        "releaseLabel": "稳健恢复",
+        "desc": "跳过重接转向预测，偏航 66.4°→7.3°。",
+        "releaseDesc": "拖动或暂停恢复后依然平滑稳妥。"
+      },
+      {
+        "id": "cl-m16",
+        "parent": "mod-cloth",
+        "dx": 124,
+        "dy": 12,
+        "glyph": "惯",
+        "label": "挂点惯性",
+        "releaseLabel": "发梢防甩",
+        "desc": "剥离转身共转，双马尾炸开清零。",
+        "releaseDesc": "转身时发梢自然跟随，不再夸张弹飞。"
+      },
+      {
+        "id": "cl-m21",
+        "parent": "mod-cloth",
+        "dx": 100,
+        "dy": 84,
+        "glyph": "避",
+        "label": "软避让 v14",
+        "releaseLabel": "手裙避让",
+        "desc": "BakeMesh 标定 + 快推慢放，穿插 1.18%。",
+        "releaseDesc": "柔化手部与宽裙摆接触，动作更显利落。"
+      },
+      {
+        "id": "au-sense",
+        "parent": "mod-auto",
+        "dx": -98,
+        "dy": -36,
+        "glyph": "眸",
+        "label": "隐私雷达",
+        "releaseLabel": "克制感知",
+        "desc": "160×100 灰度雷达，零工具权限。",
+        "releaseDesc": "仅察觉周边粗略变化，不读文字、不越权。"
+      },
+      {
+        "id": "au-first",
+        "parent": "mod-auto",
+        "dx": -98,
+        "dy": 38,
+        "glyph": "念",
+        "label": "二次反应",
+        "releaseLabel": "眼神呼应",
+        "desc": "fx-firstlight 记住点击后鼠标停留差异。",
+        "releaseDesc": "会留意你交互后的停留与离开，给出细腻回应。"
+      },
+      {
+        "id": "ct-moon",
+        "parent": "mod-courtyard",
+        "dx": 96,
+        "dy": -36,
+        "glyph": "月",
+        "label": "月下书阁",
+        "desc": "三案优选胜出：左灯右月构图，固定画景配实时 3D 角色、浑仪与落花。"
+      },
+      {
+        "id": "ct-dual",
+        "parent": "mod-courtyard",
+        "dx": 106,
+        "dy": 22,
+        "glyph": "双",
+        "label": "双视角往返",
+        "desc": "F8 在透明桌面与书阁间切换，同一角色与活动连续延续（跨窗遮挡仍待验）。"
+      },
+      {
+        "id": "ct-letter",
+        "parent": "mod-courtyard",
+        "dx": 52,
+        "dy": 74,
+        "glyph": "信",
+        "label": "信匣光迹",
+        "desc": "构想闭环：F2 发送后一点暖光飞入长台信匣，引出注视与后续反应（尚待真实消息链实测）。"
+      }
+    ]
+  }
+}

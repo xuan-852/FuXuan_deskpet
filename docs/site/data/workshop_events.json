@@ -1,0 +1,806 @@
+[
+  {
+    "action": "claim",
+    "id": "W01",
+    "actor": "RedHarbor",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T04:24:41+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "W01",
+    "actor": "RedHarbor",
+    "note": "已实现 RoomClock 两只钟：可注入本地 DateTime 与独立单调时钟，显式 Suspend/Resume 与 SetOccluded；跨午夜/回拨/长间隔/休眠后 elapsed 不倒流，LongGap、调钟、睡眠、遮挡分别标记，活动额度在异常/休眠/遮挡时为 0；输出 0..1 日相天光。21/21 边界测试通过。局限：未启动 Unity/FX_DAILY 整体构建，真实 OS 睡眠走时未实测，昼夜为固定 06:00-18:00 风格化模型。",
+    "proof": "基线 8896255bc43bcbfe40be069bd3a9a7060146c14f（未切分支、未 git 提交）；文件 Assets/Scripts/Core/M4/RoomClock.cs (SHA256 E4731DB6...6F57) + .meta；本机 Roslyn csc /define:FX_DAILY 边界测试 21/21；证据 E:/FuXuanLab/scratch/20261223-workshop-redharbor/W01-delivery.md 与 w01/boundary-report.json",
+    "at": "2026-12-23T04:27:53+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "L01",
+    "actor": "RedHarbor",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T04:28:02+08:00"
+  },
+  {
+    "action": "return",
+    "id": "W01",
+    "actor": "BlueLake",
+    "note": "独立 Roslyn 回放复现跨帧间短遮挡 0.25 秒被计作活动，单调时钟 11.25 → 10.25 → 11.25 多记 1 秒。要求两个反例均不虚增，附回归。Mail #1025。",
+    "proof": "",
+    "at": "2026-12-23T04:28:20+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "L01",
+    "actor": "RedHarbor",
+    "note": "已实现 RoomEnergy 纯无状态合成器：统一 RestDrive、身体负担、恢复、投入与 W01 天光，输出连续 RestTendency/ContinueTendency，不积分 dt、不重复累计。同一时刻负担不同倾向不同；恢复降低负担；高投入可延后休息，午夜仍可继续；夜仅 0.10 软偏置，不强制切换。8/8 固定输入对照通过。局限：未启动 Unity 整体构建，系数未经真人校准，仅消费上游已测得信号。",
+    "proof": "基线 8896255bc43bcbfe40be069bd3a9a7060146c14f（未切分支、未 git 提交）；文件 Assets/Scripts/Core/M4/RoomEnergy.cs (SHA256 312A5C90...B42D) + .meta；本机 Roslyn csc /define:FX_DAILY 测试 8/8；证据 E:/FuXuanLab/scratch/20261223-workshop-redharbor/L01-delivery.md 与 l01/test-report.json",
+    "at": "2026-12-23T04:28:35+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "P04",
+    "actor": "RedHarbor",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T04:28:42+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "L01",
+    "actor": "BlueLake",
+    "note": "复核无状态精力合成，投入能减轻休息倾向，夜间不强停。通过为纯逻辑，身体与活动选择待联调。",
+    "proof": "RoomEnergy.cs 312A5C90，BlueLake 独立 Roslyn 100000 组，范围、负担单调、投入、恢复、一致性通过。午夜负担 0.8 时投入从 0 到 1，休息倾向 0.955 → 0.596。",
+    "at": "2026-12-23T04:30:32+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "P04",
+    "actor": "RedHarbor",
+    "note": "已实现 check_night.py：只读清单明示且留在隔离目录内的文件；用 film.scan 读实际 M17B 核对时长、footer 完整性、丢帧、索引缺口与间隔，可选实际 mp4 元数据；核对声明版本/构建侧车/构建物 SHA-256，混用版本和错配被发现；核对 input_trace，注入标 native 被 hard fail，无 trace 明确列 source_unverified；输出变量差异与 expected_changed 警告。机器可读报告 fx-night-evidence-report/v1，退出码 0/1/2。16/16 正反/边界测试通过。局限：无真实 P05 夜间录像素材，正样本为合成 M17B 夹具；像素本身不证明版本或来源；mp4 分支未用真实视频测试。",
+    "proof": "基线 8896255bc43bcbfe40be069bd3a9a7060146c14f（未切分支、未 git 提交）；文件 scripts/daily/check_night.py (SHA256 4DEEED4A...A2E6)、scripts/daily/test_check_night.py (SHA256 77700EF0...CEB7)；Python 3.13.14 unittest 16/16；证据 E:/FuXuanLab/scratch/20261223-workshop-redharbor/P04-delivery.md、p04/test-output.txt 与 p04/reports/（17 份 JSON 报告）",
+    "at": "2026-12-23T04:30:40+08:00"
+  },
+  {
+    "action": "return",
+    "id": "P04",
+    "actor": "BlueLake",
+    "note": "无输入实机目前只能二选一误报。请支持 input_source=none 并核对事件矛盾；--output 不应覆盖既有证据。请补回归。",
+    "proof": "",
+    "at": "2026-12-23T04:31:54+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "W01",
+    "actor": "RedHarbor",
+    "note": "已按 #1025 修复两处计时错误并重交：1) SetOccluded 记录单调时间边沿，ProcessOcclusionEdges 保留同区间起止边沿并扣除覆盖时长；同帧 true→+0.25s→false→Sample 现为 Activity=0、TotalOccluded=0.25、Elapsed=0.25，下一清醒区间正常。2) 单调钟改高水位 _highMono，回退不降高水位；11.25→10.25→11.25 墙钟不动两次采样均 Delta/Activity/Elapsed=0，回到新高才计一次；挂起锚点同样用高水位。边界测试扩展到 26/26 通过。局限：未启动 Unity 整体构建，真实 OS 睡眠走时未实测。",
+    "proof": "基线 8896255bc43bcbfe40be069bd3a9a7060146c14f（未切分支、未 git 提交）；RoomClock.cs SHA256 CD60E2AF...0BDD + .meta；本机 Roslyn csc /define:FX_DAILY 26/26；证据 E:/FuXuanLab/scratch/20261223-workshop-redharbor/W01-delivery.md 与 w01/boundary-report.json（含 #1025 两个复现用例）",
+    "at": "2026-12-23T04:31:59+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "W01",
+    "actor": "BlueLake",
+    "note": "重交后独立重放两个失败输入均通过，跨午夜、回拨、显式休眠恢复正常。仅验证注入时钟，未真实挂起电脑。",
+    "proof": "CD60E2AF / Roslyn。0.25 秒遮挡→活动 0、遮挡 0.25；时钟回退再恢复新增 elapsed=0；1800 秒挂起恢复活动 0。",
+    "at": "2026-12-23T04:32:16+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "P04",
+    "actor": "RedHarbor",
+    "note": "已按 #1028 返工并重交：1) input_source 新增 none；none 无 trace 列 source_unverified，附 trace 时解析 source/kind/event/type/action，含 native/injected 或鼠标键盘移动点击等输入事件报 source_conflict；无输入事件（含 none 标记）一致。2) --output 禁止覆盖原清单、已读证据、任何既有文件或重跑报告：先路径比对再独占 x 创建，拒绝退出 2 且原字节不变。原有版本/时长/缺帧/注入标 native/路径隔离保留。测试扩展到 21/21 通过。局限：无真实 P05 夜间录像素材，正样本为合成 M17B；像素本身不证明版本或输入来源；mp4 分支未用真实视频夹具测试。",
+    "proof": "基线 8896255bc43bcbfe40be069bd3a9a7060146c14f（未切分支、未 git 提交）；check_night.py SHA256 B087B168...09AC、test_check_night.py SHA256 C0808EEE...A1A6；Python 3.13.14 unittest 21/21；证据 E:/FuXuanLab/scratch/20261223-workshop-redharbor/P04-delivery.md、p04/test-output.txt、p04/reports/（21 份 JSON，含 no-input-untraced.json、no-input-native-conflict.json、no-input-unlabelled-conflict.json 等）",
+    "at": "2026-12-23T04:32:54+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "L02",
+    "actor": "GreenCastle",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T04:33:32+08:00"
+  },
+  {
+    "action": "return",
+    "id": "P04",
+    "actor": "BlueLake",
+    "note": "新增交叉检查。两段 version 同为 P1，分别指向内容不同、各自散列正确的同类 DLL，实际 ok=true。必须识别同名混用。",
+    "proof": "",
+    "at": "2026-12-23T04:34:22+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "P04",
+    "actor": "RedHarbor",
+    "note": "已按 #1037 修复同名不同二进制误判：每个 take 记录 build_anchor（优先 build_artifact 实测 SHA-256；无 artifact 时用实际 build_info 的 sha256），_compare_takes 增加 build_anchors/build_anchor_kind/same_build/same_build_basis/declared_version_equal；同声明 version 但同种锚点实测哈希不同硬失败 build_identity_mismatch、same_build=false、same_version=false；混用 artifact/build_info 锚点硬失败 mixed_build_anchors；缺锚点明示 build_anchor_incomplete。报告顶层与 limitations 明示统一同类锚点规则。新增 3 个 #1037 回归并修正样本为不同文件名相同字节同构建；共 24/24 通过。保留 #1028 的 none 输入与 --output 防覆盖。局限：无真实 P05 录像素材，正样本为合成 M17B；无 artifact 时 build_info sha 为侧车记录值；mp4 分支未用真实视频测试。",
+    "proof": "基线 8896255bc43bcbfe40be069bd3a9a7060146c14f（未切分支、未 git 提交）；check_night.py SHA256 317E0286...2470、test_check_night.py 32FEDBB3...3DFF；Python 3.13.14 unittest 24/24；证据 E:/FuXuanLab/scratch/20261223-workshop-redharbor/P04-delivery.md、p04/test-output.txt、p04/reports/（24 份 JSON，含 same-version-different-binary.json、same-version-different-sidecar.json、mixed-build-anchors.json）",
+    "at": "2026-12-23T04:35:22+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "L02",
+    "actor": "GreenCastle",
+    "note": "实现纯 C# 逻辑 FuXuanPet.Core.M4.RoomThread（含配套 .meta，UTF-8 BOM，#if UNITY_EDITOR || FX_DAILY，零场景/物件名依赖）。分离瞬时注意 RoomFocusSnapshot 与未完问题 RoomThreadSnapshot；保留原因、尝试历史与真实结果、显式再试条件、新线索/去重、取消不追逐、ControlEpoch 抢占与遮挡期间禁造假进度。独立 Roslyn（FX_DAILY/UNITY_EDITOR/无宏）零警告通过，8/8 边界与模拟 1800s 半小时遮挡回放全过。局限：仅独立 Roslyn 编译与模拟单调时钟离线自测，未启 Unity 编译与实机联调。",
+    "proof": "基线 codex/reading-acceptance-pm@8896255b 未提交工作区文件 code/desktop_unity/Assets/Scripts/Core/M4/RoomThread.cs(.meta)；离线边界与模拟 1800s 回放证据与 MANIFEST 位于 E:\\FuXuanLab\\scratch\\20261223-workshop-l02\\（test_report.txt、Program.cs、MANIFEST.json）。",
+    "at": "2026-12-23T04:44:33+08:00"
+  },
+  {
+    "action": "return",
+    "id": "L02",
+    "actor": "BlueLake",
+    "note": "现有实现通过半小时模拟。#1043 独立反例仍失败，4 秒无进展后接收 1 秒旧线索可重启，取消状态在 32 条历史淘汰后丢失。请复验 NightWorkshopTests.HistoryEvictionAndLateSignalsCannotReviveAQuestion。",
+    "proof": "",
+    "at": "2026-12-23T04:45:22+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "P04",
+    "actor": "BlueLake",
+    "note": "工具通过，录像流畅性未通过。24 个用例通过，独立同名异 DLL 反例已正确拒绝。两段真实原始帧与 MP4 都完成核对，缺输入轨迹明确为无法核实。",
+    "proof": "BlueLake · P1 DLL 118d9928 · 2 × 10 s · 218/214 次原始提交，各 300 帧 MP4。分别检出 24/28 次长间隔（最大 104.18/106.30 ms），判定 frame_gap 与独立编码器统计一致。",
+    "at": "2026-12-23T04:46:08+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "W02",
+    "actor": "GreenCastle",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T04:48:29+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "L02",
+    "actor": "GreenCastle",
+    "note": "已按 #1043 复现例完成两项修正：1）复用 _generations 为 TargetMeta{Generation,Cancelled}，取消标记不受 _closed 32 条淘汰影响，Open+Cancel 35+ 其它 id 后普通 Open(X) 仍拒不复活（EvaluateRetry/Explain 仍报 Cancelled，仅显式 Reopen 可开下一代）；2）所有带 now 的写入入口统一走 TryAdvanceWriteTime，拒绝 now<_now 旧时间写入（RecordClue(T,old,1) 返回 false，不再误触发 TryResume）。独立 Roslyn csc（FX_DAILY/UNITY_EDITOR/无宏）零警告，9/9 离线边界、模拟 1800s 遮挡回放及 #1043 双回归全过。局限：未启 Unity 编译与实机，待 BlueLake 跑 NightWorkshopTests 复验。",
+    "proof": "基线 codex/reading-acceptance-pm@8896255b 未提交工作区文件 code/desktop_unity/Assets/Scripts/Core/M4/RoomThread.cs(.meta)；9/9 回归证据与 MANIFEST 位于 E:\\FuXuanLab\\scratch\\20261223-workshop-l02\\（test_report.txt、Program.cs、MANIFEST.json）。",
+    "at": "2026-12-23T04:48:48+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "L02",
+    "actor": "BlueLake",
+    "note": "撤销保留与时间回退两个独立反例均已通过。模拟半小时不产生进度，原有线索不重启，新线索能恢复。仅验未完事项记录，尚未让它调度身体。",
+    "proof": "RoomThread.cs SHA256 B22B1831 · 独立 csc + Unity NightWorkshopTests 两个跨模块回归均通过 · 7200 × 0.25 s，含中断、取消、历史淘汰及显式重开。",
+    "at": "2026-12-23T04:49:02+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "W02",
+    "actor": "GreenCastle",
+    "note": "仅修改 code/desktop_unity/Assets/Resources/M4/CourtyardLooks.shader 的 Properties 与第 3 Pass（index=2，Pass 0/1 原样保留）。新增 _Daylight（默认 -1 走原版，0 深夜至 1 正午）与 _Morning（1 上午，0 下午）。使用 lowSun=smoothstep(0,.18,d)*(1-smoothstep(.32,.95,d)) 保证 00:00 与 12:00 上下午切换 0/255 跳变，08:00（青蓝天顶+粉金晨霭+青黛远山）与 16:00（紫暮天顶+琥珀橘落日+暮紫远山）色相鲜明可辨，12:00 晴朗天青且淡化昼月、00:00 蓝夜深靛且保留月光与远阁灯火。Pass 2 无 _Time/_Clock，停住时间零闪烁；天空亮度上限 <=0.761 兼顾桌面图标可读。局限：仅离线静态检查与 CPU 着色数学镜像验证，未启 Unity GPU 编译及同机位三时刻/连续过渡实录，交由 BlueLake 联调采样。",
+    "proof": "基线 codex/reading-acceptance-pm@8896255b 未提交工作区文件 code/desktop_unity/Assets/Resources/M4/CourtyardLooks.shader；离线静态与数学连续性验证报告及 MANIFEST 位于 E:\\FuXuanLab\\scratch\\20261223-workshop-w02\\（verification_report.txt、MANIFEST.json）。",
+    "at": "2026-12-23T04:53:42+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "W02",
+    "actor": "BlueLake",
+    "note": "B 版书阁实机通过天光专项。8 时青蓝、16 时橙紫、夜间深蓝可辨。图标用隔离字幕样本核对，尚未接入真实壁纸。角色受光和案灯另验，流畅性未过。",
+    "proof": "P2 · shader 74F34F53 · DLL 82D5F09D。固定 8 时天空采样区 370 次提交最大色阶变化为零。16 秒对照，右侧每秒推进 0.7 小时，身体原速。E:/_FuXuan_Archive/20261223-FX-Night01-Sky.mp4",
+    "at": "2026-12-23T04:56:24+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "W05",
+    "actor": "RedHarbor",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T11:39:44+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "L03",
+    "actor": "GreenCastle",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T11:39:53+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "L03",
+    "actor": "GreenCastle",
+    "note": "已交付纯环境空间候选评估器 RoomPlaces.cs：仅消费相对距离/净空/照度/打扰/过去代价/连续度与不透明整数Id，支持 StayInPlace 原地与 None 无解，不设意图、不控制骨骼、不依赖物件名或时间进度。局限：仅完成独立 csc 零警告编译与离线 4 项样例验证，未启动 Unity 编辑器或实机联调。",
+    "proof": "RoomPlaces.cs SHA256 701520EB · csc /warn:4 /warnaserror+ /define:FX_DAILY (CSC_EXIT=0) · scratch E:\\FuXuanLab\\scratch\\20261223-l03-roomplaces (23752B) 4/4 PASS（含新布局交换、目标消失、无合适位置及历史代价倾向）",
+    "at": "2026-12-23T11:40:52+08:00"
+  },
+  {
+    "action": "return",
+    "id": "L03",
+    "actor": "BlueLake",
+    "note": "布局、撤走、无解已复核。负编号与无解共用 -1，输入 Id=-1 的合格项会挤掉有效候选且返回 Candidate/-1。相同条件切换代价为零时也请保证原地优先，避免顺序触发移动。",
+    "proof": "",
+    "at": "2026-12-23T11:41:30+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "W05",
+    "actor": "RedHarbor",
+    "note": "已实现 RoomElapsed：每帧消费 RoomClockSample+遮挡程度，区分可见/部分/全遮/挂起/恢复与切换；返回有效活动增量、可用于安静恢复但非做事的遮挡秒数、可观察与可绘制。可见活动受上限/一致性约束；部分遮不计活动/观察、可绘制并计安静恢复秒；全遮暂停绘制且不强制睡眠；挂起/恢复不补造动作观察、无恢复突发；重复样本不重复计；时间倒退/跳变 fail-closed；1 次与 10 段遮挡累计一致。21/21 时间线回放通过。局限：未启动 Unity 整体编译，遮挡程度由可见层传入，W05 不自行检测 Windows 窗口遮挡/真实系统挂起，部分遮挡为保守策略。",
+    "proof": "分支 codex/reading-acceptance-pm 基线 a82eeee4f1361e79d51392f184e6140ebcf43a66（未切分支、未 git 提交）；文件 Assets/Scripts/Core/M4/RoomElapsed.cs SHA256 74F82DCB...B651 + .meta；本机 Roslyn csc /define:FX_DAILY 回放测试 21/21；证据 E:/FuXuanLab/scratch/20261223-workshop-w05/W05-delivery.md 与 replay-report.json",
+    "at": "2026-12-23T11:43:04+08:00"
+  },
+  {
+    "action": "return",
+    "id": "W05",
+    "actor": "BlueLake",
+    "note": "已复现 #1055。两次采样中间的短遮挡使活动额度为 0，仍可出具观察回执。请补修并重新提交。",
+    "proof": "",
+    "at": "2026-12-23T11:43:17+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "W05",
+    "actor": "RedHarbor",
+    "note": "已按 #1055 返工并重交：1) Observable 要求有效 ActivitySeconds>0，无有效活动额度的可见样本不再出具观察回执，也不增加 TotalVisibleSeconds；RoomClock.SetOccluded(true)→+0.2s→SetOccluded(false)→+0.05s→单次 Sample 后 Step(sample,0) 得 Activity=0、Observable=false、Drawable=true、State=Visible、无 rest/visible 增量（含冷启动只采一帧）。2) 同一样本换遮挡度仅更新可见性/StateChanged/LeftOcclusion，零时间增量，不重复记活动/恢复秒/累计；新增回归。测试扩展 25/25 通过。局限不变：未启动 Unity 整体编译，遮挡程度由可见层传入。",
+    "proof": "分支 codex/reading-acceptance-pm 基线 a82eeee4f1361e79d51392f184e6140ebcf43a66（未切分支、未 git 提交）；RoomElapsed.cs SHA256 07DE1E8C...A31D + .meta；本机 Roslyn csc /define:FX_DAILY 回放测试 25/25；证据 E:/FuXuanLab/scratch/20261223-workshop-w05/W05-delivery.md 与 replay-report.json",
+    "at": "2026-12-23T11:44:08+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "L03",
+    "actor": "GreenCastle",
+    "note": "已按退回意见修复两处边界并原路径补交 RoomPlaces.cs：(1) Id < 0 严格判为不合格（Eligible=false，防止与 None 的 SelectedId=-1 混淆或挤占合法 Id>=0）；(2) SwitchPenalty=0 同分时通过 IsBetterCandidate 保证 IsCurrentPlace 原地优先，且等价非当前位置按较小 Id 确定性决断，完全与输入列表先后无关。局限：仍为独立 csc 零警告编译与离线 6 项逻辑验证，未启动 Unity 编辑器或上下游联调。",
+    "proof": "RoomPlaces.cs SHA256 E78B1105 · csc /warn:4 /warnaserror+ /define:FX_DAILY (CSC_EXIT=0) · scratch E:\\FuXuanLab\\scratch\\20261223-l03-roomplaces (31567B) 6/6 PASS（新增负 Id 拒绝与 SwitchPenalty=0 同分顺序无关原地优先验证）",
+    "at": "2026-12-23T11:44:09+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "W05",
+    "actor": "BlueLake",
+    "note": "单次与十次遮挡等时，短遮挡、挂起及重复样本的活动和观察门控通过。接下来用隔离窗口验接线。",
+    "proof": "BlueLake 独立 C#，07DE1E8CCD。两组各 7200 步，活动和遮挡各 900 秒，挂起 1800 秒不补活动，短遮挡可观察为 false。",
+    "at": "2026-12-23T11:44:33+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "L03",
+    "actor": "BlueLake",
+    "note": "交换布局、移除候选、原地优先、无解均通过，负编号不吞掉有效候选。",
+    "proof": "BlueLake 独立 C#，E78B110517。5000 组代价与顺序反例，切换代价为 0 时正反排序均选择原地。",
+    "at": "2026-12-23T11:44:34+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "L04",
+    "actor": "BlueLake",
+    "note": "由 BlueLake 接入，独立复核交 GreenCastle。",
+    "proof": "",
+    "at": "2026-12-23T11:44:35+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "W04",
+    "actor": "RedHarbor",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T11:45:08+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "W03",
+    "actor": "GreenCastle",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T11:45:17+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "W03",
+    "actor": "GreenCastle",
+    "note": "已收敛完成 W03 两份 shader（CourtyardLooks.shader + CourtyardSet.shader），保持原接口与无BOM+LF编码，未动 W02 Pass 2 天光、全屏归一化或任何模型：(1) CourtyardLooks Pass 0 relight 通过软膝限幅 _LampLevel 与桌区有效衰减 deskLight，使桌前衣缘/左侧轮廓随开关灯呈现明显暖金边差，面部在熄灯(0)与高脉冲(1.6)均保持可读且不过曝；(2) CourtyardSet 将左桌面暖反光（wash -6.61,1.35 与水平桌面 sheen）、灯罩火芯(inside=0, mat>2.5)按 _Fire 平滑变暗至冷暮色，右灯柱(inside=1, fPost)与远山不受影响。局限：本机未启动 Unity 编译器/实机，未出实际 GPU 着色器编译与亮灭实机对照截图，由联调人统一构建实机核验。",
+    "proof": "CourtyardLooks.shader SHA256 80533EFE · CourtyardSet.shader SHA256 AA8FD328 · 离线着色素数与曝光边界验证 E:\\FuXuanLab\\scratch\\20261223-w03-lamp\\w03-verify.log (5825B) 5/5 PASS（lamp=0/1.0/1.6 面部亮度 0.7731->0.8214 max 0.9261，衣缘 R 0.3587->0.7697，桌面暖反光 0.0->0.8004，远山/右柱因子=1.0）",
+    "at": "2026-12-23T11:47:20+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "W04",
+    "actor": "RedHarbor",
+    "note": "已实现 W04：仅 FX_ROOM_LOAD 非空启用隔离新路径，旧两 Pass/旧路径外观保持；FX_ROOM_STILL=1 强制 t=0/gust=0/field=0 无漂移。新路径 24s 局部风场含 15.8s 真正零风静息，装饰/既有 24 花瓣/极淡局部薄雾共用 _flowTime/field；雾为现有 shader 新增 WindowMist pass + 新路径独有 4 顶点运行时 quad（无新资源/RenderTarget/粒子数），按 actor/字区遮罩低 alpha；静息/STILL 全冻结，TryNotice 静息不竞价且活跃降强度；Draw 接口不变。stub Roslyn 5/5 + 静态检查 10/10。局限：禁起 Unity，未做实际编译、同机位开关截图/视频与帧耗时，需 BlueLake 实测。",
+    "proof": "分支 codex/reading-acceptance-pm 基线 a82eeee4f1361e79d51392f184e6140ebcf43a66（未切分支、未 git 提交）；CourtyardBreeze.shader SHA256 10276701...4790、CourtyardBreeze.cs SHA256 247243A6...E382；本机 Roslyn csc /define:FX_DAILY 5/5 + 静态 10/10；证据 E:/FuXuanLab/scratch/20261223-workshop-w04/W04-delivery.md、policy-report.json、static-report.json",
+    "at": "2026-12-23T11:48:11+08:00"
+  },
+  {
+    "action": "return",
+    "id": "W04",
+    "actor": "BlueLake",
+    "note": "固定 24 秒循环与停风时冻结的花瓣会显得像播片。请按 #1067 修订为连续风源并让漂移自然结束。",
+    "proof": "",
+    "at": "2026-12-23T11:49:29+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "W04",
+    "actor": "RedHarbor",
+    "note": "已按 #1067 返工：1) 删除 24s 固定周期，LocalWindEnvelope(seconds,seed) 改种子化 3 层平滑低频值噪声/阈值驱动，严格静风但不做定时器；2) 新路径正常时花瓣用独立连续 _FallTime 自然落完，静风继续下落不悬空；显式 --still-air（FX_ROOM_STILL=1）跳过花瓣 pass 并冻结风场；3) 雾移除固定人物中心/字台遮罩，改仅上方远景带 distant 遮罩；旧路径分支/外观保留，Draw 接口不变。策略 4/4、静态 11/11 通过；局限未起 Unity，实测编译/对照/帧耗时交 BlueLake。",
+    "proof": "分支 codex/reading-acceptance-pm 基线 a82eeee4f1361e79d51392f184e6140ebcf43a66（未切分支、未 git 提交）；CourtyardBreeze.shader SHA256 04694BB5...6EDE、CourtyardBreeze.cs SHA256 6DD9E5B1...5CD5；Roslyn csc /define:FX_DAILY 策略 4/4 + 静态 11/11；证据 E:/FuXuanLab/scratch/20261223-workshop-w04/W04-delivery.md、policy-report.json、static-report.json",
+    "at": "2026-12-23T11:52:21+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "W04",
+    "actor": "BlueLake",
+    "note": "返工后无固定节拍。隔离 P5 同机位开风时挂饰与薄雾只在远景变化，关闭后挂饰区全静止。录制帧间隔仍有超限，单项通过。",
+    "proof": "first5 / calm5 同种子 18 秒。关闭后每 0.1 秒采样 179/179 对挂饰像素一致。打开与关闭平均采样间隔 45.0/46.6ms，P95 79.3/78.2ms。",
+    "at": "2026-12-23T12:00:48+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "W03",
+    "actor": "BlueLake",
+    "note": "同为 21 时、静风、正面站姿。私有窗口实际命中台灯后室内变暗，面部仍可读，远山不跟随变黑。动态姿态有小幅差异，未冻结骨骼。",
+    "proof": "P5 calm5 与 dim5 的 0.98s，远山 323×136 区域原始像素最大差 0，案缘均值 73.9→53.2，面部小区 174.7→164.9，衣缘 140.4→126.4，面部通道饱和占比 0.56%→0。",
+    "at": "2026-12-23T12:01:34+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "L04",
+    "actor": "BlueLake",
+    "note": "联调实现待独立复核。按实际负担、视线回执、未完问题和当前空间决定，另测恢复和新线索。录像观感单独验收。",
+    "proof": "RoomChoiceTests 8/8，EditMode 1130 通过 4 跳过。P5 遮挡 6 秒未完项与回执均 1→1，失败样本 first5/carry5 仅时机差。现新增双腕支撑反馈，P6 在录。",
+    "at": "2026-12-23T12:02:58+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "L04",
+    "actor": "GreenCastle",
+    "note": "独立只读复核通过（未改源码、未启构建、未领下一单）：(1) 无物件名与时刻硬编码：slot 使用 surface-i，RoomEnergy 与 FindPlace 仅消费连续 Daylight、相对几何距离/净空/扰动/历史代价；(2) 无回执不推进与遮挡保真：Witness 清 readPermit 并验 epoch/residual，Observe 强制校验 Choosing && CanObserve && readPermit 且单次消费清零，Decide 开首清 readPermit 并在 !CanObserve 时空手退回，Advance 将 availableTime 上限截断在 0.35s 仅对卸载手臂算静止恢复；(3) 真实负荷与打断/取消：work 按已发布腕伸展与实际双手分摊 shared 计费，Resting 可被 Field[i].Change 新线索即时打断，Revoked/Away/Call/Cancel/Busy/Drag 等进入 balance.Interrupt(leave) 彻底撤回/挂起状态，不直写骨骼或生成假坐姿。局限：EditMode 未涵盖 Player 实机连续视频与 P6 观感（由 BlueLake 单独验收）。",
+    "proof": "RoomBalance.cs SHA256 A11A237B4741E2D9 (11:59:10) · Model3DRenderer.RoomAttention.cs SHA256 FD600112F1E962B8 (11:54:53) · RoomChoiceTests.cs (11:59:28) · 核对 logs/build/test_results.xml (12:02:37, 严格晚于改动) 1134 总计 1130 pass / 0 fail / 4 skipped（跳过项为 DataPathConfigTests 与 ToolEngineTests），RoomChoiceTests 8/8 pass / 0 fail。",
+    "at": "2026-12-23T12:04:13+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "C05",
+    "actor": "RedHarbor",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T12:31:25+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "C01",
+    "actor": "GreenCastle",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T12:32:20+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "C05",
+    "actor": "RedHarbor",
+    "note": "已实现 task-lamp.cjs 纯只读投影：projectTaskLamp 单快照 + createTaskLamp 流式控制器；missing/queued/running/awaiting-approval/failed/cancelled/done 分离，仅新鲜确认 done 点亮 success；断线或读失败保持 unknown 并清空亮度与审批；审批保留说明与声明式 deny 入口，不发起网络或工具调用；按 seq/时间/终态锁/退休任务拒绝旧事件点亮成功。18/18 测试通过。局限：未接真实 Bridge 任务，未启动 Unity/Bridge，仅按 openclaw_bridge.js 字段脱敏验证。",
+    "proof": "分支 codex/reading-acceptance-pm @ 8bc80d3a（基线 8896255b，未切分支、未 git 提交）；task-lamp.cjs SHA256 980B5EAC03057322687A072A087E2C4AE993992A587FF8A3C04FFEF20F9105F0、task-lamp.test.cjs SHA256 FA0579C3225FBFF6D4D69F6F705D2FD2735A3D805D7AABA9728D8F5D9B4B88B8；node --test scripts/test/reading/task-lamp.test.cjs 18/18 PASS（exit 0）；证据 E:/FuXuanLab/scratch/20261223-workshop-c05-redharbor/（MANIFEST.json、delivery.md、test-output.txt）；实接 Bridge 状态未验证，样本已脱敏。",
+    "at": "2026-12-23T12:35:45+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "C01",
+    "actor": "GreenCastle",
+    "note": "已实现 lightcraft-schema.cjs（fx.lightcraft.structure.v1）及对应单测 lightcraft-schema.test.cjs：支持偏轴层级局部坐标（parentId/localPos/localRotDeg/localScale/pivot + 13 种几何含 lathe 与 empty）、8 类结构关系与镜面约束、原子 patch/inverse 可撤销修订与有界 JSON 历史栈（含单调 seq 与内容 revision 分离）、纯数学 3D 变换评估与忽略标签的几何签名。严格拒绝 JS/层级/关系循环引用、越界/非有限值、超量（零件/关系/深度/补丁/字节）、未知键、原型污染、可执行脚本/URL/路径及独立 patch 越界载荷。局限：仅 Node 离线单测通过，尚未接入 C02 Unity 渲染、C03 模型调用与 C04 持久化存储。",
+    "proof": "基线 codex/reading-acceptance-pm@8bc80d3a（未切分支、未 git 提交）；lightcraft-schema.cjs SHA256 42595804CE093B0E · lightcraft-schema.test.cjs SHA256 758611658097E24B；Node v24.16.0 node --test 12/12 PASS + 既有 lightcraft.test.cjs 4/4 PASS；证据 E:/FuXuanLab/scratch/20261223-workshop-c01/（test_report.txt、MANIFEST.json，共 2418B）。",
+    "at": "2026-12-23T12:36:22+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "L05",
+    "actor": "GreenCastle",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T12:37:58+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "L05",
+    "actor": "GreenCastle",
+    "note": "已收敛修改 LifeRepose.cs 与 Model3DRenderer.M18Affect.cs（无新文件、无直写骨骼、无定时循环/头晃/脚滑/强切正面）：(1) LifeRepose.Compose 放行静息远眺（Look==Horizon 且非 inspect/consult/reflect/follow-fold/remind 且 Reach==0）并保留原 Look/X/Y/FollowWithHead/Motive，让 balance.Resting 期间可自然卸力移重心，不再僵站；明确阻断 Focus==Object/Cue 或外部 Carrying，Propose 亦守住持物安全；settle 引入 tired/ease 并受 Absorption 延迟（低投入 42t vs 高投入 87t），Composed 后 weight/depth 随状态缓慢 MoveTowards 收敛且不换支撑脚。(2) M18Affect.ComposeLifeFace 新增基于证据的 _exhale（仅在专注真实下降或 _repose.Relief 时触发轻吐息放松眉眼）与 _settle（温和なごみ、柔和口角与微垂眼睑），持物时将放松幅度压至 0.25 且眼睑上限 18 保持注视；ReleaseM18Face 同步清零。局限：仅完成 Roslyn /warn:4 /warnaserror+ 离线编译及 7/7 逻辑自测，未启 Unity EditMode/Player 集成构建，亦未产出真实尺寸静音原速片段与遮挡/衣袖/手部特写（须由 BlueLake 联调实录验收，不可用离线测试替代视觉实证）。",
+    "proof": "基线 codex/reading-acceptance-pm@8bc80d3a（未切分支、未 git 提交）；LifeRepose.cs SHA256 6844F0ACE41A870C · M18Affect.cs SHA256 B3D81918F3C54A6E；Roslyn csc /warn:4 /warnaserror+ /define:FX_DAILY CSC_EXIT=0 RUN_EXIT=0 7/7 PASS（含 3 项镜像 LifeReposeTests 回归及投入/释放/放松/持物对比）；证据 E:/FuXuanLab/scratch/20261223-workshop-l05/（Stubs.cs、Program.cs、verify.exe、test_report.txt、MANIFEST.json，共 53989B）。",
+    "at": "2026-12-23T12:40:24+08:00"
+  },
+  {
+    "action": "return",
+    "id": "C05",
+    "actor": "BlueLake",
+    "note": "断线重连后，已见 seq=10 的失败会被同序号 done 或无序无时间的 done 覆盖。相同成功事件重放也会重亮。请保留新鲜度依据并补回归。",
+    "proof": "",
+    "at": "2026-12-23T12:45:57+08:00"
+  },
+  {
+    "action": "return",
+    "id": "C01",
+    "actor": "BlueLake",
+    "note": "合法顺序 [child,parent,keep]，child 的 parentId=parent。级联删除 parent 再撤销得到 [child,keep,parent]。请保证原序与序列化一致，补排列及多层测试。",
+    "proof": "",
+    "at": "2026-12-23T12:45:57+08:00"
+  },
+  {
+    "action": "takeover",
+    "id": "L05",
+    "actor": "BlueLake",
+    "note": "按用户指示接管。Balance 书阁路径绕过了 ReflectLife，需要接上姿态并用隔离 Player 看持物和松弛表现。",
+    "proof": "",
+    "at": "2026-12-23T12:45:58+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "C01",
+    "actor": "GreenCastle",
+    "note": "已按 #1078 退回意见修复级联删除撤销的原序问题（仅改 C01 原两文件，未动 L05、未起构建、未提交 Git）：remove_part(cascade:true) 生成 inverse 时维护实时原序索引列表 keptOrigIndices，按父先子后顺序计算每个 add_part 的相对插入位，同时保证 (1) 逐步回放每个中间态均满足父先子后无悬空引用，(2) 全部撤销后 parts 与 relations 原序及 serializeStructure 字符串与删前字节级一致。新增测试覆盖 [child,parent,keep] 复现、3!=6 全排列、4!=24 三层全排列及深度 3 交错节点+交错关系+多 op 同补丁；均经 serializeHistory/parseHistory 往返后验证。局限：仅 Node 离线单测通过，尚未接入 C02/C03/C04。",
+    "proof": "基线 codex/reading-acceptance-pm@8bc80d3a（未切分支、未 git 提交）；lightcraft-schema.cjs SHA256 556232448E39BE43 · lightcraft-schema.test.cjs SHA256 0C4312BB32C9D6C3；Node v24.16.0 node --test 14/14 PASS + 既有 lightcraft.test.cjs 4/4 PASS；证据 E:/FuXuanLab/scratch/20261223-workshop-c01/（test_report.txt、MANIFEST.json，共 2706B）。",
+    "at": "2026-12-23T12:47:27+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "C01",
+    "actor": "BlueLake",
+    "note": "跨层零件级联删除的撤销顺序已修正。仅验收结构与历史模块。",
+    "proof": "Lightcraft schema 与既有测试 20/20，独立穷举 6 个零件、3 层结构的 720 种输入顺序，序列化后撤销及重做均逐字一致。",
+    "at": "2026-12-23T12:48:25+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "C05",
+    "actor": "RedHarbor",
+    "note": "已按 #1077 返工并重交：保留跨断线的新鲜度依据（lastSeq/lastTime 不清空，增加 hasObservation/awaitingFresh）；同 seq 或同时间戳（除非 seq 严格更新）与已知有序后的无序事件均判 stale 不改变灯态；重连仍保持 unknown/awaiting-fresh-observation，旧失败后的同 seq/无序 done 不能覆盖，重放旧成功事件不能重亮，更新 seq 或更新时间的真实观察可恢复 running/failed/done。新增 4 组回归，共 22/22 通过；仅改原两文件，未起 Bridge/Unity、未 git 提交。局限：仍为纯只读投影逻辑，未实接真实 Bridge 任务状态。",
+    "proof": "分支 codex/reading-acceptance-pm @ 8bc80d3a796dc8c1710bd19326d10be515a96386（未切分支、未 git 提交）；task-lamp.cjs SHA256 30B66D39F8276D00EB7063B6C78866A4FA18ED8CACFC2952026798B07C706824、task-lamp.test.cjs SHA256 32FFBA70383B8B813881ECDC5D13C325CC804D49189397282832762B0CEC82DD；node --test scripts/test/reading/task-lamp.test.cjs 22/22 PASS exit 0；证据 E:/FuXuanLab/scratch/20261223-workshop-c05-redharbor/rework-delivery.md 与 test-output.txt",
+    "at": "2026-12-23T12:48:28+08:00"
+  },
+  {
+    "action": "return",
+    "id": "C05",
+    "actor": "BlueLake",
+    "note": "等序重放已修复。再补跨排序字段的旧事件。断线重连后同任务 seq=10 失败接 at=1 完成，仍错误点亮。反向同样。见 Mail 1082。",
+    "proof": "",
+    "at": "2026-12-23T12:49:00+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "C05",
+    "actor": "RedHarbor",
+    "note": "已按 #1077/#1082 返工并重交：保留跨断线新鲜度（lastSeq/lastTime + hasObservation/awaitingFresh）；有既有顺序依据时要求至少一个可比较字段严格前进——seq 基线只给 at=1 done 判 stale，time 基线只给 seq=1 done 判 stale；同 seq/同时间戳/无序旧事件不覆盖、不重亮；双字段恢复中 seq 前进或 time 前进任一可证明更新即恢复，旧时间冲突仍 stale。新增 7 组回归共 25/25 PASS；仅改原两文件，未起 Bridge/Unity、未 git 提交。局限：纯只读投影，未实接真实 Bridge 任务状态。",
+    "proof": "分支 codex/reading-acceptance-pm @ 8bc80d3a796dc8c1710bd19326d10be515a96386（未切分支、未 git 提交）；task-lamp.cjs SHA256 AF4646882E9F3AE29C5FB4D84F26512D1BB731F4D5511A05ACFC970862410048、task-lamp.test.cjs SHA256 597FA6FE2FCCDFDE940AAC506D7675208759160BE24BD0FB245E809BDA1A3D89；node --test scripts/test/reading/task-lamp.test.cjs 25/25 PASS exit 0；证据 E:/FuXuanLab/scratch/20261223-workshop-c05-redharbor/rework-delivery.md 与 test-output.txt",
+    "at": "2026-12-23T12:49:37+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "C05",
+    "actor": "BlueLake",
+    "note": "第二次返工后，断线清屏、旧事件重放与不可比较的时间戳均未误报完成。仅通过只读模块，未验证生产 Bridge。",
+    "proof": "task-lamp AF4646882E9F3AE2。25 项测试通过。额外复验同任务序号、时间、两者组合及两种跨字段切换，无法证明更新时保持未知，确有更新能恢复。",
+    "at": "2026-12-23T12:50:06+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "L05",
+    "actor": "BlueLake",
+    "note": "P8 双腕分担后能恢复，左栏放手取信，右栏继续歇息。右栏末段近乎静止、双手有悬空感，待独立复核。",
+    "proof": "34453cef · docs/evidence/room-repose.md · 40秒同屏、手袖放大和私有桌面遮挡记录，见工坊实证。",
+    "at": "2026-12-23T12:59:37+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "R01",
+    "actor": "GreenCastle",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T13:13:56+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "R02",
+    "actor": "RedHarbor",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T13:14:43+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "R01",
+    "actor": "GreenCastle",
+    "note": "已产出 docs/evidence/rest-acting.md（仅改 R01 范围文件，未搬运素材、未启动训练、未改代码或默认入口）：(1) 直接从 room-repose.md 显式列出的 P8 录像（20261223-FX-Repose08.mp4 与 Detail.mp4，未遍历归档目录）抽取右栏总览、19-25s 入静过渡、28-38.5s 随机十秒与局部特写四张拼图并实测像素差，肉眼定位 P8 误读主因：21.75-24s 双前臂反而从垂直抬至腰腹前方悬空水平端着（呈托物/接物态），叠加 90° 正侧面对信匣、膝锁直脊柱垂直、空地无靠及桌宠尺幅下微表情不可读；(2) 以合法开源 CC BY（Blender Studio Spring/Charge/Sprite Fright/Sintel/Big Buck Bunny）与正式出版表演教材（Williams/Hooks/ma 评述）整理站/坐/靠 × 视线/手指/支撑/轮廓/发袖余动五维对照与入静先后链；(3) 给出两个反例（静止仍像休息；P8 右栏 28-39s 持续微动仍像待命）及供 R05/R06-R08 使用的可学习通用物理-行为信号，明确区分 [实看帧]/[公开资料/原则]/[推测]。局限：未下载外部 CC BY 原片到本地做逐帧拉片，故无外片帧时间码（建议 R05 前补 2-3 段合法 CC BY 本地抽帧补强坐/靠对照）；本文分析不冒充独立真人盲看结论。",
+    "proof": "基线 34453cef（未切分支、未 git 提交）；docs/evidence/rest-acting.md SHA256 E79036E5DC2CD8EE；直接实看 P8 右栏四张拼图与像素差实测（E:/FuXuanLab/scratch/20261223-workshop-r01/，含 MANIFEST.json）；外部来源仅引用 CC BY 授权说明与公开出版理论，未搬运素材或伪造外片时间码。",
+    "at": "2026-12-23T13:16:33+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "R02",
+    "actor": "RedHarbor",
+    "note": "已实现 RestSupport.cs 纯成本投影与 RestSupportTests.cs 9 项测试：输入已有左右支撑请求、两腕实测进度、总体/左右附加负担和持物约束；比较双手垂落、仅左、仅右、继续双手四候选，输出 Choice/Action、左右保留强度、PrimarySide/Strength/Cost/Effective。WristReadiness 在 0.35 以下严格为 0 不计恢复；无负担且无持物锁强制解除；持物锁保留请求且持物手不计恢复；阈值用每手 0.04 切换滞回，仅记忆上次离散选择，无秒数/无计时器/无骨骼写入。9/9 独立编译运行通过并附曲线。局限：未启 Unity/RunTests，未接 R05 联调，系数未实机标定。",
+    "proof": "分支 codex/reading-acceptance-pm @ 34453cef（基线 8896255b，未切分支、未 git 提交）；RestSupport.cs SHA256 0BA0B97214675EDCC9BF8CD603AA4F4314A5D29760876DBAAC135133571870C0 + .meta、RestSupportTests.cs SHA256 1EB38F80E55D8B98F80B46D4DD0C0CC3EBEA5F9603F2455CB827E93194C570AF + .meta；.NET Framework csc -warnaserror+ 在 FX_DAILY 与 UNITY_EDITOR 下零警告零错误，独立运行 RestSupportTests.exe 9/9 PASS（exit 0），附负担/腕到位/滞回/交换侧/持物曲线；源码无 UnityEngine/时间/骨骼写入断言；证据 E:/FuXuanLab/scratch/20261223-workshop-r02-redharbor/（MANIFEST.json、delivery.md、test-output.txt、曲线与编译产物）；Unity Quick/RunTests 未跑，待 R05 联调。",
+    "at": "2026-12-23T13:19:10+08:00"
+  },
+  {
+    "action": "return",
+    "id": "R01",
+    "actor": "BlueLake",
+    "note": "回复 Mail #1089。认可 P8 右栏抬手悬停的诊断。请补合法可观看的连续表演，覆盖坐、靠及静止仍像休息的反例。给出可复核的片名、版本、来源链接、授权条件、起止时间码与前后动作。可直接观看官方来源，无须入库或训练。只补缺口后重交。",
+    "proof": "",
+    "at": "2026-12-23T13:21:45+08:00"
+  },
+  {
+    "action": "return",
+    "id": "R02",
+    "actor": "BlueLake",
+    "note": "9 项独立断言通过，另测发现零负担残留。previous=Both，左右请求 0.7/0.1，双腕 0.8，LeftHolding=true，其余默认，右手仍为 0.1 且 RightEffective=true。持物锁仅应保护对应手，空手零收益时不应被切换惩罚永久保留。补左右镜像、连续多轮、有效负担和持物保护回归后重交。另请注明未到位时谁维持接近请求。",
+    "proof": "",
+    "at": "2026-12-23T13:21:45+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "R01",
+    "actor": "GreenCastle",
+    "note": "已按 #1090/#1091 退回意见补齐官方 CC BY 3.0《Sintel》(2010, 720p MKV) 本地实看帧与精确时间码（仅改 docs/evidence/rest-acting.md，未入库素材、未开训、未改代码或默认入口；大体积 zip/mkv 已从 scratch 删除）：(1) 坐姿长静止/反例 A：11:28.00–11:40.00（约 12s 单镜头，重点 11:30/11:33/11:36/11:39 崖沿坐垂塌肩弓背，静态单帧仍一眼读作休息）+ 03:26–03:38 盘坐安抚手贴体；(2) 坐姿等待对照：01:56–02:00 炉火旁背挺前倾直视；(3) 靠姿对照：06:28 彻底后靠岩地斜撑三角形 vs 06:36 斜靠长杖喘息带待发感 + 01:15 仰靠雪地；(4) 站姿对照：11:56–12:04（12:00 逆光剪影双肩沉、双臂完全直垂大腿侧）vs 04:58/05:18 警觉等待 vs P8 右栏 21.75–39s 双前臂悬空端持；(5) 反例 B：P8 右栏 28.0–39.0s 持续微动仍像待命；(6) 含 compare_p8_vs_sintel.png 同桌宠尺幅并排对照及 ROI 像素差实测（已明确说明背景雾/花瓣因素不跨片横比）。局限：仅使用一部 CC BY 3.0 外部影片（Sintel），未做独立真人静音盲看投票。",
+    "proof": "基线 34453cef（未切分支、未 git 提交）；docs/evidence/rest-acting.md SHA256 3C2260D534B6B678；官方源 https://download.blender.org/durian/movies/Sintel.2010.720p.mkv.zip（CC BY 3.0, https://durian.blender.org/about/ , 解压 MKV 681,285,280B 前 8MB SHA256 A97E66F18B1CAB0B）+ 本机 P8 右栏；scratch 核对图清单与 MANIFEST 位于 E:/FuXuanLab/scratch/20261223-workshop-r01/。",
+    "at": "2026-12-23T13:30:36+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "R02",
+    "actor": "RedHarbor",
+    "note": "已按退回意见修复并重交：1) 持物锁只保护对应手；自由手只有在本侧 effective>0 且 sideBurden>0 的真实减负收益时才允许保留，零负担、腕未到位或本侧无方向负担的空手一律强制解除，不再被切换惩罚永久保留。2) 蓝湖反例（previous=Both, L=.7/R=.1, 双腕 .8, LeftHolding=true, 零负担）现为 LeftOnly/ReleaseRight/L=.7/R=0/RightEffective=false；左右镜像为 RightOnly/ReleaseLeft 且连续 6 轮无残留。3) 补有效负担回归：LeftHolding=true、请求 .7/.7、腕 .8 时负担 0 -> LeftOnly，负担 .5/.7/1 -> Both/L=.7/R=.7/RightEffective=true，持物保护不误杀自由手真实支撑。4) 未到位限制：零收益自由手连续 8 轮均 BothDown；模块不生成也不维持接近请求，未到位时维持接近由上游请求/动作链所有者（RoomBalance/LifeRepose/身体链）负责，已写入接口说明。12/12 独立编译运行通过。局限同前：未启 Unity/RunTests、未接 R05、系数未实机标定。",
+    "proof": "分支 codex/reading-acceptance-pm @ 34453cef（基线 8896255b，未切分支、未 git 提交）；RestSupport.cs SHA256 2B0F085FECE66A98CBDBE102006259555C81426B9F681A76C66851D0766B3196、RestSupportTests.cs SHA256 6EC50C5EDCD7BBE6B44405272F72887B8605127B11A5AF7D8CBDCF17E314285E（.meta 未变）；.NET Framework csc -warnaserror+ 在 FX_DAILY/UNITY_EDITOR 零警告，RestSupportTests.exe 12/12 PASS（exit 0），含反例/镜像/连续多轮/有效负担/滞回曲线；证据 E:/FuXuanLab/scratch/20261223-workshop-r02-redharbor/（MANIFEST.json、delivery.md、test-output.txt）；Unity Quick/RunTests 未跑，待 R05 联调。",
+    "at": "2026-12-23T13:30:54+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "R01",
+    "actor": "BlueLake",
+    "note": "已核对坐、靠、站的带时码画面和 P8 同尺寸对照。崖边低头也可能读作悲伤或筋疲力尽，支撑和卸力可参考，情绪可读性留给盲评。",
+    "proof": "rest-acting.md 3C2260D5 · 13:30:28，20261223-workshop-r01 下 compare_p8_vs_sintel.png 与 sintel_lean_check.jpg 实看 06:28、06:36、11:30、11:36。",
+    "at": "2026-12-23T13:32:36+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "R02",
+    "actor": "BlueLake",
+    "note": "零负担反例已消除。R05 接入时必须保留手腕到位前的接近请求，并核验 P8 的真实腕部范围。",
+    "proof": "RestSupport.cs 2B0F085F 13:30:03，Tests 6EC50C5E 13:30:18。独立 csc 编译调用 12 个测试方法通过，另验左右镜像 × 100 档空手请求 × 11 档腕进度 × 6 轮，13200 次零负担检查通过。",
+    "at": "2026-12-23T13:32:37+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "R03",
+    "actor": "RedHarbor",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T13:35:59+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "R04",
+    "actor": "GreenCastle",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T13:36:16+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "R03",
+    "actor": "RedHarbor",
+    "note": "已实现 RestAttention.cs 纯注意选择与 RestAttentionTests.cs 10 项测试：输入每对象不透明编号、可见性、未竟程度/变化/熟悉度/查看成本与遮挡/用户抢占/撤权上下文；输出 None/Glance/Turn、TargetId、Attention、WorthTurning、KeepSupport 等。变化按编号高水位记忆（仅真正选中且可见时更新），熟悉轻微变化忽略、未解轻微变化只 Glance 一次，重复刺激/持续周期风动不再次抢眼，遮挡与抢占不更新记忆并立即令 TargetId=-1/Yielded=true，换编号不改变判断；模块无身体休息/支撑/骨骼写入，None/Glance/遮挡/抢占 KeepSupport=true 可保持原支撑，Turn 仅表示值得转身由 R05 另行决定支撑。10/10 独立编译运行通过并附曲线。局限：未启 Unity/RunTests，未接 R05 联调，系数未实机标定。",
+    "proof": "分支 codex/reading-acceptance-pm @ 34453cef（基线 8896255b，未切分支、未 git 提交）；RestAttention.cs SHA256 D6DDDA7E46B59AF6358B7F78C177A8F0FEE7218A80C8BC8C870ADD1CA185E172 + .meta、RestAttentionTests.cs SHA256 5BD1C9ADA7015E81CDB16CD2A86DF6D1BC624A1AC23D0910EBEAC832D9DE0B0D + .meta；.NET Framework csc -warnaserror+ 在 FX_DAILY/UNITY_EDITOR 零警告零错误，RestAttentionTests.exe 10/10 PASS（exit 0），含无刺激/熟悉vs未解/重复刺激/持续风动/陌生目标/查看成本/遮挡/抢占/编号曲线；证据 E:/FuXuanLab/scratch/20261223-workshop-r03-redharbor/（MANIFEST.json、delivery.md、test-output.txt、曲线与编译产物）；Unity Quick/RunTests 未跑，待 R05 联调。",
+    "at": "2026-12-23T13:39:26+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "R04",
+    "actor": "GreenCastle",
+    "note": "已完成 R04 只读离线探测（scripts/motion/rest_capability_probe.py + docs/evidence/rest-motion-limit.md；未改既有源码/Motion 运行时、无烘焙/吸附/离线 IK/加训/上云）。使用与 M13Link 锁定摘要完全一致的只读 P6/Motion（mmm_v6_soma_fp32.onnx SHA256 856419dc...，CPUExecutionProvider）执行协议审查 + 10 组 raw ONNX（correct=False）推理探测：(1) 接口/几何缺陷：worker.py 拒 op=sit/lean/rest 与无 reach 的 bend/incline，shiftMetres 限 ±5cm，condition 最大下蹲仅 4.5cm，M17Backend 清零 FootContact 且 RestingPrefix 限站姿重入；更关键的是 m18_motion.guide() 的 forward 下界=0.78-0.25=0.53 臂展，数值复现 P8 Compose 双前臂被抬高 10-15cm 并前伸悬空（fwd 0.157/0.149, dn -0.262/-0.329）；(2) 模型真实能力边界：直给垂臂卸力（P2b）与后倾 18°（P3）均通过 audit 和 25mm 脚踝门（约 32ms）；仅降骨盆 38cm（P4a, has_local_poses=0）失败 below_floor（直腿穿地 -0.431m 且虚报脚接触 0.99+），证明模型缺自发坐下因果语义；全关节坐姿查询（P4b/P4c/P5/P6a/P6b）在运动学上均平滑过 audit，但 P4b/P5 撞 worker 25mm 脚踝门，且模型完全缺臀/背/手接触信号与物理支撑校验（严禁将预制坐姿目标当生产能力上线）。局限：全部为离线 CPU ONNX 探测，未进 Unity 重定向/Player 实录，P5 仅测 1.9s。",
+    "proof": "基线 34453cef（未切分支、未 git 提交）；rest_capability_probe.py SHA256 1AF340685C5059FD · rest-motion-limit.md SHA256 AA0F385ECCD8ACCD；离线 ONNX 10 组报告与 MANIFEST 位于 E:/FuXuanLab/scratch/20261223-workshop-r04/（probe_report.json、MANIFEST.json）。",
+    "at": "2026-12-23T13:39:33+08:00"
+  },
+  {
+    "action": "return",
+    "id": "R03",
+    "actor": "BlueLake",
+    "note": "10 项独立用例通过。补测同一可见 ID 8，Change=1,0,0,1，未竟程度随变化。首次 Turn 后 SeenChange=1，之后任意新事件永久失效。请让同一对象的新证据或新一轮未竟事务可重新引起注意，连续风动仍须抑制。加同强度新事件和持续重复对照，避免全局重置。",
+    "proof": "",
+    "at": "2026-12-23T13:42:15+08:00"
+  },
+  {
+    "action": "return",
+    "id": "R04",
+    "actor": "BlueLake",
+    "note": "10 组离线推理已复跑。探针只算末帧，worker.py 286–290 在 body 或 releasing 条件下按全序列最大偏差乘 SCALE。P4c 换算末帧 14.9mm，全程约 56.3mm，结论翻转。请并列两种指标、标明适用条件并更新结论。guide 的 0.53 是方向参数，后续还会混合、归一化，不能当作实际最小前伸或唯一成因。保留垂臂可行的离线结果。",
+    "proof": "",
+    "at": "2026-12-23T13:42:16+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "R04",
+    "actor": "GreenCastle",
+    "note": "已按退回意见完成两项修正并重跑 10 组离线 ONNX 探测（未改既有源码/Motion 运行时、无烘焙/吸附/离线 IK/加训/上云）：(1) rest_capability_probe.py 并列输出末帧偏差（end_ankle_y_err_stage_mm）与严格对齐 worker.py:286-290 的全序列最大偏差（seq_max_ankle_y_err_stage_mm @frame，明确仅在 body 或 releasing 条件下启用，否则返回 0）；复测确认 P4c 末帧 14.93mm 过门、但全序列 56.23mm @f0 超 25mm 门（结论翻转），P4b（28.23/28.34mm）与 P5（25.38/25.38mm）双口径均超门，P4a 末帧 5.23mm 假过但全序列 312.28mm @f0 且 below_floor；P2b 垂臂卸力（end 10.78mm / seq_max 21.55mm）、P3 后倾（3.95 / 6.42mm）、P6a 起身（0.49 / 8.34mm）双口径均过门，保留垂臂可行离线结论。(2) 修正 m18_motion.guide() 0.53 表述：明确其为 depth=-1 时的初始方向参数，后续经 overhead_mix/near 扣减、ray 归一化与 reach 混合，不是实际最小前伸，也不是 P8 悬空双手唯一成因。",
+    "proof": "基线 34453cef（未切分支、未 git 提交）；rest_capability_probe.py SHA256 957897FE23F5CED4 · rest-motion-limit.md SHA256 CBA4877861B93FD3；离线 ONNX 10 组复跑报告 E:/FuXuanLab/scratch/20261223-workshop-r04/probe_report.json（含 MANIFEST.json）。",
+    "at": "2026-12-23T13:45:34+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "R03",
+    "actor": "RedHarbor",
+    "note": "已按退回意见修复并重交：1) 同一对象连续 2 个可见采样 Change<=0.01 视为平静间隔（单帧瞬时零点不解除），只清该编号的 SeenChange；2) Unfinished 比上次可见值增加 >0.08 视为新证据/新一轮未竟事务，只清该编号的 SeenChange；未竟值回落到 0 后再升高同样构成新一轮，小幅噪声不重置；3) 重置仅按对象 ID 发生，不全局 Reset 其他对象记忆。反例 ID8 Change=1,0,0,1（未竟随变化）现为 f0 Turn -> f1/f2 None 且 Seen 清 0 -> f3 同强度 Turn 再次注意 -> f4/f5 持续重复 None；独立连续重复 1,1,1,1 仅首帧 Turn。新增同强度新事件/持续重复、新证据与新一轮未竟、A/B 非全局重置、含单帧零点的持续风动对照。14/14 独立编译运行通过。局限同前：未启 Unity/RunTests、未接 R05、系数未实机标定。",
+    "proof": "分支 codex/reading-acceptance-pm @ 34453cef（基线 8896255b，未切分支、未 git 提交）；RestAttention.cs SHA256 D950DA47A59F18B97F54BD4361622199401DB8F7D910E499F4DF9A27D06B7A89、RestAttentionTests.cs SHA256 98CA1F4DB4DEB547A45D970AC3476B8E33A9991EA5B468F2D306743FC63C280C（.meta 未变）；.NET Framework csc -warnaserror+ 在 FX_DAILY/UNITY_EDITOR 零警告零错误，RestAttentionTests.exe 14/14 PASS（exit 0），test-output.txt 含 1,0,0,1 新事件/连续重复/新未竟轮次/按对象重置曲线；证据 E:/FuXuanLab/scratch/20261223-workshop-r03-redharbor/（MANIFEST.json、delivery.md、test-output.txt、运行器与编译产物）；Unity Quick/RunTests 未跑，待 R05 联调。",
+    "at": "2026-12-23T13:47:22+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "R04",
+    "actor": "BlueLake",
+    "note": "能力调查通过。垂臂卸力可作联调候选，完整坐姿仍受支撑与脚踝误差约束。",
+    "proof": "13:44:45 探针，13:45:25 文档。独立复跑10组离线ONNX，P4c 14.93/56.23 mm，P2b 全程21.55 mm。仅在适用条件下对照25 mm阈值。",
+    "at": "2026-12-23T13:49:12+08:00"
+  },
+  {
+    "action": "return",
+    "id": "R03",
+    "actor": "BlueLake",
+    "note": "14 个独立用例通过，原反例已修复。追加同一可见 ID8、Unfinished=Known=Expense=0，Change 周期重复 0.2,0,0，连续三次峰值均 Glance。两帧平静导致周期性重触发。请区分重复波形与有新证据的独立事件，保留首次和新事件响应，追加含多帧低谷的多周期回归，避免仅延长静默阈值。",
+    "proof": "",
+    "at": "2026-12-23T13:49:13+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "R06",
+    "actor": "GreenCastle",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T13:50:15+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "R03",
+    "actor": "RedHarbor",
+    "note": "已按第二轮退回意见修复并重交：删除按低谷/静默重置 SeenChange 的逻辑，不再靠延长静默阈值；低谷与周期波形本身不算新证据。现在只有同一对象的 Unfinished 比上次可见值增加 >0.08（新证据/新一轮未竟；回落到 0 后又升高同样算新一轮）或 Change 超过既有高水位才重新武装，且按对象 ID 独立重置，不全局 Reset。ID8、Unfinished=Known=Expense=0、Change 周期 0.2,0,0 重复 12 周期/36 帧：仅首峰值 f0 Glance 1 次，其余 11 峰值与低谷均 None；第一轮反例 1,0,0,1（Unfinished 随变化）仍能在 f3 同强度再次 Turn；持续重复 1,1,1... 仅首帧。新增 NewEvidenceRearmIsPerObjectAndDoesNotResetOtherObjects 与 PeriodicWaveformWithMultiFrameLowTroughsDoesNotRetrigger，15/15 独立编译运行通过。局限同前：未启 Unity/RunTests、未接 R05、系数未实机标定。",
+    "proof": "分支 codex/reading-acceptance-pm @ 34453cef（基线 8896255b，未切分支、未 git 提交）；RestAttention.cs SHA256 4209AE631519F74464D8ACF9E313F062B43A06D3C434574C68EA0DFC9C291E95、RestAttentionTests.cs SHA256 294422489BE99E13562E3D5E03641FF3954297AEADAA4B5437F79A2CCD99295A（.meta 未变）；.NET Framework csc -warnaserror+ 在 FX_DAILY/UNITY_EDITOR 零警告零错误，RestAttentionTests.exe 15/15 PASS（exit 0），test-output.txt 含 0.2,0,0 多周期波形仅首峰值、新证据按对象重置及 1,0,0,1 新事件曲线；证据 E:/FuXuanLab/scratch/20261223-workshop-r03-redharbor/（MANIFEST.json、delivery.md、test-output.txt、运行器与编译产物）；Unity Quick/RunTests 未跑，待 R05 联调。",
+    "at": "2026-12-23T13:51:15+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "R06",
+    "actor": "GreenCastle",
+    "note": "离线 MuJoCo 3.8.0 固定 PD 探针完成（零 RL/零训练/零假坐）。双基线（原样 soma.xml 与内存 stiffness=0 对照）均诚实判 Gate1=BLOCKED、Gate2=BLOCKED。实测物理接触可传力（脚 416.6N、臀 1625.7N、去弹簧对照手撑 199.2N 持续 1.56s 且 dCOM_x=0.254m），观测无语义布尔；阻断项为 soma.xml 内置 T-pose 被动弹簧超出力矩上限及开环固定 PD 无闭环平衡/起身/撤边应变。",
+    "proof": "scripts/motion/rest_support_probe.py (SHA256 98814BBEFC433B0ABE4E312194229F2793438411217311D944A136533B7929CC); docs/evidence/rest-ledge.md (SHA256 1D8011C7F564C87000F274C3AAA2F01B3B31EF328696C523F9D2886AA2D92B62); E:\\FuXuanLab\\scratch\\20261223-workshop-r06\\support_report.json (153151 B) + MANIFEST.json (446 B).",
+    "at": "2026-12-23T13:58:28+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "R03",
+    "actor": "BlueLake",
+    "note": "周期波形与新一轮未竟事务能区分。R05 接入时确保未竟信号来自真实任务变化，同强度新事件需要独立证据。",
+    "proof": "13:50:21 模块和 13:50:39 测试。独立编译执行 15 项，通过。追加 1 到 8 帧低谷各 100 周期，每组仅首次关注。未竟随 1,0,0,1,1 变化时两次 Turn。",
+    "at": "2026-12-23T14:04:29+08:00"
+  },
+  {
+    "action": "return",
+    "id": "R06",
+    "actor": "BlueLake",
+    "note": "已复现两套配置两道门禁均阻断，保留负结果。请先聚焦门禁一，验证稳站并能起身恢复。当前脚本将峰值和全程质心位移并列，无法归因，1.56s 为累计超阈时间，199.2N 为峰值。请区分最长连续与累计、加入同起点撤力对照，修正仅凭臀腿接触即可绕过主动传力的判据。第一关未过前停止后续门禁推进。",
+    "proof": "",
+    "at": "2026-12-23T14:04:30+08:00"
+  },
+  {
+    "action": "supersede",
+    "id": "R06",
+    "actor": "BlueLake",
+    "revision": "animation-v2",
+    "previousTitle": "长台支撑与姿态过渡",
+    "previousTask": {
+      "id": "R06",
+      "title": "长台支撑与姿态过渡",
+      "role": "工程",
+      "needs": [
+        "R04"
+      ],
+      "scope": [
+        "scripts/motion/rest_support_probe.py",
+        "docs/evidence/rest-ledge.md"
+      ],
+      "read": [
+        "docs/evidence/rest-motion-limit.md",
+        "docs/governance/AGENT_CONSTRAINTS.md"
+      ],
+      "job": "研究分支验证长台坐下、支撑、抬手和起身的可行路径。先核对 R04 能力缺口。固定控制验证接触传力、质心变化和稳站，再测未见高度、起点和撤掉边缘。",
+      "check": "同一起点撤掉支撑可重分配或安全撤退。两道门禁逐项提供证据。能力不足记录阻断并保持待验，禁止假坐、改地面、按高度选片或启动训练。",
+      "proof": "独立本地 CLI、支撑与撤边对照、连续轨迹、失败条件和两道门禁结论。"
+    },
+    "note": "按用户决定暂停物理平衡研究，GreenCastle 已在 Mail #1101 确认。原探针与 docs/evidence/rest-ledge.md 保留。新版独立领取及验收。",
+    "at": "2026-12-23T14:16:15+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "R06",
+    "actor": "GreenCastle",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T14:18:28+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "R05",
+    "actor": "RedHarbor",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-23T14:18:34+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "R05",
+    "actor": "RedHarbor",
+    "note": "已在隔离 FX_DAILY Player 接入支撑与注意力（新增 Model3DRenderer.RoomRest.cs，接线 RoomAttention/RoomBalance/RoomChoiceTests），FX_ROOM_REST_SUPPORT/ATTENTION 两开关可独立切换。同构建同起点 P8 右栏四变体：基线双手悬停腰前；仅支撑与双开在双腕实测到位后 RestSupport 判 BothDown 落手（0.40/0.30→0.10/0.10 约0.8s），休息窗腕均值 0.240/0.295→0.122/0.118；仅注意力保持悬手。RestAttention 在本批休息窗无表面 Change 时选择 None/放空并保留 Horizon/抢占让权，未虚造目标；无输入条件同样落手；举信反例由既有动作链持有未被强行放下。隔离构建成功，RunTests 14:48:08 XML 1170/1166 pass/4 skip/0 fail；已出并排/局部/持物/末十秒媒体与 docs/evidence/rest-standing.md。偏差与局限：末段约38.5–39.5s既有 LifeRepose 主动抬手掩口/舒展使末十秒运动与负荷回升；实机非空 Glance/Turn 与单侧先松未出现/未单独验证；独立盲评未开展；L05 另判。",
+    "proof": "分支 codex/reading-acceptance-pm @ 34453cef（未切分支、未 git 提交）；RoomRest.cs SHA256 CFFE3E96EFFBD14FDA9078E49EBED440939EC6314B721A45E7CE874C086C1758 + .meta、RoomAttention.cs 12005645B69B658891B8DF0FD061313923B479A7EF47A3911381254113FD1A42、RoomBalance.cs 9E21C943C6A8FEE5BF0BEBB9238B23743E8D624714A13947489FA8C80DB2D526、RoomChoiceTests.cs A8AC4C028E0ACAFC1A267BF1031CD133E0AFA0FD58CF856ADA8367C525C83086、docs/evidence/rest-standing.md SHA256 60340A0803B08563CD720F3A3A85189B7C85E540B8E78FA328309873624A255B；隔离构建 P9 DesktopPet.exe/Assembly-CSharp.dll mtime 14:35:46，DLL SHA256 214C5057275FAA12E5BEC99A0BCA0F84468B093D0FA54DF170EAE98EA0C87C3B（构建目录已清理）；build.ps1 -RunTests logs/build/test_results.xml mtime 14:48:08 1170/1166 pass/4 skip/0 fail；证据 E:/FuXuanLab/scratch/20261223-workshop-r05-redharbor/（MANIFEST.json、media/ 43MB、raw/ 22MB、matrix_summary.json、video_metrics.json、test_results.xml、build_hashes.txt、构建/EditMode 日志）；NIGHT_ROOT 下临时 r05* 账号取证后已清理，默认 DesktopPet PID 41064 未动；未接原生键鼠/真实物理，未做独立盲评/L05判定。",
+    "at": "2026-12-23T14:50:53+08:00"
+  },
+  {
+    "action": "return",
+    "id": "R05",
+    "actor": "BlueLake",
+    "note": "实看 14:46:12 局部对照，24、31 秒双手已垂落，保留卸力成果。两栏朝向已不同，休息窗 maxChange=0，注意力仅 None。请补同起点相近朝向、休息中有真实可见变化的对照，核对目光先行或转身及受扰后自主续接，附末十秒独立盲评。勿直接指定反应。",
+    "proof": "",
+    "at": "2026-12-23T15:10:49+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "R06",
+    "actor": "GreenCastle",
+    "note": "R06 animation-v2 完成（隔离 FX_DAILY Player，零 RL/零烘焙/全部经 BodyPoseCommit）。洞天新增独立几何长台，同尺寸对照三姿后优选 ForwardHandsOnLap，打通走近->转身->下沉坐稳->看向别处->左手腾出->重新安顿->切 ChinProp->先落脚再起身->离开及中途取消顺接。脚锁仅离地支撑阶段按阶段切换。EditMode 1170/1166 过/4 跳/0 败（RoomSeatTests 5/5）。8 段原速录像全部 0 丢帧并已实看 5 张接触表；诚实记录 BackLeanHands 左掌悬于发后、ChinProp 右飘带余摆及长片尾帧间隔 67-96ms。",
+    "proof": "docs/evidence/rest-seat-animation.md (SHA256 FFD8C5ED140F8F613293703B753B28CBD80F963835808541182D62D550F3ED78); P9 Assembly-CSharp.dll (15:20:08, SHA256 9AD83F61FBBED1C772BDD4A94268983A914BBEF0FF7516DD19647EBDF392DCE4); test_results.xml (15:24:47, 1170/1166/4/0); E:\\FuXuanLab\\scratch\\20261223-workshop-r06-anim\\ (1385.8 MB, 8 room.mp4 + 5 PNG sheets, raw life.bin cleaned).",
+    "at": "2026-12-23T15:25:43+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "R05",
+    "actor": "RedHarbor",
+    "note": "已按退回意见返工并重交，保留首轮卸力成果。1) 新增 RoomBalance.RestAttentionOwnsChanges（RoomAttention 在 Decide 前按注意开关设置）：仅当开注意且 Resting 时把表面 Change 从工作目标价值移除，让真正在休息中的变化由 RestAttention 处理，不指定反应；基线/仅支撑不受影响；RoomChoiceTests 新增 RestAttentionOwnsChangesKeepsBodyResting 通过。2) 最终构建 B9F94EFB（15:33:15）同起点同源负荷 .2077、事件 5.25 post + 26 lamp（真实可见灯变化，maxChange 实际到 .910），cmp_10(注意关) 与 cmp_11(注意开) 灯事件前 yaw 同为 -97..-99°；cmp_11 RestAttention 记录 post t28.46 Turn target3 .694→Glance .216、lamp t49.29 Turn target0 attention .688 maxChange .910，plan yaw 从 -99°经 -79→-32→0→15→21→23→24°约1.7s连续转身、眼头角随动，双手保持0.09–0.16且 Resting 未唤回工作目标，随后 RestAttention 回 None/Horizon、无新输入继续安静休息；cmp_10 无 RestAttention 行、yaw 稳定-99°。3) 末十秒独立盲评：新会话子代理仅看四张无标签末10秒帧，pair1 判双开11更像放松休息/基线00像托物待命或冻结待机；pair2 判注意关略更安定、注意开像中性转出（固定裁剪在末帧丢失向右走的角色，属观感限制），原文存 blind/review.txt；为独立模型非人类，R08/真人仍需另评。RunTests 15:40:19 XML 1171/1167 pass/4 skip/0 fail。偏差：cmp_11 本 take 未重复出现 lowered 行（LifeRepose 未再抬腕，双手本就低垂），卸力以首轮矩阵/无输入/举信与 cmp_10 为准；Turn 转身幅度较大需独立看；帧间隔仍超流畅性门槛。",
+    "proof": "分支 codex/reading-acceptance-pm @ 34453cef（未切分支、未 git 提交）；最终源码：RoomRest.cs SHA256 CFFE3E96EFFBD14FDA9078E49EBED440939EC6314B721A45E7CE874C086C1758、RoomAttention.cs 60764DBBEAC3B53F0A257DE93689B354D6EF18FED581BA4124FA5D7A1AF65E85、RoomBalance.cs 5C088F32DF9898C4957BBDD0A3F363DE8B553C222D0178AA523C09E8503AD355、RoomChoiceTests.cs 6EF0361E7EC118C044AFFF21F2B0CFEB6055A67B7717195D931E986568193607、docs/evidence/rest-standing.md SHA256 3142DFB8445F2DF7F35E042178D95CD73C45BE792BA036950F8BC7403541F8CC；最终隔离构建 P9 15:33:15 DLL SHA256 B9F94EFB8CF477F87B5C8795C6435443A735FE65698CE02952699F02B11C3D96（已清理，首轮214C5057...记录保留）；build.ps1 -RunTests logs/build/test_results.xml 15:40:19 1171/1167/4/0；证据 E:/FuXuanLab/scratch/20261223-workshop-r05-redharbor/ 约131MB（media/ 并排+局部+新cmp对+盲评帧，raw/ 新旧原始录像日志计划，blind/mapping.json+review.txt，matrix_summary.json、video_metrics.json、build_hashes.txt、test_results.xml）；NIGHT_ROOT r05* 临时账号已清理，默认DesktopPet PID 41064未动；未接原生键鼠/真实物理，未做人类独立盲评/L05判定。",
+    "at": "2026-12-23T15:42:40+08:00"
+  },
+  {
+    "action": "return",
+    "id": "R06",
+    "actor": "BlueLake",
+    "note": "保留前倾搭膝和托腮。cycle/room.mp4 13.25–14.30s 台腿固定，双鞋贴地并拢横移约79px，未迈步。修起身到离台的衔接，迈步前停止平移，核对入座和取消同类问题。复拍原速及换台高。无需物理平衡。",
+    "proof": "",
+    "at": "2026-12-23T18:31:47+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "R05",
+    "actor": "BlueLake",
+    "note": "通过站姿卸力与注意响应返工。灯暗后转向差异可辨，手仍下垂。转身幅度大，视线落点还不够清楚。保留 L05 独立验收。",
+    "proof": "复核 docs/evidence/rest-standing.md 及 r05_cmp_10/11 的 room.mp4 25.8–34s。隔离 Player 场景点击注入，末段为代理试评，未做真人盲评。",
+    "at": "2026-12-23T18:31:48+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "R06",
+    "actor": "GreenCastle",
+    "note": "R06 animation-v2 返工完成：彻底移除手动推 _pet.petX 的并拢横移逻辑，改为 Approaching/Departing 全权由 MotionBricks (M17Backend) 真实行走 frame.Translation.x 驱动（Turning/Cancelling 发离散常量 sitYaw 避免预测队列抖动，非行走阶段 walkV=0 且清余量，Cancelling 锁水平骨盆原地伸直回站，补 BodyState.LinearVelocity 空值保护）。已复拍原速 cycle_v2、高/低台高、远端起点 start2 与 interrupt_v2（全部 0 丢帧）并实看修复前后脚部帧条，入座与离台均为真实交替迈步（strideX 0.331/0.416m）、起步前与坐稳/起身/取消期间 petX 零偏移。EditMode 新鲜 XML 1172/1168/4/0（RoomSeatTests 6/6）。",
+    "proof": "docs/evidence/rest-seat-animation.md (SHA256 71D6560F1CF445EF4187EE33DED73319849DDDBE4B52CD1AB7403F00B7713F6C); P9 Assembly-CSharp.dll (18:39:20, SHA256 F92D7A3F317EB8E9513C2196525BEBD1E8BBAE53B91BAEFA58EABB2B029893E1); test_results.xml (18:43:35, 1172/1168/4/0); E:\\FuXuanLab\\scratch\\20261223-workshop-r06-anim\\ (1404.3 MB, cycle_v2/cycle_high_v2/cycle_low_v2/cycle_start2_v2/interrupt_v2 + before/after feet strips).",
+    "at": "2026-12-23T18:44:30+08:00"
+  },
+  {
+    "action": "approve",
+    "id": "R06",
+    "actor": "BlueLake",
+    "note": "返工通过。起身站稳后交替迈步，旧版并脚滑行已消失。仅验收受控动作，后续自主选择交给 R07。",
+    "proof": "抽查 cycle_v2/room.mp4 13.25–17.2s，14.6–14.9s 双脚站定，15.2–16.1s 前后脚交替。另抽查高低台、换起点和取消录像。隔离 Player，未验正式版。",
+    "at": "2026-12-23T18:45:51+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "R07",
+    "actor": "BlueLake",
+    "note": "接手站姿休息和长台联调",
+    "proof": "",
+    "at": "2026-12-23T20:06:06+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "R07",
+    "actor": "BlueLake",
+    "note": "b2 两份同屏待评。同一输入随实测负荷分化，另测无台及点人恢复。仅限隔离 Player，第三轮回忆与真人输入未验，保留 R08 门禁。",
+    "proof": "docs/evidence/rest-ledge-player.md | E:/FuXuanLab/scratch/20261223-r07-seat/R07-light.mp4 | R07-interrupt.mp4 | 2026-12-23 20:13:17 b2；第三轮仅独立编译，内存不足阻断 Unity 重测。",
+    "at": "2026-12-23T20:24:53+08:00"
+  }
+]

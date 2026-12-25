@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: file:; frame-src 'self' file:; base-uri 'none'; form-action 'none'">
+<title>太卜司 · 符玄桌宠</title>
+<style>/* SITE-STYLE */</style>
+</head>
+<body>
+<canvas id="fx-sky" aria-hidden="true"></canvas>
+<div class="grain-veil" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <a href="#home" class="brand" aria-label="太卜司 · 符玄桌宠 首页">
+      <svg class="brand-mark" viewBox="0 0 38 42" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <path d="M19 2 33 21 19 40 5 21Z"/>
+        <path d="M1 21Q19 4 37 21Q19 38 1 21Z"/>
+        <path fill="currentColor" d="m19 14 4 7-4 7-4-7Z"/>
+      </svg>
+      <span class="brand-text">太卜司 <i>·</i> 符玄桌宠</span>
+    </a>
+
+    <nav class="nav" id="main-nav" aria-label="主导航">
+      <a href="#home" data-route="home" id="nav-home">初见</a>
+      <a href="#play" data-route="play" id="nav-play">观星</a>
+      <a href="#tree" data-route="tree" id="nav-tree">演进</a>
+      <a href="#library" data-route="library" id="nav-library">书阁</a>
+      <a href="#journal" data-route="journal" data-dev="1" id="nav-journal">纪要</a>
+      <a href="#metrics" data-route="metrics" data-dev="1" id="nav-metrics">实证</a>
+      <a href="#workshop" data-route="workshop" data-dev="1" id="nav-workshop" data-workshop-only>工坊</a>
+      <a href="#future" data-route="future" id="nav-future">远景</a>
+      <span id="nav-ink" aria-hidden="true"></span>
+    </nav>
+
+    <div class="tools">
+      <button class="pill-btn" id="mode-btn" type="button" hidden title="切换研发版 / 分发版预览">分发版</button>
+      <button class="pill-btn" id="cinema-btn" type="button" hidden title="隐藏导航方便录制展示视频">⛶ 纯净录屏</button>
+      <button class="icon-btn on" id="fx-btn" type="button" aria-pressed="true" title="开关星尘粒子微效" aria-label="开关星尘粒子微效">✦</button>
+      <button class="icon-btn" id="theme-btn" type="button" title="切换黛夜 / 宣纸昼" aria-label="切换黛夜 / 宣纸昼">☼</button>
+    </div>
+  </div>
+</header>
+
+<button id="cinema-exit" type="button">✕ 退出纯净录屏 (Esc)</button>
+
+<main class="wrap site-main">
+  <section class="page" id="page-home"></section>
+  <section class="page" id="page-play" hidden></section>
+  <section class="page" id="page-tree" hidden></section>
+  <section class="page" id="page-library" hidden></section>
+  <section class="page" id="page-journal" hidden></section>
+  <section class="page" id="page-metrics" hidden></section>
+  <section class="page" id="page-workshop" hidden data-workshop-only></section>
+  <section class="page" id="page-future" hidden></section>
+
+  <footer class="footer" id="site-footer">
+    <div class="footer-rule" aria-hidden="true"><span>✦</span></div>
+    <p id="footer-line">法眼观全局 · 万象自有章</p>
+    <p class="footer-sub" id="footer-sub">离线可阅 · 所有交互均在本地完成，不外发任何数据</p>
+  </footer>
+</main>
+
+<div class="book-mask" id="book-modal" hidden role="dialog" aria-modal="true" aria-label="格物志阅读器"></div>
+<div class="modal-mask" id="idea-modal" hidden role="dialog" aria-modal="true" aria-label="远景概念预览"></div>
+<div class="modal-mask" id="vision-modal" hidden role="dialog" aria-modal="true" aria-label="AI 设想全文预览"></div>
+
+<div class="fx-toast" id="fx-toast" role="status" aria-live="polite" hidden></div>
+
+<script id="site-data" type="application/json"><!--SITE-DATA--></script>
+<script>/* SITE-SCRIPT */</script>
+</body>
+</html>

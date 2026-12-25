@@ -1,0 +1,1277 @@
+{
+  "title": "太卜司的一日一夜",
+  "revision": "2026-12-24",
+  "base": "8896255bc43bcbfe40be069bd3a9a7060146c14f",
+  "goal": "她能否拥有一件自己想做、会因结果而改变、被打断后仍有下文的事？四层共用同一段经历。",
+  "rules": [
+    "一次只推进一段完整体验。立项写明改善哪一刻、复用什么、结果交给谁、用户能看出什么。答不全先留在远景。当前优先 S01–S07，未获分工不自动派单。",
+    "先读 AGENTS.md 和 docs/governance/AGENT_CONSTRAINTS.md。记录现有差异，只在主仓隔离分支工作，按项目规则预约文件。领取只登记责任，不授权改默认入口、安装、发布或发送消息。",
+    "动作与空间任务先读硬约束第 1–3 节及 12 月 10 日具身愿景、12 月 5 日生理架构。春节首版走动画表现线，允许参考姿态、MotionBricks、在线 IK 和衣发碰撞。经 BodyPoseCommit 统一提交，用户控制优先。禁止固定情境剧本、绕过权限和自主调用工具。",
+    "只改任务列出的路径及对应 Unity .meta。证据写入带 MANIFEST 的独立 scratch。提交时附版本、真实运行条件、结果与局限，不附用户原文、个人桌面或密钥。C# 按项目要求编译，集成构建由联调人统一安排。",
+    "看不见时允许停画。揭窗只改变可见程度。未观察到的接触、学习和工作进度不能补演。工程通过与实机、原生输入、真人观感分开记录。"
+  ],
+  "contracts": [
+    [
+      "时间和灯光",
+      "W01 提供本机日相与单调经过时间。W02、W03 使用归一化天光和灯亮度。日相影响环境，不能直接发出睡觉指令。"
+    ],
+    [
+      "经验和身体",
+      "L01 提供负担与恢复，L02 留下尝试、结果、再试条件。L04 只提交目标与态度，由既有动作链给出姿态，真实反馈决定下一步。"
+    ],
+    [
+      "共同创造",
+      "C01 提供有界、可撤销的结构数据。C03 决定是否操作，C04 只保存获准内容。工作状态只读 Bridge 已确认的事实。"
+    ],
+    [
+      "交接与验收",
+      "执行者提交证据，独立审核者通过、退回或接管。联调使用同一构建对照。体验评审只展示真实证据，尚未开展就留空。"
+    ],
+    [
+      "长台边的一分钟",
+      "以 L05 的 P8（34453cef）为观感基线。R05 站姿与 R06 坐姿分别验证身体技能，R07 接入自主意图，R08 静音盲评。画面要读得出重量落在哪里，也允许安静停留。"
+    ],
+    [
+      "动画表现与物理研究",
+      "动画验收看实寸轮廓、支撑点、动作节奏、手袖与发梢、打断和恢复。落地脚防滑，悬腿可垂摆。真实传力、稳站和撤台平衡另属物理研究，双门禁仅用于该线。旧 R06 证据保存在任务详情，研究暂停。"
+    ],
+    [
+      "同一事项",
+      "按同一标识关联起因、经历、预期、态度、进展、阻碍、实际结果与后续影响。分开记录观察事实、推测和计划。允许搁置、改变与放弃。"
+    ],
+    [
+      "共同验收",
+      "四层交接同一条脱敏证据。先记录目标，后核对调度、身体、实际结果和下一次决定。报告最早断点及反例，单项通过不能代替独立评审。"
+    ]
+  ],
+  "routes": [
+    {
+      "source": "ai_1",
+      "name": "DeepSeek",
+      "title": "替你守夜",
+      "text": "忙完一天，她知道哪件事还在等你。",
+      "steps": [
+        {
+          "title": "看得懂的灯火",
+          "needs": [
+            "W01",
+            "W03",
+            "W05",
+            "L01",
+            "L02",
+            "L04",
+            "C05",
+            "P05",
+            "R02",
+            "R05"
+          ],
+          "check": "任务停住时，灯的变化能与真实状态一一核对。"
+        },
+        {
+          "title": "捧印与交付",
+          "needs": [
+            "L06",
+            "C02"
+          ],
+          "check": "拒绝审批后确实不执行。重新确认前能读清影响范围。"
+        },
+        {
+          "title": "带得走的星盘",
+          "needs": [
+            "C04",
+            "IN03",
+            "S01",
+            "S02",
+            "S03",
+            "S04",
+            "S05",
+            "S06",
+            "S07"
+          ],
+          "check": "搬家后保留获准经历，删除后不能借旧索引唤回。"
+        }
+      ]
+    },
+    {
+      "source": "ai_2",
+      "name": "Claude",
+      "title": "窗后的生活",
+      "text": "你拖开窗口，才发现她有自己的下午。",
+      "steps": [
+        {
+          "title": "遮住的半小时",
+          "needs": [
+            "W01",
+            "W02",
+            "W03",
+            "W05",
+            "L01",
+            "L02",
+            "L04",
+            "P04",
+            "P05"
+          ],
+          "check": "同一个起点，改变遮挡次数不应改变她的目的。"
+        },
+        {
+          "title": "偶尔被你发现",
+          "needs": [
+            "W04",
+            "L03",
+            "L05",
+            "L06",
+            "IN01",
+            "R01",
+            "R02",
+            "R03",
+            "R04",
+            "R05",
+            "R06",
+            "R07",
+            "R08"
+          ],
+          "check": "没有欢迎触发器，也能从身体读出她有没有留意你。"
+        },
+        {
+          "title": "一屋旧物与梦",
+          "needs": [
+            "C04",
+            "IN03",
+            "S01",
+            "S02",
+            "S03",
+            "S04",
+            "S05",
+            "S06",
+            "S07"
+          ],
+          "check": "旧物能找到来历。只有真实练习结果才能称为学会。"
+        }
+      ]
+    },
+    {
+      "source": "ai_3",
+      "name": "Gemini",
+      "title": "掌中的推演",
+      "text": "看见她犹豫、试验，最后把想法托到眼前。",
+      "steps": [
+        {
+          "title": "撞见她的那一眼",
+          "needs": [
+            "W01",
+            "W02",
+            "W03",
+            "W04",
+            "L01",
+            "L02",
+            "L04",
+            "L05",
+            "L06",
+            "P05",
+            "IN01",
+            "R01",
+            "R02",
+            "R03",
+            "R05"
+          ],
+          "check": "静音看懂她在意什么。没有每次都藏起来的固定收尾。"
+        },
+        {
+          "title": "把问题托到手边",
+          "needs": [
+            "C01",
+            "C02",
+            "C03",
+            "IN02"
+          ],
+          "check": "陌生问题下先有动作动机，再有光尘响应。"
+        },
+        {
+          "title": "共同修改",
+          "needs": [
+            "C04",
+            "C05",
+            "IN03",
+            "S01",
+            "S02",
+            "S03",
+            "S04",
+            "S05",
+            "S06",
+            "S07"
+          ],
+          "check": "用户接手时她能让开，再根据修改结果调整展示。"
+        }
+      ]
+    },
+    {
+      "source": "ai_4",
+      "name": "GPT",
+      "title": "两个世界的作品",
+      "text": "今天一起想过的东西，明天可能成了她的作品。",
+      "steps": [
+        {
+          "title": "一件未完的事",
+          "needs": [
+            "W01",
+            "W05",
+            "L01",
+            "L02",
+            "L03",
+            "L04",
+            "P04",
+            "P05",
+            "R03",
+            "R04",
+            "R05",
+            "R06",
+            "R07",
+            "R08"
+          ],
+          "check": "上次的失败、搁置和成功能改变下次的选择。"
+        },
+        {
+          "title": "从掌心带回书阁",
+          "needs": [
+            "C01",
+            "C02",
+            "C03",
+            "C04",
+            "C06",
+            "IN02"
+          ],
+          "check": "只保留获准物件。改掉一个条件，下一次研究会有区别。"
+        },
+        {
+          "title": "她也可以需要你",
+          "needs": [
+            "L06",
+            "IN03",
+            "S01",
+            "S02",
+            "S03",
+            "S04",
+            "S05",
+            "S06",
+            "S07"
+          ],
+          "check": "她能邀请共同创作，也能自己放下。拒绝没有惩罚。"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "W01",
+      "title": "书阁的两只钟",
+      "role": "工程",
+      "needs": [],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomClock.cs"
+      ],
+      "read": [
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.Courtyard.cs"
+      ],
+      "job": "输出日相和本次真实经过的时间。区分调钟、遮挡、系统睡眠与恢复。",
+      "check": "跨午夜、回拨和休眠后时间不倒流，不虚构睡眠中的活动。",
+      "proof": "带输入时刻和期望值的边界测试。"
+    },
+    {
+      "id": "W02",
+      "title": "从日落到蓝夜",
+      "role": "视觉",
+      "needs": [],
+      "scope": [
+        "code/desktop_unity/Assets/Resources/M4/CourtyardLooks.shader"
+      ],
+      "read": [
+        "code/desktop_unity/Assets/Scripts/CourtyardComparison.cs",
+        "code/desktop_unity/Assets/Resources/M4/CourtyardLooks.shader"
+      ],
+      "job": "沿用 B 版构图，通过 CourtyardLooks 第三个 Pass 调整远山、天空与云层。天光 0 深夜、1 正午。保留无注入时的旧版。",
+      "check": "同一镜头切清晨、黄昏、夜晚可辨。保持图标可读，停住时间不能闪烁。",
+      "proof": "同机位三时刻样张与连续过渡片段，注明时间注入方式。"
+    },
+    {
+      "id": "W03",
+      "title": "留一盏案灯",
+      "role": "视觉",
+      "needs": [
+        "W02"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Resources/M4/CourtyardLooks.shader",
+        "code/desktop_unity/Assets/Resources/M4/CourtyardSet.shader"
+      ],
+      "read": [
+        "code/desktop_unity/Assets/Scripts/CourtyardSet.cs"
+      ],
+      "job": "接入现有 LampLevel，让桌面反光、衣缘、面部同时响应室内光。",
+      "check": "固定天光只拨灯，脸部仍可读。熄灯不能连远山一起变黑。",
+      "proof": "同一姿态亮灯与暗灯的对照及曝光边界。"
+    },
+    {
+      "id": "W04",
+      "title": "风过窗棂",
+      "role": "视觉",
+      "needs": [
+        "W02"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Resources/M4/CourtyardBreeze.shader",
+        "code/desktop_unity/Assets/Scripts/CourtyardBreeze.cs"
+      ],
+      "read": [
+        "code/desktop_unity/Assets/Resources/M4/CourtyardBreeze.shader"
+      ],
+      "job": "让风与薄雾共用局部风场，保留长时间静止区间。",
+      "check": "关闭风场后无漂移。开启时不抢视线、不增加密集粒子。",
+      "proof": "同机位开关对照和帧耗时。"
+    },
+    {
+      "id": "W05",
+      "title": "盖住窗口后仍有时间",
+      "role": "工程",
+      "needs": [
+        "W01"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomElapsed.cs"
+      ],
+      "read": [
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.Courtyard.cs"
+      ],
+      "job": "给出可见、部分遮挡、完全遮挡的时间推进策略和暂停绘制条件。",
+      "check": "比较遮挡一次和十次，累计时间一致。系统挂起不补造动作或观察。",
+      "proof": "时间线回放测试，列出允许更新和必须暂停的状态。"
+    },
+    {
+      "id": "L01",
+      "title": "累了也可能舍不得停",
+      "role": "工程",
+      "needs": [],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomEnergy.cs"
+      ],
+      "read": [
+        "code/desktop_unity/Assets/Scripts/Core/Autonomy/CompanionUtility.cs",
+        "code/desktop_unity/Assets/Scripts/Core/M4/LifeRepose.cs"
+      ],
+      "job": "统一既有 RestDrive、身体负担与恢复信号，输出选择倾向，避免重复累计。",
+      "check": "同一时刻改变负担，倾向不同。高投入可延后休息，天黑不得强制切换。",
+      "proof": "固定输入的负担、恢复与高投入对照。"
+    },
+    {
+      "id": "L02",
+      "title": "把没想完的事放下",
+      "role": "工程",
+      "needs": [],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomThread.cs"
+      ],
+      "read": [
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomBalance.cs",
+        "code/desktop_unity/Assets/Scripts/Core/M4/StudyMemory.cs"
+      ],
+      "job": "分开瞬时注意和未完问题，记住原因、最近尝试、实际结果与再试条件。",
+      "check": "无进展半小时仍可解释。目标取消不再追逐，久等不等于已解决。",
+      "proof": "中断、撤销、换线索和半小时回放测试，标明模拟时间。"
+    },
+    {
+      "id": "L03",
+      "title": "找到合适的歇脚处",
+      "role": "工程",
+      "needs": [
+        "L02"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomPlaces.cs"
+      ],
+      "read": [
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomBalance.cs",
+        "code/desktop_unity/Assets/Scripts/CourtyardSet.cs"
+      ],
+      "job": "比较可达性、光照、打扰与过去代价。只提供候选空间关系。",
+      "check": "交换布局或拿走目标后选择随条件变化，不依赖物件名，不生成坐姿。",
+      "proof": "新布局、目标消失和无合适位置三个样例。"
+    },
+    {
+      "id": "L04",
+      "title": "决定继续、换办法或歇息",
+      "role": "联调",
+      "needs": [
+        "W01",
+        "W05",
+        "L01",
+        "L02",
+        "L03"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomBalance.cs",
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.RoomAttention.cs"
+      ],
+      "read": [
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.M18.cs"
+      ],
+      "job": "让现有书阁决策消费时间、负担、未完问题和空间反馈。保留不行动的选择。",
+      "check": "同一夜景换经历会改变决定。没有观察回执时不能当成已完成。",
+      "proof": "固定种子的状态与结果对照，标出失败样本。"
+    },
+    {
+      "id": "L05",
+      "title": "看得出她放松了",
+      "role": "视觉",
+      "needs": [
+        "L04",
+        "W03"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.M18Affect.cs",
+        "code/desktop_unity/Assets/Scripts/Core/M4/LifeRepose.cs"
+      ],
+      "read": [
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.Life.cs"
+      ],
+      "job": "让既有眼神、呼吸、手势和全身重心表达投入的变化。手里仍有物件时守住空间关系。",
+      "check": "关字幕和光效仍可分辨投入与放松。不能靠头晃、脚滑或强切正面。",
+      "proof": "真实尺寸静音原速片段，附遮挡、衣袖和手部特写。"
+    },
+    {
+      "id": "L06",
+      "title": "回来不等于叫她",
+      "role": "联调",
+      "needs": [
+        "L04",
+        "L05"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.RoomAttention.cs",
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.Life.cs"
+      ],
+      "read": [
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.M18.cs"
+      ],
+      "job": "区分单纯露出桌面、主动呼唤和撤销。控制权变化时清理过期回包。",
+      "check": "普通揭窗不触发欢迎。呼唤后能按现状继续、改变或放弃。",
+      "proof": "同一开头三种输入，注明原生或注入，记录控制权交接。"
+    },
+    {
+      "id": "C01",
+      "title": "能修改的掌中结构",
+      "role": "工程",
+      "needs": [
+        "L02"
+      ],
+      "scope": [
+        "code/desktop_unity/reading/starmaking/lightcraft-schema.cjs",
+        "scripts/test/reading/lightcraft-schema.test.cjs"
+      ],
+      "read": [
+        "code/desktop_unity/reading/starmaking/lightcraft.cjs"
+      ],
+      "job": "定义零件、局部坐标、关系与可撤销修改的有界数据。支持偏轴与组合，不接受可执行脚本。",
+      "check": "换一个非轴对称物件也能表达。循环引用、越界、超量输入被拒绝。",
+      "proof": "跨形状往返、撤销与非法输入测试。"
+    },
+    {
+      "id": "C02",
+      "title": "指尖与光尘的先后",
+      "role": "视觉",
+      "needs": [
+        "C01",
+        "W03"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/StarMaking/LightcraftGeometry.cs",
+        "code/desktop_unity/Assets/Scripts/StarMaking/LightcraftView.cs"
+      ],
+      "read": [
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.Lightcraft.cs"
+      ],
+      "job": "让光尘在手边聚拢，跟随实测支撑与视线自然放大。控制夜间过曝和遮脸。",
+      "check": "手未到位不先演结果；中途撤手不产生已接触效果。",
+      "proof": "近看、展示、撤回同机位对照，保留等待。"
+    },
+    {
+      "id": "C03",
+      "title": "一句问题，自己决定怎么讲",
+      "role": "联调",
+      "needs": [
+        "C01",
+        "L04"
+      ],
+      "scope": [
+        "code/desktop_unity/reading/starmaking/lightcraft.cjs",
+        "scripts/test/reading/star-view.cjs",
+        "scripts/test/reading/lightcraft.test.cjs"
+      ],
+      "read": [
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.Lightcraft.cs"
+      ],
+      "job": "保留原问题、目标和反馈，让模型选择展示、试验、换方法或无需构物。",
+      "check": "同物不同问与陌生物件交叉验证。无追加动作指令，无题名分支。",
+      "proof": "首问、实际模型输出、动作原因与失败案例，使用无隐私样本。"
+    },
+    {
+      "id": "C04",
+      "title": "经允许带回书阁",
+      "role": "工程",
+      "needs": [
+        "C01",
+        "L02"
+      ],
+      "scope": [
+        "code/desktop_unity/reading/starmaking/artifact-store.cjs",
+        "scripts/test/reading/artifact-store.test.cjs"
+      ],
+      "read": [
+        "code/desktop_unity/reading/starmaking/lightcraft.cjs"
+      ],
+      "job": "在隔离数据目录试验构物的版本、来源、撤回和再次打开。仅保留获准数据。",
+      "check": "无授权不落盘；删除或撤回后不能通过缓存、回放或旧引用找回。",
+      "proof": "授权、拒绝、删除和重开对照，不写生产记忆。"
+    },
+    {
+      "id": "C05",
+      "title": "让灯火如实报信",
+      "role": "工程",
+      "needs": [
+        "W03",
+        "L02"
+      ],
+      "scope": [
+        "code/desktop_unity/reading/starmaking/task-lamp.cjs",
+        "scripts/test/reading/task-lamp.test.cjs"
+      ],
+      "read": [
+        "code/desktop_unity/openclaw_bridge.js"
+      ],
+      "job": "把现有任务只读状态投影成灯火信号。缺失、失败、等确认和完成分开。",
+      "check": "旧事件不得点亮成功。断线保持未知。审批说明与拒绝入口保留，禁止发起工具调用。",
+      "proof": "脱敏任务样本及断线、乱序、失败测试，实接状态另标。"
+    },
+    {
+      "id": "C06",
+      "title": "没有观众也能改一件作品",
+      "role": "联调",
+      "needs": [
+        "C02",
+        "C03",
+        "C04",
+        "L06"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomThread.cs",
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.Lightcraft.cs",
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.Reading.cs"
+      ],
+      "read": [
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomBalance.cs"
+      ],
+      "job": "让获准作品的尝试结果参与下次选择。允许改造、保留、搁置和放弃。",
+      "check": "换物、撤回授权、无作品三组均成立。没有固定次数或预定结局。",
+      "proof": "同一环境、不同上次结果的连续对照，标注真实与模拟部分。"
+    },
+    {
+      "id": "P04",
+      "title": "对照录像可以复核",
+      "role": "工程",
+      "needs": [],
+      "scope": [
+        "scripts/daily/check_night.py",
+        "scripts/daily/test_check_night.py"
+      ],
+      "read": [
+        "scripts/daily/film.py"
+      ],
+      "job": "核对版本、输入来源、时长、缺帧与变量差异。只读明示的隔离证据文件。",
+      "check": "截短录像、混用版本、把注入标成原生都能被发现或明确列为无法核实。",
+      "proof": "正反样本与机器可读报告，不入库大文件。"
+    },
+    {
+      "id": "P05",
+      "title": "首夜联调 · 同一间书阁",
+      "role": "联调",
+      "needs": [
+        "W03",
+        "W04",
+        "W05",
+        "L06",
+        "P04"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.Courtyard.cs",
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.M18.cs",
+        "code/desktop_unity/Assets/Scripts/CourtyardComparison.cs",
+        "code/desktop_unity/Assets/Scripts/CourtyardSet.cs"
+      ],
+      "read": [
+        "docs/evidence/desktop-attention.md"
+      ],
+      "job": "在同一隔离 Player 接通时间、场景、决策与身体，核实真实窗口遮挡和回到桌面。",
+      "check": "日用入口不变，遮住与恢复无白闪、复制角色、瞬移或重置。不得用录像合成冒充真实窗口。",
+      "proof": "构建标识、启动方式、资源开销、真实遮挡证据与已知局限。"
+    },
+    {
+      "id": "IN01",
+      "title": "静音十五秒，遮挡半小时",
+      "role": "实证",
+      "needs": [
+        "P05"
+      ],
+      "scope": [
+        "docs/evidence/night-continuity.md"
+      ],
+      "read": [
+        "docs/evidence/desktop-attention.md"
+      ],
+      "job": "同一构建下用真实窗口遮挡 30 分钟，再比较揭窗次数和不同经历。选连续 15 秒供无提示评审。",
+      "check": "观众能说出注意对象和态度。展示失败片段，区分静音盲看与工程自评。",
+      "proof": "原速连续录像、明确时间轴、对照变量和评审原话或未评标记。"
+    },
+    {
+      "id": "IN02",
+      "title": "共同创造能否带回来",
+      "role": "实证",
+      "needs": [
+        "C06",
+        "C05",
+        "P05"
+      ],
+      "scope": [
+        "docs/evidence/night-exchange.md"
+      ],
+      "read": [
+        "docs/decisions/2026-12-22-reading-workspace.md"
+      ],
+      "job": "验证一次自然提问、共同调整、获准保留和再次取用。对照取消与真实任务失败。",
+      "check": "不说动作指令。用户改变条件能改变结果。关掉特效后身体仍有明确对象。",
+      "proof": "独立构建、原始输入及静音对照，区分真实任务与回放。"
+    },
+    {
+      "id": "IN03",
+      "title": "第三天，还会主动找她吗",
+      "role": "实证",
+      "needs": [
+        "IN01",
+        "IN02"
+      ],
+      "scope": [
+        "docs/evidence/night-residency.md"
+      ],
+      "read": [
+        "docs/evidence/night-continuity.md"
+      ],
+      "job": "征得同意后，连续三天记录真实使用者主动回看、被打断和关闭的原因。",
+      "check": "保留负面结果，无真人反馈不得以模型投票或开发者自评替代。",
+      "proof": "匿名日用记录、体验候选与仍应推迟的功能，不采集个人桌面。"
+    },
+    {
+      "id": "R01",
+      "title": "休息、等待和走神，画面差在哪",
+      "role": "视觉",
+      "needs": [
+        "L04"
+      ],
+      "scope": [
+        "docs/evidence/rest-acting.md"
+      ],
+      "read": [
+        "docs/evidence/room-repose.md"
+      ],
+      "job": "用有权查阅的番剧、MMD 或 Blender 连续表演对照 P8 右栏。找相近构图中休息与等待的差别，覆盖站、坐、靠，记录视线、手指、支撑、轮廓与发袖余动的先后。",
+      "check": "以桌宠尺寸分别看单帧、入静过程和随机十秒。找出至少一个静止仍像休息、一个持续动却像待命的反例。给出可迁移的观察线索，注明推测。",
+      "proof": "来源与时间码、观察记录、P8 误读原因、可学习信号及授权条件。仅引用合法来源，勿搬运素材或启动训练。"
+    },
+    {
+      "id": "R02",
+      "title": "双手何时能放下来",
+      "role": "工程",
+      "needs": [
+        "L04"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Core/M4/RestSupport.cs",
+        "code/desktop_unity/Assets/Editor/Tests/RestSupportTests.cs"
+      ],
+      "read": [
+        "docs/evidence/room-repose.md",
+        "code/desktop_unity/Assets/Scripts/Core/M4/LifeRepose.cs",
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomBalance.cs"
+      ],
+      "job": "用独立可测的成本计算比较继续支撑、单侧先松和双手垂落。输入已有支撑请求、两腕实测、身体负担和持物约束，输出仍需要的支撑侧与强度。",
+      "check": "撤去负担后失去收益的悬手会解除。交换左右负担能改变选择，持物和有效支撑优先。未到位的手不计恢复，阈值附近不反复切换。",
+      "proof": "同一起点改变单个条件的测试、接口和曲线。不得按停留秒数强放手或直接写骨骼。"
+    },
+    {
+      "id": "R03",
+      "title": "歇着也能留意身边的事",
+      "role": "工程",
+      "needs": [
+        "L04"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Core/M4/RestAttention.cs",
+        "code/desktop_unity/Assets/Editor/Tests/RestAttentionTests.cs"
+      ],
+      "read": [
+        "docs/evidence/room-repose.md",
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomBalance.cs",
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomThread.cs"
+      ],
+      "job": "把身体休息和注意对象分开。复用已有线索的未竟程度、变化、熟悉度和查看成本，输出可选视线目标、关注强度与是否值得转身。允许放空。",
+      "check": "相同轻微变化在熟悉和未解两种经历下能被忽略或只看一眼。换物件编号仍成立。持续风动不周期抢眼，遮挡不补造观察，用户抢占立即让权。",
+      "proof": "给出无刺激、重复刺激、陌生目标和中断的对照测试，说明何时能保持原有支撑。"
+    },
+    {
+      "id": "R04",
+      "title": "MotionBricks 能否自然坐下再起身",
+      "role": "工程",
+      "needs": [
+        "L04"
+      ],
+      "scope": [
+        "scripts/motion/rest_capability_probe.py",
+        "docs/evidence/rest-motion-limit.md"
+      ],
+      "read": [
+        "docs/evidence/room-repose.md",
+        "code/desktop_unity/Assets/Scripts/Core/M4/M17Backend.cs",
+        "scripts/motion/m18_motion_body.py"
+      ],
+      "job": "用现有本地模型和真实可用输入检查站立卸力、靠、坐、停留、恢复移动的能力。找出意图已给到但身体做不到的环节。先查通道和样本覆盖，再做可复现的最小探测。",
+      "check": "区分接口缺失、模型缺能力和接入失败。保留失败输入与输出，证据充分的负结论也可通过本调查。严禁烘焙、根骨吸附、离线 IK、加训与上云。",
+      "proof": "模型和输入版本、探测命令、连续输出或明确阻断点、可行与缺失项。标明离线或 Player。"
+    },
+    {
+      "id": "R05",
+      "title": "先看她站着能否真正松下来",
+      "role": "联调",
+      "needs": [
+        "R01",
+        "R02",
+        "R03"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.RoomAttention.cs",
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomBalance.cs",
+        "code/desktop_unity/Assets/Editor/Tests/RoomChoiceTests.cs",
+        "docs/evidence/rest-standing.md",
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.RoomRest.cs"
+      ],
+      "read": [
+        "docs/evidence/room-repose.md",
+        "code/desktop_unity/Assets/Scripts/Core/M4/RestSupport.cs",
+        "code/desktop_unity/Assets/Scripts/Core/M4/RestAttention.cs",
+        "code/desktop_unity/Assets/Scripts/Core/M4/LifeRepose.cs",
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.M18Affect.cs"
+      ],
+      "job": "在隔离 Player 接入支撑与注意力，复用既有全身动作链。先独立切换两项改动，再一起打开。保留上一件事的余韵，允许看向远处、调整重心或保持安静。",
+      "check": "重测 P8 右栏和无输入条件。能见到卸力、手落稳、眼神先行和受扰后自主续接。检查头晃、脚滑、手袖遮挡与强切正面。L05 由独立审核人另行判定。",
+      "proof": "同构建、同起点静音同屏，附手袖局部、持物反例、末十秒盲评和偏差记录。"
+    },
+    {
+      "id": "R06",
+      "title": "长台上的全身动画表现",
+      "role": "视觉",
+      "needs": [
+        "R01",
+        "R04"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.Courtyard.cs",
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.LifeReview.cs",
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.RoomSeat.cs",
+        "code/desktop_unity/Assets/Scripts/CourtyardSet.cs",
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomSeat.cs",
+        "code/desktop_unity/Assets/Scripts/Core/M4/M17Backend.cs",
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.M17.cs",
+        "code/desktop_unity/Assets/Editor/Tests/RoomSeatTests.cs",
+        "scripts/daily/room_review.py",
+        "docs/evidence/rest-seat-animation.md"
+      ],
+      "read": [
+        "docs/governance/AGENT_CONSTRAINTS.md",
+        "docs/evidence/rest-acting.md",
+        "docs/evidence/rest-motion-limit.md",
+        "code/desktop_unity/Assets/Scripts/Model3D/BodyPoseCommit.cs",
+        "code/desktop_unity/Assets/Scripts/Core/M4/LifeRepose.cs"
+      ],
+      "job": "动画线 · 在隔离洞天建立有独立几何的长台。先用明确目标对照双手后撑仰靠、前倾手搭腿、单手托腮三种轮廓。选最清楚的一种打通走近、转身、下沉坐稳、调整、起身离开。允许参考姿态、MotionBricks 和在线 IK。通过 BodyPoseCommit 出姿态。输出可供 R07 调用的进入、停留、换支撑、退出与取消接口，传入台沿几何、朝向和意图，反馈当前接触及可用手。仅验证技能，暂停 MuJoCo 平衡实验。",
+      "check": "换起点或台高复拍。臀腿落在台沿，手掌有落点，肩背卸力，悬腿自然垂下。站立防滑，脚离地后按支撑阶段切换约束，起身前恢复落脚。坐着能看向别处、腾出一手并重新安顿。中途取消能顺接。出现根骨跳变、脚滑、明显穿模、定时摆腿或旧入口回归须返工。禁止全局关闭保护。真实受力与撤台平衡归物理线。",
+      "proof": "同尺寸静音三姿对照、优选姿态全程原速未剪辑 Player 录像、换条件和中断对照、臀腿与手袖局部。附构建与时间、复现命令、目标来源、修正方式和接口说明。标明指定输入。离线探针仅作诊断。",
+      "revision": "animation-v2"
+    },
+    {
+      "id": "R07",
+      "title": "坐着也能观察、放空和继续做事",
+      "role": "联调",
+      "needs": [
+        "R05",
+        "R06"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.RoomAttention.cs",
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomBalance.cs",
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.M18.cs",
+        "docs/evidence/rest-ledge-player.md",
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.RoomRest.cs",
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.RoomSeat.cs",
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomSeat.cs"
+      ],
+      "read": [
+        "docs/evidence/rest-standing.md",
+        "docs/evidence/rest-seat-animation.md",
+        "code/desktop_unity/Assets/Scripts/Core/M4/LifeRepose.cs"
+      ],
+      "job": "把 R05 的卸力与注意力和 R06 的长台技能接入同一隔离 Player。以疲劳、距离、未竟事务和空间可用性决定坐、留、走。视线、手部任务和支撑可以分别变化。用户抢占后按当前意图恢复、改变或放弃，经 BodyPoseCommit 提交。",
+      "check": "同一轻微刺激在两种经历下可忽略、只看一眼或起身处理。长台不可用时能改选位置。禁止把测试目标序列、固定时长或定时摆腿接入日常。",
+      "proof": "实机连续全景、局部、可用与不可用长台对照，真实用户打断与恢复另录，记录输入方式、构建和时戳。"
+    },
+    {
+      "id": "R08",
+      "title": "长台边安静的一分钟",
+      "role": "实证",
+      "needs": [
+        "R07"
+      ],
+      "scope": [
+        "docs/evidence/rest-minute.md"
+      ],
+      "read": [
+        "docs/evidence/rest-ledge-player.md",
+        "docs/evidence/rest-acting.md"
+      ],
+      "job": "由独立观察者评审。桌宠实寸、静音、无解释、无任务、无强制交互，保留进入长台前后的连续画面。另录同一轻微变化在两种经历下的回应。",
+      "check": "连续观察至少 60 秒，不要求坐满一分钟。先随机看单帧和末十秒，问她在做什么、接下来可能做什么，再看全片。能分辨休息与待命，记录误读及是否愿意继续看。",
+      "proof": "原速未剪辑原片、同屏对照、匿名原话和反例。未获得独立观感时保持待审。静止时长、动作数和内部评分均不能替代观感。"
+    },
+    {
+      "id": "S01",
+      "title": "对齐一件事的记录",
+      "role": "工程",
+      "needs": [],
+      "scope": [
+        "docs/evidence/episode-contract.md",
+        "code/desktop_unity/Assets/Scripts/Core/M4/EpisodeRecord.cs",
+        "code/desktop_unity/Assets/Editor/Tests/EpisodeRecordTests.cs"
+      ],
+      "read": [
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomThread.cs",
+        "docs/evidence/history-demo.md",
+        "docs/evidence/shared-scroll.md"
+      ],
+      "job": "对照现有接口，给出四层共用的最小事项契约、数据示例和可执行校验。复用已有状态权威，禁止另建平行记忆库。",
+      "check": "完成、失败、取消、过期各一例。按事项标识与 ControlEpoch 关联，过期回包不能推进或覆盖事实。写清四层输入输出、撤回与隔离开关。",
+      "proof": "契约、脱敏样例、测试和版本。下游 S02–S05 使用同一组样例。"
+    },
+    {
+      "id": "S02",
+      "title": "世界 · 让结果留下来",
+      "role": "工程",
+      "needs": [
+        "S01"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomOutcome.cs",
+        "code/desktop_unity/Assets/Editor/Tests/RoomOutcomeTests.cs"
+      ],
+      "read": [
+        "docs/evidence/episode-contract.md",
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomThread.cs"
+      ],
+      "job": "把现场操作前后可见差异交给决策与对话。沿用授权留存边界，复用已有作品接口，不另做物件脚本。",
+      "check": "成功、未改变、失败、撤回可区分。重开能核实获准结果，撤回后不再可取。",
+      "proof": "同一事项前后快照、失败和撤回反例，供 S06 复核。"
+    },
+    {
+      "id": "S03",
+      "title": "灵魂 · 想做什么，为什么改变",
+      "role": "工程",
+      "needs": [
+        "S01"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomPurpose.cs",
+        "code/desktop_unity/Assets/Editor/Tests/RoomPurposeTests.cs"
+      ],
+      "read": [
+        "docs/evidence/episode-contract.md",
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomBalance.cs",
+        "docs/evidence/choice-transfer.md"
+      ],
+      "job": "用可观察关系和经历构思期望结果，记录候选、取舍、投入及预测，结果返回后重新选择。与既有选择器比较。",
+      "check": "不写动作名单或按物件发奖。更换材料、反转结果、交换历史，区分没想到、没选中、被抢占。自主零工具权，允许不行动。",
+      "proof": "同预算对照、行动前记录与失败样本，交 S06。"
+    },
+    {
+      "id": "S04",
+      "title": "身体 · 同一件事的两种态度",
+      "role": "视觉",
+      "needs": [
+        "S01"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.RoomAttitude.cs",
+        "code/desktop_unity/Assets/Editor/Tests/RoomAttitudeTests.cs"
+      ],
+      "read": [
+        "docs/evidence/episode-contract.md",
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.RoomAttention.cs",
+        "docs/evidence/explore-factor.md"
+      ],
+      "job": "同一目标与动作资产，使用投入程度、可见性和反馈协调视线、手指、神态与全身节奏，经 BodyPoseCommit 提交。",
+      "check": "打断后能重定向或收势，不强行回正。指定目标仅作表演隔离对照，明确标注。",
+      "proof": "可接入接口、姿态边界测试及盲看条件，交 S06 录制。"
+    },
+    {
+      "id": "S05",
+      "title": "能力 · 让 F2 与独处相通",
+      "role": "工程",
+      "needs": [
+        "S01"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/EpisodeConversation.cs",
+        "code/desktop_unity/Assets/Editor/Tests/EpisodeConversationTests.cs"
+      ],
+      "read": [
+        "docs/evidence/episode-contract.md",
+        "code/desktop_unity/Assets/Scripts/ChatManager.cs",
+        "docs/modules/ai-chat-system.md"
+      ],
+      "job": "把获准的共同工作结果映射到事项，按事实生成 F2 所需的最小上下文。保留用户撤回与取消。",
+      "check": "回答能区分想过、试过和完成。无授权不持久化，失败不报成功，旧 epoch 与不可信输入不触发工具。",
+      "proof": "脱敏往返、撤回及迟到回包测试，交 S06 接入真实 F2。"
+    },
+    {
+      "id": "S06",
+      "title": "联调 · 四层共用一次经历",
+      "role": "联调",
+      "needs": [
+        "S02",
+        "S03",
+        "S04",
+        "S05"
+      ],
+      "scope": [
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomBalance.cs",
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.RoomAttention.cs",
+        "code/desktop_unity/Assets/Scripts/ChatManager.cs",
+        "docs/evidence/episode-player.md"
+      ],
+      "read": [
+        "docs/evidence/episode-contract.md",
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomOutcome.cs",
+        "code/desktop_unity/Assets/Scripts/Core/M4/RoomPurpose.cs",
+        "code/desktop_unity/Assets/Scripts/Model3DRenderer.RoomAttitude.cs",
+        "code/desktop_unity/Assets/Scripts/EpisodeConversation.cs"
+      ],
+      "job": "在同一隔离 Player 串接四层与 F2。保留原自治和原表演开关，交叉录制原版、只改决策、只改表演、两者都改。",
+      "check": "同场景只改实际结果。核对自主选择、原生打断、遮挡半小时、恢复与重开、F2 回答。标明注入与原生输入，保留失败样本。",
+      "proof": "构建摘要与修改时间、连续原片、事件记录、复跑与回退步骤、最早断点。交 S07。"
+    },
+    {
+      "id": "S07",
+      "title": "独立评审 · 她有自己的事了吗",
+      "role": "实证",
+      "needs": [
+        "S06"
+      ],
+      "scope": [
+        "docs/evidence/episode-review.md"
+      ],
+      "read": [
+        "docs/evidence/episode-contract.md",
+        "docs/evidence/episode-player.md"
+      ],
+      "job": "未参与实现者先盲看再查记录，逐项复核五项标准。不得按完成任务数、模型自述或单条精彩录像通过。",
+      "check": "完成历史交换与清空、留出组合、随机对照及四组实机复核。五项分别判通过、失败、证据不足。缺任一证据不能宣告突破。",
+      "proof": "逐项证据索引、匿名观感、误读、首个失效环节与退回对象。分清研究突破、春节吸引力、长期可靠性。"
+    }
+  ],
+  "trialArchive": [
+    {
+      "title": "第四轮 · 长台边的一分钟",
+      "stage": "R07 待独立复核，R08 已备片",
+      "orders": [
+        {
+          "team": "站姿与长台",
+          "ids": [
+            "R05",
+            "R06"
+          ]
+        },
+        {
+          "team": "自主选择与独立盲评",
+          "ids": [
+            "R07",
+            "R08"
+          ]
+        }
+      ],
+      "summary": "先静音看一分钟。她的注意力落在哪里？哪一刻像在等指令？请先写下第一印象，再打开下面的对照。",
+      "clip": "file:///E:/_FuXuan_Archive/20261223-FX-R08-Minute-b5.mp4",
+      "caption": "隔离版 b5，1024 × 576，原速无剪辑。没有输入、台词或目标提示。",
+      "control": {
+        "title": "看完再展开 · 两次相同的灯光变化",
+        "caption": "同一构建，两种初始负荷。18.5 秒向两边的隔离窗口投递同一点击。观察她停下后有没有继续刚才的事。",
+        "clip": "file:///E:/_FuXuan_Archive/20261223-FX-R08-Light-b5.mp4"
+      },
+      "findings": [
+        [
+          "观察边界",
+          "左侧从空负荷开始，右侧继承上一次实测的负担。窗口消息模拟，未验真人鼠标。投影只沿已观察到的物件图案展开。"
+        ],
+        [
+          "待复核",
+          "托腮期间目光仍不够明确，起身前右后方目标较难读。独立评语尚空，详见 docs/evidence/rest-minute.md。"
+        ],
+        [
+          "下一步 · 小大脑值得训练吗",
+          "首轮只问她忙完后能否找对仍有变化的地方。A 用 R07 b5 当前刺激，B 暂存来源、时间和变化，C 用相似经历的确认结果估计复查价值，D 用小型神经网络预测结果。四组共用 b5 选择器。RTOS 保持抢占，身体和 8B 不改。"
+        ],
+        [
+          "先约定怎样判断",
+          "训练仅用合成环境。冻结后分别测新布局与更多物件、长延迟、强弱线索反转。按场景配对，主要看有有效变化时首次选择命中率，另查全无效时误追率。D 要在三类留出环境各领先 C 至少 5 个百分点、配对 95% 区间下界大于零，且误追率各不恶化超过 2 个百分点才扩大训练。离线结果不能代替生活感和实机验收。"
+        ],
+        [
+          "12 月 24 日 · 预测模型未过扩大训练门槛",
+          "4000 个合成场景。新布局首次选对 C 78.3%、D 88.4%，延迟变长 C 68.7%、D 25.9%，强弱关系反转 C 76.8%、D 76.4%。另测每类 500 个全干扰场景，反转时 C 误追 60%、D 73%。同种子复跑一致。"
+        ],
+        [
+          "工程取舍 · 先处理要不要追",
+          "保留短时线索和可撤销的复查意图，先用规则验证。预测模型只作离线候选排序对照，暂不接管打断或起身。下一关用真实变化与无关干扰检验。详见 docs/evidence/choice-transfer.md。"
+        ]
+      ]
+    },
+    {
+      "title": "第三轮 · 歇息时，手和眼神还在回应吗",
+      "stage": "两项模块通过，L05 待独立复核",
+      "orders": [
+        {
+          "team": "OpenCode",
+          "mail": 1077,
+          "ids": [
+            "C05"
+          ]
+        },
+        {
+          "team": "Antigravity",
+          "mail": 1078,
+          "ids": [
+            "C01"
+          ]
+        },
+        {
+          "team": "Codex · 接管",
+          "ids": [
+            "L05"
+          ]
+        }
+      ],
+      "summary": "双手收在身前后，旧版仍在累计单臂用力。现在根据两侧手腕实际位置判断能否分担负担。走动、持物和新目标优先。",
+      "findings": [
+        [
+          "C01 · 掌中结构",
+          "跨层删除后撤销能还原零件顺序，另验了 720 种排列。只验结构和撤销历史。"
+        ],
+        [
+          "C05 · 报信",
+          "断线后未知，旧事件和不可比较的时间戳不会把任务点成完成。未接生产 Bridge。"
+        ],
+        [
+          "L05 · 动作",
+          "约 23 秒左侧放下双手走向信匣，右侧仍在休息。右侧的双手看起来还有些悬空，最后十几秒像定住。3.138 秒处右栏有一次 78.61 ms 的采样间隔。"
+        ],
+        [
+          "独立遮挡验证",
+          "私有桌面实窗半遮、全遮再移开。呈现层录像、采样数据和限制见 docs/evidence/room-repose.md。未做原生键鼠或半小时验证。"
+        ]
+      ],
+      "clip": "file:///E:/_FuXuan_Archive/20261223-FX-Repose08.mp4",
+      "caption": "左边从空负荷开始，右边继承同一构建上一次实测的负荷。均在 5.25 秒向隔离窗口投送一次开匣点击。两栏各 1024 × 576，静音原速连续 40 秒。",
+      "control": {
+        "title": "查看双手、衣袖和眼神局部",
+        "caption": "同一画面固定裁切放大，未改变时间或姿态。",
+        "clip": "file:///E:/_FuXuan_Archive/20261223-FX-Repose08-Detail.mp4"
+      }
+    },
+    {
+      "title": "第二轮 · 继续，还是歇一会儿",
+      "stage": "5 项工程通过 · 两组实机待评审",
+      "orders": [
+        {
+          "team": "OpenCode",
+          "mail": 1049,
+          "ids": [
+            "W05"
+          ]
+        },
+        {
+          "team": "Antigravity",
+          "mail": 1050,
+          "ids": [
+            "L03"
+          ]
+        },
+        {
+          "team": "Codex · 联调",
+          "ids": [
+            "L04"
+          ]
+        },
+        {
+          "team": "OpenCode",
+          "mail": 1062,
+          "ids": [
+            "W04"
+          ]
+        },
+        {
+          "team": "Antigravity",
+          "mail": 1063,
+          "ids": [
+            "W03"
+          ]
+        }
+      ],
+      "summary": "同一间书阁、同一夜色。只让右边带着上一次用力后的身体负荷。建议先看 5 至 11 秒两边分别望向哪里，再看 22 至 34 秒谁走向信件。",
+      "findings": [
+        [
+          "能看见的分歧",
+          "左边先看完案头，后来走过去托起信件。右边先回望信匣，再看案头，最后留在原处。没有为信件指定响应顺序。"
+        ],
+        [
+          "仍未通过的体验",
+          "右边后约 25 秒看起来还像站桩。两栏存在超过 66.7 毫秒的采样间隙。未替换自启，未验证日常长驻。"
+        ],
+        [
+          "实机与工程",
+          "遮挡 6 秒，问题和观察各保持 1。关风后挂饰无漂移，调暗案灯后远山不变。L04 由 Antigravity 独立复核，完整 EditMode 1,130 通过，4 跳过。"
+        ]
+      ],
+      "clip": "file:///E:/_FuXuan_Archive/20261223-FX-Night02-Post.mp4",
+      "caption": "40 秒无剪辑同屏 · 两次独立运行。约第 5.25 秒，测试向两扇隔离窗口各发送一次相同的开匣点击。之后没有动作指令。",
+      "control": {
+        "title": "展开无输入对照 · 22 秒",
+        "caption": "两栏都没有外部输入。左边从零负荷开始，约 2 秒转向案头。右边带入前一段的实际负荷，约 6.6 秒重新投入。两边最后仍做了相似的事。",
+        "clip": "file:///E:/_FuXuan_Archive/20261223-FX-Night02-Choice.mp4"
+      }
+    },
+    {
+      "title": "第一轮 · 首夜共用能力",
+      "orders": [
+        {
+          "team": "OpenCode",
+          "mail": 1021,
+          "ids": [
+            "W01",
+            "L01",
+            "P04"
+          ]
+        },
+        {
+          "team": "Antigravity",
+          "mail": 1022,
+          "ids": [
+            "L02",
+            "W02"
+          ]
+        }
+      ],
+      "stage": "首批 5 / 5 通过 · 流畅性待修",
+      "summary": "首批五项工程通过。时钟、精力和未完事项由四条路线共用。这次能看到天色变了，尚看不出她为何愿意停下来。日用版未改动。",
+      "findings": [
+        [
+          "读懂结果",
+          "约第 11 秒看远山，第 15 秒看手边。两边都出现相近的抬手动作。夜色影响了休息倾向，未完事项仍只记录观察，尚未参与下一步选择。"
+        ],
+        [
+          "实测卡顿",
+          "左右两段分别有 30 和 24 次画面间隔超过 66.7 毫秒，最长 102.54 毫秒。检查程序识别成功，录像流畅度未通过。两段均未安排输入，无独立输入轨迹。"
+        ],
+        [
+          "返工收获",
+          "拦住短暂遮挡多算活动、旧线索和已撤销目标复活、无人输入标错、同名不同构建误判。邮件通知后还需确认代理在线，修订后以工坊重新提交为准。"
+        ],
+        [
+          "验证边界",
+          "半小时遮挡为模拟时钟回放。图标以隔离样例检查。未验证真实壁纸、后台半小时和跨日生活。后续只解锁，未派单。"
+        ]
+      ],
+      "clip": "file:///E:/_FuXuan_Archive/20261223-FX-Night01-Sky.mp4",
+      "caption": "左边固定在清晨 8 时，右边用 16 秒从早晨走到夜晚。两次独立运行，同一构建、布局和种子。只有天光加速，身体按实际时间播放。"
+    }
+  ],
+  "trial": {
+    "title": "第五轮 · 忙完之后，她还惦记什么？",
+    "stage": "隔离实机 · 待人评",
+    "orders": [
+      {
+        "team": "长台行为与独立复核",
+        "ids": [
+          "R07",
+          "R08"
+        ]
+      }
+    ],
+    "summary": "同一时刻，右侧出现了变化。先看 18–37 秒。哪边看起来更像心里有数？",
+    "clip": "file:///E:/_FuXuan_Archive/20261224-FX-Interest.mp4",
+    "caption": "每栏 1024 × 576，55 秒原速。左侧原逻辑，右侧开启结果记忆。",
+    "control": {
+      "title": "同一变化，两种体力",
+      "clip": "file:///E:/_FuXuan_Archive/20261224-FX-Interest-Load.mp4",
+      "caption": "两边都开结果记忆。左边继承右边实测的结束负荷，每边都在 18.5 秒收到相同窗口消息。"
+    },
+    "findings": [
+      [
+        "结果",
+        "右边描完再去查看新露出的内容。左边中断后回座续描。"
+      ],
+      [
+        "反例",
+        "交换物件且不加输入时，两侧最后都看向揭开的内容。尚未证明自主日常更丰富。"
+      ],
+      [
+        "未过关",
+        "起身先往反方向走，弱关注不够明确。未验真人输入和长时生活。复跑与另两组见 docs/evidence/choice-player.md。"
+      ]
+    ]
+  },
+  "restFocus": "R05、R06 已通过。R07 的 b5 隔离实录待独立复核，R08 已准备一分钟静音素材，尚无独立评价。",
+  "focus": {
+    "title": "她自己的事",
+    "steps": [
+      "S01",
+      "S02",
+      "S03",
+      "S04",
+      "S05",
+      "S06",
+      "S07"
+    ],
+    "gates": [
+      [
+        "自主提出",
+        "无下一步指令，行动前留下目标与预期。排除固定剧本、物件专用分支及事后补写。"
+      ],
+      [
+        "持续在意",
+        "实际打断、遮挡半小时、跨进程再看。能依照未竟状态继续、改变或放弃，揭窗不触发补演。"
+      ],
+      [
+        "经历塑造选择",
+        "同场景对照不同经历，再交换、清空历史。换材料与布局复测，记录没有差异的反例。"
+      ],
+      [
+        "意外且合理",
+        "留出未教过的组合。在相同尝试预算下，对照随机与既有策略，核对受阻后是否根据结果修正。"
+      ],
+      [
+        "观众看得懂",
+        "实寸、静音、无字幕、原速未剪辑。先盲看对象和投入程度，再核对行为记录与 F2。没有独立反馈就保持待审。"
+      ]
+    ]
+  }
+}
