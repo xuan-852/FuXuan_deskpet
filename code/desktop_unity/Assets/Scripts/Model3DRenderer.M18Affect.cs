@@ -53,6 +53,7 @@ public partial class Model3DRenderer
 
     private void PresentM18Face(bool user, CompanionActivity activity, float dt)
     {
+        if (SoulBridgeEnabled) { SoulPresentFace(); return; }
         if (_expressionController == null || user || (_m18Flow && !QuietAttention) || ScreenOwnsPose ||
             (_motionDirector?.IsPlayingAction ?? false))
         {

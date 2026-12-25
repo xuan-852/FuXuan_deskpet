@@ -406,6 +406,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             $"physSpec={_springBone.HasOfficialPhysicsSpec} " +
             $"cols={_springBone.ColliderCount} dyn={_springBone.DynamicNodeCount} xlinks={_springBone.CrossLinkCount}"
         );
+        StartSoulProbeIfRequested();
+        StartSoulBridgeIfConfigured();
     }
 
     private void SetupOverlayRendering()
@@ -436,6 +438,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _nativeOverlay = gameObject.GetComponent<NativeLive2DOverlay>();
         if (_nativeOverlay == null)
             _nativeOverlay = gameObject.AddComponent<NativeLive2DOverlay>();
+        if (Environment.GetEnvironmentVariable("FU_XUAN_SOUL_SILENT") == "1")
+            _nativeOverlay.enabled = false;
 #if UNITY_STANDALONE_WIN
         Camera.onPostRender += CaptureG0StageFrame;
         _nativeOverlay.G0SurfacePresented += ObserveG0StageLines;
@@ -1049,6 +1053,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     public void SpeakText(string text, float durationOverride = -1f)
     {
         if (!IsReady) return;
+        if (SoulBridgeEnabled) NotifySoulUtterance(text);
         _expressionController?.SpeakText(text, durationOverride);
     }
 
@@ -1198,6 +1203,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     private void OnDestroy()
     {
+        StopSoulRecording();
+        DisposeSoulBridge();
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
         CloseCourtyard();
 #endif

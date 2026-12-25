@@ -182,6 +182,11 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     }
     private void LateUpdate()
     {
+        if (System.Environment.GetEnvironmentVariable("FU_XUAN_SOUL_SILENT") == "1")
+        {
+            if (_hwnd != IntPtr.Zero) DisposeOverlay();
+            return;
+        }
         // The character and timer have independent unowned HWNDs. Hiding
         // only the input host would leave both surfaces visible and inert.
         if (SystemTrayManager.LifeHidden)

@@ -240,6 +240,11 @@ public partial class Model3DRenderer
             Free = free, Away = away, Revoked = revoked, Cancel = _m18Cancel,
             Activity = _m17Drive.Activity, Drives = _m17Drive.Drives
         };
+        if (SoulBridgeEnabled)
+        {
+            ThinkSoulM18(now, ppm, input, s);
+            return;
+        }
         var receipt = _m22Attention.Consume(input, attention.CurrentControl.Epoch, now);
         // Life may suppress only the generic M18 bid while another autonomous
         // activity owns the hands. Preserve the original control and sense.
@@ -377,6 +382,7 @@ public partial class Model3DRenderer
 
     private void PresentM18Gaze(bool available)
     {
+        if (SoulBridgeEnabled && TrySoulGaze()) return;
         bool permitted = available && (!_m18Flow || QuietAttention) && !DailyUserActive && !ScreenOwnsPose &&
             _screenAttention.CurrentControl.Authority == ControlAuthority.Autonomous;
         bool lingering = permitted && (!_lifeEnabled || _life.Active) && _m19 != null && !M17Walking &&
@@ -460,6 +466,7 @@ public partial class Model3DRenderer
 
     private void PresentM18Activity()
     {
+        if (SoulBridgeEnabled) { PresentSoulSynergy(Mathf.Min(.1f, Time.deltaTime)); return; }
         bool user = DailyUserActive || DialogueActive ||
             _screenAttention.CurrentControl.Authority == ControlAuthority.UserDirectCall;
         var activity = user ? CompanionActivity.EngageUser :
