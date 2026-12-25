@@ -40,6 +40,7 @@ public partial class Model3DRenderer
             _m17Drive = new M14Initiative(seed, BuildRtosDriveBias());
             InitializeM18(root, seed);
             AttachReadingStage();
+            AttachStarArrayStage();
             InitRoomSeat();
             _m17Sense = new M15DesktopSense { ActivityOutsideStage = true };
             _m17DirectorIdle = _motionDirector.enableAutonomousIdle;

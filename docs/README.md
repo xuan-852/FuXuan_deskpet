@@ -15,7 +15,7 @@ docs/
 ├── decisions/                 跨模块架构决策与顶层设计基线
 ├── guides/approved/           已批准可下发实施的功能指导文档
 ├── guides/proposed/           讨论中的功能指导草案
-├── modules/                   13 个核心子系统模块文档（作用/架构/迭代/注意）
+├── modules/                   14 个核心子系统模块文档（作用/架构/迭代/注意）
 ├── truth/                     已验证的代码与运行时事实记录
 ├── evidence/                  阶段验收与回归证据
 ├── lessons/                   研发经验与复盘教训
@@ -88,6 +88,7 @@ docs/
 | 多角色运行时 | [`modules/character-pack-system6.md`](modules/character-pack-system6.md) | 角色包导入、切换与记忆隔离 |
 | 灵魂层 | [`modules/soul-layer.md`](modules/soul-layer.md) | 非脚本心智—真实账本—连续参数身体闭环与跨日习惯 |
 | 三位一体切片 | [`modules/trinity-continuum.md`](modules/trinity-continuum.md) | 掌中星印任务/审批投影与黄昏退潮→独处→撞见距离导演 |
+| 星阵布阵 | [`modules/star-array.md`](modules/star-array.md) | 光尘编队、八种确定性星阵与真实手位门控相位（研究分支） |
 
 ---
 

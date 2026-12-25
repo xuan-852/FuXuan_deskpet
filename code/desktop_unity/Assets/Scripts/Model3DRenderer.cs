@@ -877,6 +877,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 #if FX_DAILY
         _reader?.Tick(dt);
 #endif
+        TickStarArray(dt);
         if (_nativeOverlay != null && BoundaryProfile != null)
             _nativeOverlay.SetDesktopClip(StageSpace.Left, StageSpace.Right);
 #if FX_DAILY && UNITY_STANDALONE_WIN
@@ -1218,6 +1219,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 #endif
 #if UNITY_EDITOR || FX_DAILY
         _reader?.DisposeProjection();
+        DisposeStarArray();
         EndM17(null, quitting: true);
 #endif
         HideDialogue();
