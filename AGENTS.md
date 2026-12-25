@@ -4,7 +4,7 @@
 
 > 本文件是 AI 编码代理（GitHub Copilot / Claude Code 等）的**快速入口**。
 > 详细规范见 [`docs/development-standards.md`](docs/development-standards.md)（两者冲突时以详细版为准）。
-> 📚 **文档总索引**：[`docs/README.md`](docs/README.md)——顶层权威文档表 + 11 个模块文档（`docs/modules/`）。
+> 📚 **文档总索引**：[`docs/README.md`](docs/README.md)——顶层权威文档表 + 13 个模块文档（`docs/modules/`）。
 >
 > **AI 文档加载规则**：本文件是唯一的 AI 入口。默认只读当前任务包（若有）、其 `primaryGuide`、直接链接的决策/真相文档、目标文件及直接依赖；通过 [`docs/generated/document-map.md`](docs/generated/document-map.md) 发现文档，不把 `docs/README.md` 当作每次任务的全文必读材料。专项文档按触发条件懒加载，具体规则见下方“AI 上下文边界”。
 
@@ -24,7 +24,7 @@ Unity（团结引擎 Tuanjie 2022.3.62t7）+ Live2D 的 Windows 桌面 AI 伴侣
 | 桥接服务器 | `code/desktop_unity/openclaw_bridge.js` | Node.js，端口 19876，PM2 管理（进程名 `openclaw-bridge`） |
 | 工具系统 | `Assets/Scripts/ToolEngine/` | `IPetTool` → `AsyncToolBase` → 反射自动发现，危险工具需审批 |
 | Python 生成器 | `scripts/office/` 等 | python-pptx / python-docx / openpyxl |
-| 文档 | `docs/` | 总索引 = `docs/README.md`；权威架构 = `code-truth-architecture.md`；模块细节 = `docs/modules/`（11 份，见下表） |
+| 文档 | `docs/` | 总索引 = `docs/README.md`；权威架构 = `code-truth-architecture.md`；模块细节 = `docs/modules/`（13 份，见下表） |
 
 ## 模块文档（docs/modules/，每份含「作用/架构/迭代/注意」四要素）
 
@@ -42,6 +42,7 @@ Unity（团结引擎 Tuanjie 2022.3.62t7）+ Live2D 的 Windows 桌面 AI 伴侣
 | 运行时状态 | [`docs/modules/runtime-readiness.md`](docs/modules/runtime-readiness.md) | 启动自检、请求状态、停止恢复、云端保护 |
 | 多角色运行时 | [`docs/modules/character-pack-system6.md`](docs/modules/character-pack-system6.md) | 角色包导入、切换与记忆隔离 |
 | 灵魂层 | [`docs/modules/soul-layer.md`](docs/modules/soul-layer.md) | 非脚本心智账本与连续参数身体层（研究分支） |
+| 三位一体切片 | [`docs/modules/trinity-continuum.md`](docs/modules/trinity-continuum.md) | 掌中星印任务/审批投影与黄昏退潮→独处→撞见距离导演 |
 
 ## 构建 / 验证命令（改完必跑）
 

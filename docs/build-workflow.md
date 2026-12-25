@@ -121,6 +121,17 @@ python -B scripts/daily/room_compare.py "$r\forget\room.mp4" "$r\memory\room.mp4
 
 在有 `MANIFEST.json` 的 `E:\FuXuanLab\scratch\20261221-r30` 下创建直接子目录，仅放零字节 `.test_mode`。执行 `python -B scripts/daily/check_startup.py <日用构建绝对路径> <账户绝对路径>`。每次使用新账户。探针在独立的 Windows 桌面上轮询窗口，核验同一句柄从隐藏到可见、首次可见时已带分层和穿透标志、角色输出完整和进程正常退出。它不切换桌面、不读取桌面像素。不能据此声称已测量显示器亮度、所有显卡驱动或真实登录流程。
 
+### 2026-12-26 起全构建打包、防白屏与 `build.ps1` 误报修复（已验证）
+
+以下规则覆盖上方 R30 段落中「仅日用构建打包 `Chat`/`FuXuan.exe`、直接打开 `DesktopPet.exe` 无防闪」的限制：
+
+- **所有完整 Player 构建（不设 `FU_XUAN_BUILD_DAILY` 也一样）**都会暂存并打包 `Chat/FuXuan.WebView.exe`（F2 前端）、`FuXuan.exe`（`QuietStart` 静默启动器）和 `DesktopPet_Data/MotionModel`（ONNX 基模，原本就全构建打包）。`Chat/` 更新先暂存到输出目录下全新 `Chat.stage.<guid>` 目录，确认无本输出目录的 `FuXuan.WebView` 进程运行后原子替换，不再因 `Chat` 已存在而 `New-Item` 报错。
+- **非 `FX_DAILY` Player 编译修复**：`ChatManager.ContextBuilder.cs`、`ChatManager.ReplyActions.cs`、`Model3DRenderer.cs` 中灵魂层调用已补 `#if UNITY_EDITOR || FX_DAILY` 保护。非 `FX_DAILY` 默认 Player 构建在隔离输出目录实测 `build.ps1` rc=0，`Chat/`、`FuXuan.exe`、`MotionModel/` 全部齐套。
+- **启动防白屏**：裸 `DesktopPet.exe` 也有 `StartupWindowGuard` 进程内隐藏父窗保护（见 `docs/modules/runtime-readiness.md`），但推荐快捷方式/自启/双击统一走 `FuXuan.exe`（0ms 白窗且 0 焦点抢占）。**旧安装目录与已存在快捷方式/旧注册表自启不会自动改向**——例如指向 `D:\Fuxuan\DesktopPet.exe` 的旧快捷方式必须重装新版安装器或手动把目标改为同目录 `FuXuan.exe` 才会生效。
+- **`build.ps1` 两处误报修复**：
+  1. Tundra 在资产刚导入/切宏首轮用旧文件清单报 `error CS`、随后自动重编成功（日志出现 `Tundra build success`、`[BuildScript] 构建完成: Succeeded` 或 `Exiting batchmode successfully now!` 于最后错误之后）时不再误杀；若最后错误后无恢复记录则仍判失败。
+  2. 增量无变化 Player 构建 `BuildPipeline` 返回 `Succeeded` 但不重写内容相同的 `DesktopPet.exe` 时间戳：有本次 `BuildScript` `Succeeded` 记录且 `DesktopPet_Data\Managed\Assembly-CSharp.dll` 存在时，允许接受未变化的外层 exe。
+
 ## 二、标准流程（改完 C# 后）
 
 ```powershell

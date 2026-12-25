@@ -11,6 +11,14 @@
 
 本机实测健康接口的 connected 和 openclaw_ready 均为真，已鉴权的 GET /v1/session 返回 200。网关就绪不能代替 Unity 心跳或本地模型实际回答的验证。不把鉴权值、用户会话或环境转储写入说明。
 
+## `/v1/runtime` 心跳回包 `taskWorld` 只读投影（2026-12-26 已验证）
+
+`POST /v1/runtime`（Unity 每 0.18s 心跳）回包在原有 `profile`、`turn`、`approvals` 基础上新增可选字段 `taskWorld`：由 `code/desktop_unity/task-world-projection.mjs` 的 `createTaskWorldProjector({ now })` 生成，并实际调用 `reading/starmaking/task-lamp.cjs` 的 `projectTaskLamp`（原先未被主程序调用的孤儿模块已接入）。旧客户端忽略未知字段不破坏兼容，`bridge_phase2.cjs`、`bridge_approval_recovery.cjs`、`bridge_storage.cjs` 回归通过。
+
+- 字段白名单（15 个视觉标量/ID）：`state`（`idle/queued/running/awaiting-approval/done/failed/cancelled/unknown`）、`taskId`、`approvalId`、`origin`（`task`/`native`/null）、`tone`、`level`、`pulse`、`alpha`、`residue`、`awaitingApproval`、`failed`、`success`、`stale`。
+- **隐私铁则**：该字段严禁携带命令、`task` 正文、审批 `description` 或 `error` 报错文本；终态余晖 TTL（failed 45s / done 12s / cancelled 5s）由投影器记录首次进入终态时间计算，不会随轮询重置。
+- **打包依赖**：凡把 Bridge 模块拷贝到独立 `bridge` 目录的脚本/安装器，必须同时拷贝 `task-world-projection.mjs` 与 `task-lamp.cjs`（模块兼容 `reading/starmaking/task-lamp.cjs` 相对路径与平铺 `task-lamp.cjs` 两种布局）。相关测试暂存清单与 `installer/build-portable.ps1` 已同步。下游消费见 [`trinity-continuum.md`](trinity-continuum.md)。
+
 ---
 
 ## 一、文档作用

@@ -77,7 +77,18 @@ The title status changes as the request moves through the lifecycle, so a slow l
 
 DesktopPet startup recovery uses a consecutive-abnormal-session watchdog. Production `PlayerPrefs` are not modified in `.test_mode`; a session that remains stable for 60 seconds clears the abnormal counter and the DWM fallback flag. After sleep or GPU recovery, `WindowOverlay` still performs a delayed DWM rebuild in fallback mode instead of returning early with an invisible layered window.
 
-`WindowOverlay` also maintains a lightweight topmost watchdog. Every two seconds it reapplies `HWND_TOPMOST` without activating the window, restores a hidden main window, or reacquires a stale Unity handle and reapplies the full overlay configuration. This prevents external windows, tray restore, and DWM resets from silently lowering the pet's Z-order.
+`WindowOverlay` also maintains a lightweight topmost watchdog. Every two seconds it reapplies `HWND_TOPMOST` without activating the window, restores a hidden main window, or reacquires a stale Unity handle and reapplies the full overlay configuration. This prevents external windows, tray restore, and DWM resets from silently lowering the pet's Z-order. Since 2026-12-26 the watchdog (`EnsureTopMostAndVisible`) and non-boot `ApplyNow()` calls refuse to reveal the window while `_bootWaiting` is set; only `RetryApply` reveals a boot-handoff surface once transparency is configured.
+
+## 夜间启动白屏双层防护（2026-12-26 已验证）
+
+**根因链**：引擎原生 `UnityWndClass` 窗口在进程启动即创建并带标题栏、白色客户区可见；`WindowOverlay.Start` 要等场景与 3D 模型/材质初始化完成（实测约 2.5–3.5s）后才运行，再等 5 帧重试才把窗口转透明。仅写 `WS_EX_LAYERED`/`DwmExtendFrameIntoClientArea` 无效——图形设备初始化（`OnApplicationPause`/交换链建立）会**重置窗口样式并重新显示**，把约 1 秒纯白全屏窗口送回桌面（曾用像素抓取验证 `whiteFrac=0.992`）。
+
+1. **静默启动器 `FuXuan.exe`（首选入口，全构建打包）**：`scripts/daily/QuietStart.cs` 用从未显示的父 HWND 和 `-parentHWND`/`-popupwindow` 包住引擎首窗；`WindowOverlay.PrepareDailyWindow` 已**解除 `#if FX_DAILY` 限制**（全 Windows Player 可用），接管后保持 `_bootWaiting=true`，`ApplyNow` 透明就绪后用 `SW_SHOWNA + SWP_NOACTIVATE` 显示且**不再调用 `SetForegroundWindow` 抢焦点**。`SystemTrayManager` 自启注册表、`start-pet.cmd` 与 Inno 安装器图标/postinstall 均指向 `FuXuan.exe`（存在时）。`RetryApply` 等待首窗时缩为 1 帧且 5 次失败后安全兜底显示主窗，杜绝进程卡成不可见状态。
+2. **裸 `DesktopPet.exe` 直启保护**：新增 `Assets/Scripts/StartupWindowGuard.cs`（纯主线程执行，避免跨线程 `SetParent` 死锁）：`AfterAssembliesLoaded`/`BeforeSceneLoad` 创建永不显示的进程内父 HWND 并把主窗 `SetParent` 进去（DWM 合成层不可见，引擎重设样式也透不出），`AfterSceneLoad` 场景内协程在 2 个真实 `WaitForEndOfFrame` 相机透明黑（alpha=0）渲染后立即脱离父窗并无激活显示。`WindowOverlay.FindUnityWindow` 增加 `ShieldedChildHandle` 回退以识别受护子窗。调试旁路：环境变量 `FU_XUAN_NO_BOOT_HIDE=1`。
+3. **量化验收**（`python -B scripts/test/startup_white_flash_verify.py <BUILD_DIR> <scratch_out>`，10ms 轮询窗口树 + 每 150ms 只截本测试窗口矩形像素测白屏占比，不切换桌面）：在 `FX_DAILY` 与非 `FX_DAILY` 默认构建上均通过（`whiteflash-daily-07` / `whiteflash-default-01` rc=0）：
+   - `FuXuan.exe`：无透明遮罩可见时间 `0.0ms`，白像素占比 `0.0`，首次可见时刻即透明就绪时刻（本轮约 4.16–4.48s），全程前台焦点未被桌宠夺取（`tookForegroundFocus=false`）。
+   - 直接 `DesktopPet.exe`：无透明遮罩可见时间 `0.0ms`，最大白像素占比 `0.0002–0.0003`（小于万分之一，非白屏），首次可见即透明就绪（约 4.0–4.36s）；裸 exe 的初始前台由引擎原生窗口在进程创建时获取（早于托管代码），`FuXuan.exe` 才是零前台抢占入口。
+   - **边界**：本轮验证为当前交互桌面窗口元数据 + 窗口区域像素比例，未测所有显卡驱动冷启动、系统真实冷登录或显示器亮度曲线；当前首窗保持隐藏至场景帧管线就绪约 4s 才透明出现（期间屏幕无白框也无窗口），尚未做亚秒级提前亮相。
 
 For Windows shutdown or logoff, the hooked Unity window explicitly returns success for `WM_QUERYENDSESSION`. It waits for confirmed `WM_ENDSESSION` before invoking `DesktopPet`'s idempotent shutdown callback, so cancelling a pending shutdown does not tear down the external window early. The callback reuses the existing cleanup order: external window thread first, in-flight task cancellation request, log detach, and mutex release. A real OS shutdown/logoff observation is still required before this risk can be closed completely.
 
