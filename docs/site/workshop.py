@@ -10,7 +10,7 @@ import sys
 DATA = Path(__file__).resolve().parent / "data"
 LEDGER = DATA / "workshop_events.json"
 # Names are advisory identities in one trusted checkout, not authentication.
-PEERS = ("RedHarbor", "GreenCastle", "BlueLake", "BlueDog")
+PEERS = ("RedHarbor", "GreenCastle", "BlueLake", "BlueDog", "PeachRiver")
 REVIEWERS = ("BlueLake", "GreenCastle", "BlueDog")
 ACTIONS = {
     "claim": (("ready",), "active"),
