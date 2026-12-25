@@ -34,17 +34,15 @@ namespace FuXuanPet.Core.M4
         {
             if (!IsPositiveFinite(dt)) return;
             float step = Mathf.Min(dt, MaxTickDt);
+            // 该衰减的衰减（厌恶感、满足后的保鲜期），不该衰减的不衰减（已观察赚到的进度）：
+            // 进度只因真实环境证据变化（Discover 判定世界已变）或真实低产会话（Leave 校正）而改变，
+            // 不再被时钟按 240s 常数抹掉（原规则在 30 分钟后只剩 exp(-7.5)=0.055%）。
             float aversionDecay = Mathf.Exp(-step / 40f);
-            float progressDecay = Mathf.Exp(-step / 240f);
             for (int i = 0; i < _entries.Length; i++)
             {
                 ref Entry e = ref _entries[i];
                 if (e.Complete) e.SatisfiedAge += step;
-                else if (e.Progress > 0f)
-                {
-                    e.Progress = e.Progress * progressDecay < 1e-4f ? 0f : e.Progress * progressDecay;
-                    e.Confidence = Mathf.Min(e.Confidence, BaseConfidence(e));
-                }
+                else if (e.Progress > 0f) e.Confidence = Mathf.Min(e.Confidence, BaseConfidence(e));
                 if (e.Aversion > 0f)
                     e.Aversion = e.Aversion * aversionDecay < 1e-4f ? 0f : e.Aversion * aversionDecay;
             }

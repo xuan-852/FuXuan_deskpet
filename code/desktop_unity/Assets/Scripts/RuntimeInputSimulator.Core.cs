@@ -35,6 +35,19 @@ public static partial class RuntimeInputSimulator
             return true;
         }
 
+        if (body.StartsWith("soulprobe:", StringComparison.OrdinalIgnoreCase) ||
+            body.StartsWith("soul:", StringComparison.OrdinalIgnoreCase))
+        {
+            var model = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+            if (model != null)
+            {
+                string soulCmd = body.StartsWith("soul:", StringComparison.OrdinalIgnoreCase)
+                    ? "soul:" + body.Substring(5) : body.Substring("soulprobe:".Length);
+                model.RunSoulProbeInbox(soulCmd);
+            }
+            return true;
+        }
+
         if (TryHandleHoliday(body) || TryHandleLifeSnapshots(body) || TryHandleModelSnapshots(body) ||
             TryHandleLive2DActions(body) || TryHandleScreenSnapshot(body) || TryHandleStarArmState(body))
             return true;

@@ -199,6 +199,18 @@ namespace FuXuanPet.Core.M4
         {
             return RestSupport.WristReadiness(NormalizeRestWrist(measured));
         }
+        public float[] ExportKnowledge()
+        {
+            var r = new float[past.Length];
+            for (int i = 0; i < past.Length; i++) r[i] = past[i].Known;
+            return r;
+        }
+        public void RestoreKnowledge(float[] values)
+        {
+            if (values == null) return;
+            for (int i = 0; i < past.Length && i < values.Length; i++)
+                if (values[i] >= 0f && values[i] <= 1f) past[i].Known = values[i];
+        }
         public bool Asking { get; private set; }
         public bool Tilting { get; private set; }
         public int Side { get; private set; }
@@ -238,7 +250,12 @@ namespace FuXuanPet.Core.M4
         public void Advance(RoomElapsedSample time)
         {
             if (!Choosing || time.Duplicate) return;
-            Questions.SetOccluded(!time.Observable,Questions.Now);
+            // 遮挡由真实覆盖/挂起状态决定，而非 time.Observable（后者还受时钟间隔有效性影响，
+            // 单帧非可观测样本不应伪造一次遮挡事件）。
+            bool hidden = time.State == RoomElapsedState.PartialOcclusion ||
+                          time.State == RoomElapsedState.FullOcclusion ||
+                          time.State == RoomElapsedState.Suspended;
+            Questions.SetOccluded(hidden,Questions.Now);
             if (CanObserve && !time.Observable) Interrupt(false);
             CanObserve=time.Observable;
             availableTime=CanObserve ? Mathf.Min(.35f,availableTime+(float)time.ActivitySeconds) : 0;
@@ -255,7 +272,13 @@ namespace FuXuanPet.Core.M4
             if (!Questions.TryGetThread(keys[i],out var q)) return 0;
             if (!q.IsUnresolved) return q.Status==RoomThreadStatus.Cancelled ? -2f : -.09f;
             if (Questions.EvaluateRetry(keys[i],Questions.Now,a.Visible).CanRetry)
-                return (.12f+.28f*q.Progress)*(1-.45f*Fatigue);
+            {
+                // 已投入的进度不随时间折损；挂起后重新可试时给予持续回拉（Deferred 加成），
+                // 仍受疲劳折扣与外层距离成本约束，且绝不绕过 retry 门禁。
+                float invested=Mathf.Clamp01(q.Progress);
+                float resume=q.Status==RoomThreadStatus.Deferred ? .20f : 0f;
+                return (.26f+.50f*invested+resume)*(1f-.45f*Fatigue);
+            }
             if (a.Shifting || a.Change>.03f) return .08f;
             bool alternative=a.Movable || a.Pivot || Mathf.Abs(a.Offset.x)>.8f;
             return alternative ? -.08f : -.48f;

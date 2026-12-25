@@ -277,7 +277,7 @@ namespace FuXuanPet.Core.M4
     // reason, real attempts and outcomes, explicit retry conditions, new clues,
     // and cancellations. Elapsed or occluded time never fabricates progress or
     // marks a thread resolved.
-    public sealed class RoomThread
+    public sealed partial class RoomThread
     {
         public const int DefaultMaxUnresolvedThreads = 16;
         public const int DefaultMaxClosedHistory = 32;
@@ -1180,9 +1180,9 @@ namespace FuXuanPet.Core.M4
 
         RoomThreadSnapshot ToSnapshot(ThreadEntry entry, double evalNow)
         {
-            double refEnd = entry.ClosedAt >= 0d ? entry.ClosedAt : evalNow;
+            double refEnd = entry.ClosedAt != -1d ? entry.ClosedAt : evalNow;
             double sinceOpened = refEnd > entry.OpenedAt ? refEnd - entry.OpenedAt : 0d;
-            double progressAnchor = entry.LastProgressAt >= 0d ? entry.LastProgressAt : entry.OpenedAt;
+            double progressAnchor = entry.LastProgressAt != -1d ? entry.LastProgressAt : entry.OpenedAt;
             double withoutProgress = refEnd > progressAnchor ? refEnd - progressAnchor : 0d;
             double sinceAttempt = entry.HasAttempt
                 ? (refEnd > entry.LastAttemptAt ? refEnd - entry.LastAttemptAt : 0d)

@@ -41,6 +41,7 @@ Unity（团结引擎 Tuanjie 2022.3.62t7）+ Live2D 的 Windows 桌面 AI 伴侣
 | 办公工具 | [`docs/modules/office-tools.md`](docs/modules/office-tools.md) | PPT/Word/Excel 生成链路 |
 | 运行时状态 | [`docs/modules/runtime-readiness.md`](docs/modules/runtime-readiness.md) | 启动自检、请求状态、停止恢复、云端保护 |
 | 多角色运行时 | [`docs/modules/character-pack-system6.md`](docs/modules/character-pack-system6.md) | 角色包导入、切换与记忆隔离 |
+| 灵魂层 | [`docs/modules/soul-layer.md`](docs/modules/soul-layer.md) | 非脚本心智账本与连续参数身体层（研究分支） |
 
 ## 构建 / 验证命令（改完必跑）
 

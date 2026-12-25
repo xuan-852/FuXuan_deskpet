@@ -158,6 +158,7 @@ public partial class Model3DRenderer
                 _brainPixelRemainder=0;
                 return true;
             }
+            if (SoulBridgeEnabled) SoulFastPreemptCheck();
             var token=_screenAttention.CurrentControl;
             if (!_motion.BeginLocomotionStep(token,Mathf.DeltaAngle(_frontFacingYaw,_smoothYaw))) return true;
             // The chat service is attached after the renderer is created. Let it
@@ -165,14 +166,16 @@ public partial class Model3DRenderer
             if (_dailyChat == null) _dailyChat = GetComponent<ChatManager>();
             if (_dailyBubble == null) _dailyBubble = GetComponent<ChatBubble>();
             bool called = DailyUserActive || token.Authority == ControlAuthority.UserDirectCall;
-            if (called && !_dailyUserBusy)
+            bool soulSoft = called && SoulAllowsBodyDuringSoftSpeech();
+            bool hardCall = called && !soulSoft;
+            if (called && !_dailyUserBusy && !soulSoft)
             {
                 CancelM18();
                 ReleaseM18Face();
             }
             _dailyUserBusy = called;
-            if (called) _m17.SetGoal(default);
-            _m17Call |= called;
+            if (hardCall) _m17.SetGoal(default);
+            _m17Call |= hardCall;
             float ppm=FuXuan3DDefaults.BasePixelHeight*modelScale/_modelHeightMeters;
             double now=Time.realtimeSinceStartupAsDouble;
             if (_reader != null)
@@ -192,9 +195,9 @@ public partial class Model3DRenderer
                 ThinkM18(now, ppm);
                 _m17Call=false;
             }
-            float yaw=called ? 0 : -_m17Facing;
-            if ((!called || (AutonomousSeat && _roomSeat.Active)) && StepRoomSeat(Time.fixedDeltaTime, ppm, token)) return true;
-            Vector3 velocity=_m17Drive.Walking && !called
+            float yaw=hardCall ? 0 : -_m17Facing;
+            if ((!hardCall || (AutonomousSeat && _roomSeat.Active)) && StepRoomSeat(Time.fixedDeltaTime, ppm, token)) return true;
+            Vector3 velocity=_m17Drive.Walking && !hardCall
                 ? Quaternion.Euler(0,yaw,0)*Vector3.forward*.36f : Vector3.zero;
             var frame=_motion.AdvanceLocomotion(new LocomotionIntent(velocity,yaw,token.Epoch),Time.fixedDeltaTime);
             if (frame==null) return true;
@@ -253,7 +256,7 @@ public partial class Model3DRenderer
         DisposeRoomSeat();
         DisposeM18();
         if (error != null)
-            Debug.LogWarning("[DailyMotion] M4 fallback (" + error.GetType().Name + ")");
+            Debug.LogWarning("[DailyMotion] M4 fallback (" + error.GetType().Name + ": " + error.Message + ")");
         if (_m17!=null)
         {
             if (!quitting && M17Active)

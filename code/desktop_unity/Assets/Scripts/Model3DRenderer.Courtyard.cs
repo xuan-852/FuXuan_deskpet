@@ -1,5 +1,6 @@
 ﻿#if UNITY_EDITOR || FX_DAILY
 using System;
+using System.IO;
 using UnityEngine;
 using FuXuanPet.Core.M4;
 using FuXuanPet.Core.M3;
@@ -99,6 +100,10 @@ public partial class Model3DRenderer
         internal RoomBalance Balance { get; private set; }
         readonly RoomClock trialClock;
         readonly RoomElapsed elapsed;
+        bool _continuityPersist;
+        string _continuityStorePath;
+        double _nextContinuitySave, _nextContinuityStatus;
+        double? _coverOverride;
         readonly DateTime? skyOrigin;
         readonly double skyRate;
         double nextClockLog;
@@ -115,7 +120,8 @@ public partial class Model3DRenderer
             Balance.SampleQuestions(sample.ElapsedSeconds);
             if (elapsed!=null)
             {
-                var step=elapsed.Step(sample,owner._nativeOverlay.CoveredFraction());
+                double cover=_coverOverride ?? owner._nativeOverlay.CoveredFraction();
+                var step=elapsed.Step(sample,cover);
                 Balance.Advance(step);
                 if (step.StateChanged)
                     Debug.Log($"[Cover] t={sample.ElapsedSeconds:F2} state={step.State} seen={Balance.QuestionSamples} open={Balance.Questions.UnresolvedCount} rest={elapsed.TotalOccludedRestSeconds:F2}");
@@ -135,6 +141,19 @@ public partial class Model3DRenderer
             {
                 nextClockLog = sample.ElapsedSeconds + 1;
                 Debug.Log($"[Night] t={sample.ElapsedSeconds:F2} hour={sky.TimeOfDay.TotalHours:F2} daylight={Daylight:F3} active={sample.ActivitySeconds:F3} rest={Balance.RestTendency:F3} samples={Balance.QuestionSamples} pending={Balance.Questions.UnresolvedCount} closed={Balance.Questions.ClosedCount}");
+            }
+            if (_continuityPersist && Balance!=null && Balance.Questions!=null)
+            {
+                if (sample.ElapsedSeconds >= _nextContinuitySave)
+                {
+                    _nextContinuitySave = sample.ElapsedSeconds + 3.0;
+                    SaveContinuityState();
+                }
+                if (sample.ElapsedSeconds >= _nextContinuityStatus)
+                {
+                    _nextContinuityStatus = sample.ElapsedSeconds + 1.0;
+                    WriteContinuityStatus(sample.ElapsedSeconds);
+                }
             }
             return elapsed==null || elapsed.Last.Drawable || !takeStart.HasValue;
         }
@@ -308,6 +327,25 @@ public partial class Model3DRenderer
                                 }
                             }
                         }
+                        if (DataPathConfig.IsTestMode && Environment.GetEnvironmentVariable("FX_ROOM_CONTINUITY")=="1")
+                        {
+                            // 记忆连续性研究模式：开启 RoomThread 选择决策、进度非时间衰减持久化与遮挡测试注入。
+                            if (Balance==null) Balance=new RoomBalance(Set.Count,false);
+                            _continuityStorePath=ResolveContinuityStorePath();
+                            _continuityPersist=true;
+                            if (trialClock==null) trialClock=new RoomClock();
+                            if (elapsed==null) elapsed=new RoomElapsed();
+                            if (!Balance.Choosing)
+                            {
+                                float initLoad=0f;
+                                string loadEnv=Environment.GetEnvironmentVariable("FX_ROOM_LOAD");
+                                if (!string.IsNullOrEmpty(loadEnv))
+                                    float.TryParse(loadEnv,out initLoad);
+                                Balance.EnableChoice(Mathf.Clamp01(initLoad));
+                            }
+                            bool restored=RoomThreadStateStore.LoadBalance(_continuityStorePath,Balance);
+                            Debug.Log($"[RoomContinuity] store={_continuityStorePath} restored={restored} open={Balance.Questions.UnresolvedCount} closed={Balance.Questions.ClosedCount}");
+                        }
                     }
                 }
                 catch { Dispose(); throw; }
@@ -346,6 +384,10 @@ public partial class Model3DRenderer
         internal void Control(string command)
         {
             if (command=="room" || command=="desktop") { ChangeView(command=="room"); return; }
+            if (command=="cover:on") { _coverOverride=1.0; Debug.Log("[RoomContinuity] cover=on"); return; }
+            if (command=="cover:off") { _coverOverride=0.0; Debug.Log("[RoomContinuity] cover=off"); return; }
+            if (command=="cover:real") { _coverOverride=null; return; }
+            if (command=="save_threads") { SaveContinuityState(); return; }
             if (command=="empty" || command=="actor") _hide=command=="empty";
             else if (command.StartsWith("seat:",StringComparison.Ordinal)) { /* handled via owner below */ }
             else if (command.StartsWith("point:",StringComparison.Ordinal))
@@ -527,8 +569,57 @@ public partial class Model3DRenderer
         {
             if (Output) { Output.Release(); Destroy(Output); Output = null; }
         }
+        string ResolveContinuityStorePath()
+        {
+            string custom=Environment.GetEnvironmentVariable("FX_ROOM_THREAD_STORE");
+            if (!string.IsNullOrWhiteSpace(custom) && DataPathConfig.IsTestMode)
+            {
+                string full=Path.GetFullPath(custom);
+                if (full.StartsWith(@"E:\FuXuanLab\scratch\",StringComparison.OrdinalIgnoreCase)) return full;
+            }
+            return Path.Combine(DataPathConfig.DataRoot,"room_threads.json");
+        }
+
+        void SaveContinuityState()
+        {
+            if (!_continuityPersist || Balance==null || Balance.Questions==null || string.IsNullOrEmpty(_continuityStorePath)) return;
+            try { RoomThreadStateStore.SaveBalance(_continuityStorePath,Balance); }
+            catch (Exception ex) { Debug.LogWarning("[RoomContinuity] save failed: "+ex.Message); }
+        }
+
+        void WriteContinuityStatus(double now)
+        {
+            if (string.IsNullOrEmpty(_continuityStorePath)) return;
+            string live=Path.Combine(Path.GetDirectoryName(_continuityStorePath),"room_threads_live.json");
+            var sb=new System.Text.StringBuilder(1024);
+            var q=Balance.Questions;
+            sb.Append("{\"t\":").Append(now.ToString("0.##",System.Globalization.CultureInfo.InvariantCulture))
+              .Append(",\"occluded\":").Append(q.Occluded?"true":"false")
+              .Append(",\"can_observe\":").Append(Balance.CanObserve?"true":"false")
+              .Append(",\"target\":").Append(Balance.Target)
+              .Append(",\"thread_value\":").Append(Balance.ThreadValue.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture))
+              .Append(",\"samples\":").Append(Balance.QuestionSamples)
+              .Append(",\"unresolved\":").Append(q.UnresolvedCount)
+              .Append(",\"closed\":").Append(q.ClosedCount)
+              .Append(",\"threads\":[");
+            var list=q.GetUnresolvedThreads();
+            for (int i=0;i<list.Length;i++)
+            {
+                if (i>0) sb.Append(',');
+                string id=list[i].TargetId.Replace("\"", "").Replace("\\", "");
+                sb.Append("{\"id\":\"").Append(id).Append("\",\"st\":").Append((int)list[i].Status)
+                  .Append(",\"prog\":").Append(list[i].Progress.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture))
+                  .Append(",\"att\":").Append(list[i].AttemptCount)
+                  .Append(",\"retry\":").Append(q.EvaluateRetry(list[i].TargetId,q.Now,list[i].Status!=RoomThreadStatus.Deferred||!q.Occluded).CanRetry?"true":"false")
+                  .Append('}');
+            }
+            sb.Append("]}");
+            try { RoomThreadStateStore.WriteAllTextAtomic(live,sb.ToString()); } catch { }
+        }
+
         public void Dispose()
         {
+            if (_continuityPersist) SaveContinuityState();
             Release();
             _grid?.Dispose();
             _breeze.Dispose();

@@ -186,7 +186,8 @@ public partial class Model3DRenderer
         {
             bool leave=!_court.Study || input.Revoked || input.Away;
             if (balance.Choosing) _repose.OfferQuiet(ref plan,input,false,0,0,0,0,0);
-            balance.Interrupt(leave);
+            // 呼唤/权限短暂切换只是打断挂起，不永久拉黑未完事项；退出研究场景才撤回取消。
+            balance.Interrupt(!_court.Study);
             if (leave)
             {
                 ResetRoomRest();

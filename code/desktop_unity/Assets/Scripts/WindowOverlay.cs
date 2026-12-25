@@ -354,11 +354,12 @@ public class WindowOverlay : MonoBehaviour
 
         if (!Application.isEditor)
         {
-            StartCoroutine(RetryApply());
-
-            // ★ 后台自动恢复：初始重试失败后，每 30s 再试一次
-            if (backgroundRetryInterval > 0f)
-                StartCoroutine(BackgroundRetryLoop());
+            if (!"1".Equals(System.Environment.GetEnvironmentVariable("FU_XUAN_SOUL_SILENT")))
+            {
+                StartCoroutine(RetryApply());
+                if (backgroundRetryInterval > 0f)
+                    StartCoroutine(BackgroundRetryLoop());
+            }
         }
     }
 
@@ -371,6 +372,7 @@ public class WindowOverlay : MonoBehaviour
     /// </summary>
     private void Update()
     {
+        if (System.Environment.GetEnvironmentVariable("FU_XUAN_SOUL_SILENT") == "1") return;
 #if FX_DAILY && !UNITY_EDITOR
         if (_bootWaiting) return; // the watchdog must not reveal an unpainted surface
 #endif
@@ -384,6 +386,7 @@ public class WindowOverlay : MonoBehaviour
 
     private void EnsureTopMostAndVisible()
     {
+        if (System.Environment.GetEnvironmentVariable("FU_XUAN_SOUL_SILENT") == "1") return;
         if (_hwnd == IntPtr.Zero || !IsWindow(_hwnd))
         {
             IntPtr newHwnd = FindUnityWindow();
@@ -545,6 +548,7 @@ public class WindowOverlay : MonoBehaviour
     /// </summary>
     public bool ApplyNow()
     {
+        if (System.Environment.GetEnvironmentVariable("FU_XUAN_SOUL_SILENT") == "1") return false;
         if (SystemTrayManager.LifeHidden) return false;
         if (_hwnd == IntPtr.Zero)
         {

@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -191,43 +192,41 @@ public static class LocalLLMClient
     {
         string endpoint = BaseUrl;
         string url = endpoint.Substring(0, endpoint.Length - 3) + "/api/tags";
-        using (UnityWebRequest req = UnityWebRequest.Get(url))
+        var healthTask = DirectGetAsync(url, 5);
+        while (!healthTask.IsCompleted) yield return null;
+        LocalHttpResult health = healthTask.Status == TaskStatus.RanToCompletion
+            ? healthTask.Result : LocalHttpResult.Fail("健康检查任务异常终止");
+        if (!string.Equals(endpoint, BaseUrl, StringComparison.Ordinal))
         {
-            req.timeout = 5;
-            yield return req.SendWebRequest();
+            onResult?.Invoke(false, "本地 API 地址已更改，请重新检查", true);
+            yield break;
+        }
 
-            if (!string.Equals(endpoint, BaseUrl, StringComparison.Ordinal))
-            {
-                onResult?.Invoke(false, "本地 API 地址已更改，请重新检查", true);
-                yield break;
-            }
-
-            if (req.result == UnityWebRequest.Result.Success)
-            {
-                // Ollama service availability is not model availability.
-                // The exact configured model must be present before requests are allowed.
-                string body = req.downloadHandler.text;
-                // 检查模型是否存在
-                bool modelFound = body.Contains(modelToCheck) || body.Contains(modelToCheck.Replace(":latest", ""));
-                ReadyModels.RemoveWhere(m => string.Equals(m, modelToCheck, StringComparison.OrdinalIgnoreCase));
-                if (modelFound) ReadyModels.Add(modelToCheck);
-                if (string.Equals(modelToCheck, ModelName, StringComparison.OrdinalIgnoreCase))
-                    IsReady = modelFound;
-                string msg = modelFound
-                    ? $"✅ 本地 LLM 就绪（{modelToCheck}）"
-                    : $"⚠️ Ollama 在线，但模型「{modelToCheck}」未找到，需运行: ollama pull {modelToCheck}";
-                LastHealthMessage = msg;
-                onResult?.Invoke(modelFound, msg, true);
-            }
-            else
-            {
-                ReadyModels.Remove(modelToCheck ?? "");
-                if (string.Equals(modelToCheck, ModelName, StringComparison.OrdinalIgnoreCase))
-                    IsReady = false;
-                string err = $"❌ 本地 LLM 不可达: {req.error}（请确保 Ollama 已启动）";
-                LastHealthMessage = err;
-                onResult?.Invoke(false, err, false);
-            }
+        if (health.Ok)
+        {
+            // Ollama service availability is not model availability.
+            // The exact configured model must be present before requests are allowed.
+            string body = health.Body ?? "";
+            // 检查模型是否存在
+            bool modelFound = body.Contains(modelToCheck) || body.Contains(modelToCheck.Replace(":latest", ""));
+            ReadyModels.RemoveWhere(m => string.Equals(m, modelToCheck, StringComparison.OrdinalIgnoreCase));
+            if (modelFound) ReadyModels.Add(modelToCheck);
+            if (string.Equals(modelToCheck, ModelName, StringComparison.OrdinalIgnoreCase))
+                IsReady = modelFound;
+            string msg = modelFound
+                ? $"✅ 本地 LLM 就绪（{modelToCheck}）"
+                : $"⚠️ Ollama 在线，但模型「{modelToCheck}」未找到，需运行: ollama pull {modelToCheck}";
+            LastHealthMessage = msg;
+            onResult?.Invoke(modelFound, msg, true);
+        }
+        else
+        {
+            ReadyModels.Remove(modelToCheck ?? "");
+            if (string.Equals(modelToCheck, ModelName, StringComparison.OrdinalIgnoreCase))
+                IsReady = false;
+            string err = $"❌ 本地 LLM 不可达: {health.Error}（请确保 Ollama 已启动）";
+            LastHealthMessage = err;
+            onResult?.Invoke(false, err, false);
         }
     }
 
@@ -369,44 +368,37 @@ public static class LocalLLMClient
                                   : BuildChatRequestBody(messages, temperature, maxTokens, requestModel);
             string url = cpu ? "http://127.0.0.1:11434/api/chat" : BaseUrl + "/chat/completions";
 
-            using (UnityWebRequest req = new UnityWebRequest(url, "POST"))
+            var postTask = DirectPostAsync(url, jsonBody, timeout);
+            while (!postTask.IsCompleted) yield return null;
+            LocalHttpResult res = postTask.Status == TaskStatus.RanToCompletion
+                ? postTask.Result : LocalHttpResult.Fail("本地请求任务异常终止");
+
+            if (res.Ok)
             {
-                if (cpu) req.redirectLimit = 0;
-                byte[] bodyBytes = Encoding.UTF8.GetBytes(jsonBody);
-                req.uploadHandler = new UploadHandlerRaw(bodyBytes);
-                req.downloadHandler = new DownloadHandlerBuffer();
-                req.SetRequestHeader("Content-Type", "application/json");
-                req.timeout = timeout;
-
-                yield return req.SendWebRequest();
-
-                if (req.result == UnityWebRequest.Result.Success)
+                string responseText = res.Body ?? "";
+                string extracted = cpu ? ExtractCpuContent(responseText) : ExtractContent(responseText);
+                if (!string.IsNullOrEmpty(extracted))
                 {
-                    string responseText = req.downloadHandler.text;
-                    string extracted = cpu ? ExtractCpuContent(responseText) : ExtractContent(responseText);
-                    if (!string.IsNullOrEmpty(extracted))
-                    {
-                        content = extracted;
-                        success = true;
-                        // ★ 2026-08-16：本地调用也记录（免费，供消耗对比分析）
-                        UsageLogger.Record("local", requestModel, 0, 0, 0, 0);
-                        break;
-                    }
-                    Debug.LogWarning($"[LocalLLM] 解析响应为空 (retry={retry}, length={responseText?.Length ?? 0})");
+                    content = extracted;
+                    success = true;
+                    // ★ 2026-08-16：本地调用也记录（免费，供消耗对比分析）
+                    UsageLogger.Record("local", requestModel, 0, 0, 0, 0);
+                    break;
                 }
-                else
+                Debug.LogWarning($"[LocalLLM] 解析响应为空 (retry={retry}, length={responseText.Length})");
+            }
+            else
+            {
+                string errBody = res.Body ?? "";
+                string errMsg = ExtractErrorMessage(errBody) ?? res.Error;
+                Debug.LogWarning($"[LocalLLM] 请求失败 (retry={retry}): {errMsg}");
+                if (retry >= MAX_RETRY)
                 {
-                    string errBody = req.downloadHandler?.text ?? "";
-                    string errMsg = ExtractErrorMessage(errBody) ?? req.error;
-                    Debug.LogWarning($"[LocalLLM] 请求失败 (retry={retry}): {errMsg}");
-                    if (retry >= MAX_RETRY)
-                    {
-                        // 连续失败 → 标记不可用
-                        ReadyModels.Remove(requestModel);
-                        if (string.Equals(requestModel, ModelName, StringComparison.OrdinalIgnoreCase))
-                            IsReady = false;
-                        content = errMsg;
-                    }
+                    // 连续失败 → 标记不可用
+                    ReadyModels.Remove(requestModel);
+                    if (string.Equals(requestModel, ModelName, StringComparison.OrdinalIgnoreCase))
+                        IsReady = false;
+                    content = errMsg;
                 }
             }
         }
@@ -650,5 +642,61 @@ public static class LocalLLMClient
                 .Replace("\n", "\\n")
                 .Replace("\r", "\\r")
                 .Replace("\t", "\\t");
+    }
+
+    private sealed class LocalHttpResult
+    {
+        public bool Ok;
+        public string Body;
+        public string Error;
+        public static LocalHttpResult Success(string body) => new LocalHttpResult { Ok = true, Body = body };
+        public static LocalHttpResult Fail(string error, string body = "") => new LocalHttpResult { Ok = false, Error = error, Body = body };
+    }
+
+    // Direct loopback transport: UnityWebRequest on Windows can route through the user's
+    // system proxy (which answers 502 for 127.0.0.1 Ollama). HttpClient with UseProxy=false
+    // bypasses the system proxy while keeping requests strictly non-blocking on the main thread.
+    private static readonly System.Net.Http.HttpClient LocalDirectClient = new System.Net.Http.HttpClient(
+        new System.Net.Http.HttpClientHandler
+        {
+            UseProxy = false, AllowAutoRedirect = false, UseCookies = false
+        })
+    { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+
+    private static async Task<LocalHttpResult> DirectGetAsync(string url, int timeoutSec)
+    {
+        using (var cts = new System.Threading.CancellationTokenSource(timeoutSec * 1000))
+        {
+            try
+            {
+                using (var resp = await LocalDirectClient.GetAsync(url, cts.Token).ConfigureAwait(false))
+                {
+                    string body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    return resp.IsSuccessStatusCode ? LocalHttpResult.Success(body)
+                        : LocalHttpResult.Fail($"HTTP {(int)resp.StatusCode} {resp.ReasonPhrase}", body);
+                }
+            }
+            catch (OperationCanceledException) { return LocalHttpResult.Fail("Request timeout"); }
+            catch (Exception ex) { return LocalHttpResult.Fail(ex.Message); }
+        }
+    }
+
+    private static async Task<LocalHttpResult> DirectPostAsync(string url, string jsonBody, int timeoutSec)
+    {
+        using (var cts = new System.Threading.CancellationTokenSource(timeoutSec * 1000))
+        {
+            try
+            {
+                using (var content = new System.Net.Http.StringContent(jsonBody, Encoding.UTF8, "application/json"))
+                using (var resp = await LocalDirectClient.PostAsync(url, content, cts.Token).ConfigureAwait(false))
+                {
+                    string body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    return resp.IsSuccessStatusCode ? LocalHttpResult.Success(body)
+                        : LocalHttpResult.Fail($"HTTP {(int)resp.StatusCode} {resp.ReasonPhrase}", body);
+                }
+            }
+            catch (OperationCanceledException) { return LocalHttpResult.Fail("Request timeout"); }
+            catch (Exception ex) { return LocalHttpResult.Fail(ex.Message); }
+        }
     }
 }
