@@ -1,6 +1,6 @@
 # 📚 docs/ 文档总索引
 
-> **更新日期**：2026-12-16  
+> **2026-12-31** · 已更新 R36 组件装配与运行核验入口。
 > **AI 加载入口**：每次开发任务先读根目录 [`AGENTS.md`](../AGENTS.md) 与最高红线 [`governance/AGENT_CONSTRAINTS.md`](governance/AGENT_CONSTRAINTS.md)，再按任务包的 `contextManifest` 或 [`generated/document-map.md`](generated/document-map.md) 按需加载；本文件用于人类与 AI 快速导航。
 
 ---
@@ -10,7 +10,7 @@
 ```text
 docs/
 ├── ../record/Latex/           权威论文式技术白皮书与演进编年史 (report.tex / report.pdf)
-├── PROJECT_OVERVIEW.md        核心架构、演进脉络与开发见解速览（首选阅读）
+├── PROJECT_OVERVIEW.md        早期架构与运动研究沿革（2026-12-16）
 ├── governance/                仓库级强制红线与工程治理约束
 ├── decisions/                 跨模块架构决策与顶层设计基线
 ├── guides/approved/           已批准可下发实施的功能指导文档
@@ -31,8 +31,9 @@ docs/
 
 | 文档 | 定位 | 适用时机 |
 | --- | --- | --- |
-| [`../README.md`](../README.md) | 项目门面介绍（符玄主体定位、架构全景、快速上手） | 首次了解项目 |
-| [`PROJECT_OVERVIEW.md`](PROJECT_OVERVIEW.md) | **核心架构、演进脉络与开发见解总览（2026-12-16）** | 快速掌握全盘现状与 G4.2 路线 |
+| [`../README.md`](../README.md) | 《第一颗星》目标、R36 结构、构建与隔离验证 | 首次了解项目 |
+| [`modules/component-runtime.md`](modules/component-runtime.md) | R36 组件装配、版本替换与运行报告 | 看清日用版选了哪些组件、谁实际执行过 |
+| [`PROJECT_OVERVIEW.md`](PROJECT_OVERVIEW.md) | **核心架构、演进脉络与开发见解总览（2026-12-16）** | 回顾早期架构与 G4.2 路线 |
 | [`governance/AGENT_CONSTRAINTS.md`](governance/AGENT_CONSTRAINTS.md) | **最高优先级工程红线**（双轨隔离、双门禁、隐私与证据口径） | **任何开发、测试或 Git 操作前必读** |
 | [`../AGENTS.md`](../AGENTS.md) | AI 协作入口、常用命令、铁律与防乱规约 | AI 代理开工前 |
 | [`site/README.md`](site/README.md) | **单一前端观看网站规范**（`docs/site/dist/index.html`、FX Journey 收敛与三家 AI 设想入口） | 查看或新增评审 HTML、更新项目设想 |
@@ -46,7 +47,7 @@ docs/
 | --- | --- | --- |
 | [`development-standards.md`](development-standards.md) | 权威开发规范（编码、测试、UI 终端触发协议等） | 编写代码或测试前 |
 | [`build-workflow.md`](build-workflow.md) | 编译工作流（构建入口、授权/沙箱问题与验证闭环） | 修改 C# 后构建或排查构建问题 |
-| [`code-truth-architecture.md`](code-truth-architecture.md) | 代码真相架构审计（六层结构与模块依赖） | 调整子系统架构前 |
+| [`code-truth-architecture.md`](code-truth-architecture.md) | R36 整机装配入口与历史架构审计 | 调整子系统架构前 |
 | [`embodied-intelligence-guidance.md`](embodied-intelligence-guidance.md) | 具身智能能力边界与安全约束 | 设计或验收具身行为前 |
 | [`encoding-protocol.md`](encoding-protocol.md) | 全仓 UTF-8、BOM 与行尾规范 | 排查乱码或新增脚本/配置前 |
 | [`installer-plan.md`](installer-plan.md) | Windows 安装包与分发方案（Inno Setup / 随包 Node） | 打包分发或制作体验版安装包前 |
@@ -84,7 +85,7 @@ docs/
 | 记忆人格 | [`modules/memory-personality.md`](modules/memory-personality.md) | 三层记忆、五维人格、本地知识库 |
 | 编码协议 | [`modules/encoding-protocol.md`](modules/encoding-protocol.md) | UTF-8、BOM 与乱码排查 |
 | 办公工具 | [`modules/office-tools.md`](modules/office-tools.md) | PPT / Word / Excel / LaTeX 生成链路 |
-| 组件装配 | [`modules/component-runtime.md`](modules/component-runtime.md) | R33 配置、依赖图、多执行域、运行报告与回退 |
+| 组件装配 | [`modules/component-runtime.md`](modules/component-runtime.md) | R36 整机 YAML、端口契约、实现替换与执行回执 |
 | 运行时状态 | [`modules/runtime-readiness.md`](modules/runtime-readiness.md) | 启动自检、请求状态、停止恢复与云端保护 |
 | 多角色运行时 | [`modules/character-pack-system6.md`](modules/character-pack-system6.md) | 角色包导入、切换与记忆隔离 |
 | 灵魂层 | [`modules/soul-layer.md`](modules/soul-layer.md) | 非脚本心智—真实账本—连续参数身体闭环与跨日习惯 |
