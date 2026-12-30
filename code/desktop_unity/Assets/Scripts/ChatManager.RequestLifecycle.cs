@@ -125,15 +125,18 @@ public partial class ChatManager
         OnRequestStarted?.Invoke();
 
         // ★ 代际递增：新请求接管；若旧协程因看门狗中止仍残留，恢复时会检测代际不符自动退场
-        _requestGeneration++;
-        _activeRequestCoroutine = StartCoroutine(SendRequestCoroutine(_requestGeneration, _activeRequestCaseId));
+        int generation = ++_requestGeneration;
+        _activeRequestCoroutine = StartCoroutine(SendRequestCoroutine(generation, _activeRequestCaseId));
 
         // 🧠 功能1：意图/情绪分类（异步，SendRequestCoroutine 首轮会等待其结果）
         if (ToolAccessGranted && !ChatConfig.UseOllamaMode && !ChatConfig.UseCloudBaseline
             && LocalLLMAgentService.Instance != null && LocalLLMAgentService.Instance.CanProcess)
         {
+            var owner = CompanionOwnership.Capture();
             LocalLLMAgentService.Instance.ClassifyIntent(text.Trim(), intent =>
             {
+                if (this == null || !owner.Current || generation != _requestGeneration ||
+                    !_isWaiting || _abortRequested || !ToolAccessGranted) return;
                 if (intent.success)
                 {
                     // 确定性身体意图覆盖：云端工具子集同样跟随强祈使身体请求，

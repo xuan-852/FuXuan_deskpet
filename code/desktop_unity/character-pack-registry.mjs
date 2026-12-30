@@ -2,10 +2,11 @@
 // and active character pointer persistence. Memory and session storage stay unified in bridge-storage.mjs.
 import { createHash, randomUUID } from 'node:crypto';
 import {
-    copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync,
+    copyFileSync, existsSync, lstatSync, mkdirSync, opendirSync, readdirSync,
     readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, extname, join, resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 export const DEFAULT_PACK_ID = 'fuxuan';
 export const ACTIVE_CHARACTER_FILE = 'active_character.json';
@@ -64,6 +65,67 @@ function resolveInsideRoot(rootDir, relPath) {
         return { escaped: true, rootReal, targetReal };
     }
     return { exists: true, isFile: stat.isFile(), size: stat.size, targetReal };
+}
+
+// Mirrors CharacterPackLoader. Preflight the complete PMX texture set before
+// copying anything. Never scan an arbitrary pack root, or follow a link.
+const TEXTURE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.tga', '.bmp', '.sph', '.spa']);
+
+function pmxEntry(file) {
+    const st = lstatSync(file);
+    if (st.isSymbolicLink() || (!st.isDirectory() && (!st.isFile() || st.nlink !== 1))) {
+        throw new Error('PMX link or non-regular asset is forbidden');
+    }
+    return st;
+}
+
+const UNSAFE_PMX_NAME = /[<>:"/\\|?*\x00-\x1f]|[. ]$|^(con|aux|prn|nul|com[0-9]|lpt[0-9])(\.|$)/i;
+
+function pmxAsset(sourceDir, relativePath) {
+    let dir = sourceDir, st = pmxEntry(sourceDir);
+    for (const part of relativePath.split('/')) {
+        if (!part || UNSAFE_PMX_NAME.test(part)) throw new Error('Unsafe PMX asset name');
+        dir = join(dir, part);
+        st = pmxEntry(dir);
+    }
+    return st;
+}
+
+function collectPmxTextures(sourceDir, modelPath) {
+    if (!modelPath.startsWith('model/') || !/\.pmx$/i.test(modelPath))
+        throw new Error('PMX model must be a .pmx below model/');
+    pmxAsset(sourceDir, modelPath);
+    const files = [], seen = new Set();
+    let entries = 0, bytes = 0;
+    function walk(rel, depth) {
+        if (depth > 8) throw new Error('PMX texture depth exceeds 8');
+        const reader = opendirSync(join(sourceDir, rel));
+        try {
+            for (let entry; (entry = reader.readSync()) !== null;) {
+                if (++entries > 2048) throw new Error('PMX tree exceeds 2048 entries');
+                const name = entry.name;
+                if (UNSAFE_PMX_NAME.test(name))
+                    throw new Error('Unsafe PMX entry name');
+                const path = rel + '/' + name;
+                const st = pmxEntry(join(sourceDir, path));
+                if (st.isDirectory()) {
+                    walk(path, depth + 1);
+                    continue;
+                }
+                if (!TEXTURE_EXTS.has(extname(name).toLowerCase())) continue;
+                if (seen.has(path.toLowerCase())) throw new Error('Ambiguous PMX texture name');
+                seen.add(path.toLowerCase());
+                bytes += st.size;
+                if (st.size < 1 || st.size >= 64 * 1024 * 1024 || files.length >= 128 || bytes > 256 * 1024 * 1024)
+                    throw new Error('PMX texture budget exceeded');
+                files.push({ relPath: path, size: st.size });
+            }
+        } finally {
+            reader.closeSync();
+        }
+    }
+    walk(modelPath.slice(0, modelPath.lastIndexOf('/')), 0);
+    return files;
 }
 
 function checkGlbHeaderIfVrm(filePath, format, errors, field) {
@@ -527,20 +589,45 @@ export function createCharacterPackRegistry({ dataRoot, templatesRoot = null, de
         try {
             mkdirSync(stagingDir, { recursive: true });
 
+            const isPmx = sourceManifest.model.format === 'pmx_imported';
+            let pmxManifest = null;
+            if (isPmx && resolvedSourceDir && requireAssets) {
+                pmxEntry(packDir);
+                const original = join(resolvedSourceDir, 'character.json');
+                if (existsSync(original)) {
+                    pmxEntry(original);
+                    pmxManifest = readFileSync(original);
+                    if (!isDeepStrictEqual(JSON.parse(pmxManifest.toString('utf8').replace(/^\uFEFF/, '')), sourceManifest))
+                        throw new Error('PMX source manifest differs from requested manifest');
+                }
+                const textures = collectPmxTextures(resolvedSourceDir, sourceManifest.model.relativePath);
+                for (const { relPath, size } of textures) {
+                    const src = join(resolvedSourceDir, relPath);
+                    const dst = join(stagingDir, relPath);
+                    const info = resolveInsideRoot(resolvedSourceDir, relPath);
+                    if (!info.isFile || info.size !== size || pmxAsset(resolvedSourceDir, relPath).size !== size)
+                        throw new Error('PMX texture changed before copy');
+                    mkdirSync(dirname(dst), { recursive: true });
+                    copyFileSync(src, dst);
+                    if (statSync(dst).size !== size || sha256File(src) !== sha256File(dst))
+                        throw new Error('Copied PMX texture verification failed: ' + relPath);
+                }
+            }
+
             // Copy all declared relative-path assets (model, physicsSpecPath, avatarPath) preserving subpaths
             for (const asset of precheck.declaredAssets) {
+                if (isPmx) pmxAsset(resolvedSourceDir, asset.relPath);
                 const target = resolve(stagingDir, asset.relPath);
                 mkdirSync(dirname(target), { recursive: true });
                 copyFileSync(asset.absPath, target);
             }
 
-            // Copy safe texture siblings under model/ (e.g. PMX PNG/TGA/SPH textures) without symlinks
-            if (resolvedSourceDir && existsSync(join(resolvedSourceDir, 'model'))) {
-                const texExts = new Set(['.png', '.jpg', '.jpeg', '.tga', '.bmp', '.sph', '.spa']);
+            // Other formats retain their previous non-recursive sibling import.
+            if (!isPmx && resolvedSourceDir && existsSync(join(resolvedSourceDir, 'model'))) {
                 const srcModelDir = join(resolvedSourceDir, 'model');
                 for (const name of readdirSync(srcModelDir)) {
                     const ext = name.slice(name.lastIndexOf('.')).toLowerCase();
-                    if (!texExts.has(ext)) continue;
+                    if (!TEXTURE_EXTS.has(ext)) continue;
                     const info = resolveInsideRoot(resolvedSourceDir, `model/${name}`);
                     if (!info.exists || !info.isFile || info.symlink || info.escaped) continue;
                     const dstTex = resolve(stagingDir, 'model', name);
@@ -552,7 +639,9 @@ export function createCharacterPackRegistry({ dataRoot, templatesRoot = null, de
                 }
             }
 
-            writeAtomicJson(join(stagingDir, 'character.json'), sourceManifest);
+            // The H45 profile binds the SHA-256 of the original manifest bytes.
+            if (pmxManifest) writeFileSync(join(stagingDir, 'character.json'), pmxManifest, { flag: 'wx' });
+            else writeAtomicJson(join(stagingDir, 'character.json'), sourceManifest);
 
             // Re-verify staged copy end-to-end before touching live pack directory
             const postcheck = validateCharacterManifest(sourceManifest, stagingDir, requireAssets);

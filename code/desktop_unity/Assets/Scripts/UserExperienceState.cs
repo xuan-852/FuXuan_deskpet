@@ -94,6 +94,10 @@ public sealed class UserExperienceState
         // 对旧版未知文件名保持保守：根目录已有其他 JSON 即当作老用户。
         foreach (string file in Directory.GetFiles(root, "*.json", SearchOption.TopDirectoryOnly))
         {
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if (DailyMotion.ArrivalReview && string.Equals(Path.GetFileName(file),
+                "MANIFEST.json", StringComparison.OrdinalIgnoreCase)) continue;
+#endif
             if (!string.Equals(Path.GetFileName(file), "ui_experience_state.json", StringComparison.OrdinalIgnoreCase))
                 return true;
         }

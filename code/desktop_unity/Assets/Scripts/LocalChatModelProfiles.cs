@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 /// <summary>
 /// 本地聊天模型适配策略。
@@ -40,6 +40,14 @@ public sealed class LocalChatModelProfile
 
 public static class LocalChatModelProfiles
 {
+    private static readonly LocalChatModelProfile Companion = new LocalChatModelProfile(
+        R32Talk.VPet, "本地陪伴", "384 tokens · 最近至多 16 轮",
+        0.24f, 384, 60, R32Talk.Budget,
+        "顺着对方的话自然回应，尊重改口，别假装执行了操作。");
+
+    public static string DisplayName(string model) =>
+        model == R32Talk.VPet ? "ChatVPet 9B" : model;
+
     private static readonly LocalChatModelProfile Qwen3_8B = new LocalChatModelProfile(
         "qwen3:8b", "质量优先", "640 tokens · 75s · 上下文 1600 字",
         0.64f, 640, 75, 1600,
@@ -71,6 +79,7 @@ public static class LocalChatModelProfiles
 
     public static LocalChatModelProfile Get(string model)
     {
+        if (model == R32Talk.VPet) return Companion;
         if (string.Equals(model, Qwen3_8B.Model, StringComparison.OrdinalIgnoreCase)) return Qwen3_8B;
         if (string.Equals(model, Qwen25_3B.Model, StringComparison.OrdinalIgnoreCase)) return Qwen25_3B;
         if (string.Equals(model, Qwen25_1_5B.Model, StringComparison.OrdinalIgnoreCase)) return Qwen25_1_5B;

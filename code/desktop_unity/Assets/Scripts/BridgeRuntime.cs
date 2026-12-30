@@ -20,12 +20,49 @@ public sealed class BridgeRuntime : MonoBehaviour
     private readonly string _workerId = Guid.NewGuid().ToString("N");
     private string _instanceId;
     private long _epoch = -1;
+    // Invalidates local callbacks immediately, even before the bridge replies to Control().
+    private long _controlRevision;
+    internal long ControlRevision => _controlRevision;
     private string _turnId, _lastSentReply, _pendingSnapshot;
     private DateTime _lastSnapshotStamp;
     private bool _reportedPrivacy, _grab;
     private float _onlineUntil;
     private bool _startedTurn;
+    private bool _receiptSupported;
+    private ReminderManager.Reminder _savedReminder;
+    private string _savedApproval;
+    private float _savedUntil;
+
+    internal void OfferSavedReminder(string approvalId, ReminderManager.Reminder saved)
+    {
+        if (!_receiptSupported || _turnId == null || !Online || string.IsNullOrEmpty(approvalId) ||
+            saved == null || saved.done || ReminderManager.HasAction(saved)) return;
+        _savedApproval = approvalId;
+        _savedReminder = saved;
+        _savedUntil = Time.realtimeSinceStartup + 4f;
+    }
+
+    private string CurrentSavedApproval()
+    {
+        if (_savedReminder == null) return null;
+        if (_receiptSupported && Online && Time.realtimeSinceStartup < _savedUntil && !_savedReminder.done &&
+            ReminderManager.Instance != null && ReminderManager.Instance.GetPendingReminders().Contains(_savedReminder))
+            return _savedApproval;
+        _savedReminder = null;
+        return null;
+    }
+
     public static BridgeRuntime Instance { get; private set; }
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+    // This only observes the private arrival run. No endpoint, grant or model
+    // output is allowed to initiate a standalone memory read.
+    private bool WatchingStar => DailyMotion.ArrivalReview && ChatManager.IsTestMode &&
+        Environment.GetEnvironmentVariable("FX_STAR_NAME") == "1";
+    internal bool OfferStar(LocalRoleplayPromptBuilder.MeetingTurn meeting, string address, string question) =>
+        WatchingStar && Online && _turnId != null && _chat.IsWaiting &&
+        FindObjectOfType<Model3DRenderer>()?.OfferStar(_turnId, meeting, address, question) == true;
+#endif
+
     internal bool Online => Time.realtimeSinceStartup < _onlineUntil;
     internal string ActiveTurn => _turnId;
     internal long Epoch => _epoch;
@@ -38,8 +75,18 @@ public sealed class BridgeRuntime : MonoBehaviour
                 ToolConfirmManager.ApplyBridgeDecision(approval); }));
     }
 
+    private void ClearSavedReminder()
+    {
+        if (_savedReminder == null) return;
+        _savedReminder = null;
+        var renderer = FindObjectOfType<Model3DRenderer>();
+        if (renderer != null && renderer.CurrentTaskWorldState == "recorded")
+            renderer.ApplyTaskWorldSignal(FuXuanPet.Core.Continuum.TaskWorldSignal.Idle);
+    }
+
     internal void RegisterApproval(string tool, string description, Action<string> callback)
     {
+        ClearSavedReminder();
         string body = new JObject { ["turnId"] = _turnId, ["epoch"] = _epoch, ["tool"] = tool,
             ["description"] = description }.ToString(Formatting.None);
         StartCoroutine(_connection.Request("POST", "/v1/runtime/approval", body,
@@ -70,7 +117,11 @@ public sealed class BridgeRuntime : MonoBehaviour
             _pendingSnapshot = null;
             _reportedPrivacy = true;
         }
-        if (reason != "grab_released") InterruptTurn();
+        if (reason != "grab_released")
+        {
+            _controlRevision++;
+            InterruptTurn();
+        }
         if (reason != "grab_released" && reason != "recall")
             FindObjectOfType<Model3DRenderer>()?.ApplyBridgeInterruption(reason);
         _controls.Enqueue(reason);
@@ -98,6 +149,7 @@ public sealed class BridgeRuntime : MonoBehaviour
 
     private void InterruptTurn()
     {
+        ClearSavedReminder();
         if (_turnId != null) ForgetTurn();
         if (_chat.IsWaiting) _chat.CancelCurrentRequest();
     }
@@ -140,12 +192,20 @@ public sealed class BridgeRuntime : MonoBehaviour
         if (_instanceId == instance && epoch <= _epoch && !charSwitched) return epoch == _epoch;
 
         long previous = _epoch;
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        bool nextControl = _instanceId == instance && epoch == previous + 1;
+#endif
+        _controlRevision++;
         _epoch = epoch;
         _instanceId = instance;
         if (previous < 0) return true;
         InterruptTurn();
 
         string reason = control.Value<string>("reason");
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (WatchingStar) FindObjectOfType<Model3DRenderer>()?.StarControl(nextControl && !charSwitched &&
+            reason == "user_message" && control.Value<string>("origin") == "webview");
+#endif
         if (reason == "character_switch" || (control.Value<string>("origin") != "unity" || reason == "user_message"))
         {
             var renderer = FindObjectOfType<Model3DRenderer>();
@@ -208,21 +268,35 @@ public sealed class BridgeRuntime : MonoBehaviour
                     (code, value) => { if (code == 200) ApplyControl(value); });
             }
 
-            string heartbeat = new JObject { ["grabActive"] = _grab, ["workerId"] = _workerId }.ToString(Formatting.None);
+            var pulse = new JObject { ["grabActive"] = _grab, ["workerId"] = _workerId };
+            string saved = CurrentSavedApproval();
+            if (saved != null) pulse["savedReminderApproval"] = saved;
+            string heartbeat = pulse.ToString(Formatting.None);
             JObject state = null;
             yield return _connection.Request("POST", "/v1/runtime", heartbeat,
                 (code, value) => { if (code == 200) state = value; });
-            if (state != null)
+            if (state == null)
             {
-                if (state["taskWorld"] is JObject taskWorldJson)
-                {
-                    var renderer = FindObjectOfType<Model3DRenderer>();
-                    if (renderer != null)
-                        renderer.ApplyTaskWorldSignal(FuXuanPet.Core.Continuum.TaskWorldSignal.FromJson(taskWorldJson));
-                }
+                _receiptSupported = false;
+                FxRuntime.Report("bridge", "offline");
+                ClearSavedReminder();
             }
             if (state != null && ApplyControl(state))
             {
+                _receiptSupported = state.Value<bool?>("supportsSavedReminder") == true;
+                FxRuntime.Report("bridge", _receiptSupported ? "synced" : "synced-no-reminder-receipt");
+                if (state["taskWorld"] is JObject taskWorldJson)
+                {
+                    var signal = FuXuanPet.Core.Continuum.TaskWorldSignal.FromJson(taskWorldJson);
+                    // A delete, stop or character switch may have arrived during this heartbeat.
+                    if (signal.state == "recorded" && (saved == null || signal.approvalId != saved ||
+                        signal.origin != "native" || !signal.success || signal.failed || signal.stale ||
+                        signal.taskId != null || CurrentSavedApproval() != saved))
+                        signal = FuXuanPet.Core.Continuum.TaskWorldSignal.Idle;
+                    var renderer = FindObjectOfType<Model3DRenderer>();
+                    if (renderer != null) renderer.ApplyTaskWorldSignal(signal);
+                }
+
                 _onlineUntil = Time.realtimeSinceStartup + OnlineTimeout;
                 JObject turn = state["turn"] as JObject;
                 string id = turn?.Value<string>("id");
@@ -232,6 +306,11 @@ public sealed class BridgeRuntime : MonoBehaviour
                     _turnId = id;
                     if (id != null)
                     {
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+                        if (WatchingStar) FindObjectOfType<Model3DRenderer>()?.StarTurn(id,
+                            turn.Value<string>("origin") == "webview" && turn.Value<long?>("epoch") == _epoch
+                                ? turn.Value<string>("text") : null, turn.Value<long?>("createdAt") ?? 0);
+#endif
                         _chat.SendMessage(turn.Value<string>("text"), null);
                         _startedTurn = _chat.IsWaiting;
                     }
@@ -257,7 +336,16 @@ public sealed class BridgeRuntime : MonoBehaviour
                         yield return _connection.Request("POST", "/v1/runtime/reply", replyBody.ToString(Formatting.None),
                             (code, value) =>
                             {
-                                if (code == 200) { _lastSentReply = reply; if (finished) ForgetTurn(); }
+                                if (code == 200)
+                                {
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+                                    if (WatchingStar && finished && _startedTurn && _turnId == id && _chat.History.Count > 0)
+                                        FindObjectOfType<Model3DRenderer>()?.StarAccepted(id,
+                                            _chat.History[_chat.History.Count - 1], reply);
+#endif
+                                    _lastSentReply = reply;
+                                    if (finished) ForgetTurn();
+                                }
                                 if (code == 409) InterruptTurn();
                             });
                     }
@@ -268,4 +356,41 @@ public sealed class BridgeRuntime : MonoBehaviour
             yield return new WaitForSecondsRealtime(PollInterval);
         }
     }
+}
+
+/// <summary>Ownership at dispatch time. Only the original character and controller can consume a late result.</summary>
+internal readonly struct CompanionOwnership
+{
+    private readonly string _character;
+    private readonly int _characterEpoch;
+    private readonly BridgeRuntime _bridge;
+    private readonly long _revision;
+
+    private CompanionOwnership(CharacterPackLoader loader, BridgeRuntime bridge)
+    {
+        _character = loader.ActivePackId;
+        _characterEpoch = loader.CharacterEpoch;
+        _bridge = bridge;
+        _revision = bridge != null ? bridge.ControlRevision : 0;
+    }
+
+    internal static CompanionOwnership Capture() =>
+        new CompanionOwnership(CharacterPackLoader.Shared, BridgeRuntime.Instance);
+
+    internal bool Current
+    {
+        get
+        {
+            var loader = CharacterPackLoader.Shared;
+            var runtime = BridgeRuntime.Instance;
+            return loader.CharacterEpoch == _characterEpoch &&
+                string.Equals(loader.ActivePackId, _character, StringComparison.OrdinalIgnoreCase) &&
+                ReferenceEquals(_bridge, runtime) &&
+                (ReferenceEquals(runtime, null) || runtime != null && runtime.ControlRevision == _revision);
+        }
+    }
+
+    internal bool CanWrite(PetMemory memory) =>
+        Current && memory != null && ReferenceEquals(PetMemory.Instance, memory) &&
+        memory.IsWritebackCurrent(_character, _characterEpoch);
 }

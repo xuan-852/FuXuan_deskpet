@@ -35,6 +35,9 @@ namespace FuXuanPet.Soul
     public sealed partial class SoulBrain
     {
         public const string OpenThreadTagPrefix = "open_thread:";
+        // Only a host with stable visual ids can re-identify a parked cue.
+        // Work has a separate identity/authorization contract.
+        public bool BindCueThreads { get; set; }
         public RoomThread OpenGoals { get; private set; }
         public string OpenGoalFilePath { get; set; }
         public int OpenGoalCount => OpenGoals != null ? OpenGoals.UnresolvedCount : 0;
@@ -92,7 +95,7 @@ namespace FuXuanPet.Soul
             if (bundle.Templates != null)
                 foreach (var t in bundle.Templates)
                 {
-                    if (t == null || string.IsNullOrEmpty(t.Key)) continue;
+                    if (t == null || string.IsNullOrEmpty(t.Key) || SessionKey(t.Key)) continue;
                     if (!OpenGoals.TryGetThread(t.Key, out var q) || !q.IsUnresolved) continue;
                     _openTemplates[t.Key] = OptionFromTemplate(t);
                 }
@@ -101,7 +104,51 @@ namespace FuXuanPet.Soul
             return true;
         }
 
-        partial void TickOpenGoalsPre(SoulStimulus s, double now)
+        // An offer enters normal competition. It neither starts an action nor writes memory.
+        public string OfferWork(string role, int characterEpoch, string eventId, string receipt,
+            long controlEpoch, double ttlSec, SoulBodyParam body, SoulAffectParam affect)
+        {
+            if (string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(eventId) ||
+                string.IsNullOrWhiteSpace(receipt) || !(ttlSec > 0) || double.IsInfinity(ttlSec) ||
+                (_hasTicked && controlEpoch != CurrentEpoch) ||
+                (Ablation & SoulPlannerAblation.NoOpenThread) != 0) return null;
+            var work = new SoulWorkInterest(role, characterEpoch, eventId, receipt, _lastNow + ttlSec);
+            if (!WorkValid(work, _lastNow)) return null;
+            if (OpenGoals.TryGetThread(work.Key, out var existing) &&
+                (existing.IsUnresolved || existing.Status == RoomThreadStatus.Cancelled)) return null;
+            foreach (var pending in _pendingWishes)
+                if (pending.Work?.Key == work.Key) return null;
+            string id = SubmitWish(body, affect, SoulIntentFamily.InvestigateReach, string.Empty,
+                ttlSec, controlEpoch, SoulSuccessKind.WristReach, targetsCue: true);
+            _pendingWishes[_pendingWishes.Count - 1].Work = work;
+            return id;
+        }
+
+        // Check immediately before handing a selection to the host. Never replay a saved command.
+        public SoulWorkInterest SelectedWork(SoulStimulus s)
+        {
+            var work = _current.Work;
+            return _hasCurrent && work != null && s.TimeSec >= _lastNow &&
+                s.ControlEpoch == CurrentEpoch && OpenGoals.ControlEpoch == CurrentEpoch &&
+                _activeOpenKey == work.Key && OpenGoals.TryGetThread(work.Key, out var q) &&
+                q.IsUnresolved && WorkAvailable(work, s) ? work : null;
+        }
+
+        partial void CheckQueuedThread(SoulIntentOption next, SoulStimulus s, double now, ref bool allowed)
+        {
+            // A second step cannot borrow an anonymous or newly appeared
+            // cue, even when both projected offsets happen to be zero.
+            if (BindCueThreads && next.TargetsCue && next.Work == null &&
+                (!RealCue(s) || _attemptContext.ControlEpoch != s.ControlEpoch ||
+                 _attemptContext.VisualId != s.VisualId)) allowed = false;
+            if (!allowed || next.ReasonTag == null ||
+                !next.ReasonTag.StartsWith(OpenThreadTagPrefix, StringComparison.Ordinal)) return;
+            string key = next.ReasonTag.Substring(OpenThreadTagPrefix.Length);
+            allowed = OpenGoals != null && CompatibleCue(key, next, s) &&
+                OpenGoals.EvaluateRetry(key, now, targetVisible: CueVisible(next,s)).CanRetry;
+        }
+
+        partial void TickOpenGoalsPre(SoulStimulus s, double now, ref bool pauseWork)
         {
             if (OpenGoals == null) return;
             if (_pendingOpenBundle != null)
@@ -110,10 +157,41 @@ namespace FuXuanPet.Soul
                 _pendingOpenBundle = null;
                 ImportOpenBundle(b, now);
             }
-            OpenGoals.AdvanceTo(now);
+            OpenGoals.SetControlEpoch(s.ControlEpoch, now);
+            // Invalidation closes the intent. Busy or interrupted merely parks it.
+            List<string> retired = null;
+            foreach (var pair in _openTemplates)
+            {
+                var work = pair.Value.Work;
+                // Desktop ids are transient tracks. Once retired, an id will
+                // never be reissued. Do not keep an unbounded list of them.
+                bool expiredView = s.VisualOnlyCue && pair.Value.TargetsCue &&
+                    !CompatibleCue(pair.Key, pair.Value, s);
+                if (work == null && !expiredView) continue;
+                if (OpenGoals.TryGetThread(pair.Key, out var thread) && thread.IsUnresolved)
+                {
+                    if (!expiredView && WorkValid(work, now)) continue;
+                    OpenGoals.Cancel(pair.Key, expiredView ? "lost_cue" : "work_invalid", now, s.ControlEpoch);
+                }
+                if (retired == null) retired = new List<string>();
+                retired.Add(pair.Key);
+            }
+            if (retired != null)
+                foreach (string key in retired) _openTemplates.Remove(key);
+            if (_hasCurrent && _current.Work != null)
+                pauseWork = CurrentEpoch != s.ControlEpoch || !WorkIdle(s);
+            // A terminal thread cannot keep driving the current body or its queued follow-up.
+            if (_hasCurrent && !string.IsNullOrEmpty(_activeOpenKey) &&
+                (!OpenGoals.TryGetThread(_activeOpenKey, out var active) || !active.IsUnresolved))
+            {
+                _activeOpenKey = null;
+                _current = default;
+                _hasCurrent = _hasQueuedSecond = false;
+                return;
+            }
             if (!_hasCurrent || string.IsNullOrEmpty(_activeOpenKey) ||
                 (Ablation & SoulPlannerAblation.NoOpenThread) != 0) return;
-            if (s.Paused || !s.ControlAvailable) return;
+            if (pauseWork || s.Paused || !s.ControlAvailable) return;
 
             // Only physically measured progress kinds bank open progress (never HoldAttitude elapsed time).
             if (_current.SuccessKind != SoulSuccessKind.WristReach &&
@@ -129,7 +207,7 @@ namespace FuXuanPet.Soul
                 {
                     if (OpenGoals.RecordAttempt(_activeOpenKey, "soul_progress",
                         RoomAttemptOutcome.Progressed, now, observedProgressDelta: delta,
-                        nextRetry: RoomRetryCondition.Immediate(true), observation: "measured_peak"))
+                        nextRetry: RoomRetryCondition.Immediate(true), observation: "measured_peak", expectedEpoch: s.ControlEpoch))
                     {
                         PersistOpenGoalsInternal(now, force: false);
                     }
@@ -137,10 +215,35 @@ namespace FuXuanPet.Soul
             }
         }
 
+        // The camera, image and set of other visible objects are never needed.
+        // Use the single observed id only in the space where it was earned.
+        static string CuePrefix(SoulStimulus s) =>
+            FormattableString.Invariant($"cue:{s.ControlEpoch}:{s.VisualId}:");
+
+        static bool RealCue(SoulStimulus s) =>
+            s.ControlEpoch >= 0 && s.VisualId > 0 && s.NoveltyCue > .02f && s.SpaceValid && s.OnGround;
+
+        bool CueVisible(SoulIntentOption opt, SoulStimulus s) =>
+            !opt.TargetsCue || opt.Work != null || !BindCueThreads || RealCue(s);
+
+        bool CompatibleCue(string key, SoulIntentOption opt, SoulStimulus s)
+        {
+            if (opt.Work != null) return true;
+            if (key.StartsWith("cue:", StringComparison.Ordinal))
+                return BindCueThreads && opt.TargetsCue && RealCue(s) && s.ControlEpoch == CurrentEpoch &&
+                    key.StartsWith(CuePrefix(s), StringComparison.Ordinal);
+            // A legacy body signature cannot prove which target it belonged to.
+            return !BindCueThreads || !opt.TargetsCue;
+        }
+
         partial void OnOpenGoalStart(SoulStimulus s, SoulIntentOption opt, double now)
         {
             _activeOpenKey = null;
-            if (OpenGoals == null || (Ablation & SoulPlannerAblation.NoOpenThread) != 0) return;
+            if (OpenGoals == null || (Ablation & SoulPlannerAblation.NoOpenThread) != 0)
+            {
+                if (opt.Work != null) _hasCurrent = false;
+                return;
+            }
 
             string key;
             if (opt.ReasonTag != null && opt.ReasonTag.StartsWith(OpenThreadTagPrefix, StringComparison.Ordinal))
@@ -148,17 +251,25 @@ namespace FuXuanPet.Soul
             else
             {
                 if (!IsTrackableOpenGoal(opt)) return;
-                key = OpenGoalKeyFor(opt);
+                key = opt.Work?.Key ?? OpenGoalKeyFor(opt);
+                if (BindCueThreads && opt.Work == null && opt.TargetsCue)
+                {
+                    // An unnumbered live stimulus can still drive this attempt.
+                    // It is not an address that can be looked up after a break.
+                    if (!RealCue(s)) return;
+                    key = CuePrefix(s) + key;
+                }
             }
-            if (string.IsNullOrEmpty(key)) return;
-            _openTemplates[key] = opt;
+            if (string.IsNullOrEmpty(key) || !CompatibleCue(key, opt, s)) return;
 
             if (OpenGoals.Open(key, opt.Family.ToString(), now, clue: BodyClue(opt),
-                    initialRetry: RoomRetryCondition.Immediate(true), activate: false))
+                    initialRetry: RoomRetryCondition.Immediate(true), activate: false, expectedEpoch: s.ControlEpoch))
             {
+                _openTemplates[key] = opt;
                 _activeOpenKey = key;
                 PersistOpenGoalsInternal(now, force: false);
             }
+            else if (opt.Work != null) _hasCurrent = false;
         }
 
         partial void OnOpenGoalTerminal(SoulStimulus s, SoulOutcomeKind kind, string reason, double now)
@@ -195,11 +306,11 @@ namespace FuXuanPet.Soul
                     if (delta >= 0.04f)
                         OpenGoals.RecordAttempt(key, "soul_progress", RoomAttemptOutcome.Progressed, now,
                             observedProgressDelta: delta,
-                            nextRetry: RoomRetryCondition.Immediate(true), observation: "measured_peak");
+                            nextRetry: RoomRetryCondition.Immediate(true), observation: "measured_peak", expectedEpoch: s.ControlEpoch);
                 }
             }
 
-            OpenGoals.RecordAttempt(key, "soul_exec", outcome, now, observation: reason ?? "");
+            OpenGoals.RecordAttempt(key, "soul_exec", outcome, now, observation: reason ?? "", expectedEpoch: s.ControlEpoch);
             if (!keepOpen) _openTemplates.Remove(key);
             PersistOpenGoalsInternal(now, force: true);
         }
@@ -211,6 +322,11 @@ namespace FuXuanPet.Soul
             target.AddRange(cands);
         }
 
+        // A parked palm work restarts from kindling. Allow for charge (1 / .92),
+        // unfolding (up to 2.37 / 1.02), and a short visible hold. Admission only:
+        // never extend the original authorization or cut off an active display.
+        const double PalmResumeWindowSec = 4.0;
+
         // Public for both planner injection and deterministic EditMode assertions.
         public List<SoulIntentOption> GetOpenThreadCandidates(SoulStimulus s, double now)
         {
@@ -221,8 +337,11 @@ namespace FuXuanPet.Soul
             var threads = OpenGoals.GetUnresolvedThreads();
             foreach (var q in threads)
             {
-                if (!_openTemplates.TryGetValue(q.TargetId, out var tpl)) continue;
-                var eval = OpenGoals.EvaluateRetry(q.TargetId, now, targetVisible: true);
+                if (!_openTemplates.TryGetValue(q.TargetId, out var tpl) ||
+                    !CompatibleCue(q.TargetId, tpl, s)) continue;
+                if (tpl.Work != null && (s.ControlEpoch != CurrentEpoch || tpl.Work.Until - now < PalmResumeWindowSec ||
+                    !WorkAvailable(tpl.Work, s))) continue;
+                var eval = OpenGoals.EvaluateRetry(q.TargetId, now, targetVisible: CueVisible(tpl,s));
                 if (!eval.CanRetry) continue; // obey cooldown / new-clue / context-change / occlusion gates
                 if (q.Status == RoomThreadStatus.Active) continue;
                 if (_hasCurrent && string.Equals(ActiveOpenGoalKey, q.TargetId, StringComparison.Ordinal)) continue;
@@ -306,6 +425,10 @@ namespace FuXuanPet.Soul
             };
         }
 
+        // Visual ids and authorized work both expire with the live session.
+        static bool SessionKey(string key) => key.StartsWith("work:", StringComparison.Ordinal) ||
+            key.StartsWith("cue:", StringComparison.Ordinal);
+
         void PersistOpenGoalsInternal(double now, bool force)
         {
             if (OpenGoals == null || string.IsNullOrWhiteSpace(OpenGoalFilePath)) return;
@@ -317,9 +440,16 @@ namespace FuXuanPet.Soul
                 Threads = OpenGoals.ExportState(),
                 Templates = new List<SoulOpenGoalTemplate>()
             };
+            // Monotonic deadlines and execution context are session-local. Never downgrade
+            // these intents to anonymous body templates on a later login.
+            bundle.Threads.Unresolved.RemoveAll(t => SessionKey(t.TargetId));
+            bundle.Threads.Closed.RemoveAll(t => SessionKey(t.TargetId));
+            bundle.Threads.Generations.RemoveAll(t => SessionKey(t.TargetId));
+            bundle.Threads.ClosedOrder.RemoveAll(SessionKey);
             foreach (var kv in _openTemplates)
             {
-                if (OpenGoals.TryGetThread(kv.Key, out var q) && q.IsUnresolved)
+                if (kv.Value.Work == null && !SessionKey(kv.Key) &&
+                    OpenGoals.TryGetThread(kv.Key, out var q) && q.IsUnresolved)
                     bundle.Templates.Add(TemplateFromOption(kv.Key, kv.Value));
             }
             RoomThreadStateStore.SaveObject(OpenGoalFilePath, bundle);

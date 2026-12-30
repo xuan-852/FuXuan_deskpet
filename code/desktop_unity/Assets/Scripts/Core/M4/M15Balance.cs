@@ -10,6 +10,10 @@ namespace FuXuanPet.Core.M4
         float half, accumulated, preference, still, look;
         bool valid;
         public bool Eligible { get; private set; }
+        // R32 can lend a measured landing preference until this controller
+        // develops its own. The usual eligibility and rate bounds still apply.
+        internal float LandingBias { get; set; }
+        internal int LegSolves { get; private set; }
         public float Measured { get; private set; }
         public float Lean { get; private set; }
         // The neutral SOMA ankle span differs from the fitted avatar's.
@@ -72,7 +76,8 @@ namespace FuXuanPet.Core.M4
                 accumulated = 0;
             }
             float comfort = Mathf.Lerp(.20f,.34f,rest) * (flow ? .75f : 1);
-            float goal = comfort*preference + (.11f+.1f*curiosity)*look;
+            float side = preference == 0 ? Mathf.Clamp(LandingBias,-.8f,.8f) : preference;
+            float goal = comfort*side + (.11f+.1f*curiosity)*look;
             Lean = Mathf.MoveTowards(Lean, Mathf.Clamp(goal,-.42f,.42f), dt*.18f);
         }
 
@@ -81,6 +86,12 @@ namespace FuXuanPet.Core.M4
         // lift-off or a turn really requires a new placement.
         public struct FacingGate
         {
+            // In the direct desktop worker the target is origin-request.
+            // The packet subtracts origin, then Publish negates the packet
+            // yaw. The rendered yaw therefore has the request's sign.
+            public static float Error(float presented, float request, bool directYaw) =>
+                Mathf.DeltaAngle(presented, directYaw ? request : -request);
+
             bool turning;
             float settled, elapsed;
             public void Begin()
@@ -139,7 +150,7 @@ namespace FuXuanPet.Core.M4
         public void Reset()
         {
             half = accumulated = preference = still = look = planting = 0;
-            Lean = Measured = 0;
+            Lean = Measured = LandingBias = 0;
             valid = Eligible = false;
             clear = 0;
             System.Array.Clear(feet,0,feet.Length);
@@ -188,6 +199,7 @@ namespace FuXuanPet.Core.M4
                     float square = leg.sqrMagnitude-aim.x*aim.x-aim.z*aim.z;
                     if (square<=0 || pole.sqrMagnitude<1e-8f) continue;
                     aim.y = -Mathf.Sqrt(square);
+                    LegSolves++;
                     frame.SolveLeg(i,origin+aim,pole,1,Quaternion.Slerp(q,anchors[i].rotation,influence));
                 }
             }

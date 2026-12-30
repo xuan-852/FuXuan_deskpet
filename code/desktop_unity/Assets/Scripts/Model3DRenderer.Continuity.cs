@@ -84,7 +84,7 @@ public partial class Model3DRenderer
         }
         if (s.GoalPending || !_m17.Settled || _observer!=null) return 0;
         bool mayTravel = room && !p.HoldTravel && !LifeReminder.StayNearby;
-        bool needRoom=_life.WantsRoom;
+        bool needRoom=_life.WantsRoom || R32NeedsRoom(s.Facing,left,right);
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
         if (_court?.Study==true && _court.Mind.Target<0)
         {

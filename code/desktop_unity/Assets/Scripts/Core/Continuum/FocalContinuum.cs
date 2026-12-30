@@ -24,6 +24,9 @@ namespace FuXuanPet.Core.Continuum
 
         public FocalContinuumState State { get; private set; } = FocalContinuumState.Companion;
         public float RetreatAfterIdleSeconds { get; set; } = 60f;
+        // A quiet keyboard is not an instruction to leave or return.
+        // Explicit entry, finite holds and direct interruptions remain available.
+        public bool FollowOsIdle { get; set; } = true;
         public float RetreatDurationSeconds { get; set; } = 4.5f;
         public float ReturnDurationSeconds { get; private set; } = 0.95f;
         public float LastReturnDurationSeconds { get; private set; } = -1f;
@@ -81,12 +84,12 @@ namespace FuXuanPet.Core.Continuum
         {
             float dt = float.IsNaN(deltaSeconds) || deltaSeconds <= 0f ? 0f : Math.Min(deltaSeconds, 1f);
             float idle = float.IsNaN(osIdleSeconds) ? 0f : Math.Max(0f, osIdleSeconds);
-            bool presence = idle < 2.5f;
+            bool presence = FollowOsIdle && idle < 2.5f;
 
             switch (State)
             {
                 case FocalContinuumState.Companion:
-                    if (idle >= RetreatAfterIdleSeconds && !hardInterrupt)
+                    if (FollowOsIdle && idle >= RetreatAfterIdleSeconds && !hardInterrupt)
                     {
                         State = FocalContinuumState.Retreating;
                         _stateElapsed = 0;

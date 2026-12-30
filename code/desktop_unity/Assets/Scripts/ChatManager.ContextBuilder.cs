@@ -117,14 +117,7 @@ public partial class ChatManager
                 prompt += "\n" + motionMemories;
         }
 
-        // ★ P5.2: 注入太卜手札·任务轨迹摘要（过往外包任务成败，同类任务可参考）
-        if (TaskTrajectoryManager.Instance != null)
-        {
-            string trajectories = PromptContextBudget.TrimSection(
-                TaskTrajectoryManager.Instance.FormatForPrompt(), PromptContextBudget.TrajectoryChars, "任务轨迹");
-            if (!string.IsNullOrEmpty(trajectories))
-                prompt += trajectories;
-        }
+        // 任务轨迹只用于本机检索。授权当前任务不代表允许向模型提供历史委托。
 
         // ★ P5.3: 注入太卜阵法图·任务模板清单（openclaw_task 的 template 参数可省 token）
         if (TaskTemplateManager.Instance != null)

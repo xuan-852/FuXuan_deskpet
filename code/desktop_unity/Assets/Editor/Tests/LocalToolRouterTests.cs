@@ -94,7 +94,10 @@ public class LocalToolRouterTests
         JObject projectArgs = JObject.Parse(plan.ArgumentsJson);
         string projectRoot = projectArgs["root"]?.ToString();
         Assert.IsTrue(System.IO.Directory.Exists(projectRoot), "项目搜索应携带现有项目根目录");
-        StringAssert.Contains("Desktop_per_pro", projectRoot);
+        // A Git worktree can have any directory name. It must point at THIS checkout.
+        string expectedRoot = System.IO.Path.GetFullPath(System.IO.Path.Combine(
+            UnityEngine.Application.dataPath, "..", "..", ".."));
+        Assert.AreEqual(expectedRoot, System.IO.Path.GetFullPath(projectRoot));
 
         Assert.IsTrue(LocalToolRouter.TryBuildKeywordPlan("", "请搜索桌面里的 README.md 文件", out plan));
         JObject desktopArgs = JObject.Parse(plan.ArgumentsJson);

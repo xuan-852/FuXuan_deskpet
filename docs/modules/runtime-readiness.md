@@ -1,5 +1,9 @@
 # 运行时状态与请求恢复
 
+## 2026-12-30 · 运行图与回执
+
+[组件装配](component-runtime.md)列出了可选配置和就绪检查。追查运动失效时分别看配置中的 `motion.m17`、信号中的 `motor`、`body.submit` 的请求次数和 `body.commit` 的呈现次数。查看屏幕避让时，只有实际净空核验产生的 `cleared` 才代表让位成功。Bridge 不支持提醒回执时会报告 `synced-no-reminder-receipt`。
+
 ## 2026-12-21 日用 R29 · 连续的手部动作与神态
 
 [实机同屏](../decisions/2026-12-21-life-and-work.html#vision-handoff)及[复核记录](../evidence/desktop-attention.md)基于日用分支的独立 Windows Player。当前安装版未更新。

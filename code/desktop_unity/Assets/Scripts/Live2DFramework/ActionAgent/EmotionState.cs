@@ -75,6 +75,20 @@ public class EmotionState
         _lastUpdateTime = Time.time;
     }
 
+    // 收到一轮明确互动会提高警觉度，不推测情感正负。频繁聊天不会无限叠高。
+    public void NoteConversation()
+    {
+        TickDecay();
+        float room = Mathf.Max(0f, baseArousal + .12f - arousal);
+        ApplySignal(0f, Mathf.Min(.03f, room), 0f, 0f);
+    }
+
+    public void ClearContactSignal()
+    {
+        arousal = baseArousal;
+        _lastUpdateTime = Time.time;
+    }
+
     /// <summary>
     /// 格式化为 LLM prompt 注入文本
     /// </summary>

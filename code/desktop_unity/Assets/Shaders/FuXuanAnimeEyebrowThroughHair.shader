@@ -9,6 +9,7 @@ Shader "FuXuan/AnimeEyebrowThroughHair"
         _ValueScale ("明度", Range(0.3, 1.4)) = 0.56
         _ThroughHairAlpha ("透刘海显示不透明度 (HSR 标准)", Range(0.0, 0.9)) = 0.56
         _AlphaScale ("整体不透明度", Range(0, 1)) = 1.0
+        [HideInInspector] _FXFaceFront ("Calibrated head axis", Vector) = (0,0,0,0)
     }
 
     CGINCLUDE
@@ -22,6 +23,7 @@ Shader "FuXuan/AnimeEyebrowThroughHair"
     float _ValueScale;
     float _ThroughHairAlpha;
     float _AlphaScale;
+    float4 _FXFaceFront;
 
     float3 RgbToHsv(float3 c)
     {
@@ -59,6 +61,7 @@ Shader "FuXuan/AnimeEyebrowThroughHair"
     struct v2f
     {
         float4 pos : SV_POSITION;
+        float3 world : TEXCOORD1;
         float2 uv : TEXCOORD0;
     };
 
@@ -66,6 +69,7 @@ Shader "FuXuan/AnimeEyebrowThroughHair"
     {
         v2f o;
         o.pos = UnityObjectToClipPos(v.vertex);
+        o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
         o.uv = TRANSFORM_TEX(v.uv, _MainTex);
         return o;
     }
@@ -120,7 +124,12 @@ Shader "FuXuan/AnimeEyebrowThroughHair"
             fixed4 fragThrough(v2f i) : SV_Target
             {
                 fixed4 tex = tex2D(_MainTex, i.uv);
-                float a = saturate(_ThroughHairAlpha * _AlphaScale);
+                // The hair stencil includes the back of the head. Only the
+                // fringe is meant to allow an occluded brow to show through.
+                float3 view = normalize(lerp(UnityWorldSpaceViewDir(i.world),
+                                             UNITY_MATRIX_V[2].xyz, unity_OrthoParams.w));
+                float fringe = smoothstep(.045, .52, dot(view, _FXFaceFront.xyz));
+                float a = saturate(_ThroughHairAlpha * _AlphaScale) * lerp(1, fringe, _FXFaceFront.w);
                 return fixed4(GradeBrow(tex.rgb), a);
             }
             ENDCG

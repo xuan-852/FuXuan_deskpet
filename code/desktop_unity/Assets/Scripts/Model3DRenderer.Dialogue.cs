@@ -44,6 +44,20 @@ public partial class Model3DRenderer
             _m0GrabProbe != null || _m0AttentionProbe != null || _m1LandingDemo != null || _m12Locomotion != null)
             return false;
         if (!observationPreempted && !DialogueOwnsAttention && !returningFromEdge && source != "local shortcut") return false;
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (R32Daily.QuietPhrases && _m18 != null && M17Active)
+        {
+            // The desktop hotkey is a request for attention. Let M17 turn and
+            // give control back through the normal attention lease. No canned
+            // text, no independent mouth track, no fabricated chat turn.
+            if (_pet.isPaused || GetComponent<ChatBubble>()?.IsShowingHighPriority == true)
+                return false;
+            bool accepted = observationPreempted || _screenAttention.TryBeginIdleDialogue(now, source);
+            if (_r32Probing)
+                Debug.Log($"[R32Listen] accepted={accepted} dialogue={DialogueActive} control={_screenAttention.CurrentControl.Authority}");
+            return accepted;
+        }
+#endif
         if (!EnsureDialogue() || _dialogueBubble.IsShowingHighPriority) return false;
         string[] lines = expressionProfile.localLines;
         if (lines == null || lines.Length == 0) return false;

@@ -21,6 +21,7 @@ public partial class Model3DRenderer
             ResetM22Attention();
         }
         _desktopLook?.Clear();
+        _desktopSample=default;
         _repose?.ReleaseGather();
         _desktopHit=null;
         _desktopFresh=false;
@@ -40,13 +41,15 @@ public partial class Model3DRenderer
         return true;
     }
 
-    void ObserveDesktop(ref M18Plan p, M18Input s, bool available, float yaw, double now)
+    // Read the one permitted candidate before policy selection. Reuse that
+    // same sample below for the gaze/turn bid; no second sensor read.
+    DesktopAttention.Sample _desktopSample;
+
+    ResidentView ReadDesktopView(M18Input s, bool available, long control, double now)
     {
+        _desktopSample=default;
         var look=_desktopLook;
-        if (look==null) return;
-        // The room projects a visible patch onto its own stage. There must not
-        // also be a second, rear-facing claimant for the same rectangle.
-        if (LifeReview.Threshold) return;
+        if (look==null || LifeReview.Threshold) return ResidentView.DesktopEmpty;
         bool windows=LifeReminder.CanObserveWindows && _m17Sense.ObserveWindows;
         bool visual=_desktopAmbient ? _ambientOptIn : ScreenRegionAuthorized;
         if (!available || _lifeQuiet || _observer!=null || _life.Responding ||
@@ -55,38 +58,59 @@ public partial class Model3DRenderer
             s.Sense.Flow || s.Sense.Call || !s.Free)
         {
             ClearDesktopLook();
-            return;
+            return ResidentView.DesktopEmpty;
         }
-        if (look.Visual ? !visual : !windows) look.Clear();
+        if ((look.HasPoint && (look.Visual ? !visual : !windows)) ||
+            (look.Tracked.Track != 0 && (look.Tracked.Visual ? !visual : !windows))) look.Clear();
         if (!visual || _desktopHit?.ExpiresAt<=now) _desktopHit=null;
+        var previous=look.Tracked;
+        var w=_m17Sense.Window;
+        var continuation=windows && previous.Track>0 && !previous.Visual ?
+            _m17Sense.ContinueWindow(previous.Position.x,previous.Position.y,previous.Size.x,previous.Size.y) : default;
+        if (continuation.Strength>0) w=continuation;
+        if (_desktopHit.HasValue && (_desktopFresh || previous.Visual))
+        {
+            var hit=_desktopHit.Value;
+            _desktopSample=new DesktopAttention.Sample {
+                Position=new Vector2(hit.Pixel.x/Screen.width,hit.Pixel.y/Screen.height),
+                Change=hit.Strength, Fresh=_desktopFresh, Visible=true, Visual=true,
+                Continuation=!_desktopFresh && previous.Visual
+            };
+        }
+        else if (windows && w.Strength>0 && !w.Gone)
+        {
+            _desktopSample=new DesktopAttention.Sample {
+                Position=new Vector2(w.X,w.Y), Size=new Vector2(w.Width,w.Height),
+                Change=w.Strength, Fresh=true, Visible=true, Continuation=continuation.Strength>0
+            };
+        }
+        else if (windows && previous.Track>0 && !previous.Visual &&
+            _m17Sense.ContainsWindow(previous.Position.x,previous.Position.y,previous.Size.x,previous.Size.y))
+        {
+            _desktopSample=previous;
+            _desktopSample.Fresh=false;
+            _desktopSample.Continuation=true;
+        }
+        _desktopFresh=false;
+        return look.Track(ref _desktopSample,control,now);
+    }
+
+    void ObserveDesktop(ref M18Plan p, M18Input s, bool available, float yaw, double now)
+    {
+        var look=_desktopLook;
+        if (look==null || LifeReview.Threshold || !available) return;
         bool free=!_life.Pending && !_life.Active && !_lifeWing.Flying && !_repose.Active && !_vigil.Active &&
             !_m17Drive.Walking && !_m17Drive.HasSuspendedTravel && (p.Reach<=0 || p.Carrying) &&
             (p.Desktop || p.Look==M18Focus.None || p.Motive=="notice-sleeve") && p.Step==0;
-        var next=default(DesktopAttention.Sample);
-        var w=_m17Sense.Window;
-        var continuation=windows && look.HasPoint && !look.Visual && look.OwnsTurn ?
-            _m17Sense.ContinueWindow(look.Point.x,look.Point.y,look.Size.x,look.Size.y) : default;
-        if (continuation.Strength>0) w=continuation;
-        if (_desktopHit.HasValue && (_desktopFresh || look.Visual))
-        {
-            var hit=_desktopHit.Value;
-            next=new DesktopAttention.Sample {
-                Position=new Vector2(hit.Pixel.x/Screen.width,hit.Pixel.y/Screen.height),
-                Change=hit.Strength, Fresh=_desktopFresh, Visible=true, Visual=true
-            };
-        }
-        else if (windows && w.Strength>0 && !w.Gone &&
-            (continuation.Strength>0 || p.Desktop && _inquiry.TrackedThisSample(now)))
-        {
-            next=new DesktopAttention.Sample {
-                Position=new Vector2(w.X,w.Y), Size=new Vector2(w.Width,w.Height),
-                Change=w.Strength, Fresh=true, Visible=true
-            };
-        }
-        else if (windows && look.HasPoint && !look.Visual)
-            next.Visible=_m17Sense.ContainsWindow(look.Point.x,look.Point.y,look.Size.x,look.Size.y);
-        _desktopFresh=false;
-        look.Tick(next,s,yaw,_modelHeightMeters,DesktopDepth,windows || visual,free,
+        var next=_desktopSample;
+        bool requested = p.Desktop && (p.Motive=="watch" || _inquiry.TrackedThisSample(now));
+        // Tracking is evidence, not a command. A new rectangle still needs
+        // a winning inquiry or policy bid before it can turn the body.
+        if (next.Track==0 || (!next.Visual && !requested &&
+            !(next.Continuation && (look.OwnsTurn || !next.Fresh && look.HasPoint))))
+            next=default;
+        else if (!next.Fresh && requested && !look.HasPoint) next.Fresh=true;
+        look.Tick(next,s,yaw,_modelHeightMeters,DesktopDepth,true,free,
             _m17.Settled && !M17Walking,now);
         _lifeFocus=Mathf.Max(_lifeFocus,look.Focus);
         _lifeEase=Mathf.Max(_lifeEase,look.Relief);

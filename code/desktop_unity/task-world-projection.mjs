@@ -47,7 +47,7 @@ export function createTaskWorldProjector({ now = Date.now } = {}) {
     // Terminal timestamps live here so a brief heartbeat never drops the afterglow.
     const terminals = new Map();
 
-    function project({ taskStore = null, nativeApprovals = null } = {}) {
+    function project({ taskStore = null, nativeApprovals = null, savedReminder = null } = {}) {
         const nowMs = now();
         // Retain terminal origin timestamps well beyond any residue TTL so an
         // expired afterglow cannot restart merely because the Map entry still exists.
@@ -113,6 +113,12 @@ export function createTaskWorldProjector({ now = Date.now } = {}) {
             if (!best || candidate.rank > best.rank || (candidate.rank === best.rank && candidate.activity > best.activity)) best = candidate;
         }
 
+        // A saved reminder is not a completed task. It never displaces task or approval signals.
+        if (!best && savedReminder && safeId(savedReminder.approvalId) && Number.isFinite(savedReminder.alpha)) {
+            return { state: 'recorded', origin: 'native', taskId: null, approvalId: savedReminder.approvalId,
+                tone: 'gold', level: 0.75, pulse: false, alpha: clamp01(savedReminder.alpha), residue: true,
+                awaitingApproval: false, failed: false, success: true, stale: false };
+        }
         if (!best) {
             return { state: 'idle', taskId: null, approvalId: null, origin: null,
                 tone: 'off', level: 0, pulse: false, alpha: 0, residue: false,

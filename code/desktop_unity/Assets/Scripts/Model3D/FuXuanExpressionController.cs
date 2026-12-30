@@ -719,8 +719,29 @@ public class FuXuanExpressionController : MonoBehaviour
         return Mathf.Clamp01(smooth) * 100f;
     }
 
+#if UNITY_EDITOR || FX_DAILY
+    private System.Random _trialBlink;
+
+    // Before frame zero of an offline take. Keep the ambient Unity RNG and
+    // the expression tracks (including externally driven blinks) untouched.
+    internal void InitialiseTrialBlink(int seed)
+    {
+        _trialBlink = new System.Random(seed);
+        _blinkTimer = -1f;
+        ScheduleNextBlink();
+    }
+#endif
+
     private void ScheduleNextBlink()
     {
+#if UNITY_EDITOR || FX_DAILY
+        if (_trialBlink != null)
+        {
+            _doubleBlinkPending = _trialBlink.NextDouble() < .18;
+            _nextBlinkAt = _clock + 2.4f + (float)_trialBlink.NextDouble()*2.8f;
+            return;
+        }
+#endif
         _doubleBlinkPending = UnityEngine.Random.value < 0.18f;
         _nextBlinkAt = _clock + UnityEngine.Random.Range(2.4f, 5.2f);
     }

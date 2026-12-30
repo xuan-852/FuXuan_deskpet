@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -36,6 +36,8 @@ public class PreferenceEntry
 public class PreferencesData
 {
     public List<PreferenceEntry> entries = new List<PreferenceEntry>();
+    // 仅保存明确改名或删除。key 为角色编号，空 value 表示不再使用初遇称呼。
+    public List<PreferenceEntry> addressOverrides = new List<PreferenceEntry>();
 }
 
 public class PreferencesManager : MonoBehaviour
@@ -45,6 +47,7 @@ public class PreferencesManager : MonoBehaviour
     public int maxEntries = 50;
 
     private PreferencesData _data = new PreferencesData();
+    private const string AddressKey = "call_me";
     public static PreferencesManager Instance { get; private set; }
 
     private string FilePath => Path.Combine(DataPathConfig.DataRoot, "pet_preferences.json");
@@ -65,6 +68,59 @@ public class PreferencesManager : MonoBehaviour
     //  公开接口 — CRUD
     // ==================================================================
 
+    // Existing global call_me wins. Never copy the web name into the global preferences file.
+    private PreferenceEntry RoleAddress(out string role, bool includeFirstMeeting = true)
+    {
+        role = null;
+        var memory = PetMemory.Instance;
+        if (memory == null || _data.entries.Any(e => e.key == AddressKey)) return null;
+        var pack = CharacterPackLoader.Shared;
+        if (!memory.IsWritebackCurrent(pack.ActivePackId, pack.CharacterEpoch)) return null;
+        var correction = _data.addressOverrides?.Find(e => e?.key == pack.ActivePackId);
+        if (correction == null && !includeFirstMeeting) return null;
+        string name = correction == null ? memory.FirstMeetingName : correction.value;
+        // A role can be unnamed or awaiting its first sync. A manual edit must still
+        // belong to that role, otherwise it can shadow another role's saved name.
+        if (!memory.UsesRoleMemory && (_data.addressOverrides?.Count ?? 0) == 0)
+            return null;
+        role = pack.ActivePackId;
+        return string.IsNullOrWhiteSpace(name) ? null : new PreferenceEntry
+        {
+            key = AddressKey, value = name, source = correction?.source ?? "user",
+            note = correction?.note ?? "", updatedAt = correction?.updatedAt ?? ""
+        };
+    }
+
+    private void WriteAddressOverride(string role, string value, string source, string note)
+    {
+        if (_data.addressOverrides == null) _data.addressOverrides = new List<PreferenceEntry>();
+        _data.addressOverrides.RemoveAll(e => e?.key == role);
+        _data.addressOverrides.Add(new PreferenceEntry
+        {
+            key = role, value = value, source = source, note = note,
+            updatedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm")
+        });
+        Save();
+    }
+
+    // An address correction can change a verified name. It cannot supply a missing
+    // or withdrawn meeting, or transfer an old role's name to a different role.
+    internal string DisplayMeetingAddress(string role, int epoch, string confirmed)
+    {
+        if (string.IsNullOrWhiteSpace(confirmed) || PetMemory.Instance == null ||
+            !PetMemory.Instance.IsWritebackCurrent(role, epoch)) return null;
+        var correction = _data.entries.Find(e => e?.key == AddressKey) ??
+            _data.addressOverrides?.Find(e => e?.key == role);
+        return correction == null ? confirmed : correction.value?.Trim();
+    }
+
+    internal string FormatRoleAddress()
+    {
+        var entry = RoleAddress(out _);
+        if (entry == null) return "";
+        return "【当前称呼】" + Phase2PromptBoundary.ReadOnlyBlock(AddressKey, entry.value) + "\n";
+    }
+
     /// <summary>新增或覆盖一条偏好（同 key 更新 value/source/note）</summary>
     public void SetPreference(string key, string value, string source = "user", string note = "")
     {
@@ -73,6 +129,19 @@ public class PreferencesManager : MonoBehaviour
 
         key = key.Trim();
         value = value.Trim();
+        if (key == AddressKey)
+        {
+            var memory = PetMemory.Instance;
+            if (memory != null && !memory.IsWritebackCurrent(CharacterPackLoader.Shared.ActivePackId,
+                CharacterPackLoader.Shared.CharacterEpoch)) return;
+            var current = RoleAddress(out string role);
+            if (role != null)
+            {
+                if (current?.value == value) return;
+                WriteAddressOverride(role, value, source, note);
+                return;
+            }
+        }
         string now = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
 
         var existing = _data.entries.FirstOrDefault(e => e.key == key);
@@ -104,6 +173,7 @@ public class PreferencesManager : MonoBehaviour
     public string GetPreference(string key)
     {
         var entry = _data.entries.FirstOrDefault(e => e.key == key);
+        if (entry == null && key == AddressKey) entry = RoleAddress(out _);
         return entry?.value;
     }
 
@@ -111,6 +181,15 @@ public class PreferencesManager : MonoBehaviour
     public bool RemovePreference(string key)
     {
         int removed = _data.entries.RemoveAll(e => e.key == key);
+        if (key == AddressKey)
+        {
+            var current = RoleAddress(out string role);
+            if (role != null && (current != null || removed > 0))
+            {
+                WriteAddressOverride(role, "", "user", "");
+                return true;
+            }
+        }
         if (removed > 0)
         {
             Save();
@@ -120,14 +199,17 @@ public class PreferencesManager : MonoBehaviour
         return false;
     }
 
-    /// <summary>获取全部偏好条目（只读副本）</summary>
+    /// <summary>仅列出持久偏好。网页临时称呼不能进入偏好工具的结果、历史或日志。</summary>
     public List<PreferenceEntry> GetAllPreferences()
     {
-        return new List<PreferenceEntry>(_data.entries);
+        var result = new List<PreferenceEntry>(_data.entries);
+        var address = RoleAddress(out _, includeFirstMeeting: false);
+        if (address != null) result.Add(address);
+        return result;
     }
 
     /// <summary>偏好总数</summary>
-    public int Count => _data.entries.Count;
+    public int Count => _data.entries.Count + (RoleAddress(out _, includeFirstMeeting: false) == null ? 0 : 1);
 
     /// <summary>淘汰最旧条目（按 updatedAt 升序，保留最新 maxEntries 条）</summary>
     private void TrimToMax()
@@ -149,9 +231,10 @@ public class PreferencesManager : MonoBehaviour
     /// <summary>生成偏好摘要，注入 ChatManager SystemPrompt（空列表返回空串）</summary>
     public string FormatForPrompt()
     {
-        if (_data.entries.Count == 0) return "";
+        string address = FormatRoleAddress();
+        if (_data.entries.Count == 0) return address;
 
-        var sb = new System.Text.StringBuilder();
+        var sb = new System.Text.StringBuilder(address);
         sb.AppendLine("\n【本座谨记 · 主人偏好】");
         sb.AppendLine("（以下为主人明示或本座观察所得的偏好，与主人相处时务必遵行）");
 

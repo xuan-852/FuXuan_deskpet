@@ -126,6 +126,18 @@ public partial class Model3DRenderer
     private void UpdateAmbientPointerGaze(WorldStateSnapshot world)
     {
         if (_lookAtController == null || _screenAttention == null) return;
+#if UNITY_EDITOR || FX_DAILY
+        // The daily resident owns cue selection. A parallel direct pointer
+        // writer would keep following even after the resident looked away.
+        if (R32WorkspaceActive)
+        {
+            if (_pointerGazeActive && !_m18Gaze && !_screenAttention.Busy && !DialogueOwnsAttention &&
+                !(_motion?.HasPhysicalControl ?? false))
+                _lookAtController.SetGazeTarget(null, null);
+            _pointerGazeActive = false;
+            return;
+        }
+#endif
         bool busyOrPrivate = world.PrivacyProtected || world.InputRhythm.InFlow ||
             world.InputRhythm.KeyboardPerSecond >= 2 || world.InputRhythm.DwellMs >= 2600;
         bool bodyOwned = _screenAttention.Busy || DialogueOwnsAttention || (_motion != null && _motion.HasPhysicalControl);

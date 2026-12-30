@@ -10,6 +10,20 @@ using UnityEngine;
 public partial class Model3DRenderer
 {
     private M17Backend _m17;
+    private R32Stance _r32Stance;
+    private bool MayKeepR32Landing() =>
+        M17Active && !M17Degraded && !_m17.SuppressFootLock && !_seatModeActive &&
+        !SystemTrayManager.LifeHidden && _pet != null && _pet.onGround && !_pet.isPaused &&
+        !_pet.isDragging && !_desktopGrab && _motion.ActivePoseSourceId == PoseSourceId.Locomotion &&
+        _screenAttention != null && _screenAttention.CurrentControl.Authority == ControlAuthority.Autonomous &&
+        _screenAttention.CurrentControl.Epoch == _m17.Current.ControlEpoch;
+    private M17Recovery _m17Recovery;
+    private int _m17ReportedLate;
+    internal int M17LateCount => _m17Recovery?.Late ?? 0;
+    internal int M17RecoveredCount => _m17Recovery?.Recovered ?? 0;
+    internal bool M17Unavailable { get; private set; }
+    internal bool M17Degraded => M17Unavailable || _m17Recovery?.Degraded == true;
+    private FirstStarBody _bodyReview;
     private M21Garment _m21Fit;
     private M14Initiative _m17Drive;
     private M15DesktopSense _m17Sense;
@@ -27,31 +41,93 @@ public partial class Model3DRenderer
     private bool M17Walking => M17Active && (_m17.Operation=="walk" || _m17.Feedback.Speed>.16f);
 
     // The existing M4 provider continues to own the stage during worker warm-up.
-    private void InitializeM17()
+    // The renderer owns one resident across motor failures. No backend owns
+    // the sensor, the policy, the attention history or the control epoch.
+    private void InitializeResidentRuntime()
     {
         if (Application.isEditor || Application.isBatchMode || !DailyMotion.Enabled) return;
+        string root = Path.Combine(DailyMotion.Root, "sample");
         try
         {
-            string root = Path.Combine(DailyMotion.Root, "sample");
-            if (_brain==null || _brain.Source!=_matchingSource || _watchMotionModel ||
-                _l2Realtime!=null || _pet==null || !File.Exists(Path.Combine(root,"stance.json")))
-                throw new InvalidOperationException("Missing M4 fallback, conflicting controller or missing stance data");
             int seed = LifeReview.Seed(new System.Random().Next(1, int.MaxValue));
             _m17Drive = new M14Initiative(seed, BuildRtosDriveBias());
+            _m17Sense = new M15DesktopSense { ActivityOutsideStage = true };
+            if (_desktopObservationRevoked) _m17Sense.RevokeObservation();
             InitializeM18(root, seed);
             AttachReadingStage();
+            AttachStarArrayStage();
             InitRoomSeat();
-            _m17Sense = new M15DesktopSense { ActivityOutsideStage = true };
+        }
+        catch (Exception failure)
+        {
+            DisposeResidentRuntime();
+            FxRuntime.Report("resident","unavailable");
+            Debug.LogWarning("[Fx] resident unavailable: " + failure.GetType().Name);
+            return;
+        }
+        if (FxRuntime.UseWorker) InitializeM17(root);
+        else FxRuntime.Report("motor","m4-selected");
+    }
+
+    private void DisposeResidentRuntime()
+    {
+        DisposeRoomSeat();
+        DisposeM18();
+        _m17Sense?.Dispose();
+        _m17Sense = null;
+        _m17Drive = null;
+        _dailyChat = null;
+        _dailyBubble = null;
+        _dailyUserBusy = false;
+    }
+
+    private void SubmitBodyGoal(M18Goal goal) => FxRuntime.Submit(goal,_m17);
+
+    private void InitializeM17(string root)
+    {
+        _m17Recovery = null;
+        _m17ReportedLate = 0;
+        M17Unavailable = false;
+        try
+        {
+            if (_brain==null || _brain.Source!=_matchingSource || _watchMotionModel ||
+                _l2Realtime!=null || _pet==null || !File.Exists(Path.Combine(root,"stance.json")) ||
+                !File.Exists(Path.Combine(root,".m17_sample_free")))
+                throw new InvalidOperationException("Unavailable or incompatible worker");
             _m17DirectorIdle = _motionDirector.enableAutonomousIdle;
-            _m17 = new M17Backend(_bodyPoseCommit, _frontFacingYaw, _brain.Source.Current.Bones, root)
-                { ExtendedHold = true, MeasureChanges = true, ReserveResponse = true };
+            _bodyReview = FirstStarBody.Open(_bodyPoseCommit, _frontFacingYaw, _brain.Source.Current.Bones);
+            _m17 = _bodyReview == null
+                ? new M17Backend(_bodyPoseCommit, _frontFacingYaw, _brain.Source.Current.Bones, root)
+                : new M17Backend(_bodyPoseCommit, _frontFacingYaw, _brain.Source.Current.Bones, _bodyReview);
+            _m17.ExtendedHold = _m17.MeasureChanges = _m17.ReserveResponse = true;
+            _glance = GlanceReview.Open(this);
+            _replyLook = ReplyLook.Open(this);
+            if (R32DailyActive && _bodyReview == null && _glance == null && _replyLook == null)
+                _m17.Recovery = _m17Recovery = new M17Recovery(() => MotionBodyState.Now);
+            _m17.DirectFacingGate = _m17Recovery != null &&
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-r32facing") >= 0;
+            _m17.EaseFirstArms = EnhancedReview;
+            if (_bodyReview != null) _bodyPoseCommit.PoseCommitted += RecordBodyReview;
             _m21Fit = M21Garment.Fit(_bodyPoseCommit.Rig);
             if (_m21Fit == null) throw new InvalidDataException("Missing garment binding");
             _m21Fit.IsActive = () => M17Active;
+            ConfigureR32Stride();
             _bodyPoseCommit.RegisterLayer(_m21Fit);
+            if (_m17Recovery != null && _meshRenderer &&
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-r32stance") >= 0)
+            {
+                try
+                {
+                    _r32Stance = new R32Stance(_bodyPoseCommit,_meshRenderer,_m17,
+                        _proceduralMotion.LocalCharacterForward,isolatedWorldOrigin.y,MayKeepR32Landing);
+                    _bodyPoseCommit.RegisterLayer(_r32Stance);
+                }
+                catch (Exception error) { Debug.LogWarning("[R32Stance] unavailable " + error.GetType().Name); }
+            }
             _motionDirector.enableAutonomousIdle=false;
             _bodyPoseCommit.PoseCommitted+=ObserveM17;
             Debug.Log("[DailyMotion] MotionBricks loading, M4 ready");
+            if (_m17Recovery != null) LogM17State("loading");
         }
         catch (Exception error) { EndM17(error); }
     }
@@ -65,7 +141,7 @@ public partial class Model3DRenderer
 #endif
         _m17Sense.ObserveWindows = shown && _lifeEnabled && _observer == null &&
             LifeReminder.CanObserveWindows && !_lifeQuiet && !DailyUserActive;
-        return _m17Sense.Read();
+        return FxRuntime.Sample(_m17Sense);
     }
 
     private bool M17Eligible()
@@ -99,10 +175,13 @@ public partial class Model3DRenderer
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
         _court?.Mind?.Clear();
 #endif
+        _replyLook?.Revoke();
+        _glance?.Look.Release();
         CancelM18();
         ReleaseM18Face();
         _m17Drive.SuspendTravel(_pet != null && _pet.isPaused && M22CanRetainTravel());
         _m17Call = false;
+        _r32Stance?.Reset();
         _m17.Suspend();
         _m21Fit?.ResetContact();
         _m22Pinned = _m18Visible && _m18Star != null;
@@ -118,10 +197,50 @@ public partial class Model3DRenderer
         _brainPixelRemainder = 0;
     }
 
+    private void RecordBodyReview(IPoseSource source)
+    {
+        if (_m17Presented && source == _motion && _overlayCamera != null)
+            _bodyReview.Record(_m17, M17Active, _motion.ActivePoseSourceId, _overlayCamera,
+                _lookAtController, _springBone.LeftSleeveMotion);
+    }
+
+    private void LogM17State(string state)
+    {
+        Debug.Log($"[DailyMotion] M17 state={state} late={M17LateCount} recovered={M17RecoveredCount} " +
+            $"attempts={_m17Recovery?.Attempts ?? 0} active={M17Active} m18={_m18 != null}");
+    }
+
+    private bool CheckM17Handoff()
+    {
+        if (_m17Recovery == null) return true;
+        if (_m17Recovery.YieldToMatching)
+        {
+            // Keep the calibrated worker, attention and M18 alive. The usual
+            // grab/pause path revokes travel, hand targets and this generation.
+            SuspendM17();
+            _m17ReportedLate = M17LateCount;
+            FxRuntime.Report("motor","m4-temporary");
+            LogM17State("m4-temporary");
+            return false;
+        }
+        if (_m17ReportedLate != M17LateCount)
+        {
+            _m17ReportedLate = M17LateCount;
+            if (!M17Degraded && (_m17ReportedLate <= 3 || _m17ReportedLate % 100 == 0)) LogM17State("late");
+        }
+        return true;
+    }
+
     private bool StepM17()
     {
         try
         {
+            if ((_bodyReview != null && _bodyReview.Interrupt(_m17.SourceSeconds)) ||
+                _glance?.Interrupted == true)
+            {
+                if (M17Active) SuspendM17();
+                return false; // M4 owns the interruption, including its visible pose.
+            }
             bool resuming = _m17.Suspended;
             if (resuming && _m17Drive.HasSuspendedTravel && !M22CanRetainTravel())
                 _m17Drive.SuspendTravel();
@@ -146,7 +265,13 @@ public partial class Model3DRenderer
                 if (resuming)
                 {
                     _m17.ObserveControl(_screenAttention.CurrentControl);
-                    if (!_m17.TryResume(facing)) return false;
+                    int attempts = _m17Recovery?.Attempts ?? 0;
+                    if (!_m17.TryResume(facing))
+                    {
+                        if (_m17Recovery != null && attempts != _m17Recovery.Attempts)
+                            LogM17State("m4-cooldown");
+                        return false;
+                    }
                     _m17Facing = -facing;
                     _m17Drive.RebaseFacing(_m17Facing);
                     _m17NextSense = 0;
@@ -174,17 +299,17 @@ public partial class Model3DRenderer
                 ReleaseM18Face();
             }
             _dailyUserBusy = called;
-            if (hardCall) _m17.SetGoal(default);
+            if (hardCall) SubmitBodyGoal(default);
             _m17Call |= hardCall;
             float ppm=FuXuan3DDefaults.BasePixelHeight*modelScale/_modelHeightMeters;
             double now=Time.realtimeSinceStartupAsDouble;
             if (_reader != null)
             {
                 // Keep the same observation cadence as M18 and cancel immediately.
-                if (called || !_reader.Engaged) _m17.SetGoal(default);
+                if (called || !_reader.Engaged) SubmitBodyGoal(default);
                 else if (now >= _m17NextSense)
                 {
-                    _m17.SetGoal(_reader.Goal());
+                    SubmitBodyGoal(_reader.Goal());
                     _m17NextSense = now + .25;
                 }
                 _m17Facing = -_reader.Facing;
@@ -192,14 +317,24 @@ public partial class Model3DRenderer
             else if (now >= _m17NextSense)
             {
                 _m17NextSense = now + .25;
-                ThinkM18(now, ppm);
+                if (_bodyReview == null && _glance == null) ThinkM18(now, ppm);
+                else
+                {
+                    // The controlled trial skips ThinkM18. Re-arm its free-hand
+                    // layer only after an authorized reacquisition.
+                    if ((EnhancedReview || _glance?.HasMarker == true) && !called && !ScreenOwnsPose &&
+                        token.Authority == ControlAuthority.Autonomous) _m18Cancel = false;
+                    _m17.Balance.Update(true, _m17.Feedback.Stable, .5f, .5f, false, 0);
+                }
                 _m17Call=false;
             }
             float yaw=hardCall ? 0 : -_m17Facing;
-            if ((!hardCall || (AutonomousSeat && _roomSeat.Active)) && StepRoomSeat(Time.fixedDeltaTime, ppm, token)) return true;
+            if ((!hardCall || (AutonomousSeat && _roomSeat.Active)) && StepRoomSeat(Time.fixedDeltaTime, ppm, token))
+                return CheckM17Handoff();
             Vector3 velocity=_m17Drive.Walking && !hardCall
                 ? Quaternion.Euler(0,yaw,0)*Vector3.forward*.36f : Vector3.zero;
             var frame=_motion.AdvanceLocomotion(new LocomotionIntent(velocity,yaw,token.Epoch),Time.fixedDeltaTime);
+            if (!CheckM17Handoff()) return false;
             if (frame==null) return true;
             _smoothYaw=Mathf.DeltaAngle(0,_smoothYaw+frame.YawDelta);
             _brainPixelRemainder-=frame.Translation.x*ppm;
@@ -226,6 +361,11 @@ public partial class Model3DRenderer
         if (_m22Pinned) PresentSuspendedItem();
         if (!M17Active || source!=_motion || !_m17.BodyState.IsValid ||
             _motion.ActivePoseSourceId!=PoseSourceId.Locomotion) return;
+        FxRuntime.Report("motor","m17-presented");
+        bool restoring = M17Degraded;
+        if (_m17Recovery?.Presented() == true && (restoring || M17RecoveredCount <= 3 || M17RecoveredCount % 100 == 0))
+            LogM17State("recovered");
+        _r32Stance?.Committed(Time.unscaledDeltaTime);
         var p=_animator.GetBoneTransform(HumanBodyBones.Hips).position;
         var position=_m17.Position;
         float dt=Mathf.Clamp(Time.deltaTime,.001f,.1f);
@@ -240,6 +380,7 @@ public partial class Model3DRenderer
             if (_lifeEnabled) _lifeArrival = Time.realtimeSinceStartup;
             LifeReminder.BodyShown();
             Debug.Log("[DailyMotion] MotionBricks pose committed, hands and layered sleeves ready");
+            if (_m17Recovery != null) LogM17State("ready");
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
             StartLifeCapture();
 #endif
@@ -248,13 +389,36 @@ public partial class Model3DRenderer
 
     private void EndM17(Exception error, bool quitting=false)
     {
+        if (error != null && R32DailyActive && !quitting)
+        {
+            M17Unavailable = true;
+            if (error is TimeoutException) _m17Recovery?.Miss();
+            if (_motionDirector != null) _motionDirector.enableAutonomousIdle = false;
+        }
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
         StopLifeCapture();
 #endif
+        _replyLook?.Dispose();
+        _replyLook = null;
+        _glance?.Dispose();
+        _glance = null;
+        if (_bodyReview != null)
+        {
+            if (_bodyPoseCommit != null) _bodyPoseCommit.PoseCommitted -= RecordBodyReview;
+            _bodyReview.Dispose();
+            _bodyReview = null;
+        }
+        if (_r32Stance != null && _bodyPoseCommit != null) _bodyPoseCommit.UnregisterLayer(_r32Stance);
+        _r32Stance = null;
         if (_m21Fit!=null && _bodyPoseCommit!=null) _bodyPoseCommit.UnregisterLayer(_m21Fit);
         _m21Fit=null;
-        DisposeRoomSeat();
-        DisposeM18();
+        if (error != null)
+        {
+            FxRuntime.Report("motor","m4-fallback");
+            _workspace.Reset();
+            ClearDesktopLook();
+            _m17NextSense = Time.realtimeSinceStartupAsDouble + .25;
+        }
         if (error != null)
             Debug.LogWarning("[DailyMotion] M4 fallback (" + error.GetType().Name + ": " + error.Message + ")");
         if (_m17!=null)
@@ -268,20 +432,15 @@ public partial class Model3DRenderer
                 _brainDirection=0;
             }
             if (_bodyPoseCommit!=null) _bodyPoseCommit.PoseCommitted-=ObserveM17;
-            if (_motionDirector!=null) _motionDirector.enableAutonomousIdle=_m17DirectorIdle;
+            if (_motionDirector!=null && !M17Unavailable) _motionDirector.enableAutonomousIdle=_m17DirectorIdle;
             var retiring=_m17;
             _m17=null;
             // Closing a stalled worker must not hold the desktop frame.
             if (quitting) retiring.Dispose();
             else System.Threading.Tasks.Task.Run(retiring.Dispose);
         }
-        _m17Sense?.Dispose();
-        _m17Sense=null;
-        _dailyChat = null;
-        _dailyBubble = null;
-        _dailyUserBusy = false;
-        _m17Drive = null;
         _m17Presented = _m17Call = false;
+        if (M17Unavailable && !quitting) LogM17State("m4-unavailable");
     }
 }
 #endif

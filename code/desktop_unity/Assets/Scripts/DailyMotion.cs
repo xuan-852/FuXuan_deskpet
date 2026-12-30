@@ -12,15 +12,37 @@ public static class DailyMotion
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         Environment.GetEnvironmentVariable("FU_XUAN_DATA"));
 
+    // Never infer consent to access a Bridge from test mode alone.
+    internal static bool ArrivalReview { get; private set; }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Initialize()
     {
         Environment.SetEnvironmentVariable("FU_XUAN_DATA", Profile);
         Directory.CreateDirectory(Profile);
+        if (Environment.GetEnvironmentVariable("FX_FIRST_STAR_ARRIVAL") == "1" &&
+            Environment.GetEnvironmentVariable("FX_R26_EMPTY") != "1" &&
+            Environment.GetEnvironmentVariable("FU_XUAN_NO_CLOUD") == "1" &&
+            Profile.StartsWith(@"E:\FuXuanLab\scratch\", StringComparison.OrdinalIgnoreCase) &&
+            File.Exists(Path.Combine(Profile, ".test_mode")) &&
+            File.Exists(Path.Combine(Profile, "MANIFEST.json")) &&
+            Guid.TryParseExact(Environment.GetEnvironmentVariable("BRIDGE_TOKEN"), "N", out _))
+        {
+            int port = WebChatLaunch.ResolvePort(true, true, true, Profile,
+                Environment.GetEnvironmentVariable("FU_XUAN_PHASE2_TEST_URL"));
+            if (port > 0 && port != 18789)
+            {
+                ArrivalReview = true;
+                // Before PreferencesManager.Awake creates an empty file.
+                UserExperienceState.Load();
+                Debug.Log("[Daily] isolated arrival ready");
+            }
+        }
         Debug.Log("[Daily] account initialized, local chat and assistant enabled");
     }
 #else
     public static bool Enabled => false;
+    internal static bool ArrivalReview => false;
     public static string Root => "";
 #endif
 

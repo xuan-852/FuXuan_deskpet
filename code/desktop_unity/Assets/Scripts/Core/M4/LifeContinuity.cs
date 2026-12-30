@@ -1,4 +1,5 @@
 ﻿#if UNITY_EDITOR || FX_DAILY
+using System;
 using UnityEngine;
 using FuXuanPet.Core.Autonomy;
 
@@ -35,8 +36,32 @@ namespace FuXuanPet.Core.M4
         }
         bool measuring;
         float bid, effort, evidence;
-        float leftKnown, rightKnown, oldX, oldRoom, familiarView;
-        bool anchored;
+        float leftKnown, rightKnown, oldRoom, familiarView;
+        Vector2 location;
+        bool anchored, planar;
+
+        // One snapshot per 4 Hz observation, including a subsequent choice
+        // (if any). All other rendered frames retain that same snapshot.
+        struct GroundSample
+        {
+            public bool Free, Walking, Stable, Limbs, Linked, Visited;
+            public float Left, Right, Moved, Known, Gain, Choice;
+            public float Preference, Demand, Rest, Curiosity, Open;
+            public string Decision;
+        }
+        GroundSample groundSample;
+
+        internal const string SpaceFields =
+            ",ground45,groundX45,groundZ45,roomLeft45,roomRight45,roomFree45,roomWalk45,roomStable45,roomLimbs45" +
+            ",roomLinked45,roomMoved45,roomVisit45,roomKnown45,roomFamiliar45,roomTravel45,roomEval45,roomGain45,roomBid45" +
+            ",roomPreference45,roomDemand45,roomRest45,roomCuriosity45,roomOpen45";
+        internal string SpaceTrace()
+        {
+            var m = groundSample;
+            return FormattableString.Invariant($",{(planar ? 1 : 0)},{location.x:F7},{location.y:F7},{m.Left:F7},{m.Right:F7},{(m.Free ? 1 : 0)},{(m.Walking ? 1 : 0)},{(m.Stable ? 1 : 0)},{(m.Limbs ? 1 : 0)}") +
+                FormattableString.Invariant($",{(m.Linked ? 1 : 0)},{m.Moved:F7},{(m.Visited ? 1 : 0)},{m.Known:F7},{familiarView:F7},{travelLoad:F7},{m.Decision ?? "idle"},{m.Gain:F7},{m.Choice:F7}") +
+                FormattableString.Invariant($",{m.Preference:F7},{m.Demand:F7},{m.Rest:F7},{m.Curiosity:F7},{m.Open:F7}");
+        }
         public float FamiliarView => familiarView;
         public float FamiliarHands => .5f*(leftKnown+rightKnown);
         // A second use can borrow a hand from an existing support. Only the
@@ -66,6 +91,16 @@ namespace FuXuanPet.Core.M4
 
         static float Fall(float value,float seconds) => value * Mathf.Exp(-Dt/seconds);
 
+        // The geometry belongs to the outgoing space. Physical effort and
+        // preferences are embodied, so don't use a full identity reset here.
+        internal void LeaveSpace()
+        {
+            Interrupt(false);
+            space.Reset();
+            planar = false;
+            familiarView = 0;
+        }
+
         public void Interrupt(bool revoke)
         {
             arm = 0;
@@ -77,6 +112,8 @@ namespace FuXuanPet.Core.M4
             bid = seen = residue = confidence = comfort = uncertainty = resolve = 0;
             stillness = 0;
             anchored=false;
+            location=default;
+            groundSample=default;
             if (!revoke) return;
             familiarView = leftKnown = rightKnown = 0;
             travelLoad = memory = fatigue = leftUse = rightUse = accumulated = intent = strain = novelty = bias = reserve = 0;
@@ -85,7 +122,25 @@ namespace FuXuanPet.Core.M4
         }
 
         public void Observe(M18Input s, float x, float shoulder, bool quiet, float rightRoom=float.PositiveInfinity)
+            => Observe(s,x,shoulder,quiet,rightRoom,null,true);
+
+        internal void Observe(M18Input s, float x, float shoulder, bool quiet, float rightRoom,
+            Vector2? ground, bool contiguous)
         {
+            // Never compare a stage margin to a world coordinate or carry the
+            // residence map across frames of reference.
+            if (planar != ground.HasValue)
+            {
+                planar = ground.HasValue;
+                anchored = false;
+                bid = stillness = familiarView = 0;
+                space.Reset();
+            }
+            if (planar && !contiguous)
+            {
+                anchored = false;
+                bid = stillness = 0;
+            }
             comfort = Fall(comfort,4.2f);
             uncertainty = Fall(uncertainty,5.4f);
             residue = Fall(residue,2.55f + 1.8f * uncertainty);
@@ -111,18 +166,41 @@ namespace FuXuanPet.Core.M4
             // the actual displacement and how much the usable space changed.
             // A turn, a blocked step or a dragged avatar is not travel.
             float usable = Mathf.Clamp(x,0,1.15f)+Mathf.Clamp(rightRoom,0,1.15f);
-            float dx = anchored && s.Walking ? Mathf.Abs(x-oldX) : 0;
+            Vector2 here = ground ?? new Vector2(x, 0);
+            groundSample = new GroundSample {
+                Free = true, Walking = s.Walking, Stable = s.Stable, Linked = anchored,
+                Limbs = s.LeftProgress >= 0 && s.RightProgress >= 0, Left = x, Right = rightRoom
+            };
+            float distance = !anchored ? 0 : planar ? Vector2.Distance(here, location) :
+                s.Walking ? Mathf.Abs(x-location.x) : 0;
+            float dx = s.Walking ? distance : 0;
             float change = Mathf.Abs(usable-oldRoom);
-            oldX=x;
-            oldRoom=usable;
-            anchored=true;
-            if (dx>.42f || s.LeftProgress < 0 || s.RightProgress < 0) return;
+            // An obstacle moving across a sightline can change a margin by
+            // metres. Credit at most the distance the body actually travelled.
+            if (planar) change = Mathf.Min(dx,change);
+            location = here;
+            oldRoom = usable;
+            anchored = true;
+            if (distance > .42f || !groundSample.Limbs)
+            {
+                if (planar)
+                {
+                    // A discontinuity or missing body reading cannot seed
+                    // the next step or a stationary visit.
+                    anchored = false;
+                    stillness = bid = 0;
+                }
+                return;
+            }
+            groundSample.Moved = dx;
             leftUse = Mathf.Lerp(leftUse,s.LeftProgress,.038f);
             rightUse = Mathf.Lerp(rightUse,s.RightProgress,.038f);
             float lifted = Mathf.Max(s.LeftProgress,s.RightProgress);
             if (still)
             {
-                space.Visit(x,Dt);
+                if (planar) space.VisitAt(here.x,here.y,Dt);
+                else space.Visit(x,Dt);
+                groundSample.Visited = true;
                 float spent = Mathf.InverseLerp(.24f,.85f,lifted);
                 strain = Mathf.Clamp01(strain + Dt*(.014f+.012f*shoulder+.008f*spent));
                 if (quiet)
@@ -149,6 +227,7 @@ namespace FuXuanPet.Core.M4
                 novelty = Mathf.Min(1,novelty+movement*.42f);
                 travelLoad = Mathf.Min(1,travelLoad+movement*.21f);
             }
+            groundSample.Known = space.Familiarity(here.x,here.y);
         }
 
         // Only a visible change after the worker has presented its generation is evidence.
@@ -211,7 +290,12 @@ namespace FuXuanPet.Core.M4
 
         public float Choose(float left,float right,float facing, M18Input s, bool needsRoom)
         {
-            if (stillness<2 || reserve>0 || residue>.43f || measuring) return 0;
+            if (stillness<2 || reserve>0 || residue>.43f || measuring)
+            {
+                groundSample.Decision = stillness < 2 ? "settling" : reserve > 0 ? "reserved" :
+                    residue > .43f ? "residual" : "measuring";
+                return 0;
+            }
             float demand = Mathf.Max(needsRoom ? .92f : 0, Mathf.Max(strain,intent));
             float curiosity = Mathf.Clamp01(.28f + s.Drives.Curiosity + .43f*accumulated - .43f*novelty);
             float rest = Mathf.Clamp01(s.Drives.RestDrive*.7f+.34f*fatigue+.43f*travelLoad);
@@ -220,7 +304,20 @@ namespace FuXuanPet.Core.M4
             float constrained = Mathf.Clamp01(1-Mathf.Min(left,right));
             float outlook = s.Activity == CompanionActivity.QuietWatch ? constrained*curiosity : 0;
             float open = Mathf.Clamp01(memory + accumulated*(.60f+.30f*demand+outlook)*(1-.87f*familiarView));
-            float choice = space.Choose(left,right,preference,demand,rest,curiosity,open);
+            // A proposed lateral step retains world depth. It must neither
+            // visit that destination nor treat clearance as a world position.
+            float choice = space.ChooseAt(planar ? location.x : left, planar ? location.y : 0,
+                left,right,preference,demand,rest,curiosity,open,out float net);
+            groundSample.Preference = preference;
+            groundSample.Demand = demand;
+            groundSample.Curiosity = curiosity;
+            groundSample.Rest = rest;
+            groundSample.Open = open;
+            groundSample.Choice = choice;
+            bool possible = !float.IsNegativeInfinity(net);
+            groundSample.Gain = possible ? net : 0;
+            groundSample.Decision = !possible ? "no_room" : choice != 0 ? "bid" :
+                net > .0001f ? "tie" : "stay";
             if (Mathf.Sign(choice) != Mathf.Sign(bid)) bid = 0;
             bid = Mathf.MoveTowards(bid,choice,Dt*.46f);
             return Mathf.Abs(bid) >= .33f && choice!=0 ? choice : 0;
@@ -241,6 +338,9 @@ namespace FuXuanPet.Core.M4
         public bool NeedAttention => stillness > 1.5f && residue < .26f && Appraisal > .55f;
         public int MeasuringSide => arm;
         public float Direction => bid;
+        internal float StillSeconds => stillness;
+        internal float Strain => strain;
+        internal float Exploration => accumulated;
         public void Yield()
         {
             if (Occupied)

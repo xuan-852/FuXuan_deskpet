@@ -25,6 +25,22 @@ public class BuildScript
             || string.Equals(value, "true", System.StringComparison.OrdinalIgnoreCase);
     }
 
+    // A cached script assembly can compile even when the imported prefab has
+    // lost its script bindings. A daily package must still support Live2D.
+    private static void CheckDailyAvatar()
+    {
+        const string path = "Assets/Live2D/Models/Fuxuan/符玄.prefab";
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        if (prefab == null) throw new BuildFailedException("Missing Live2D prefab: " + path);
+        var roots = prefab.GetComponentsInChildren<Live2D.Cubism.Core.CubismModel>(true);
+        int meshes = prefab.GetComponentsInChildren<Live2D.Cubism.Core.CubismDrawable>(true).Length;
+        int missing = prefab.GetComponentsInChildren<Component>(true).Count(x => x == null);
+        bool moc = roots.Length == 1 && roots[0].Moc != null;
+        Debug.Log($"[DailyAvatar] roots={roots.Length} meshes={meshes} moc={moc} missing={missing}");
+        if (!moc || meshes == 0 || missing != 0)
+            throw new BuildFailedException("Incomplete Cubism rig. Validate the imported model and rebuild in a clean worktree.");
+    }
+
     public static void BuildDesktopPet()
     {
         // ★ P0 构建负载保护：Library\Bee 缓存清理改为显式开关。
@@ -80,13 +96,15 @@ public class BuildScript
         Debug.Log($"[BuildScript] 场景: {string.Join(", ", scenes)}");
         Debug.Log($"[BuildScript] 输出路径: {buildPath}");
 
+        bool daily = System.Environment.GetEnvironmentVariable("FU_XUAN_BUILD_DAILY") == "1";
+        if (daily) CheckDailyAvatar();
         BuildPlayerOptions options = new BuildPlayerOptions
         {
             scenes = scenes,
             locationPathName = buildPath,
             targetGroup = BuildTargetGroup.Standalone,
             target = BuildTarget.StandaloneWindows,
-            extraScriptingDefines = System.Environment.GetEnvironmentVariable("FU_XUAN_BUILD_DAILY") == "1"
+            extraScriptingDefines = daily
                 ? new[] { "FX_DAILY" } : new string[0],
             options = BuildOptions.None
         };

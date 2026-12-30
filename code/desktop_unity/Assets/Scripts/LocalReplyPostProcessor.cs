@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Text.RegularExpressions;
 
 /// <summary>
@@ -20,7 +20,18 @@ public static class LocalReplyPostProcessor
     {
         if (string.IsNullOrWhiteSpace(reply)) return reply;
 
-        string result = reply.Trim()
+        string result = reply.Trim();
+        // A different pack owns its own pronouns. During first meeting also
+        // preserve exact names, quotes and compounds such as 我们 and 你我.
+        if (!DailyMotion.ArrivalReview && CharacterCardLoader.ActivePackId == CharacterPackLoader.DefaultPackId)
+            result = ApplyFuXuanStyle(result);
+        int requestedSentences = GetRequestedSentenceCount(userMessage);
+        return requestedSentences > 0 ? LimitSentences(result, requestedSentences) : result;
+    }
+
+    private static string ApplyFuXuanStyle(string reply)
+    {
+        string result = reply
             .Replace("将军", "主人")
             .Replace("我们", "你我");
 
@@ -35,10 +46,6 @@ public static class LocalReplyPostProcessor
             keptOwnerAddress++;
             return keptOwnerAddress <= 2 ? match.Value : "你";
         });
-
-        int requestedSentences = GetRequestedSentenceCount(userMessage);
-        if (requestedSentences > 0)
-            result = LimitSentences(result, requestedSentences);
 
         return result;
     }

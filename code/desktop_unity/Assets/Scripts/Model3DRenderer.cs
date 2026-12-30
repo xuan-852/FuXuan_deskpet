@@ -49,12 +49,16 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     [Range(0f, 0.015f)] public float globalOutlineWidth = 0.0024f;
 
     private DesktopPet _pet;
+    private bool R32DailyActive => R32Daily.Enabled;
+
     private GameObject _modelRoot;
     private Animator _animator;
     private SkinnedMeshRenderer _meshRenderer;
     private FuXuanExpressionController _expressionController;
     private FuXuanProceduralMotion _proceduralMotion;
     private BodyPoseCommit _bodyPoseCommit;
+    private CompanionBody _companionBody;
+    internal string ResidentPhysics => _companionBody ? _companionBody.ResidentPhysics : "unbound";
     private MotionSynergyLayer _motionSynergy;
     private FuXuanLookAtController _lookAtController;
     private FuXuanMotionDirector _motionDirector;
@@ -338,14 +342,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             }
         }
 
-        if (_animator != null && _animator.isHuman)
-        {
-            _bodyPoseCommit = _modelRoot.AddComponent<BodyPoseCommit>();
-            _bodyPoseCommit.Initialize(_animator);
-        }
-        _proceduralMotion = _modelRoot.AddComponent<FuXuanProceduralMotion>();
-        _proceduralMotion.Initialize(_modelRoot);
-        _bodyPoseCommit ??= _modelRoot.GetComponent<BodyPoseCommit>();
+        _companionBody = CompanionBody.Bind(_modelRoot, _animator, _characterAdaptation);
+        _bodyPoseCommit = _companionBody.Commit;
+        _proceduralMotion = _companionBody.Motion;
 
         // 根据校准到的本地前向量计算面向屏幕相机(-Z)所需 Yaw 角
         Vector3 localFwd = _proceduralMotion.LocalCharacterForward;
@@ -379,8 +378,10 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _motionDirector.Initialize(_modelRoot, _animator, _expressionController);
         _proceduralMotion.SetMotionDirector(_motionDirector);
 
-        _springBone = _modelRoot.AddComponent<FuXuanSpringBone>();
-        _springBone.Initialize(_modelRoot);
+        bool resident = CompanionBody.ResidentRequested;
+        _springBone = _companionBody.InstallPhysics(resident);
+        if (resident) _companionBody.EnableResidentPhysics();
+        Debug.Log("[CompanionBody] desktop " + ResidentPhysics);
 
         InitializeStage();
         InitializeDesktopActions();
@@ -394,7 +395,11 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             _bodyPoseCommit.RegisterLayer(_motionSynergy);
             InitializeL2Realtime();
 #if UNITY_EDITOR || FX_DAILY
-            InitializeM17();
+            BindR32Acting();
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            StartR32Review();
+#endif
+            InitializeResidentRuntime();
 #endif
         }
         _loaded = true;
@@ -476,7 +481,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 #if !UNITY_EDITOR
             _nativeOverlay?.ClearDesktopClip();
 #endif
-            RevokeScreenRegion();
+            DeactivateScreenRegion();
             StopDesktopPerception();
             StopCompanionAutonomy();
         }
@@ -637,6 +642,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         float dt = Mathf.Min(Time.deltaTime, 0.05f);
         float userScale = Mathf.Max(0.25f, modelScale) * (_microLifeInspection ? 1.18f : 1f);
         float targetHeightPx = BasePixelHeight * userScale;
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        PlaceR32OnFirstFrame(targetHeightPx);
+#endif
         float pixelsPerMeter = targetHeightPx / Mathf.Max(0.5f, _modelHeightMeters);
 
         // 显式表演/舞蹈期间锁定 DesktopPet 巡逻移动，防止中途被随机走路打断；表演结束自动归还移动权
@@ -876,11 +884,13 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 #if !UNITY_EDITOR
 #if FX_DAILY
         _reader?.Tick(dt);
+        TickStarArray(dt);
 #endif
         if (_nativeOverlay != null && BoundaryProfile != null)
             _nativeOverlay.SetDesktopClip(StageSpace.Left, StageSpace.Right);
 #if FX_DAILY && UNITY_STANDALONE_WIN
         if (PresentCourtyard(footScreenX, projectedFootY, targetHeightPx)) return;
+        if (_r32Probing) ProbeR32Review(footScreenX, projectedFootY, targetHeightPx, seatProjection);
 #endif
         // Native readback precedes camera rendering. Leave the last layered
         // image on screen until the replacement texture holds a rendered frame.
@@ -950,6 +960,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         CharacterPackEntry effective = entry ?? CharacterPackLoader.Shared?.ActiveEntry ?? CharacterPackLoader.CreateBuiltinFuXuanEntry();
         CharacterRigAdaptation adapt = CharacterRigAdaptation.FromEntry(effective);
         _characterAdaptation = adapt;
+        if (_companionBody) _companionBody.ApplyAdaptation(adapt);
         _lastExternalModelProbe = new ExternalCharacterModelRegistry().ResolveModel(effective);
 
         FuXuanVisualProfile profile = _visualProfile != null
@@ -1214,11 +1225,14 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 #endif
         DisposeTrinityVisuals();
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        EndR32Gait();
         CloseCourtyard();
 #endif
 #if UNITY_EDITOR || FX_DAILY
         _reader?.DisposeProjection();
+        DisposeStarArray();
         EndM17(null, quitting: true);
+        DisposeResidentRuntime();
 #endif
         HideDialogue();
         RevokeScreenRegion();

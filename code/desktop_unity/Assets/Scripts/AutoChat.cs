@@ -54,6 +54,20 @@ public class AutoChat : MonoBehaviour
 
     private ChatManager _chat;
     private ChatBubble _bubble;
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+    // A receipt for the exact bubble instance we just posted. A reminder,
+    // approval or even an identical replacement string invalidates it.
+    private System.WeakReference<string> _arrivalSentence;
+    private int _arrivalVersion;
+
+    internal bool IsCurrentArrivalBubble(ChatManager owner, ChatBubble bubble)
+    {
+        return DailyMotion.ArrivalReview && owner != null && owner == _chat && bubble != null &&
+            bubble == _bubble && bubble.IsShowingHighPriority && _arrivalVersion == owner.SentenceVersionId &&
+            _arrivalSentence != null && _arrivalSentence.TryGetTarget(out string original) &&
+            object.ReferenceEquals(original, bubble.CurrentText);
+    }
+#endif
     private DragHandler _drag;
     private Live2DRenderer _renderer;
     private IdleChatGenerator _idleGen;
@@ -91,6 +105,9 @@ public class AutoChat : MonoBehaviour
         }
 
         // 首次问候
+        // Keep subscriptions to real messages and approvals. Skip only
+        // the recurring greeting service on the resident desktop.
+        if (R32Daily.QuietPhrases) return;
         Invoke("DoTimeGreeting", firstGreetingDelay);
         // 定时检查
         InvokeRepeating("CheckTimeGreeting", greetingCheckInterval, greetingCheckInterval);
@@ -159,7 +176,7 @@ public class AutoChat : MonoBehaviour
     /// </summary>
     private void ShowLocalClickResponse()
     {
-        if (!clickLightResponseEnabled) return;
+        if (!clickLightResponseEnabled || R32Daily.QuietPhrases) return;
         if (_bubble == null) return;
 
         // 任何在播气泡（高优 AI 回复、审批提示、提醒、问候…）优先：
@@ -191,6 +208,7 @@ public class AutoChat : MonoBehaviour
 
     private void HandleDrag()
     {
+        if (R32Daily.QuietPhrases) return;
         if (_chat == null || _chat.IsWaiting) return;
         if (Time.time - _lastInteractionTime < interactionCooldown) return;
         // 高优消息显示时不打扰
@@ -223,6 +241,7 @@ public class AutoChat : MonoBehaviour
 
         // 🛡 SkipSentenceAnimation 触发的全文(idx >= total)跳过
         if (idx >= total) return;
+        string display = "🌸 " + sentence;
 
         if (idx == 0)
         {
@@ -239,16 +258,24 @@ public class AutoChat : MonoBehaviour
             {
                 totalDuration = (total - 1) * _chat.sentenceInterval + aiReplyDuration;
             }
-            _bubble.ShowMessage("🌸 " + sentence, totalDuration, ChatBubble.MsgPriority.High);
+            _bubble.ShowMessage(display, totalDuration, ChatBubble.MsgPriority.High);
         }
         else
         {
             // 后续句子：只更新文字，不碰计时器
-            _bubble.UpdateText("🌸 " + sentence);
+            _bubble.UpdateText(display);
             // 流式模式下 total 此时已经是真实值了，修正气泡计时
             float remaining = (total - 1 - idx) * _chat.sentenceInterval + aiReplyDuration;
             _bubble.ExtendDuration(remaining);
         }
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (DailyMotion.ArrivalReview && _chat != null &&
+            System.Environment.GetEnvironmentVariable("FX_STAR_NAME") == "1")
+        {
+            _arrivalVersion = _chat.SentenceVersionId;
+            _arrivalSentence = new System.WeakReference<string>(display);
+        }
+#endif
     }
 
     /// <summary>API 请求出错时显示错误信息到气泡</summary>

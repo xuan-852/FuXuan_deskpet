@@ -195,9 +195,11 @@ namespace FuXuanPet.Core.M4
         }
 
         public void Tick(M14Sense sense, float x, float speed, bool stable, bool attending, bool free,
-            bool following = false, bool returning = false, bool roomToMove = true, bool lostTarget = false)
+            bool following = false, bool returning = false, bool roomToMove = true, bool lostTarget = false,
+            bool brakeTravel = false, bool clearingWorkspace = false)
         {
             const float dt = .25f;
+            roomToMove &= !brakeTravel;
             Command = null;
             Offer = false;
             Recall = sense.Call && !callHeld && !busy;
@@ -288,7 +290,11 @@ namespace FuXuanPet.Core.M4
             {
                 if (!approaching) RemainingTravel = Mathf.Clamp(reach - (x - startX) * lastSide, 0, reach);
                 walkAge += dt;
-                if (reached || sense.Flow || (approaching ? lostTarget : Activity != CompanionActivity.Relocate))
+                // Preserve flow for every other activity. Only an accepted
+                // purposeful exit with current authority may finish its step.
+                bool yielding = clearingWorkspace && approaching && ForPurpose && free && !sense.Call;
+                if (reached || brakeTravel || !yielding &&
+                    (sense.Flow || (approaching ? lostTarget : Activity != CompanionActivity.Relocate)))
                 {
                     Move("stop", Facing);
                     Reason = "brake";

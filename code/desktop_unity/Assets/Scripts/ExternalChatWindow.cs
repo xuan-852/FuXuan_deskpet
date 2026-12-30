@@ -673,10 +673,20 @@ public static class ExternalChatWindow
         }
     }
 
+    // The EDIT child may take focus without deactivating the top-level window.
+    private static volatile bool _panelActive;
+    private static int _activationVersion;
+    public static bool PanelActive => _panelActive && IsVisible;
+    public static int ActivationVersion => Volatile.Read(ref _activationVersion);
+
     private static IntPtr WndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
         switch (msg)
         {
+            case 0x0006: // WM_ACTIVATE
+                _panelActive = (wParam.ToInt64() & 0xffff) != 0;
+                Interlocked.Increment(ref _activationVersion);
+                break;
             case WM_NCHITTEST:
             {
                 // 无边框窗口命中测试：顶部标题栏→拖动(HTCAPTION)，右下角→缩放(HTBOTTOMRIGHT)

@@ -82,7 +82,7 @@ public class ProactiveMessageScheduler : MonoBehaviour
 
     void Update()
     {
-        if (ActivityTracker.Instance == null) return;
+        if (R32Daily.QuietPhrases || ActivityTracker.Instance == null) return;
 
         _checkTimer += Time.deltaTime;
         if (_checkTimer < CHECK_INTERVAL) return;

@@ -14,6 +14,50 @@ namespace FuXuanPet.Core.M4
             public Vector2 Position, Size;
             public float Change;
             public bool Visible, Fresh, Visual;
+            public bool Continuation;
+            internal int Track;
+
+        }
+
+        // This is an observation token, not a Win32 window identity. Carry it
+        // only over a matched movement or a freshly rechecked rectangle.
+        int nextTrack;
+        Sample tracked;
+        long trackControl = -1;
+        double trackedAt, changedAt, measuredSince = -1;
+        internal Sample Tracked => tracked;
+
+        public ResidentView Track(ref Sample next, long control, double now)
+        {
+            bool same = tracked.Track > 0 && trackControl == control &&
+                now > trackedAt && now - trackedAt <= 1 && tracked.Visual == next.Visual;
+            next.Track = 0;
+            if (!next.Visible || control < 0 || !(now >= 0 && now < double.PositiveInfinity) ||
+                !(next.Position.x >= 0 && next.Position.x <= 1 && next.Position.y >= 0 && next.Position.y <= 1) ||
+                !(next.Change > .02f && next.Change <= 1) ||
+                (!next.Fresh && (!same || !next.Continuation ||
+                    (now - changedAt > 2 && (!engaged || target.Track != tracked.Track)))))
+            {
+                tracked = default;
+                return ResidentView.DesktopEmpty;
+            }
+            if (same && next.Continuation)
+                next.Track = tracked.Track;
+            else
+            {
+                // Do not recycle a retired token after an interrupt or revoke.
+                if (nextTrack == int.MaxValue) return ResidentView.DesktopEmpty;
+                next.Track = ++nextTrack;
+            }
+            trackControl = control;
+            trackedAt = now;
+            if (next.Fresh) changedAt = now;
+            tracked = next;
+            bool aligned = next.Track == target.Track && next.Position == target.Position &&
+                measuredSince >= 0 && Aligned(now);
+            return new ResidentView(next.Track,
+                aligned ? (float)System.Math.Max(0, alignedAt - measuredSince) : 0,
+                next.Fresh ? next.Change : 0, next.Position.x, next.Position.y, next.Change);
         }
 
         Sample target;
@@ -50,6 +94,8 @@ namespace FuXuanPet.Core.M4
 
         public void Clear()
         {
+            tracked=default;
+            measuredSince=-1;
             alignedAt=double.NegativeInfinity;
             NeedsNeutral|=turned;
             visual=false;
@@ -71,9 +117,10 @@ namespace FuXuanPet.Core.M4
         public void Witness(double now, float remaining, Vector2 aim, Vector2 eyes, Vector2 head, bool follows)
         {
             if (!present || !engaged) return;
-            if (!(Mathf.Abs(remaining)<=32f)) { alignedAt=double.NegativeInfinity; dwell=default; return; }
+            if (!(Mathf.Abs(remaining)<=32f)) { measuredSince=-1; alignedAt=double.NegativeInfinity; dwell=default; return; }
             dwell.Commit(now,aim,eyes,head,follows);
             if (!dwell.TryConsume(now)) return;
+            if (measuredSince < 0 || now < alignedAt || now-alignedAt > .32) measuredSince=now;
             alignedAt=now;
             dwell=default;
             if (seen) return;
@@ -130,10 +177,11 @@ namespace FuXuanPet.Core.M4
             float aspect=Mathf.Max(.1f,s.Aspect);
             if (next.Fresh && next.Visible && free)
             {
-                bool fresh = !present || next.Visual!=target.Visual ||
+                bool fresh = !present || next.Track != target.Track || next.Visual!=target.Visual ||
                     Vector2.Scale(next.Position-target.Position,new Vector2(aspect,1)).magnitude > unit*.82f;
                 if (fresh)
                 {
+                    measuredSince=-1;
                     effort=evidence=stepInterval=approach=travelled=0;
                     dwell=default;
                     seen=acquiredPending=false;
@@ -141,6 +189,7 @@ namespace FuXuanPet.Core.M4
                 }
                 if (next.Position!=target.Position)
                 {
+                    measuredSince=-1;
                     dwell=default;
                     if (!fresh)
                     {

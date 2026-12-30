@@ -104,6 +104,11 @@ public partial class Model3DRenderer
                 view.Ring(palm, right, up, r * 0.95f, 0.0028f * unit, WithAlpha(color, 0.8f * alpha), 24, t * 0.5f, 4.8f);
                 break;
             }
+            case "recorded":
+                // A small steady seal, distinct from the completion shower.
+                view.Glow(palm + haloBack, right, up, r * 1.4f, WithAlpha(color, 0.22f * alpha));
+                view.FourStar(palm, right, up, r * 0.84f, r * 0.36f, 0f, WithAlpha(color, alpha), 0.0038f * unit, forward);
+                break;
             case "done":
             {
                 float bloom = Mathf.Clamp01(_taskSealTrackElapsed / 1.2f);

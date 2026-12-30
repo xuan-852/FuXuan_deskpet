@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -13,7 +13,7 @@ using UnityEngine;
 /// - 每帧检查是否有到期提醒
 /// - 到期时触发气泡 + Windows 系统通知
 /// - 支持每日重复提醒
-/// - 数据存于 D:\DesktopPetData\reminders.json
+/// - 数据存于 DataPathConfig.DataRoot 下的 reminders.json
 ///
 /// 对接 DeepSeek Function Calling：
 ///   set_reminder(text, remindAt)   → 新增提醒
@@ -42,12 +42,36 @@ public class ReminderManager : MonoBehaviour
     public class ReminderAction
     {
         public string type;      // "local_tool" | "openclaw_task"
-        public string toolName;  // local_tool 时的工具名（如 open_app）
+        public string toolName;  // 兼容旧版 openclaw_task 未填写该字段的记录
         public string args;      // local_tool 时的参数 JSON
         public string task;      // openclaw_task 时的任务描述
         public string mode;      // openclaw_task 模式: "agent" / "browser"
         public string result;    // 最近一次执行结果摘要（供查询）
         public string lastRunAt; // 最近一次执行时间（ISO 8601）
+
+        // 旧定时委托没有 toolName。始终按类型生成同一份送审和执行参数，
+        // 不信任存档中与专用委托类型不符的别名或附加参数。
+        public bool TryResolve(out string tool, out string arguments)
+        {
+            tool = null;
+            arguments = null;
+            if (type == "local_tool" && !string.IsNullOrWhiteSpace(toolName))
+            {
+                tool = toolName;
+                arguments = args ?? "{}";
+                return true;
+            }
+            if (type != "openclaw_task" || string.IsNullOrWhiteSpace(task)) return false;
+            string runMode = string.IsNullOrEmpty(mode) ? "agent" : mode;
+            if (runMode != "agent" && runMode != "browser") return false;
+            tool = "openclaw_task";
+            arguments = new Newtonsoft.Json.Linq.JObject
+            {
+                ["task"] = task, ["mode"] = runMode, ["timeout_seconds"] = 600,
+                ["max_steps"] = 20, ["heartbeat_seconds"] = 60, ["max_idle_heartbeats"] = 5
+            }.ToString(Newtonsoft.Json.Formatting.None);
+            return true;
+        }
     }
 
     [System.Serializable]
@@ -96,8 +120,14 @@ public class ReminderManager : MonoBehaviour
     private string _filePath;
     private float _checkTimer = 0f;
 
-    // 已触发的提醒 ID 集合（防止重复触发）
-    private HashSet<string> _triggeredIds = new HashSet<string>();
+    // 纯提醒允许短暂写入故障或重启后的补发，不扩大任何工具的执行时窗。
+    private const double PlainReminderGraceSeconds = 60;
+    private bool _loadFailed;
+    private bool _writeFailed;
+    private bool _warnOnUpdate;
+    private bool _startedInTestMode;
+    private readonly Queue<(Reminder item, string text, int epoch)> _pendingBubbles =
+        new Queue<(Reminder, string, int)>();
 
     // 公开事件
     public System.Action<Reminder> OnReminderDue;
@@ -122,6 +152,7 @@ public class ReminderManager : MonoBehaviour
 
     private void Start()
     {
+        _startedInTestMode = ChatManager.IsTestMode;
         _filePath = Path.Combine(DataPathConfig.DataRoot, "reminders.json");
         _bubble = GetComponent<ChatBubble>();
         if (_bubble == null) _bubble = FindObjectOfType<ChatBubble>();
@@ -156,23 +187,12 @@ public class ReminderManager : MonoBehaviour
         _checkTimer = 0f;
 
         CheckDueReminders();
-
-        // 定期清理已触发 ID 集合（防止无限增长）
-        if (Time.frameCount % 600 == 0) // 约每 10 秒（60fps下）清理一次
-            CleanupTriggeredIds();
-    }
-
-    /// <summary>清理 _triggeredIds 中已完成或已删除的 ID</summary>
-    private void CleanupTriggeredIds()
-    {
-        var activeIds = new HashSet<string>();
-        foreach (var r in _data.reminders)
+        if (_warnOnUpdate && _bubble != null)
         {
-            if (r.done && string.IsNullOrEmpty(r.recurring))
-                continue; // 一次性已完成的不保留
-            activeIds.Add(r.id);
+            _warnOnUpdate = false;
+            _bubble.ShowMessage("卜算记事簿暂时无法保存，请检查提醒。", bubbleDuration, ChatBubble.MsgPriority.High);
         }
-        _triggeredIds.IntersectWith(activeIds);
+        if (_pendingBubbles.Count > 0) ShowNextReminderBubble(DateTime.Now);
     }
 
     private void OnApplicationQuit()
@@ -183,6 +203,32 @@ public class ReminderManager : MonoBehaviour
     // ================================================================
     //  公开 CRUD
     // ================================================================
+
+    // Both legacy panels show the same receipt and keep the draft on failure.
+    internal bool TryAddFromPanel(string text, string time, out string message)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            message = "❌ 请输入内容";
+            return false;
+        }
+        if (!TryResolveTime(time, out DateTime when, out message)) return false;
+        bool added = AddReminder(text, when) != null;
+        message = added ? $"✅ 已添加：{text}" : "❌ 记事簿保存失败，这次提醒没有设定";
+        return added;
+    }
+
+    internal static bool TryResolveTime(string time, out DateTime when, out string error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(time))
+            when = DateTime.Now.AddHours(1);
+        else if (!DateTime.TryParse(time, out when))
+            error = "❌ 请用 yyyy-MM-dd HH:mm 填写提醒时间";
+        else if (when <= DateTime.Now)
+            error = "❌ 这个时辰已经过去了，请重新确认提醒时间";
+        return error == null;
+    }
 
     /// <summary>新增一条提醒（可带到期动作）</summary>
     public Reminder AddReminder(string text, DateTime remindAt,
@@ -202,7 +248,11 @@ public class ReminderManager : MonoBehaviour
             action = action
         };
         _data.reminders.Add(r);
-        Save();
+        if (!Save())
+        {
+            _data.reminders.Remove(r);
+            return null;
+        }
         OnReminderAdded?.Invoke(r);
         NotifyDataChanged();
         string actionTag = action != null && !string.IsNullOrEmpty(action.type)
@@ -215,9 +265,13 @@ public class ReminderManager : MonoBehaviour
     public bool MarkDone(string id)
     {
         var r = _data.reminders.Find(x => x.id == id);
-        if (r == null) return false;
+        if (r == null || r.done) return false;
         r.done = true;
-        Save();
+        if (!Save())
+        {
+            r.done = false;
+            return false;
+        }
         OnReminderDone?.Invoke(id);
         NotifyDataChanged();
         Debug.Log($"[ReminderManager] 标记完成: [{id}] {r.text}");
@@ -227,15 +281,22 @@ public class ReminderManager : MonoBehaviour
     /// <summary>删除提醒</summary>
     public bool DeleteReminder(string id)
     {
-        int removed = _data.reminders.RemoveAll(x => x.id == id);
-        if (removed > 0)
+        return RemoveAndSave(r => r.id == id) > 0;
+    }
+
+    private int RemoveAndSave(Predicate<Reminder> match)
+    {
+        var before = new List<Reminder>(_data.reminders);
+        int count = _data.reminders.RemoveAll(match);
+        if (count == 0) return 0;
+        if (!Save())
         {
-            Save();
-            NotifyDataChanged();
-            Debug.Log($"[ReminderManager] 删除提醒: [{id}]");
-            return true;
+            _data.reminders.Clear();
+            _data.reminders.AddRange(before);
+            return 0;
         }
-        return false;
+        NotifyDataChanged();
+        return count;
     }
 
     /// <summary>获取所有未完成的提醒（按时间升序）</summary>
@@ -289,22 +350,23 @@ public class ReminderManager : MonoBehaviour
     public int DeletePendingRemindersContaining(string keyword)
     {
         if (string.IsNullOrEmpty(keyword)) return 0;
-        int count = _data.reminders.RemoveAll(r =>
+        return RemoveAndSave(r =>
             !r.done && r.text.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0);
-        if (count > 0)
-        {
-            Save();
-            NotifyDataChanged();
-            Debug.Log($"[ReminderManager] 去重清理: 关键词「{keyword}」删除了 {count} 条重复提醒");
-        }
-        return count;
     }
 
     /// <summary>获取待办列表的格式化文本（供 AI 读取）</summary>
     public string GetPendingText()
     {
+        if (_loadFailed) return "❌ 记事簿读取失败，无法确认待办事项";
         var pending = GetPendingReminders();
         if (pending.Count == 0) return "暂无待办事项";
+        var prefixes = new HashSet<string>(StringComparer.Ordinal);
+        var ambiguous = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var r in _data.reminders)
+        {
+            string prefix = r.id.Substring(0, Math.Min(6, r.id.Length));
+            if (!prefixes.Add(prefix)) ambiguous.Add(prefix);
+        }
         var lines = new List<string>();
         foreach (var r in pending)
         {
@@ -315,7 +377,9 @@ public class ReminderManager : MonoBehaviour
                                       r.recurring == "weekday" ? " [工作日]" :
                                       r.recurring == "weekly" ? " [每周]" : "";
                 string actionTag = HasAction(r) ? " [⚡到时执行动作]" : "";
-                lines.Add($"  • [{r.id.Substring(0, 6)}] {timeStr} {r.text}{recurringTag}{actionTag}");
+                string prefix = r.id.Substring(0, Math.Min(6, r.id.Length));
+                string displayId = ambiguous.Contains(prefix) ? r.id : prefix;
+                lines.Add($"  • [{displayId}] {timeStr} {r.text}{recurringTag}{actionTag}");
             }
         }
         return $"你共有 {pending.Count} 项待办：\n" + string.Join("\n", lines);
@@ -327,52 +391,83 @@ public class ReminderManager : MonoBehaviour
 
     private void CheckDueReminders()
     {
-        var now = DateTime.Now;
-        bool changed = false;
+        ProcessDueReminders(DateTime.Now, TriggerReminder);
+    }
+
+    // Commit the occurrence before notifying. A restart must never replay a sent reminder.
+    private void ProcessDueReminders(DateTime now, Action<Reminder> deliver)
+    {
+        var missed = new List<Reminder>();
         foreach (var r in _data.reminders.FindAll(r => !r.done))
         {
-            if (_triggeredIds.Contains(r.id)) continue;
             if (!DateTime.TryParse(r.remindAt, out var dt)) continue;
-
-            // 到期时间在 preTriggerSeconds 窗口内
             double diff = (now - dt).TotalSeconds;
-            if (diff >= -preTriggerSeconds && diff <= checkInterval + 1f)
-            {
-                TriggerReminder(r);
-            }
-            else if (diff > checkInterval + 1f && string.IsNullOrEmpty(r.recurring))
-            {
-                // ★ 一次性提醒错过触发窗口（如桌宠当时未运行）：归档为已勾销，
-                //   避免永久卡在待办列表（原逻辑只等重启时 Load 兜底清理 >1 天的）
-                r.done = true;
-                changed = true;
-                Debug.Log($"[ReminderManager] ⏳ 一次性提醒「{r.text}」已错过（{((int)(diff / 60))} 分钟），自动归档");
-                OnReminderDone?.Invoke(r.id);
-            }
+            if (diff < -preTriggerSeconds) continue;
+            bool once = string.IsNullOrEmpty(r.recurring);
+            double window = checkInterval + 1f;
+            if (once && !HasAction(r)) window = Math.Max(window, PlainReminderGraceSeconds);
+
+            // A previous callback in this same tick may already have cancelled the next item.
+            if (r.done || !_data.reminders.Contains(r)) continue;
+            if (diff <= window)
+                CompleteReminderOccurrence(r, deliver);
+            else if (once)
+                missed.Add(r);
         }
-        if (changed)
+
+        missed.RemoveAll(r => r.done || !_data.reminders.Contains(r));
+        if (missed.Count == 0) return;
+        foreach (var r in missed) r.done = true;
+        if (!Save())
         {
-            Save();
-            NotifyDataChanged();
+            foreach (var r in missed) r.done = false;
+            return;
+        }
+        foreach (var r in missed) OnReminderDone?.Invoke(r.id);
+        NotifyDataChanged();
+    }
+
+    // ShowMessage silently drops lower priorities. Retry only the visual, never
+    // the occurrence, OS/phone notification, tool invocation or OnReminderDue.
+    private void ShowNextReminderBubble(DateTime now)
+    {
+        while (_pendingBubbles.Count > 0)
+        {
+            var next = _pendingBubbles.Peek();
+            if (_bubble == null || !next.item.done || !_data.reminders.Contains(next.item)
+                || next.epoch != CharacterPackLoader.Shared.CharacterEpoch
+                || !DateTime.TryParse(next.item.remindAt, out var due)
+                || (now - due).TotalSeconds > PlainReminderGraceSeconds)
+            {
+                _pendingBubbles.Dequeue();
+                continue;
+            }
+            if (ToolConfirmManager.HasPending || _bubble.IsShowing) return;
+            _pendingBubbles.Dequeue();
+            _bubble.ShowMessage(next.text, bubbleDuration, ChatBubble.MsgPriority.Normal);
+            return;
         }
     }
 
     private void TriggerReminder(Reminder r)
     {
-        _triggeredIds.Add(r.id);
-
         // 1. 角色头顶气泡
         string msg = FormatReminderMessage(r);
         if (_bubble != null)
         {
-            _bubble.ShowMessage(msg, bubbleDuration, ChatBubble.MsgPriority.Normal);
+            if (r.done && string.IsNullOrEmpty(r.recurring) && !HasAction(r))
+                _pendingBubbles.Enqueue((r, msg, CharacterPackLoader.Shared.CharacterEpoch));
+            else
+                _bubble.ShowMessage(msg, bubbleDuration, ChatBubble.MsgPriority.Normal);
         }
 
-        // 2. Windows 系统通知
-        ShowSystemNotification("符玄 · 卜算提醒", $"{r.text}");
-
-        // 3. Server酱³ 推送手机
-        PushToServerChan("符玄 · 卜算提醒", r.text);
+        // Isolated runs still exercise the in-process bubble. Neither a Windows
+        // toast nor a phone push is confined to the test account or desktop.
+        if (!_startedInTestMode && !ChatManager.IsTestMode)
+        {
+            ShowSystemNotification("符玄 · 卜算提醒", r.text);
+            PushToServerChan("符玄 · 卜算提醒", r.text);
+        }
 
         // 3.5 ★ P2 定时动作：有 action → 异步执行（危险工具需确认，见 ExecuteReminderAction）
         if (HasAction(r))
@@ -382,20 +477,15 @@ public class ReminderManager : MonoBehaviour
 
         // 4. 触发事件
         OnReminderDue?.Invoke(r);
-
-        CompleteReminderOccurrence(r);
         Debug.Log($"[ReminderManager] 触发提醒: {r.text}");
     }
 
-    // State transition only: notification delivery and action execution remain above.
-    private void CompleteReminderOccurrence(Reminder r)
+    private void CompleteReminderOccurrence(Reminder r, Action<Reminder> deliver)
     {
-        // 5. 如果是每日/工作日/每周重复，自动重置
-        //    否则（一次性提醒）自动标记完成，从待办中移除
+        string originalTime = r.remindAt;
         if (r.recurring == "daily")
         {
             r.remindAt = dtTomorrow(r.remindAt);
-            _triggeredIds.Remove(r.id);
         }
         else if (r.recurring == "weekday")
         {
@@ -404,22 +494,32 @@ public class ReminderManager : MonoBehaviour
             while (next.DayOfWeek == DayOfWeek.Saturday || next.DayOfWeek == DayOfWeek.Sunday)
                 next = next.AddDays(1);
             r.remindAt = next.Date.Add(DateTime.Parse(r.remindAt).TimeOfDay).ToString("O");
-            _triggeredIds.Remove(r.id);
         }
         else if (r.recurring == "weekly")
         {
             r.remindAt = DateTime.Parse(r.remindAt).AddDays(7).ToString("O");
-            _triggeredIds.Remove(r.id);
         }
         else
         {
-            // 一次性提醒 — 触发后自动勾销
             r.done = true;
-            OnReminderDone?.Invoke(r.id);
         }
 
-        Save();
-        NotifyDataChanged();
+        if (!Save())
+        {
+            r.remindAt = originalTime;
+            r.done = false;
+            return;
+        }
+
+        try
+        {
+            deliver(r);
+        }
+        finally
+        {
+            if (r.done) OnReminderDone?.Invoke(r.id);
+            NotifyDataChanged();
+        }
     }
 
     private string dtTomorrow(string remindAt)
@@ -465,81 +565,73 @@ public class ReminderManager : MonoBehaviour
         return r != null && r.action != null && !string.IsNullOrEmpty(r.action.type);
     }
 
-    /// <summary>
-    /// 执行提醒的定时动作。
-    /// 安全规则：
-    /// - local_tool 安全工具（open_app/open_url/notify 等）→ 直接执行，无需确认
-    /// - 危险工具（file_delete/power/run_command/openclaw_task 等）→ 弹确认（点宠物=允许/ESC=拒绝/60s 超时拒绝），
-    ///   无人值守时不静默执行（守住 ToolRegistry 危险动作铁律）
-    /// </summary>
+    // 只执行刚刚送审的不可变参数。审批被抢占、换角或删除提醒后均不得续做。
     private IEnumerator ExecuteReminderAction(Reminder r)
     {
         var action = r.action;
-        string result;
-
-        if (action.type == "local_tool")
+        if (!action.TryResolve(out string tool, out string arguments))
         {
-            bool needsConfirm = ToolRegistry.IsDangerous(action.toolName);
-            if (needsConfirm)
-            {
-                string desc = ToolRegistry.GetDangerDescription(action.toolName);
-                bool confirmed = false;
-                yield return StartCoroutine(ConfirmReminderAction(r, desc, ok => confirmed = ok));
-                if (!confirmed)
-                {
-                    result = "⏭️ 定时动作属危险操作，未获确认，未执行";
-                    FinishAction(r, result, false);
-                    yield break;
-                }
-            }
-            result = null;
-            yield return StartCoroutine(ExecuteLocalTool(action.toolName, action.args, res => result = res));
-            if (result == null) result = "❌ 工具无返回结果";
+            FinishAction(r, "❌ 定时动作无效，未执行", false);
+            yield break;
         }
-        else if (action.type == "openclaw_task")
+        var owner = CompanionOwnership.Capture();
+        if (tool == "openclaw_task" && ApiClient.ShouldBlockCloudPublic())
         {
-            string desc = "外包给 OpenClaw 智能体执行任务（可能涉及浏览器操作、命令执行）";
+            FinishAction(r, "⏭️ 当前模式不允许外包，未执行", false);
+            yield break;
+        }
+        if (ToolRegistry.IsDangerous(tool))
+        {
             bool confirmed = false;
-            yield return StartCoroutine(ConfirmReminderAction(r, desc, ok => confirmed = ok));
+            yield return StartCoroutine(ConfirmReminderAction(r, tool, arguments, ok => confirmed = ok));
+            if (!owner.Current || !ReferenceEquals(action, r.action) || !_data.reminders.Contains(r)) yield break;
             if (!confirmed)
             {
-                result = "⏭️ 外包任务属危险操作，未获确认，未执行";
-                FinishAction(r, result, false);
+                FinishAction(r, "⏭️ 定时动作未获确认，未执行", false);
                 yield break;
             }
-            result = null;
-            yield return StartCoroutine(ExecuteOpenClawTask(action, res => result = res));
-            if (result == null) result = "❌ 外包任务无返回结果";
-        }
-        else
-        {
-            result = $"❌ 未知动作类型：{action.type}";
         }
 
-        FinishAction(r, result, true);
+        string result = null;
+        yield return StartCoroutine(ExecuteLocalTool(tool, arguments, res => result = res));
+        if (!owner.Current || !ReferenceEquals(action, r.action) || !_data.reminders.Contains(r)) yield break;
+        FinishAction(r, result ?? "❌ 工具无返回结果", true);
     }
 
-    /// <summary>危险定时动作的用户确认流（复用 ToolConfirmManager；60s 超时自动拒绝）</summary>
-    private IEnumerator ConfirmReminderAction(Reminder r, string description, Action<bool> onResult)
+    private IEnumerator ConfirmReminderAction(Reminder r, string tool, string arguments, Action<bool> onResult)
     {
+        string description = ToolRegistry.GetDangerDescription(tool);
         // 已有确认请求在排队（如用户聊天中正触发危险工具）→ 本次跳过，不抢占
-        if (ToolConfirmManager.HasPending)
+        if (ToolConfirmManager.HasPending || BridgeRuntime.Instance?.ActiveTurn != null)
         {
-            Debug.LogWarning($"[ReminderManager] 定时动作「{r.text}」跳过确认：已有确认请求在排队");
+            // 定时任务没有对话轮次，不得借用另一条消息的审批。
+            Debug.LogWarning("[ReminderManager] 已有请求在处理，定时动作未执行");
             onResult(false);
             yield break;
         }
 
         bool confirmed = false;
         var confirmBubble = _bubble != null ? _bubble : FindObjectOfType<ChatBubble>();
-        if (confirmBubble != null)
+        if (confirmBubble == null || !confirmBubble.isActiveAndEnabled)
         {
-            confirmBubble.ShowMessage(
-                $"⚠️ 定时动作「{r.text}」欲执行「{r.action.toolName}」——{description}。\n点一下本座 = 允许，按 ESC = 拒绝。",
-                60f, ChatBubble.MsgPriority.High);
+            onResult(false);
+            yield break;
+        }
+        // Use the same immutable payload as execution. The reminder title alone
+        // can differ from the actual request sent to the external assistant.
+        string preview = r.action.type == "openclaw_task"
+            ? $"{ToolHelpers.JsonRead(arguments, "mode")} · {ToolHelpers.JsonRead(arguments, "task")}"
+            : r.text;
+        preview = (preview ?? "").Replace('<', '＜').Replace('>', '＞').Replace('\r', ' ').Replace('\n', ' ');
+        string prompt = $"⚠️ 定时动作「{tool}」{description}。\n「{preview}」\n点一下本座允许，按 ESC 拒绝。";
+        confirmBubble.ShowMessage(prompt, 60f, ChatBubble.MsgPriority.High);
+        if (confirmBubble.CurrentText != prompt)
+        {
+            onResult(false);
+            yield break;
         }
 
-        yield return ToolConfirmManager.WaitForDecision(r.action.toolName, r.action.args, description,
+        yield return ToolConfirmManager.WaitForDecision(tool, arguments, description,
             ok => confirmed = ok);
 
         Debug.Log($"[ReminderManager] 定时动作确认结果: {(confirmed ? "允许" : "拒绝")}");
@@ -549,6 +641,7 @@ public class ReminderManager : MonoBehaviour
     /// <summary>执行本地工具（同步/异步统一入口）</summary>
     private IEnumerator ExecuteLocalTool(string toolName, string argsJson, Action<string> onResult)
     {
+        ToolRegistry.Initialize();
         if (ToolRegistry.IsAsync(toolName))
         {
             string result = null;
@@ -565,46 +658,29 @@ public class ReminderManager : MonoBehaviour
         }
     }
 
-    /// <summary>执行 openclaw_task 外包任务（后台 Task + 轮询，参考 OpenClawTaskTool）</summary>
-    private IEnumerator ExecuteOpenClawTask(ReminderAction action, Action<string> onResult)
-    {
-        string task = string.IsNullOrEmpty(action.task) ? "请总结当前提醒文本对应的待办" : action.task;
-        string mode = string.IsNullOrEmpty(action.mode) ? "agent" : action.mode;
-
-        var taskRunner = System.Threading.Tasks.Task.Run(async () =>
-        {
-            bool healthy = await OpenClawBridge.CheckHealthAsync();
-            if (!healthy)
-                return $"❌ 定时外包任务无法发动：未检测到通神阵法（{OpenClawBridge.LastError}）。请先运行 openclaw_bridge.js";
-            // 定时任务给足预算，但限制步骤防烧 token
-            return await OpenClawBridge.ExecuteTaskAndWaitAsync(task, mode,
-                totalTimeoutSeconds: 600, maxSteps: 20, heartbeatSeconds: 60, maxIdleHeartbeats: 5);
-        });
-
-        yield return new WaitUntil(() => taskRunner.IsCompleted);
-
-        if (taskRunner.IsFaulted)
-            onResult($"❌ 定时外包任务出错: {taskRunner.Exception?.InnerException?.Message}");
-        else
-            onResult(taskRunner.Result);
-    }
-
     /// <summary>记录动作执行结果并通知用户</summary>
     private void FinishAction(Reminder r, string result, bool executed)
     {
         if (r.action == null) return;
+        string previousResult = r.action.result;
+        string previousRunAt = r.action.lastRunAt;
         r.action.result = result;
         r.action.lastRunAt = DateTime.Now.ToString("O");
-        Save();
-        NotifyDataChanged();
+        if (Save())
+            NotifyDataChanged();
+        else
+        {
+            r.action.result = previousResult;
+            r.action.lastRunAt = previousRunAt;
+        }
 
-        string prefix = executed ? "✅" : "⚠️";
+        string prefix = !executed || string.IsNullOrWhiteSpace(result) || result.StartsWith("❌") ? "⚠️" : "📌";
         if (_bubble != null)
         {
-            _bubble.ShowMessage($"{prefix} 定时动作「{r.text}」完成：{Truncate(result, 60)}",
+            _bubble.ShowMessage($"{prefix} 定时动作「{r.text}」结果：{Truncate(result, 60)}",
                 bubbleDuration, ChatBubble.MsgPriority.Normal);
         }
-        Debug.Log($"[ReminderManager] 定时动作执行完成: [{r.id}] {r.text} → {result}");
+        FxRuntime.Report("tools", executed ? "schedule-returned" : "schedule-not-run");
     }
 
     /// <summary>截断过长的结果文本（气泡展示用）</summary>
@@ -618,16 +694,27 @@ public class ReminderManager : MonoBehaviour
     //  持久化
     // ================================================================
 
-    private void Save()
+    private bool Save()
     {
+        if (_loadFailed) return false;
         try
         {
             string json = JsonUtility.ToJson(_data, true);
-            File.WriteAllText(_filePath, json);
+            AtomicFileWriter.WriteAllText(_filePath, json, new System.Text.UTF8Encoding(false));
+            _writeFailed = false;
+            _warnOnUpdate = false;
+            return true;
         }
-        catch (Exception e)
+        catch (Exception)
         {
-            Debug.LogError($"[ReminderManager] 保存失败: {e.Message}");
+            // Polling retries should not flood logs or cover the desktop in bubbles.
+            if (!_writeFailed)
+            {
+                _writeFailed = true;
+                Debug.LogWarning("[ReminderManager] 保存失败，未提交此次变更。");
+                _warnOnUpdate = true;
+            }
+            return false;
         }
     }
 
@@ -638,14 +725,20 @@ public class ReminderManager : MonoBehaviour
             if (File.Exists(_filePath))
             {
                 string json = File.ReadAllText(_filePath);
-                _data = JsonUtility.FromJson<ReminderList>(json);
-                if (_data == null) _data = new ReminderList();
+                var loaded = JsonUtility.FromJson<ReminderList>(json);
+                var ids = new HashSet<string>(StringComparer.Ordinal);
+                if (loaded?.reminders == null || loaded.reminders.Exists(r =>
+                    r == null || string.IsNullOrEmpty(r.id) || !ids.Add(r.id)))
+                    throw new InvalidDataException();
+                _data = loaded;
             }
+            _loadFailed = false;
         }
-        catch (Exception e)
+        catch (Exception)
         {
-            Debug.LogWarning($"[ReminderManager] 加载失败，将使用空数据: {e.Message}");
-            _data = new ReminderList();
+            _loadFailed = true;
+            Debug.LogWarning("[ReminderManager] 加载失败，暂停写入以保护原记录。");
+            return;
         }
 
         // 兜底清理：过期超过 1 天的一次性提醒（正常应触发即删，此逻辑防异常残留）

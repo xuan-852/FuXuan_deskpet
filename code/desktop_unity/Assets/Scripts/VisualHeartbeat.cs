@@ -60,6 +60,13 @@ public class VisualHeartbeat : MonoBehaviour
 
     void Start()
     {
+        // R32 takes only geometry from the workspace. The legacy all-screen
+        // thumbnail path has no region grant and must not run in this shell.
+        if (R32Daily.Enabled || DataPathConfig.IsTestMode)
+        {
+            enabled = false;
+            return;
+        }
         _hybridRenderer = GetComponent<HybridRenderer>();
         _renderer = GetComponent<Live2DRenderer>();
         if (_hybridRenderer == null && _renderer == null)
@@ -76,7 +83,7 @@ public class VisualHeartbeat : MonoBehaviour
     void Update()
     {
         // Automated lifecycle tests must never sample the user's desktop.
-        if (DataPathConfig.IsTestMode) return;
+        if (R32Daily.Enabled || DataPathConfig.IsTestMode) return;
         _captureTimer += Time.deltaTime;
         if (_captureTimer < captureInterval) return;
         _captureTimer = 0f;

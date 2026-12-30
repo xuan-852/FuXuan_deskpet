@@ -46,6 +46,104 @@ public sealed class CharacterPackIntegrationTests
         Assert.That(CharacterRigAdaptation.FromEntry(loader.ActiveEntry).HeightMeters, Is.EqualTo(1.65f).Within(.001f));
     }
 
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW",
+        CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern bool CreateHardLink(string link, string existing, IntPtr unused);
+
+    // Mirrors scripts/test/role_pack_firefly_e2e.cjs --pmx-only. The small
+    // model header exercises installation; it is not a renderable PMX.
+    [Test]
+    public void PmxTextureImportIsBoundedAndPreservesPathsAndManifest()
+    {
+        var loader = new CharacterPackLoader(_root);
+        var source = Path.Combine(_root, "source");
+        var model = Path.Combine(source, "model");
+        var installed = Path.Combine(_root, "CharacterPacks", "firefly");
+        var original = Path.Combine(source, "character.json");
+        var manifest = Newtonsoft.Json.Linq.JObject.Parse(
+            File.ReadAllText(Path.Combine(_templates, "firefly", "character.json")));
+        void WriteManifest(string format, string name, byte[] bytes)
+        {
+            var file = Path.Combine(model, name);
+            File.WriteAllBytes(file, bytes);
+            manifest["model"]["format"] = format;
+            manifest["model"]["assetlessTemplate"] = false;
+            manifest["model"]["relativePath"] = "model/" + name;
+            manifest["model"]["sha256"] = CharacterPackLoader.ComputeSha256Hex(file);
+            File.WriteAllText(original, manifest.ToString(Newtonsoft.Json.Formatting.None) + "\n");
+        }
+        void Reject(string reason)
+        {
+            Assert.IsNull(loader.ImportPackFromDirectory(source, true, out var problems));
+            StringAssert.Contains(reason, string.Join(", ", problems));
+            Assert.AreEqual("left", File.ReadAllText(Path.Combine(installed, "model/甲/face.png")));
+        }
+        Directory.CreateDirectory(Path.Combine(model, "甲"));
+        Directory.CreateDirectory(Path.Combine(model, "乙"));
+        File.WriteAllText(Path.Combine(model, "甲/face.png"), "left");
+        File.WriteAllText(Path.Combine(model, "乙/face.png"), "right");
+        File.WriteAllText(Path.Combine(model, "乙/ignore.js"), "not a texture");
+        WriteManifest("pmx_imported", "firefly.pmx", System.Text.Encoding.ASCII.GetBytes("PMX     "));
+        var srcTexture = Path.Combine(model, "乙/face.png");
+        File.SetAttributes(srcTexture, File.GetAttributes(srcTexture) | FileAttributes.ReadOnly);
+        try
+        {
+            var previous = loader.ImportPackFromDirectory(source, true, out var reasons);
+            Assert.IsNotNull(previous, string.Join(", ", reasons));
+            Assert.AreNotEqual(0, (int)(File.GetAttributes(srcTexture) & FileAttributes.ReadOnly));
+            Assert.AreEqual(0, (int)(File.GetAttributes(Path.Combine(installed, "model/乙/face.png")) & FileAttributes.ReadOnly));
+        }
+        finally
+        {
+            File.SetAttributes(srcTexture, File.GetAttributes(srcTexture) & ~FileAttributes.ReadOnly);
+        }
+        var result = loader.ImportPackFromDirectory(source, true, out var errors);
+        Assert.IsNotNull(result, string.Join(", ", errors));
+        CollectionAssert.AreEqual(File.ReadAllBytes(original), File.ReadAllBytes(result.ManifestPath));
+        Assert.AreEqual("left", File.ReadAllText(Path.Combine(installed, "model/甲/face.png")));
+        Assert.AreEqual("right", File.ReadAllText(Path.Combine(installed, "model/乙/face.png")));
+        Assert.IsFalse(File.Exists(Path.Combine(installed, "model/乙/ignore.js")));
+
+        // An older installer may already have persisted read-only flags.
+        var oldTexture = Path.Combine(installed, "model/乙/face.png");
+        File.SetAttributes(oldTexture, File.GetAttributes(oldTexture) | FileAttributes.ReadOnly);
+        File.WriteAllText(Path.Combine(model, "乙/face.png"), "upgraded");
+        try
+        {
+            result = loader.ImportPackFromDirectory(source, true, out errors);
+            Assert.IsNotNull(result, string.Join(", ", errors));
+            Assert.AreEqual("upgraded", File.ReadAllText(oldTexture));
+        }
+        finally
+        {
+            foreach (var file in Directory.GetFiles(_root, "face.png", SearchOption.AllDirectories))
+                File.SetAttributes(file, File.GetAttributes(file) & ~FileAttributes.ReadOnly);
+        }
+
+        File.WriteAllText(Path.Combine(model, "甲/face.png"), "changed");
+        for (int i = 1; i <= 5; i++)
+            using (var file = File.Create(Path.Combine(model, i + ".png")))
+                file.SetLength(53L * 1024 * 1024);
+        Reject("PMX texture budget");
+        for (int i = 1; i <= 5; i++) File.Delete(Path.Combine(model, i + ".png"));
+        Directory.CreateDirectory(Path.Combine(model, "d/2/3/4/5/6/7/8/9"));
+        Reject("PMX texture depth");
+        Directory.Delete(Path.Combine(model, "d"), true);
+        if (Environment.OSVersion.Platform == PlatformID.Win32NT)
+        {
+            var outside = Path.Combine(_root, "foreign.png");
+            var link = Path.Combine(model, "hardlink.png");
+            File.WriteAllText(outside, "outside");
+            Assert.IsTrue(CreateHardLink(link, outside, IntPtr.Zero));
+            Reject("PMX link");
+            File.Delete(link);
+        }
+        WriteManifest("vrm1", "firefly.vrm", new byte[] { 0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 12, 0, 0, 0 });
+        result = loader.ImportPackFromDirectory(source, true, out errors);
+        Assert.IsNotNull(result, string.Join(", ", errors));
+        Assert.IsFalse(File.Exists(Path.Combine(installed, "model/甲/face.png")));
+    }
+
     [Test]
     public void RestartRestoresBridgeEpochAndRejectsLateRoleWithoutWritingBack()
     {

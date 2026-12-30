@@ -89,8 +89,17 @@ namespace FuXuanPet.Soul
         public float UserFlow;         // 0..1 user typing/concentration
         public float NoveltyCue;       // 0..1 fresh environmental cue salience
         public float CueBearing;       // -1..1 relative horizontal bearing (positive = screen right)
+        internal float? WorkPalmOffsetHeights { get; set; } // measured hand target, independent of desktop cursor
         public float CueOffsetHeights; // geometric signed offset from avatar to cue in body heights (screen-right positive)
         public float CueHeight;        // -1..1 relative vertical cue offset
+        // Optional body-local observations. A zero id keeps the historical
+        // untracked cue contract. No name or object semantics travel here.
+        public int VisualId;
+        // The screen is a visual plane. Its pointer is not a hand target.
+        public bool VisualOnlyCue;
+        public float VisualGain;        // bounded local forecast, never a receipt
+        public float VisualDwell;       // continuous post-commit seconds for this goal
+        public bool UserAbsent;
         public bool UserEngaged;       // active conversation turn
         public bool UserSpeaking;      // avatar mouth is speaking
         public float SpeechProgress;  // 0..1 estimated speech progress
@@ -250,8 +259,27 @@ namespace FuXuanPet.Soul
         }
     }
 
+    // Session-local reference only. The host owns the work and validates the receipt.
+    public sealed class SoulWorkInterest
+    {
+        public readonly string Role, EventId, Receipt;
+        public readonly int CharacterEpoch;
+        internal readonly double Until;
+        internal string Key => "work:" + Role + ":" + CharacterEpoch + ":" + EventId;
+
+        internal SoulWorkInterest(string role, int characterEpoch, string eventId, string receipt, double until)
+        {
+            Role = role;
+            CharacterEpoch = characterEpoch;
+            EventId = eventId;
+            Receipt = receipt;
+            Until = until;
+        }
+    }
+
     public struct SoulIntentOption
     {
+        internal SoulWorkInterest Work;
         public SoulIntentFamily Family;
         public SoulBodyParam Body;
         public SoulAffectParam Affect;

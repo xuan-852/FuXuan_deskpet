@@ -31,7 +31,9 @@ public class ToolCallInvoker : MonoBehaviour
     public bool IsCoroutineTool(string name) => ToolRegistry.IsAsync(name) || ToolRegistry.HasTool(name);
 
     /// <summary>保留旧版接口 — 协程执行工具，结果通过 GetCoroutineResult() 获取</summary>
-    public IEnumerator ExecuteCoroutine(string name, string argsJson)
+    public IEnumerator ExecuteCoroutine(string name, string argsJson) => ExecuteForTurn(name, argsJson, null);
+
+    internal IEnumerator ExecuteForTurn(string name, string argsJson, string approvalId)
     {
         _coroutineResult = null;
 
@@ -43,7 +45,10 @@ public class ToolCallInvoker : MonoBehaviour
         }
         else if (ToolRegistry.HasTool(name))
         {
-            _coroutineResult = ToolRegistry.Execute(name, argsJson ?? "{}");
+            _coroutineResult = name == "set_reminder" && approvalId != null
+                ? ToolRegistry.ExecuteWithReminderReceipt(name, argsJson ?? "{}",
+                    saved => BridgeRuntime.Instance?.OfferSavedReminder(approvalId, saved))
+                : ToolRegistry.Execute(name, argsJson ?? "{}");
         }
         else
         {

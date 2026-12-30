@@ -226,6 +226,112 @@ public sealed class CharacterPackLoader
         return true;
     }
 
+    // Keep these bounds and extensions in sync with character-pack-registry.mjs.
+    private static readonly HashSet<string> TextureExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        { ".png", ".jpg", ".jpeg", ".tga", ".bmp", ".sph", ".spa" };
+    private static readonly Regex UnsafePmxName = new Regex(
+        @"[<>:""/\\|?*\x00-\x1f]|[. ]$|^(con|aux|prn|nul|com[0-9]|lpt[0-9])(\.|$)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // FileAttributes.ReparsePoint covers Windows junctions and symlinks but
+    // not multiple hard links to one file. BY_HANDLE_FILE_INFORMATION has
+    // nNumberOfLinks at offset 40, with a total size of 52 bytes.
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 52)]
+    private struct FileLinkInfo
+    {
+        [System.Runtime.InteropServices.FieldOffset(40)] public uint Count;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, out FileLinkInfo info);
+
+    private static bool CheckPmxEntryIsDirectory(string path)
+    {
+        var attrs = File.GetAttributes(path);
+        if ((attrs & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
+            throw new IOException("PMX link or non-regular asset is forbidden");
+        if ((attrs & FileAttributes.Directory) != 0) return true;
+        if (Environment.OSVersion.Platform == PlatformID.Win32NT)
+        {
+            using (var f = File.OpenRead(path))
+                if (!GetFileInformationByHandle(f.SafeFileHandle, out var info) || info.Count != 1)
+                    throw new IOException("PMX link or non-regular asset is forbidden");
+        }
+        return false;
+    }
+
+    private static string PmxAssetPath(string root, string relativePath)
+    {
+        CheckPmxEntryIsDirectory(root);
+        string path = root;
+        foreach (string part in relativePath.Split('/', '\\'))
+        {
+            if (string.IsNullOrEmpty(part) || UnsafePmxName.IsMatch(part)) throw new IOException("Unsafe PMX asset name");
+            path = Path.Combine(path, part);
+            CheckPmxEntryIsDirectory(path);
+        }
+        return path;
+    }
+
+    private static void CopyAsset(string root, string staging, string relativePath, bool isPmx)
+    {
+        string src = isPmx ? PmxAssetPath(root, relativePath) : Path.Combine(root, relativePath);
+        string dst = Path.Combine(staging, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(dst));
+        File.Copy(src, dst, true);
+        // Some original avatars and textures are read-only. Preserve the
+        // original and allow atomic reinstall/rollback of staging files.
+        if (isPmx)
+        {
+            var attributes = File.GetAttributes(dst);
+            if ((attributes & FileAttributes.ReadOnly) != 0)
+                File.SetAttributes(dst, attributes & ~FileAttributes.ReadOnly);
+        }
+        VerifyFileHash(src, dst, relativePath);
+    }
+
+    private static void CopyPmxTextures(string sourceDir, string stagingDir, string modelPath)
+    {
+        if (!modelPath.StartsWith("model/", StringComparison.Ordinal) || !modelPath.EndsWith(".pmx", StringComparison.OrdinalIgnoreCase))
+            throw new IOException("PMX model must be a .pmx below model/");
+        PmxAssetPath(sourceDir, modelPath);
+        var textures = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        int entries = 0;
+        long total = 0;
+        void Walk(string rel, int depth)
+        {
+            if (depth > 8) throw new IOException("PMX texture depth exceeds 8");
+            foreach (string path in Directory.EnumerateFileSystemEntries(Path.Combine(sourceDir, rel)))
+            {
+                if (++entries > 2048) throw new IOException("PMX tree exceeds 2048 entries");
+                string name = Path.GetFileName(path);
+                if (UnsafePmxName.IsMatch(name)) throw new IOException("Unsafe PMX entry name");
+                string child = Path.Combine(rel, name);
+                if (CheckPmxEntryIsDirectory(path))
+                {
+                    Walk(child, depth + 1);
+                    continue;
+                }
+                if (!TextureExtensions.Contains(Path.GetExtension(name))) continue;
+                if (textures.ContainsKey(child)) throw new IOException("Ambiguous PMX texture name");
+                long length = new FileInfo(path).Length;
+                total += length;
+                if (length < 1 || length >= 64L * 1024 * 1024 || textures.Count >= 128 || total > 256L * 1024 * 1024)
+                    throw new IOException("PMX texture budget exceeded");
+                textures.Add(child, length);
+            }
+        }
+        Walk(Path.GetDirectoryName(modelPath), 0);
+        foreach (var texture in textures)
+        {
+            string src = Path.Combine(sourceDir, texture.Key);
+            string dst = Path.Combine(stagingDir, texture.Key);
+            if (new FileInfo(src).Length != texture.Value) throw new IOException("PMX texture changed before copy");
+            CopyAsset(sourceDir, stagingDir, texture.Key, true);
+            if (new FileInfo(dst).Length != texture.Value) throw new IOException("PMX texture size mismatch");
+        }
+    }
+
     public CharacterPackEntry ImportPackFromDirectory(
         string sourceDir,
         bool strictAssets,
@@ -252,15 +358,19 @@ public sealed class CharacterPackLoader
         Directory.CreateDirectory(charactersRoot);
         string destDir = Path.Combine(charactersRoot, packId);
         string stagingDir = Path.Combine(charactersRoot, packId + ".staging_" + Guid.NewGuid().ToString("N"));
-        string backupDir = Path.Combine(charactersRoot, packId + ".bak_" + Guid.NewGuid().ToString("N"));
+        bool isPmx = validated.Manifest.Model.Format == "pmx_imported";
+        // Old PMX installs may include read-only assets. Keep any failed
+        // cleanup outside discovery so a stale manifest cannot win a rescan.
+        string backupDir = Path.Combine(isPmx ? _dataRoot : charactersRoot, packId + ".bak_" + Guid.NewGuid().ToString("N"));
         bool backedUp = false;
 
         try
         {
             Directory.CreateDirectory(stagingDir);
-            string dstManifest = Path.Combine(stagingDir, "character.json");
-            File.Copy(srcManifestPath, dstManifest, true);
-            VerifyFileHash(srcManifestPath, dstManifest, "character.json");
+            if (isPmx && (strictAssets || !validated.Manifest.Model.AssetlessTemplate))
+                CopyPmxTextures(sourceDir, stagingDir, validated.Manifest.Model.RelativePath);
+
+            CopyAsset(sourceDir, stagingDir, "character.json", isPmx);
 
             var assetRelPaths = new List<string>();
             if (!string.IsNullOrWhiteSpace(validated.Manifest.Model?.RelativePath))
@@ -283,28 +393,19 @@ public sealed class CharacterPackLoader
                     throw new InvalidOperationException("Asset escapes source pack root: " + relPath);
                 if ((File.GetAttributes(srcFile) & FileAttributes.ReparsePoint) != 0)
                     throw new InvalidOperationException("Symlink/reparse asset is forbidden: " + relPath);
-                string dstFile = Path.GetFullPath(Path.Combine(stagingDir, relPath));
-                string parent = Path.GetDirectoryName(dstFile);
-                if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-                File.Copy(srcFile, dstFile, true);
-                VerifyFileHash(srcFile, dstFile, relPath);
+                CopyAsset(sourceDir, stagingDir, relPath, isPmx);
             }
 
-            // Copy safe texture siblings under model/ (e.g. PMX PNG/TGA/SPH textures)
+            // Other formats retain their previous non-recursive sibling import.
             string srcModelDir = Path.Combine(sourceDir, "model");
-            if (Directory.Exists(srcModelDir))
+            if (!isPmx && Directory.Exists(srcModelDir))
             {
-                string[] texExts = { ".png", ".jpg", ".jpeg", ".tga", ".bmp", ".sph", ".spa" };
                 foreach (string srcTex in Directory.GetFiles(srcModelDir))
                 {
                     string ext = Path.GetExtension(srcTex);
-                    if (!texExts.Any(t => string.Equals(t, ext, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (!TextureExtensions.Contains(ext)) continue;
                     if ((File.GetAttributes(srcTex) & FileAttributes.ReparsePoint) != 0) continue;
-                    string texName = Path.GetFileName(srcTex);
-                    string dstTex = Path.Combine(stagingDir, "model", texName);
-                    Directory.CreateDirectory(Path.Combine(stagingDir, "model"));
-                    File.Copy(srcTex, dstTex, true);
-                    VerifyFileHash(srcTex, dstTex, "model/" + texName);
+                    CopyAsset(sourceDir, stagingDir, Path.Combine("model", Path.GetFileName(srcTex)), false);
                 }
             }
 
@@ -323,11 +424,22 @@ public sealed class CharacterPackLoader
             if (!installed.IsValid)
                 throw new InvalidOperationException("Post-install verification failed: " + string.Join("; ", installed.Errors));
 
+            string cleanupWarning = null;
             if (backedUp && Directory.Exists(backupDir))
-                Directory.Delete(backupDir, true);
-
+            {
+                // Once pruning begins, a backup can be incomplete. Never
+                // replace a verified PMX install with a partially pruned one.
+                if (isPmx) backedUp = false;
+                try { Directory.Delete(backupDir, true); }
+                catch (Exception ex) when (isPmx && (ex is IOException || ex is UnauthorizedAccessException))
+                {
+                    cleanupWarning = "Old PMX backup cleanup incomplete: " + backupDir;
+                }
+            }
             DiscoverPacks(false);
-            return _discovered.TryGetValue(packId, out CharacterPackEntry refreshed) ? refreshed : installed;
+            var result = _discovered.TryGetValue(packId, out CharacterPackEntry refreshed) ? refreshed : installed;
+            if (cleanupWarning != null) result.Warnings.Add(cleanupWarning);
+            return result;
         }
         catch (Exception ex)
         {

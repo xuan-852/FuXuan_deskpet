@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 // Isolated support fixture. Geometry can constrain an existing movement; it does not select a gesture.
 internal sealed class DesktopSupportSurface : System.IDisposable
@@ -77,7 +77,9 @@ internal sealed class DesktopSupportSurface : System.IDisposable
     {
         if (_disposed) return;
         _version++;
-        float now = Time.unscaledTime;
+        // The EditMode fixture has no game frame clock. Its wait and its
+        // contact samples must use the same monotonic clock.
+        float now = Application.isPlaying ? Time.unscaledTime : Time.realtimeSinceStartup;
         for (int i = 0; i < 2; i++)
         {
             bool left = i == 0;

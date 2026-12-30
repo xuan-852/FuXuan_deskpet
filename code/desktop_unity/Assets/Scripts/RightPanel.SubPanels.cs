@@ -1,5 +1,6 @@
-using UnityEngine;
+﻿using UnityEngine;
 using System;
+using System.Linq;
 using System.Collections;
 using System.Collections.Generic;
 
@@ -20,7 +21,7 @@ public partial class RightPanel
     private string _lastReportText = "";     // 报告缓存（复制用）
     private Vector2 _reminderScrollPos;      // 便签页滚动
     private Vector2 _memoryScrollPos;        // 忆境页滚动
-    private bool _memoryClearConfirm = false;
+    private MemoryClearRequest _memoryClear;
     private string _memoryStatusMsg = "";
     private Color _memoryStatusColor = Color.gray;
     private string _newReminderText = "";
@@ -168,17 +169,29 @@ public partial class RightPanel
             return;
         }
 
+        var pending = _memoryClear;
+        if (pending != null)
+        {
+            if (pending.Valid(Time.realtimeSinceStartup, MemoryFocusVersion, MemoryPageFocused()))
+            {
+                DrawMemoryClear(pending, x, y, w);
+                return;
+            }
+            ResetMemoryClear();
+            _memoryStatusMsg = "确认已失效，请重新核对当前角色和记录。";
+        }
+
         float actionY = y;
         Rect refreshRect = new Rect(x, actionY, 110f, 38f);
         if (GUI.Button(refreshRect, "🔄 刷新", _subBtnStyle))
         {
-            _memoryClearConfirm = false;
+            ResetMemoryClear();
             _memoryStatusMsg = "已刷新当前忆境视图";
             _memoryStatusColor = Color.gray;
         }
         RegisterExtHit(refreshRect, () =>
         {
-            _memoryClearConfirm = false;
+            ResetMemoryClear();
             _memoryStatusMsg = "已刷新当前忆境视图";
             _memoryStatusColor = Color.gray;
         });
@@ -189,13 +202,17 @@ public partial class RightPanel
         RegisterExtHit(cleanupRect, () => CleanExpiredMemories(memory));
 
         Rect clearRect = new Rect(x + 270f, actionY, 140f, 38f);
-        string clearLabel = _memoryClearConfirm ? "⚠ 再点一次清空" : "🗑 清空忆境";
-        if (GUI.Button(clearRect, clearLabel, _memoryClearConfirm ? _closeBtnStyle : _subBtnStyle))
-            RequestClearMemories(memory);
+        if (GUI.Button(clearRect, "清空忆境…", _subBtnStyle)) RequestClearMemories(memory);
         RegisterExtHit(clearRect, () => RequestClearMemories(memory));
 
         float cursorY = actionY + 48f;
-        if (!string.IsNullOrEmpty(_memoryStatusMsg))
+        if (memory.OfflineChangesOnly)
+        {
+            GUI.Label(new Rect(x, cursorY, w, 24f), "忆境只读，修改或清空仅本次有效。请检查记忆服务和存档。",
+                new GUIStyle(_subLabelStyle) { fontSize = 14, normal = { textColor = new Color(1f, 0.75f, 0.4f, 1f) } });
+            cursorY += 28f;
+        }
+        else if (!string.IsNullOrEmpty(_memoryStatusMsg))
         {
             GUI.Label(new Rect(x, cursorY, w, 24f), _memoryStatusMsg,
                 new GUIStyle(_subLabelStyle) { fontSize = 14, normal = { textColor = _memoryStatusColor } });
@@ -282,28 +299,128 @@ public partial class RightPanel
     private void CleanExpiredMemories(PetMemory memory)
     {
         int removed = memory.RemoveExpiredMemories();
-        _memoryClearConfirm = false;
+        ResetMemoryClear();
         _memoryStatusMsg = removed > 0 ? $"✅ 已清理过期记忆 {removed} 条" : "当前没有已过期记忆";
         _memoryStatusColor = removed > 0 ? new Color(0.55f, 0.85f, 0.55f, 1f) : Color.gray;
     }
 
+    public void OpenMemoryManager()
+    {
+        if (!_isOpen || _closing) Toggle();
+        if (_currentView != PanelView.Memory) OpenSubPanel(BallPanel.PanelType.Memory);
+        ResetMemoryClear();
+    }
+
+    private int MemoryFocusVersion => _externalMode ? ExternalChatWindow.ActivationVersion : 0;
+    private bool MemoryPageFocused() => _isOpen && !_closing && !_approvalDialogOpen &&
+        _currentView == PanelView.Memory &&
+        (_externalMode ? ExternalChatWindow.PanelActive : Application.isFocused);
+
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!focused) ResetMemoryClear();
+    }
+
+    private void OnDisable() => ResetMemoryClear();
+
+    private void ResetMemoryClear()
+    {
+        _memoryClear = null;
+        _memoryStatusMsg = "";
+        _memoryStatusColor = Color.gray;
+    }
+
+    // A rendered confirmation owns one request. Stale external callbacks cannot spend a newer one.
+    private sealed class MemoryClearRequest
+    {
+        readonly float opened;
+        readonly int focus;
+        readonly Func<bool> current, unchanged;
+        public readonly string Description;
+
+        public MemoryClearRequest(float now, int version, Func<bool> matches, string description, Func<bool> sameData)
+        {
+            opened = now;
+            focus = version;
+            current = matches;
+            unchanged = sameData;
+            Description = description;
+        }
+
+        public bool Valid(float now, int version, bool focused) =>
+            focused && focus == version && now >= opened && now - opened < 20f && current();
+
+        public bool Ready(float now) => now - opened >= 0.8f;
+
+        public bool Consume(ref MemoryClearRequest pending, float now, int version, bool focused)
+        {
+            if (pending != this) return false;
+            pending = null;
+            return Ready(now) && Valid(now, version, focused) && unchanged();
+        }
+    }
+
     private void RequestClearMemories(PetMemory memory)
     {
-        if (!_memoryClearConfirm)
+        if (_memoryClear != null || memory == null || !MemoryPageFocused()) return;
+        var loader = CharacterPackLoader.Shared;
+        string role = loader.ActivePackId;
+        int epoch = loader.CharacterEpoch;
+        if (!memory.IsWritebackCurrent(role, epoch)) return;
+        // Hash only at review and commit. Do not retain another copy of a drawing.
+        string StarVersion(PetMemory.MemoryEntry row)
         {
-            _memoryClearConfirm = true;
-            _memoryStatusMsg = "再次点击将清空长期记忆与核心事实；此操作不可撤销";
-            _memoryStatusColor = new Color(1f, 0.65f, 0.35f, 1f);
+            if (row.star == null) return null;
+            using var hash = System.Security.Cryptography.SHA256.Create();
+            return Convert.ToBase64String(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(
+                row.star.ToString(Newtonsoft.Json.Formatting.None))));
+        }
+        var rows = memory.GetAllMemories().Select(row => (row.id, row.summary, StarVersion(row))).ToArray();
+        var facts = memory.GetCoreFacts();
+        string summary = memory.GetConversationSummary();
+        string name = loader.ActiveEntry?.Manifest?.DisplayName ?? role;
+        _memoryClear = new MemoryClearRequest(Time.realtimeSinceStartup, MemoryFocusVersion,
+            () => memory != null && memory == PetMemory.Instance && loader.ActivePackId == role &&
+                loader.CharacterEpoch == epoch && memory.IsWritebackCurrent(role, epoch),
+            $"清空「{name}」的忆境？（{role}）\n" +
+            $"移除当前 {rows.Length} 条记忆及关联星迹、{facts.Count} 条核心事实、对话摘要和反思进度。\n" +
+            "无法撤销。不会清除其他角色、聊天原文、心智账本或备份。",
+            () => memory.GetAllMemories().Select(row => (row.id, row.summary, StarVersion(row))).SequenceEqual(rows) &&
+                memory.GetCoreFacts().SequenceEqual(facts) && memory.GetConversationSummary() == summary);
+        InvalidateExternalHitZones();
+    }
+
+    private void DrawMemoryClear(MemoryClearRequest request, float x, float y, float w)
+    {
+        var style = new GUIStyle(_subLabelStyle) { wordWrap = true, richText = false, fontSize = 15 };
+        var text = new GUIContent(request.Description);
+        float height = Mathf.Max(112f, style.CalcHeight(text, w));
+        GUI.Label(new Rect(x, y, w, height), text, style);
+        var cancel = new Rect(x, y + height + 16f, 110f, 38f);
+        var confirm = new Rect(x + w - 160f, cancel.y, 160f, 38f);
+        if (GUI.Button(cancel, "取消", _subBtnStyle)) ResetMemoryClear();
+        RegisterExtHit(cancel, ResetMemoryClear);
+        if (!request.Ready(Time.realtimeSinceStartup)) return;
+        if (GUI.Button(confirm, "确认清空此角色", _subBtnStyle)) ConfirmClearMemories(request);
+        RegisterExtHit(confirm, () => ConfirmClearMemories(request));
+    }
+
+    private void ConfirmClearMemories(MemoryClearRequest request)
+    {
+        if (_memoryClear != request) return;
+        if (!request.Consume(ref _memoryClear, Time.realtimeSinceStartup, MemoryFocusVersion,
+            MemoryPageFocused()))
+        {
+            _memoryStatusMsg = "确认已失效或记录有变化，未清空。";
             return;
         }
-        memory.ClearMemories();
-        _memoryClearConfirm = false;
-        _memoryStatusMsg = "🧹 忆境已清空";
-        _memoryStatusColor = new Color(0.55f, 0.85f, 0.55f, 1f);
+        PetMemory.Instance.ClearMemories();
+        _memoryStatusMsg = "本地视图已清空，尚未核实同步结果。";
+        _memoryStatusColor = new Color(1f, 0.75f, 0.4f, 1f);
     }
 
     // ==================================================================
-    //  子面板内容：设置（任务权重）— 权重行 + 预设 + 保存/清空忆境
+    //  子面板内容：设置（任务权重）— 权重行 + 预设 + 保存/管理忆境
     // ==================================================================
     private void DrawSettingsSubPanel(float x, float y, float w, float h, Vector2 mp)
     {
@@ -450,19 +567,10 @@ public partial class RightPanel
                 PetConfig.Instance.Save();
             }
         });
-        Rect clearRect = new Rect(x + 230f, sec3.yMax + 10f, 180f, 40f);
-        if (clearRect.Contains(mp))
-            UiTextureFactory.DrawPixelRect(clearRect, new Color(0.70f, 0.25f, 0.25f, 0.20f));
-        if (GUI.Button(clearRect, "🗑 清空忆境", _subBtnStyle))
-        {
-            if (PetMemory.Instance != null)
-                PetMemory.Instance.ClearMemories();
-        }
-        RegisterExtHit(clearRect, () => // 外部命中：清空忆境
-        {
-            if (PetMemory.Instance != null)
-                PetMemory.Instance.ClearMemories();
-        });
+        Rect manageRect = new Rect(x + 230f, sec3.yMax + 10f, 180f, 40f);
+        if (GUI.Button(manageRect, "管理忆境", _subBtnStyle)) OpenMemoryManager();
+        RegisterExtHit(manageRect, OpenMemoryManager);
+
 
         // 底部提示
         GUI.Label(new Rect(x, y + h - 34f, w, 24f),
@@ -541,6 +649,8 @@ public partial class RightPanel
             return true;
         }
 
+        if (_selectedChatModelIndex >= 0 && ModelSettingsProfiles[_selectedChatModelIndex].Model == R32Talk.VPet)
+            return false;
         float panelW = Mathf.Max(860f, _panelRect.width);
         float contentW = panelW - 32f;
         float rightX = contentX + leftW + gap;
@@ -578,7 +688,7 @@ public partial class RightPanel
                 UiTextureFactory.DrawPixelRect(optionRect, new Color(0.45f, 0.30f, 0.78f, 0.14f));
 
             string state = profile.Cloud ? "待配置" : (LocalLLMClient.IsModelReady(profile.Model) ? "已检测" : "可选择");
-            string label = (selected ? "● " : "○ ") + profile.Title + "\n" + profile.Model + " · " + state;
+            string label = (selected ? "● " : "○ ") + profile.Title + "\n" + LocalChatModelProfiles.DisplayName(profile.Model) + " · " + state;
             int profileIndex = i;
             if (GUI.Button(optionRect, label, _modelButtonStyle))
                 SelectModelProfile(profileIndex);
@@ -599,7 +709,7 @@ public partial class RightPanel
         RegisterExtHit(healthRect, () => { if (!_modelHealthChecking) BeginChatModelHealthCheck(); });
 
         GUI.Label(new Rect(x, applyY + 52f, w, 64f),
-            "当前聊天：" + LocalLLMClient.ChatModelName + "\n策略：" + LocalChatModelProfiles.Get(LocalLLMClient.ChatModelName).Summary
+            "当前聊天：" + LocalChatModelProfiles.DisplayName(LocalLLMClient.ChatModelName) + "\n策略：" + LocalChatModelProfiles.Get(LocalLLMClient.ChatModelName).Summary
             + "\n动作/摘要：" + LocalLLMClient.ModelName + "（独立轻量链路）",
             _modelSmallStyle);
         GUI.Label(new Rect(x, applyY + 118f, w, 48f),
@@ -646,7 +756,7 @@ public partial class RightPanel
         _selectedChatModelIndex = index;
         _modelStatusMsg = profile.Cloud
             ? "云端模型暂未启用：需要先完成安全的 API Key 存储与脱敏。"
-            : "已选择 " + profile.Model + "，点击「应用本地模型」后生效。";
+            : "已选择 " + LocalChatModelProfiles.DisplayName(profile.Model) + "，点击「应用本地模型」后生效。";
         _modelStatusColor = profile.Cloud ? new Color(1f, 0.70f, 0.35f, 1f) : Color.gray;
         Debug.Log("[RightPanel] 模型设置页选择: " + profile.Model);
         if (_modelDemoCoroutine != null)
@@ -655,7 +765,7 @@ public partial class RightPanel
             _modelDemoCoroutine = null;
         }
         _modelDemoLoading = false;
-        if (!profile.Cloud)
+        if (!profile.Cloud && profile.Model != R32Talk.VPet)
             BeginModelDemoGeneration(profile.Model);
     }
 
@@ -761,13 +871,24 @@ public partial class RightPanel
             PetConfig.Instance.CollectAll();
             PetConfig.Instance.Save();
         }
-        _modelStatusMsg = "已应用 " + profile.Model + "；下一次对话将使用该模型。";
+        _modelStatusMsg = "已应用 " + LocalChatModelProfiles.DisplayName(profile.Model) + "。下一次对话将使用该模型。";
         _modelStatusColor = new Color(0.55f, 0.85f, 0.55f, 1f);
         Debug.Log("[RightPanel] 对话模型已切换: " + profile.Model);
     }
 
     private void DrawModelExamples(float x, float y, float w, float h, Vector2 mp)
     {
+        if (ModelSettingsProfiles[_selectedChatModelIndex].Model == R32Talk.VPet)
+        {
+            GUI.Label(new Rect(x, y, w, 34f), "本地陪伴", _modelSectionStyle);
+            GUI.Label(new Rect(x, y + 42f, w, 200f),
+                "ChatVPet 9B  ·  Q5_K_M\n\n" +
+                "应用后按 F2 就能聊天。首次载入可能要等一会儿。\n\n" +
+                "她会参考当前角色最近的完整对话。长消息会占用更多空间，重启后不会逐字接续上次的聊天。\n\n" +
+                "这里不自动下载模型。应用前请确认本机 Ollama 已安装相应版本。",
+                new GUIStyle(_modelSmallStyle) { wordWrap = true });
+            return;
+        }
         GUI.Label(new Rect(x, y, w, 34f), "生成质量对比", _modelSectionStyle);
         GUI.Label(new Rect(x, y + 34f, w, 38f),
             "当前模型的实时样例或已验证的隔离基准，不会写入生产忆境。",
@@ -859,7 +980,9 @@ public partial class RightPanel
         new ModelProfile("均衡体验", "qwen2.5:3b", false),
         new ModelProfile("低端设备", "qwen2.5:1.5b", false),
         new ModelProfile("极低占用", "qwen2.5:0.5b", false),
-        new ModelProfile("云端对话", "DeepSeek API", true)
+        R32Talk.Requested && !ChatConfig.CloudRequestsEnabled
+            ? new ModelProfile("本地陪伴", R32Talk.VPet, false)
+            : new ModelProfile("云端对话", "DeepSeek API", true)
     };
 
     /// <summary>权重调节行：标签 + [-] 数值 [+]；onExtSet 为外部命中时的字段写入回调（null=不登记）</summary>
@@ -1262,12 +1385,7 @@ public partial class RightPanel
                 });
                 if (doneBox.Contains(localMp) && Event.current.type == EventType.MouseDown && Event.current.button == 0)
                 {
-                    if (!r.done)
-                    {
-                        _reminders.MarkDone(r.id);
-                        _reminderStatusMsg = $"✅ 已勾销「{r.text}」";
-                        _reminderStatusColor = new Color(0.55f, 0.85f, 0.55f, 1f);
-                    }
+                    TryMarkReminderDone(r);
                     Event.current.Use();
                 }
                 // 外部命中：勾销（滚动偏移补偿）
@@ -1275,12 +1393,7 @@ public partial class RightPanel
                     doneBox.y + viewRect.y - _reminderScrollPos.y, doneBox.width, doneBox.height);
                 RegisterExtHit(extDoneBox, () =>
                 {
-                    if (!r.done)
-                    {
-                        _reminders.MarkDone(r.id);
-                        _reminderStatusMsg = $"✅ 已勾销「{r.text}」";
-                        _reminderStatusColor = new Color(0.55f, 0.85f, 0.55f, 1f);
-                    }
+                    TryMarkReminderDone(r);
                 });
                 statusX += 34f;
             }
@@ -1306,18 +1419,14 @@ public partial class RightPanel
                 UiTextureFactory.DrawPixelRect(delRect, new Color(0.70f, 0.25f, 0.25f, 0.35f));
             if (GUI.Button(delRect, "✕", _closeBtnStyle))
             {
-                _reminders.DeleteReminder(r.id);
-                _reminderStatusMsg = $"🗑️ 已删除「{r.text}」";
-                _reminderStatusColor = Color.gray;
+                TryDeleteReminder(r);
             }
             // 外部命中：删除（滚动偏移补偿）
             Rect extDelRect = new Rect(delRect.x + viewRect.x - _reminderScrollPos.x,
                 delRect.y + viewRect.y - _reminderScrollPos.y, delRect.width, delRect.height);
             RegisterExtHit(extDelRect, () =>
             {
-                _reminders.DeleteReminder(r.id);
-                _reminderStatusMsg = $"🗑️ 已删除「{r.text}」";
-                _reminderStatusColor = Color.gray;
+                TryDeleteReminder(r);
             });
         }
         GUI.EndScrollView();
@@ -1327,31 +1436,27 @@ public partial class RightPanel
     private void TryAddReminder()
     {
         if (_reminders == null) return;
-        if (!string.IsNullOrEmpty(_newReminderText))
-        {
-            System.DateTime remindAt;
-            if (string.IsNullOrEmpty(_newReminderTime))
-                remindAt = System.DateTime.Now.AddHours(1);
-            else if (!System.DateTime.TryParse(_newReminderTime, out remindAt))
-            {
-                _reminderStatusMsg = "❌ 时间格式有误";
-                _reminderStatusColor = new Color(1f, 0.45f, 0.45f, 1f);
-                remindAt = System.DateTime.Now.AddHours(1);
-            }
-            if (remindAt <= System.DateTime.Now)
-                remindAt = System.DateTime.Now.AddMinutes(5);
-            _reminders.AddReminder(_newReminderText, remindAt, null, "normal", "user");
-            _reminderStatusMsg = $"✅ 已添加：{_newReminderText}";
-            _reminderStatusColor = new Color(0.55f, 0.85f, 0.55f, 1f);
-            _newReminderText = "";
-            _newReminderTime = "";
-            _showAddReminder = false;
-        }
-        else
-        {
-            _reminderStatusMsg = "❌ 请输入内容";
-            _reminderStatusColor = new Color(1f, 0.45f, 0.45f, 1f);
-        }
+        bool added = _reminders.TryAddFromPanel(_newReminderText, _newReminderTime, out _reminderStatusMsg);
+        _reminderStatusColor = added ? new Color(0.55f, 0.85f, 0.55f, 1f) : new Color(1f, 0.45f, 0.45f, 1f);
+        if (!added) return;
+        _newReminderText = "";
+        _newReminderTime = "";
+        _showAddReminder = false;
+    }
+
+    private void TryMarkReminderDone(ReminderManager.Reminder r)
+    {
+        if (r.done) return;
+        bool saved = _reminders.MarkDone(r.id);
+        _reminderStatusMsg = saved ? $"✅ 已勾销「{r.text}」" : "❌ 未能勾销，请刷新后重试";
+        _reminderStatusColor = saved ? new Color(0.55f, 0.85f, 0.55f, 1f) : new Color(1f, 0.45f, 0.45f, 1f);
+    }
+
+    private void TryDeleteReminder(ReminderManager.Reminder r)
+    {
+        bool saved = _reminders.DeleteReminder(r.id);
+        _reminderStatusMsg = saved ? $"🗑️ 已删除「{r.text}」" : "❌ 未能删除，请刷新后重试";
+        _reminderStatusColor = saved ? Color.gray : new Color(1f, 0.45f, 0.45f, 1f);
     }
 
     /// <summary>子面板样式初始化（星空紫金主题；由 InitStyles 调用，幂等）</summary>

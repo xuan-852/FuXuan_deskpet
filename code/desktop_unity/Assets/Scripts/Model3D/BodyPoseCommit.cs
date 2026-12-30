@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 [DefaultExecutionOrder(19)]
@@ -53,6 +53,7 @@ public sealed class BodyPoseCommit : MonoBehaviour
         }
         if (Frame.HasRootPose) transform.SetPositionAndRotation(Frame.RootWorldPosition, Frame.RootWorldRotation);
         Frame.Commit();
+        FxRuntime.Presented((source ?? Source)?.GetType().Name ?? "base");
         PoseCommitted?.Invoke(source ?? Source);
     }
 

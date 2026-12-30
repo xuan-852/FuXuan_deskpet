@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -10,9 +10,8 @@ using UnityEngine;
 ///
 /// 设计目标：
 ///   ▸ 把每次 openclaw_task 外包任务的执行轨迹（成功/失败/结果摘要/耗时）持久化
-///   ▸ 后续同类任务提交前检索相似轨迹，把「成功经验 / 失败教训」附加到任务描述，
-///     让 OpenClaw 直接参考（机制类似 MotionMemory 对动作的闭环学习）
-///   ▸ 数据文件 task_trajectories.json（DataPathConfig.DataRoot 下）
+///   ▸ 只在本机按角色检索同类任务，不能将历史正文自动附到新委托或聊天请求。
+///   ▸ 默认角色沿用根目录，其他角色在各自目录保存。
 ///   ▸ 上限 maxEntries 条，超出淘汰最旧/最少参考条目
 ///
 /// 条目字段：
@@ -91,7 +90,23 @@ public class TaskTrajectoryManager : MonoBehaviour
 
     public static TaskTrajectoryManager Instance { get; private set; }
 
-    private string FilePath => Path.Combine(DataPathConfig.DataRoot, "task_trajectories.json");
+    private string _character = CharacterPackLoader.DefaultPackId;
+    private bool _readFailed;
+    private string FilePath => string.Equals(_character, CharacterPackLoader.DefaultPackId, StringComparison.OrdinalIgnoreCase)
+        ? Path.Combine(DataPathConfig.DataRoot, "task_trajectories.json")
+        : Path.Combine(DataPathConfig.GetCharacterMemoryDir(_character), "task_trajectories.json");
+
+    private void OnDestroy()
+    {
+        CharacterPackLoader.Shared.OnCharacterSwitched -= OnCharacterSwitched;
+        if (Instance == this) Instance = null;
+    }
+
+    private void OnCharacterSwitched(object sender, CharacterSwitchEventArgs change)
+    {
+        _character = change.ActivePackId;
+        Load();
+    }
 
     private void Awake()
     {
@@ -102,6 +117,8 @@ public class TaskTrajectoryManager : MonoBehaviour
         }
         Instance = this;
         DontDestroyOnLoad(gameObject);
+        _character = CharacterPackLoader.Shared.ActivePackId;
+        CharacterPackLoader.Shared.OnCharacterSwitched += OnCharacterSwitched;
         Load();
     }
 
@@ -141,7 +158,6 @@ public class TaskTrajectoryManager : MonoBehaviour
 
         EnforceMaxEntries();
         Save();
-        Debug.Log($"[TaskTrajectoryManager] 📜 轨迹已记录: {(success ? "✅" : "❌")} {entry.taskDescription}");
     }
 
     /// <summary>
@@ -336,35 +352,41 @@ public class TaskTrajectoryManager : MonoBehaviour
 
     public void Save()
     {
+        if (_readFailed) return;
         try
         {
             string json = JsonUtility.ToJson(_data, prettyPrint: true);
-            File.WriteAllText(FilePath, json);
+            string path = FilePath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            AtomicFileWriter.WriteAllText(path, json, new UTF8Encoding(false));
+            FxRuntime.Report("trajectory", "local-saved");
         }
         catch (Exception e)
         {
-            Debug.LogError($"[TaskTrajectoryManager] ❌ 保存失败: {e.Message}");
+            FxRuntime.Report("trajectory", "save-failed");
+            Debug.LogError($"[TaskTrajectoryManager] 保存失败: {e.GetType().Name}");
         }
     }
 
     public void Load()
     {
+        // Clear the previous character before any I/O. A missing or unreadable file
+        // must not inherit their history or overwrite evidence on the next save.
+        _data = new TaskTrajectoryData();
+        _readFailed = false;
         try
         {
-            if (!File.Exists(FilePath))
-            {
-                Save();
-                return;
-            }
-            string json = File.ReadAllText(FilePath);
-            if (string.IsNullOrWhiteSpace(json)) { Save(); return; }
-            _data = JsonUtility.FromJson<TaskTrajectoryData>(json);
-            if (_data == null) _data = new TaskTrajectoryData();
+            if (!File.Exists(FilePath)) return;
+            var loaded = JsonUtility.FromJson<TaskTrajectoryData>(File.ReadAllText(FilePath));
+            if (loaded?.entries == null) throw new InvalidDataException();
+            _data = loaded;
+            FxRuntime.Report("trajectory", "local-loaded");
         }
         catch (Exception e)
         {
-            Debug.LogError($"[TaskTrajectoryManager] ❌ 载入失败: {e.Message}");
-            _data = new TaskTrajectoryData();
+            _readFailed = true;
+            FxRuntime.Report("trajectory", "read-failed");
+            Debug.LogError($"[TaskTrajectoryManager] 载入失败: {e.GetType().Name}");
         }
     }
 }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -114,6 +114,7 @@ public static class ToolRegistry
         }
 
         _initialized = true;
+        FxRuntime.Report("tools", "registered");
         Debug.Log($"[ToolRegistry] 法阵已载入 {ToolCount} 道术式（同步 {_syncTools.Count} + 异步 {_asyncTools.Count}）");
     }
 
@@ -141,6 +142,12 @@ public static class ToolRegistry
         dict[tool.ToolName] = tool;
     }
 
+    private static void ReportReturn(string result)
+    {
+        FxRuntime.Report("tools", string.IsNullOrWhiteSpace(result) ? "empty" :
+            result.StartsWith("❌", StringComparison.Ordinal) ? "rejected-or-failed" : "returned");
+    }
+
     /// <summary>判断工具是否需要协程执行</summary>
     public static bool IsAsync(string name) => _asyncTools?.ContainsKey(name) ?? false;
 
@@ -149,7 +156,11 @@ public static class ToolRegistry
         (_syncTools?.ContainsKey(name) ?? false) || (_asyncTools?.ContainsKey(name) ?? false);
 
     /// <summary>同步执行工具</summary>
-    public static string Execute(string name, string argsJson)
+    public static string Execute(string name, string argsJson) =>
+        ExecuteWithReminderReceipt(name, argsJson, null);
+
+    internal static string ExecuteWithReminderReceipt(string name, string argsJson,
+        Action<ReminderManager.Reminder> onSaved)
     {
         if (!_initialized) Initialize();
 
@@ -160,7 +171,14 @@ public static class ToolRegistry
         {
             return $"❌ 不识此术：「{name}」";
         }
-        try { return tool.Execute(argsJson ?? "{}"); }
+        try
+        {
+            string result = onSaved != null && tool is SetReminderTool reminder
+                ? reminder.ExecuteWithReceipt(argsJson ?? "{}", onSaved)
+                : tool.Execute(argsJson ?? "{}");
+            ReportReturn(result);
+            return result;
+        }
         catch (Exception e) { return $"❌ 施法失败：{e.Message}"; }
     }
 
@@ -184,7 +202,11 @@ public static class ToolRegistry
         IEnumerator routine;
         try
         {
-            routine = tool.ExecuteAsync(argsJson ?? "{}", result => onResult?.Invoke(result));
+            routine = tool.ExecuteAsync(argsJson ?? "{}", result =>
+            {
+                ReportReturn(result);
+                onResult?.Invoke(result);
+            });
         }
         catch (Exception e)
         {

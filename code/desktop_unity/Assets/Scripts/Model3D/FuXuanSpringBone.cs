@@ -118,6 +118,7 @@ public partial class FuXuanSpringBone : MonoBehaviour
         public int CollisionMask;
         public bool FollowsAnimatedPose;
         public bool ProjectsMidpoint;
+        public bool AtCollar;
         public int ChainDepth;
 #if UNITY_EDITOR || FX_DAILY
         public DrapeFrame Material;
@@ -153,6 +154,9 @@ public partial class FuXuanSpringBone : MonoBehaviour
 
     [Header("物理整体参数")]
     public float windStrength = FuXuan3DDefaults.SpringWindStrength;
+    // Optional world-space flow from the active scene. Unset preserves the
+    // existing desktop simulation. Never serialize a trial's weather.
+    public Vector3? WorldBreeze { get; set; }
     public float inertiaScale = FuXuan3DDefaults.SpringInertiaScale;
     [Range(1, 3)] public int substeps = FuXuan3DDefaults.SpringSubsteps;
     [Range(1, 4)] public int solverIterations = FuXuan3DDefaults.SpringSolverIterations;
@@ -222,6 +226,11 @@ public partial class FuXuanSpringBone : MonoBehaviour
         ("內袖", "sleeve", 0.52f, 0.68f, 0.08f, 8.0f),
     };
 
+    internal int ChainNodeCount => _nodes.Count;
+    internal int ContactCount => _colliders.Count;
+    internal int PanelCount => _skirtSegments.Count;
+    CharacterBodyAssets sourceAssets;
+
     public void Initialize(GameObject modelRoot)
     {
 #if UNITY_EDITOR || FX_DAILY
@@ -235,6 +244,9 @@ public partial class FuXuanSpringBone : MonoBehaviour
         _externalScreenImpulse = Vector3.zero;
         _windClock = _walkWeight = 0f;
         HasOfficialPhysicsSpec = false;
+        collar = null;
+        raisedCloth = null;
+        raisedRig = null;
         _warmedUp = false;
 
         _modelRoot = modelRoot != null ? modelRoot.transform : null;
@@ -254,7 +266,8 @@ public partial class FuXuanSpringBone : MonoBehaviour
             byName.TryGetValue("上半身", out _chestGuardBone);
         GroundHeight = _modelRoot.position.y;
 
-        FuXuanPhysicsSpec spec = LoadPhysicsSpec();
+        sourceAssets = modelRoot.GetComponent<CompanionBody>()?.Assets ?? CharacterBodyAssets.Default;
+        FuXuanPhysicsSpec spec = LoadPhysicsSpec(sourceAssets.Physics);
         if (spec != null && spec.bodies != null && spec.bodies.Length > 0)
         {
             InitializeFromOfficialSpec(spec, allTransforms, byName);
@@ -262,14 +275,16 @@ public partial class FuXuanSpringBone : MonoBehaviour
         }
         if (!HasOfficialPhysicsSpec)
         {
+            if (sourceAssets.Prepared)
+                throw new InvalidOperationException("Prepared physics is missing or has no matching bones.");
             _colliders.Clear();
             InitializeFromFallbackRules(allTransforms);
         }
     }
 
-    private static FuXuanPhysicsSpec LoadPhysicsSpec()
+    private static FuXuanPhysicsSpec LoadPhysicsSpec(TextAsset supplied)
     {
-        TextAsset jsonAsset = Resources.Load<TextAsset>(PhysicsSpecResourceName);
+        TextAsset jsonAsset = supplied ? supplied : Resources.Load<TextAsset>(PhysicsSpecResourceName);
 #if UNITY_EDITOR
         if (jsonAsset == null)
             jsonAsset = UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Models/FuxuanOfficial/Resources/FuXuan_Physics.json");
@@ -317,7 +332,9 @@ public partial class FuXuanSpringBone : MonoBehaviour
                     IsHead = col.name == col.bone && (col.bone == "頭" || col.bone == "首"),
                     IsBody = col.bone == "上半身" || col.bone == "上半身2" || col.bone == "M-上半身2"
                           || col.bone == "下半身" || col.bone == "M-下半身",
-                    IsLeg = col.name == "左足" || col.name == "右足" || col.name == "左ひざ" || col.name == "右ひざ",
+                    IsLeg = (sourceAssets.Prepared && (col.bone == "足D.L" || col.bone == "足D.R" ||
+                            col.bone == "ひざD.L" || col.bone == "ひざD.R")) ||
+                            col.name == "左足" || col.name == "右足" || col.name == "左ひざ" || col.name == "右ひざ",
                     IsUpperArm = col.bone == "腕.L" || col.bone == "腕.R",
                     IsLowerArm = col.bone == "ひじ.L" || col.bone == "ひじ.R" ||
                                  col.bone == "手首.L" || col.bone == "手首.R",
@@ -711,7 +728,9 @@ public partial class FuXuanSpringBone : MonoBehaviour
         float maxAimScale = useRichAnimePhysics ? Mathf.Lerp(1f, 1.12f, imported) : Mathf.Lerp(1f, 0.48f, imported);
         float breezeWave = Mathf.Sin(_windClock) + 0.35f * Mathf.Sin(_windClock * 2.15f + 0.8f);
         float breezeScale = useRichAnimePhysics ? (1f - 0.82f * imported) : 1f;
-        Vector3 breeze = _modelRoot.right * (breezeWave * windStrength * follow * breezeScale);
+        Vector3 breeze = WorldBreeze.HasValue
+            ? Vector3.ClampMagnitude(WorldBreeze.Value, 1f) * (windStrength * follow * breezeScale)
+            : _modelRoot.right * (breezeWave * windStrength * follow * breezeScale);
         Vector3 impulse = Vector3.ClampMagnitude(_externalScreenImpulse, 0.65f) * follow;
         bool warmStartingTails = WarmStartingTwintails(dt, impulse);
         _externalScreenImpulse = Vector3.zero;
@@ -722,6 +741,7 @@ public partial class FuXuanSpringBone : MonoBehaviour
         float h = dt / steps;
         float floor = IsGrounded ? GroundHeight + 0.005f : float.NegativeInfinity;
         UpdateColliderEndpoints();
+        collar?.Read(dt);
 
         for (int step = 0; step < steps; step++)
         {
@@ -964,6 +984,8 @@ public partial class FuXuanSpringBone : MonoBehaviour
                         direction = sleeveLimit.Project(parentRotation * panel.Aim, direction, parentRotation * panel.Sweep);
                     }
 #endif
+                    if (node.AtCollar)
+                        direction = collar.Project(node, anchor, direction, coneCenter);
                     if (node.Pelvis != null)
                         direction = KeepOutsidePelvis(node, anchor, direction);
                     if (_hasChestBackGuard && _chestGuardBone != null && node.Category == "twintail")

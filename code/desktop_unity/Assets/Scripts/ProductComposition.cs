@@ -1,72 +1,129 @@
 ﻿using UnityEngine;
 
-/// <summary>
-/// Product feature assembly. The explicit order preserves the existing Awake side effects.
-/// Window/process lifetime and position initialization remain in DesktopPet.
-/// This is not a service locator: consumers still receive normal component references.
-/// </summary>
+// The boot phases stay separated by DesktopPet's physics and window setup.
+// Every dependency is validated before the first AddComponent (and Awake).
 public static class ProductComposition
 {
-    /// <summary>Window/process foundations that must exist before product features.</summary>
-    public static void AttachStartupFoundation(GameObject host)
-    {
-        Ensure<PerformanceMonitor>(host);
-        // Existing singleton owner keeps its own service; do not add a duplicate here.
-        if (MotionMemoryManager.Instance == null) Ensure<MotionMemoryManager>(host);
-    }
+    public static void AttachStartupFoundation(GameObject host) => FxRuntime.Mount(host,FxDomain.Startup);
+    public static void AttachWindowFoundation(GameObject host) => FxRuntime.Mount(host,FxDomain.Window);
+    public static void AttachFeatures(GameObject host) => FxRuntime.Mount(host,FxDomain.Services);
 
-    /// <summary>Window, thread-dispatch and tray foundations created after physics init.</summary>
-    public static void AttachWindowFoundation(GameObject host)
+    internal static bool PalmOnly
     {
-        Ensure<WindowOverlay>(host);
-        Ensure<MainThreadDispatcher>(host);
-        Ensure<SystemTrayManager>(host);
-    }
-
-    /// <summary>Attach the product features after the window/tray foundation exists.</summary>
-    public static void AttachFeatures(GameObject host)
-    {
-        Ensure<DragHandler>(host);
-        Ensure<AttentionReactionAdapter>(host);
-        Ensure<HybridRenderer>(host);
-        Ensure<RightPanel>(host);
-        Ensure<TimeWeatherController>(host);
-        Ensure<ReminderManager>(host);
-        if (PreferencesManager.Instance == null) Ensure<PreferencesManager>(host);
-        if (TaskTemplateManager.Instance == null) Ensure<TaskTemplateManager>(host);
-        Ensure<ServerPollService>(host);
-        // Shared presentation dependencies exist before any consumer Start runs.
-        Ensure<ChatBubble>(host);
-        Ensure<IdleChatGenerator>(host);
-
-        // Keep legacy panel compatibility at its old position in the startup sequence.
-        // Removing it requires a separate scene/prefab migration, not a file deletion.
-        var legacyPanels = Object.FindObjectsOfType<BallPanel>();
-        foreach (var panel in legacyPanels)
+        get
         {
-            panel.Close();
-            panel.enabled = false;
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            return LifeReview.Empty && System.Environment.GetEnvironmentVariable("FX_STAR_MEMORY") == "1" &&
+                System.Environment.GetEnvironmentVariable("FX_STAR_ARRAY") == "1" &&
+                string.Equals(System.Environment.GetEnvironmentVariable("FX_STAR_ARRAY_DIR"),
+                    DataPathConfig.DataRoot, System.StringComparison.OrdinalIgnoreCase);
+#else
+            return false;
+#endif
         }
-        if (legacyPanels.Length > 0)
-            Debug.Log($"[DesktopPet] 已禁用遗留 BallPanel 实例: {legacyPanels.Length}");
-
-        AttachChatServices(host);
-        var chat = Ensure<ChatManager>(host);
-        var tools = Ensure<ToolCallInvoker>(host);
-        if (chat.toolInvoker == null) chat.toolInvoker = tools;
-
-        Ensure<MotionAgent>(host);
-        Ensure<GpuLoadMonitor>(host);
-        Ensure<DualModelValidator>(host);
-        Ensure<AutoChat>(host);
-        Ensure<ProactiveMessageScheduler>(host);
-        Ensure<VisualHeartbeat>(host);
     }
 
-    /// <summary>
-    /// Create shared services before ChatManager.Awake binds its references.
-    /// Standalone chat hosts must call this explicitly before activating ChatManager.
-    /// </summary>
+    static FxPort<T> Port<T>() => new FxPort<T>("unity/" + typeof(T).Name);
+
+    static void Add<T>(FxCatalog catalog, FxDomain domain, System.Func<GameObject,T> create,
+        params FxPort[] dependencies) where T : Component
+    {
+        catalog.Register(FxUnit.Provide(typeof(T).Name,domain,Port<T>(),
+            context => create(context.Source<GameObject>()),dependencies));
+    }
+
+    static void Service<T>(FxCatalog catalog,params FxPort[] inputs) where T : Component =>
+        Add<T>(catalog,FxDomain.Services,Ensure<T>,inputs);
+
+    static void RegisterChat(FxCatalog cat)
+    {
+        Add(cat,FxDomain.Services,h => ActivityTracker.Instance != null ? ActivityTracker.Instance : EnsureChild<ActivityTracker>(h));
+        Add(cat,FxDomain.Services,h => PetConfig.Instance != null ? PetConfig.Instance : EnsureChild<PetConfig>(h));
+        Add(cat,FxDomain.Services,h => PetMemory.Instance != null ? PetMemory.Instance : EnsureChild<PetMemory>(h));
+        Add(cat,FxDomain.Services,h => PersonalityManager.Instance != null ? PersonalityManager.Instance : EnsureChild<PersonalityManager>(h));
+        Add(cat,FxDomain.Services,h => KnowledgeBaseManager.Instance != null ? KnowledgeBaseManager.Instance : EnsureChild<KnowledgeBaseManager>(h));
+        Add(cat,FxDomain.Services,h => LocalLLMAgentService.Instance != null ? LocalLLMAgentService.Instance : EnsureChild<LocalLLMAgentService>(h));
+    }
+
+    internal static void Register(FxCatalog cat)
+    {
+        Add<PerformanceMonitor>(cat,FxDomain.Startup,Ensure<PerformanceMonitor>);
+        Add(cat,FxDomain.Startup,h => MotionMemoryManager.Instance != null ? MotionMemoryManager.Instance : Ensure<MotionMemoryManager>(h));
+        Add<WindowOverlay>(cat,FxDomain.Window,Ensure<WindowOverlay>);
+        Add<MainThreadDispatcher>(cat,FxDomain.Window,Ensure<MainThreadDispatcher>);
+        Add<SystemTrayManager>(cat,FxDomain.Window,Ensure<SystemTrayManager>);
+        Service<DragHandler>(cat);
+        Service<AttentionReactionAdapter>(cat);
+        Add(cat,FxDomain.Services,h =>
+        {
+            var hybrid = Ensure<HybridRenderer>(h);
+            if (PalmOnly || DailyMotion.ArrivalReview)
+            {
+                var fallback = h.GetComponent<Live2DRenderer>();
+                if (fallback != null) fallback.enabled = false;
+            }
+            return hybrid;
+        },Port<DragHandler>(),Port<AttentionReactionAdapter>());
+        Service<RightPanel>(cat,Port<HybridRenderer>());
+        Service<TimeWeatherController>(cat);
+        Service<ReminderManager>(cat);
+        Add(cat,FxDomain.Services,h => PreferencesManager.Instance != null ? PreferencesManager.Instance : Ensure<PreferencesManager>(h));
+        Add(cat,FxDomain.Services,h => TaskTemplateManager.Instance != null ? TaskTemplateManager.Instance : Ensure<TaskTemplateManager>(h));
+        Service<ServerPollService>(cat);
+        Service<ChatBubble>(cat);
+        Service<IdleChatGenerator>(cat,Port<ChatBubble>());
+        RegisterChat(cat);
+        Add(cat,FxDomain.Services,h => TaskTrajectoryManager.Instance != null ? TaskTrajectoryManager.Instance : Ensure<TaskTrajectoryManager>(h),Port<PetMemory>());
+        Add(cat,FxDomain.Services,h =>
+        {
+            foreach (var panel in Object.FindObjectsOfType<BallPanel>())
+            {
+                panel.Close();
+                panel.enabled = false;
+            }
+            return Ensure<ChatManager>(h);
+        },Port<ActivityTracker>(),Port<PetConfig>(),Port<PetMemory>(),Port<PersonalityManager>(),
+            Port<KnowledgeBaseManager>(),Port<LocalLLMAgentService>(),Port<ChatBubble>(),Port<TaskTrajectoryManager>());
+        cat.Register(FxUnit.Provide("ToolCallInvoker",FxDomain.Services,Port<ToolCallInvoker>(),ctx =>
+        {
+            var chat = ctx.Read(Port<ChatManager>());
+            var tools = Ensure<ToolCallInvoker>(ctx.Source<GameObject>());
+            if (chat.toolInvoker == null) chat.toolInvoker = tools;
+            return tools;
+        },Port<ChatManager>()));
+        Service<MotionAgent>(cat,Port<HybridRenderer>());
+        Service<GpuLoadMonitor>(cat);
+        Service<DualModelValidator>(cat);
+        Service<AutoChat>(cat,Port<ChatManager>());
+        Service<ProactiveMessageScheduler>(cat,Port<ChatManager>());
+        Service<VisualHeartbeat>(cat,Port<ChatManager>());
+    }
+
+    internal static void Validate(FxGraph graph,bool review)
+    {
+        graph.Provider(Port<PerformanceMonitor>());
+        graph.Provider(Port<MotionMemoryManager>());
+        graph.Provider(Port<WindowOverlay>());
+        graph.Provider(Port<MainThreadDispatcher>());
+        graph.Provider(Port<SystemTrayManager>());
+        graph.Provider(Port<HybridRenderer>());
+        graph.Provider(Port<PetMemory>());
+        if (review)
+        {
+            foreach (var item in graph.Units)
+                if (item.Domain == FxDomain.Services && item.Id != "HybridRenderer" && item.Id != "PetMemory" &&
+                    item.Id != "DragHandler" && item.Id != "AttentionReactionAdapter")
+                    throw new System.InvalidOperationException("Review cannot load " + item.Id);
+            return;
+        }
+        graph.Provider(Port<RightPanel>());
+        graph.Provider(Port<ReminderManager>());
+        graph.Provider(Port<PreferencesManager>());
+        graph.Provider(Port<TaskTemplateManager>());
+        graph.Provider(Port<ToolCallInvoker>());
+    }
+
+    // The small standalone chat host never starts the desktop profile.
     public static void AttachChatServices(GameObject host)
     {
         if (ActivityTracker.Instance == null) EnsureChild<ActivityTracker>(host);
@@ -86,17 +143,19 @@ public static class ProductComposition
         return component;
     }
 
-    private static void EnsureChild<T>(GameObject host) where T : Component
+    private static T EnsureChild<T>(GameObject host) where T : Component
     {
-        if (host.GetComponentInChildren<T>(true) != null) return;
+        var current = host.GetComponentInChildren<T>(true);
+        if (current != null) return current;
         var child = new GameObject(typeof(T).Name);
         // Preserve the old Awake-before-parenting behavior for persistent services.
         // An inactive test host must also keep its children inactive before AddComponent.
         if (!host.activeInHierarchy) child.SetActive(false);
-        child.AddComponent<T>();
+        var instance = child.AddComponent<T>();
         child.transform.SetParent(host.transform);
         // Parent is still inactive, so Awake remains deferred, but the service
         // must become active when a caller later enables the host.
         child.SetActive(true);
+        return instance;
     }
 }

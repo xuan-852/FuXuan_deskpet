@@ -55,6 +55,9 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
     private struct HandAdjustment
     {
         public float Roll;
+#if UNITY_EDITOR || FX_DAILY
+        public float Procedural;
+#endif
         public float Support;
         public Vector4 Curl;
     }
@@ -80,10 +83,25 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
     private Vector3 _handStar;
     private bool _handVisible, _handLife;
     private float _handDt;
+    private Vector2 _sourceWrist;
+    internal bool GuidingHands => _handDt > 0;
+    // x = anatomical left. A tracked wrist can own its local rotation without
+    // silencing finger articulation, contact, grab reflexes or sleeve projection.
+    public static float FreeWrist(float requested, float surface, float grab, bool reaching)
+        => surface > 0 || grab > .01f || reaching || !(requested > 0) ? 1f : 1f - Mathf.Clamp01(requested);
+
+    // If the free hand regains weight, seed its smoother from the roll
+    // actually visible in the previous pose. A hidden 24 degree request
+    // at zero weight must not reappear in one frame on an M4 handoff.
+    public static float WristSeed(float roll, float before, float next)
+        => next > before && next > 0 ? roll * (before / next) : roll;
+
+    internal System.Action<bool, float, float, float> WristProbe;
 
     internal void GuideHands(bool active, M18Plan plan, Vector3 starWorld, bool visible, float dt,
-        bool life = false)
+        bool life = false, Vector2 sourceWrist = default)
     {
+        _sourceWrist = active && dt > 0 && dt <= .12f ? sourceWrist : default;
         _handDt = active ? Mathf.Min(dt, .1f) : 0;
         _handPlan = active ? plan : default;
         _handStar = starWorld;
@@ -198,6 +216,19 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
         }
     }
 
+    private float FreeWrist(PoseFrame frame, bool left)
+    {
+#if UNITY_EDITOR || FX_DAILY
+        if (_sourceWrist != Vector2.zero)
+        {
+            var support = left ? frame.LeftHandSupport : frame.RightHandSupport;
+            return FreeWrist(left ? _sourceWrist.x : _sourceWrist.y, support.Weight, _grabGuardGate,
+                _handPlan.Reach > .001f || _handPlan.Pair > .001f || _handVisible);
+        }
+#endif
+        return 1;
+    }
+
     public void ApplyPose(PoseFrame frame)
     {
         if (frame == null || _root == null) return;
@@ -228,8 +259,8 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
             float shoulderDrop = (2.4f + 1.4f * breath) * flow * _upperGate;
             frame.AddWorldRotation(HumanBodyBones.LeftShoulder, forward, shoulderDrop);
             frame.AddWorldRotation(HumanBodyBones.RightShoulder, forward, -shoulderDrop);
-            frame.AddWorldRotation(HumanBodyBones.LeftHand, right, (4.5f + 3.2f * breath) * flow * _upperGate);
-            frame.AddWorldRotation(HumanBodyBones.RightHand, right, (3.8f - 2.6f * breath) * flow * _upperGate);
+            frame.AddWorldRotation(HumanBodyBones.LeftHand, right, (4.5f + 3.2f * breath) * flow * _upperGate * FreeWrist(frame, true));
+            frame.AddWorldRotation(HumanBodyBones.RightHand, right, (3.8f - 2.6f * breath) * flow * _upperGate * FreeWrist(frame, false));
         }
 
         // 3. Anti-T-Pose GuardedFold during mouse pickup/suspension
@@ -320,17 +351,24 @@ public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
         }
         else astral.Reset();
 #endif
+        float procedural = FreeWrist(frame, left);
+#if UNITY_EDITOR || FX_DAILY
+        adjustment.Roll = WristSeed(adjustment.Roll, adjustment.Procedural, procedural);
+        adjustment.Procedural = procedural;
+#endif
         adjustment.Roll = Mathf.Lerp(adjustment.Roll, roll, _handBlend);
         adjustment.Support = Mathf.Lerp(adjustment.Support, contact, _handBlend);
-        frame.AddWorldRotation(wrist, direction, adjustment.Roll);
-        inward = Quaternion.AngleAxis(adjustment.Roll, direction) * inward;
+        float appliedRoll = adjustment.Roll * procedural;
+        frame.AddWorldRotation(wrist, direction, appliedRoll);
+        inward = Quaternion.AngleAxis(appliedRoll, direction) * inward;
 
 #if UNITY_EDITOR || FX_DAILY
         float free = guided ? 1f - contact : 0f;
-        if (free > 0f)
+        WristProbe?.Invoke(left, adjustment.Roll, free * astral.Bend, procedural);
+        if (free > 0f && procedural > 0f)
         {
             Vector3 flexAxis = Vector3.Cross(direction, inward).normalized;
-            frame.AddWorldRotation(wrist, flexAxis, free * astral.Bend);
+            frame.AddWorldRotation(wrist, flexAxis, free * astral.Bend * procedural);
             direction = (Position(frame, proximal[1]) - origin).normalized;
             knuckles = Position(frame, proximal[0]) - Position(frame, proximal[3]);
             inward = Vector3.Cross(direction, knuckles).normalized * (left ? -1f : 1f);

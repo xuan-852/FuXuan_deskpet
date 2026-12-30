@@ -40,9 +40,13 @@ public partial class Model3DRenderer
     public bool SoulBridgeEnabled => _soulBridgeOn && _soulBrain != null;
     public string SoulLedgerPath => _soulLedgerPath;
 
-    private void StartSoulBridgeIfConfigured()
+    private void StartSoulBridgeIfConfigured(bool explicitlyRequested = false)
     {
         if (_soulBridgeInitialized) return;
+        // Historical ablation owns a separate ledger, pose layer and direct
+        // path. Never let a legacy flag silently bypass a daily profile.
+        if (!ChatManager.IsTestMode || (!explicitlyRequested &&
+            Environment.GetEnvironmentVariable("FU_XUAN_SOUL") != "1")) return;
         _soulBridgeInitialized = true;
         _soulBodyHeightMeters = Mathf.Max(0.8f, _modelHeightMeters);
         int seed = _soulSeed;
@@ -98,7 +102,12 @@ public partial class Model3DRenderer
 
     internal void SetSoulEnabled(bool on, string reason)
     {
-        if (!_soulBridgeInitialized) StartSoulBridgeIfConfigured();
+        if (!_soulBridgeInitialized)
+        {
+            if (!on) return;
+            StartSoulBridgeIfConfigured(true);
+            if (!_soulBridgeInitialized) return;
+        }
         if (on == _soulBridgeOn) return;
         _soulBridgeOn = on;
         if (on)
@@ -120,7 +129,7 @@ public partial class Model3DRenderer
                 _bodyPoseCommit?.UnregisterLayer(_soulBodyLayer);
                 _soulBodyLayer.enabled = false;
             }
-            _m17?.SetGoal(default);
+            SubmitBodyGoal(default);
             _motion?.SetGaze(null, true);
             try { _soulLedger?.Save(_soulLedgerPath); } catch { }
             Debug.Log($"[Soul] DISABLED ({reason})");
@@ -144,7 +153,7 @@ public partial class Model3DRenderer
         bool bad = _pet == null || !_pet.onGround || _pet.isDragging || _pet.isPaused ||
                    _desktopGrab || ScreenOwnsPose || RuleTravel ||
                    _screenAttention == null || _screenAttention.CurrentControl.Authority != ControlAuthority.Autonomous;
-        if (bad) { _m17?.SetGoal(default); _m18Plan.Reach = 0f; _m18Plan.Focus = M18Focus.None; }
+        if (bad) { SubmitBodyGoal(default); _m18Plan.Reach = 0f; _m18Plan.Focus = M18Focus.None; }
     }
 
     private void ThinkSoulM18(double now, float ppm, M18Input input, M14Sense s14)
@@ -157,7 +166,7 @@ public partial class Model3DRenderer
         {
             // Never allow a Soul logic exception to reach StepM17's outer catch (which would EndM17 fallback).
             Debug.LogWarning("[Soul] ThinkSoul caught exception (safe hold goal): " + ex.Message);
-            try { _m17?.SetGoal(default); } catch { }
+            try { SubmitBodyGoal(default); } catch { }
         }
     }
 
@@ -210,20 +219,18 @@ public partial class Model3DRenderer
             MotionLocked = _pet.IsActionMovementLocked || RuleTravel || _motionDirector.IsPlayingAction,
             ScreenOwnsPose = ScreenOwnsPose,
             SpaceValid = BoundaryProfile != null && _stageSide == StageSide.Inside && !StageReturnInProgress && !_stageGoalX.HasValue,
-            BodyStable = feedback.Stable,
             M17Operation = _m17.Operation,
             M17Declined = _m17.Declined,
-            LeftWristProgress = _m18Left,
-            RightWristProgress = _m18Right,
-            BodySpeed = feedback.Speed,
-            Locomoting = M17Walking,
             StageOffsetHeights = (StageCenter - Screen.width * 0.5f) / heightPx,
             RoomLeftMetres = Mathf.Max(0, StageCenter - stage.Left) / Mathf.Max(1f, ppm),
             RoomRightMetres = Mathf.Max(0, stage.Right - StageCenter) / Mathf.Max(1f, ppm),
-            HourOfDay = DateTime.Now.Hour,
-            MeasuredGazeX = Mathf.Clamp(_lookAtController != null ? _lookAtController.CurrentEyeAnglesDeg.x / 11f : 0f, -1f, 1f),
-            MeasuredGazeY = Mathf.Clamp(_lookAtController != null ? _lookAtController.CurrentEyeAnglesDeg.y / 7.5f : 0f, -1f, 1f)
+            HourOfDay = DateTime.Now.Hour
         };
+        CompanionRuntime.BodyReceipt(ref s, input,
+            _lookAtController != null ? _lookAtController.CurrentEyeAnglesDeg.x / 11f : 0f,
+            _lookAtController != null ? _lookAtController.CurrentEyeAnglesDeg.y / 7.5f : 0f);
+        if (!_residentDaily) s.BodyStable = feedback.Stable;
+        _starArray?.BeforeSoul(ref s);
         _soulLastStimulus = s;
         _soulLastEpoch = ctrl.Epoch;
 
@@ -231,6 +238,7 @@ public partial class Model3DRenderer
         _soulInnerVoice?.Tick(now, ctrl.Epoch, _soulBrain.BuildPromptBlock(s), s.UserFlow > 0.6f || s.UserEngaged || userSpeaking, _soulBrain, AppendSoulLlmLog);
 
         _soulBrain.Tick(s);
+        _starArray?.AfterSoul(s);
 
         // Map continuous body parameter attractor into M18Plan for neural MotionBricks continuation
         SoulBodyParam b = _soulBrain.SmoothedBody;
@@ -321,7 +329,7 @@ public partial class Model3DRenderer
             goal = default;
             if (Time.frameCount % 120 == 0) Debug.LogWarning("[Soul] M18Goal sanitize rejected -> default: " + ex.Message);
         }
-        _m17.SetGoal(goal);
+        SubmitBodyGoal(goal);
 
         var d = _m17Drive.Drives;
         support.Update(soulFree && !M17Walking, feedback.Stable, d.RestDrive, d.Curiosity, s14.Flow, 0f);
@@ -519,12 +527,12 @@ public partial class Model3DRenderer
 
     partial void SoulExtraInbox(string body)
     {
-        if (_soulBrain == null) return;
         string arg = body.StartsWith("soul:", StringComparison.Ordinal) ? body.Substring(5) : body;
         if (arg.StartsWith("soul:", StringComparison.Ordinal)) arg = arg.Substring(5);
         try
         {
             if (arg.Equals("on", StringComparison.OrdinalIgnoreCase)) { SetSoulEnabled(true, "inbox"); return; }
+            if (_soulBrain == null) return;
             if (arg.Equals("off", StringComparison.OrdinalIgnoreCase)) { SetSoulEnabled(false, "inbox"); return; }
             if (arg.Equals("status", StringComparison.OrdinalIgnoreCase))
             {

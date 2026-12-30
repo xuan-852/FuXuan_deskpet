@@ -33,6 +33,19 @@ public class HybridRenderer : MonoBehaviour, IPetRenderer
 
     public bool IsUsing3D => _currentMode == Mode.Model3D || (_currentMode == Mode.Transitioning && _targetMode == Mode.Model3D);
 
+    internal bool R32StartingIn3D => R32Daily.Enabled && !_initialized && prefer3D && isActiveAndEnabled;
+
+    private void Awake()
+    {
+        // ProductComposition can add this component from DesktopPet.Start.
+        // The serialized 2D component would otherwise run its own Start before
+        // we have picked a surface. Enable it normally if 3D cannot load, or
+        // when the user chooses 2D. Unity defers that first Start until then.
+        if (!R32StartingIn3D) return;
+        var two = live2DRenderer != null ? live2DRenderer : GetComponent<Live2DRenderer>();
+        if (two != null) two.enabled = false;
+    }
+
     private void Start()
     {
         if (live2DRenderer == null) live2DRenderer = GetComponent<Live2DRenderer>();

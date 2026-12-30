@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.IO;
 using Newtonsoft.Json.Linq;
@@ -36,7 +36,11 @@ public static class ToolConfirmManager
     private static bool? _decisionDuringRegistration;
 
     /// <summary>发起一次确认请求（同一时刻只允许一个待确认）</summary>
-    public static void Request(string toolName, string argsJson, string description, Action<bool> onResolved)
+    public static void Request(string toolName, string argsJson, string description, Action<bool> onResolved) =>
+        RequestWithRegistration(toolName, argsJson, description, onResolved, null);
+
+    private static void RequestWithRegistration(string toolName, string argsJson, string description,
+        Action<bool> onResolved, Action<string> registered)
     {
         if (HasPending)
         {
@@ -58,13 +62,18 @@ public static class ToolConfirmManager
             if (generation != _requestGeneration || !HasPending) return;
             if (id == null) { Finish(false); return; }
             _bridgeApprovalId = id;
+            registered?.Invoke(id);
             if (_decisionDuringRegistration.HasValue) Resolve(_decisionDuringRegistration.Value);
         });
     }
 
     /// <summary>Shared approval wait; presentation remains with the caller.</summary>
     public static IEnumerator WaitForDecision(string toolName, string argsJson, string description,
-        Action<bool> onResolved, float timeoutSeconds = 60f)
+        Action<bool> onResolved, float timeoutSeconds = 60f) =>
+        WaitForTurnDecision(toolName, argsJson, description, onResolved, null, timeoutSeconds);
+
+    internal static IEnumerator WaitForTurnDecision(string toolName, string argsJson, string description,
+        Action<bool> onResolved, Action<string> onBridgeApproved, float timeoutSeconds = 60f)
     {
         bool confirmed = false;
         bool resolved = false;
@@ -74,7 +83,10 @@ public static class ToolConfirmManager
             onResolved?.Invoke(false);
             yield break;
         }
-        Request(toolName, argsJson, description, ok => { confirmed = ok; resolved = true; });
+        // Keep the ID in this coroutine. A global "last approval" could bind another call.
+        string approvalId = null;
+        RequestWithRegistration(toolName, argsJson, description, ok => { confirmed = ok; resolved = true; },
+            id => approvalId = id);
         try
         {
             float deadline = Time.time + timeoutSeconds;
@@ -94,6 +106,7 @@ public static class ToolConfirmManager
             // clear a subsequent request. Only an unresolved owner is cancelled.
             if (!resolved) CancelPending();
         }
+        if (confirmed && approvalId != null) onBridgeApproved?.Invoke(approvalId);
         onResolved?.Invoke(confirmed);
     }
 

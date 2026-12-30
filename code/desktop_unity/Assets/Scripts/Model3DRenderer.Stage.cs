@@ -121,6 +121,13 @@ public partial class Model3DRenderer
         bool canReturn = !ScreenOwnsPose ||
             (_screenAttention.CurrentControl.Authority == ControlAuthority.UserDirectCall && !_screenAttention.Observing);
         int safeCenter = stage.InsideClamp(StageCenter, StageSafeClearance);
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        // Saved X spans [0, screenWidth - petWidth]. The stage's exclusive
+        // right edge can disagree by one pixel even with the whole pet inside.
+        if (R32DesktopPlacement && safeCenter==StageCenter-1 && stage.Right==Screen.width &&
+            _pet.petX>=stage.Left && _pet.petX==stage.Right-_pet.petWidth)
+            safeCenter=StageCenter;
+#endif
         if (!HasPeekIntent && safeCenter != StageCenter && CanConstrainStageWalk &&
             !StageReturnInProgress && !_pet.isPaused && !_pet.IsActionMovementLocked)
         {

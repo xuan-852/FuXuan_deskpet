@@ -85,6 +85,10 @@ public class PetMemory : MonoBehaviour
         public int evidenceCount = 1;
         /// <summary>最近一次被新证据确认的时间。</summary>
         public string lastConfirmedAt = "";
+
+        // JsonUtility cannot represent nested point arrays. Keep the original Bridge
+        // payload on its owning entry, never in a separate cross-role cache.
+        [NonSerialized] internal JObject star;
     }
 
     [System.Serializable]
@@ -106,6 +110,13 @@ public class PetMemory : MonoBehaviour
 
     private MemoryData _data = new MemoryData();
     private BridgeMemorySync _bridgeMemory;
+    private bool _arrivalOnly = false;
+    internal bool ArrivalMeetingReady => _arrivalOnly && _bridgeMemory?.ArrivalMeetingReady == true &&
+        IsWritebackCurrent(CharacterPackLoader.Shared.ActivePackId, CharacterPackLoader.Shared.CharacterEpoch);
+    internal string FirstMeetingName => !_arrivalOnly || ArrivalMeetingReady ? _bridgeMemory?.FirstMeetingName : null;
+    internal bool UsesRoleMemory => _bridgeMemory != null || OfflineChangesOnly;
+    internal bool OfflineChangesOnly { get; private set; }
+    private bool _reportedOfflineSave;
     private Dictionary<string, float> _topicCooldowns = new Dictionary<string, float>();
     private float _lastReflectionTime = -999f;
     /// <summary>从上一次反思后累计的重要性积分</summary>
@@ -133,7 +144,19 @@ public class PetMemory : MonoBehaviour
         _activeCharacterId = CharacterPackLoader.Shared.ActivePackId;
         _activeCharacterEpoch = CharacterPackLoader.Shared.CharacterEpoch;
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        if (!ChatManager.IsTestMode && OpenClawBridge.TryGetPhase2Connection(out var connection))
+#if FX_DAILY
+        _arrivalOnly = Environment.GetEnvironmentVariable("FX_FIRST_STAR_ARRIVAL") == "1";
+        if (_arrivalOnly)
+        {
+            // Explicit review may never fall through to the installed account or a writable sync.
+            bool Allowed() => DailyMotion.ArrivalReview && ChatManager.IsTestMode && !LifeReview.Empty &&
+                !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BRIDGE_TOKEN"));
+            if (Allowed() && OpenClawBridge.TryGetPhase2Connection(out var arrivalConnection))
+                _bridgeMemory = BridgeMemorySync.ForArrival(arrivalConnection, _activeCharacterId,
+                    _activeCharacterEpoch, Allowed);
+        }
+#endif
+        if (!_arrivalOnly && !ChatManager.IsTestMode && OpenClawBridge.TryGetPhase2Connection(out var connection))
         {
             JObject baseline = CaptureBridgeMemory();
             if (File.Exists(FilePath))
@@ -171,6 +194,8 @@ public class PetMemory : MonoBehaviour
         _activeCharacterId = string.IsNullOrWhiteSpace(packId) ? CharacterPackLoader.DefaultPackId : packId;
         _activeCharacterEpoch = characterEpoch;
         _data = new MemoryData();
+        OfflineChangesOnly = false;
+        _reportedOfflineSave = false;
         _topicCooldowns.Clear();
         Load();
         RebuildReflectionAccum();
@@ -184,11 +209,112 @@ public class PetMemory : MonoBehaviour
             && _activeCharacterEpoch == expectedEpoch;
     }
 
-    private JObject CaptureBridgeMemory() => JObject.Parse(JsonUtility.ToJson(_data));
+    private JObject CaptureBridgeMemory()
+    {
+        var snapshot = JObject.Parse(JsonUtility.ToJson(_data));
+        for (int i = 0; i < _data.entries.Count; i++)
+        {
+            var entry = _data.entries[i];
+            if (entry?.star != null && snapshot["entries"][i] is JObject row && (string)row["id"] == entry.id)
+                row["star"] = entry.star.DeepClone();
+        }
+        return snapshot;
+    }
+
+    private static MemoryData DecodeMemory(JObject snapshot)
+    {
+        var data = JsonUtility.FromJson<MemoryData>(snapshot.ToString(Formatting.None));
+        if (data?.entries == null || !(snapshot["entries"] is JArray rows)) return data;
+        for (int i = 0; i < data.entries.Count && i < rows.Count; i++)
+        {
+            var entry = data.entries[i];
+            if (entry == null || string.IsNullOrEmpty(entry.id) || !(rows[i] is JObject row) ||
+                (string)row["id"] != entry.id || !(row["star"] is JObject payload) ||
+                (string)payload["kind"] != "first-star-v1") continue;
+            entry.star = (JObject)payload.DeepClone();
+        }
+        return data;
+    }
+
+    /// <summary>仅由确认交付后的交互调用。上层传 H14 归一化笔迹，成功回传事件编号与回执。
+    /// 409 不重试，角色切换后丢弃旧回包。正常同步轮次负责刷新可读取视图。</summary>
+    public System.Collections.IEnumerator CreateConfirmedStar(string role, int epoch, Vector2[] points,
+        Action<int, string, string> completed)
+    {
+        if (!IsWritebackCurrent(role, epoch)) yield break;
+        if (_arrivalOnly) { completed?.Invoke(403, null, null); yield break; }
+        if (_bridgeMemory == null) { completed?.Invoke(503, null, null); yield break; }
+        if (points == null || points.Length != 36) { completed?.Invoke(400, null, null); yield break; }
+        var ink = new JArray();
+        foreach (var p in points)
+        {
+            if (!(Mathf.Abs(p.x) <= 1f && Mathf.Abs(p.y) <= 1f))
+            {
+                completed?.Invoke(400, null, null);
+                yield break;
+            }
+            ink.Add(new JArray(Mathf.RoundToInt(p.x * 10000f), Mathf.RoundToInt(p.y * 10000f)));
+        }
+        yield return _bridgeMemory.CreateStar(role, epoch, ink, completed);
+    }
+
+    // A read-only projection of this role's last accepted snapshot. Actions that
+    // outlive a role switch must supply the original role and epoch.
+    public bool TryRecallStar(string role, int epoch, string eventId, string receipt, out Vector2[] points)
+    {
+        points = null;
+        if (!IsWritebackCurrent(role, epoch) || !Guid.TryParseExact(eventId, "N", out _) ||
+            string.IsNullOrEmpty(receipt) || receipt.Length != 64) return false;
+        var matches = _data.entries.Where(e => e.id == eventId).Take(2).ToArray();
+        if (matches.Length != 1 || matches[0].star == null) return false;
+        return TryReadStarPayload(matches[0].star, role, eventId, receipt, out points);
+    }
+
+    // Arrival checks the same receipt as recall without installing the remote memory snapshot.
+    internal static bool TryReadStarPayload(JObject star, string role, string eventId, string receipt,
+        out Vector2[] points)
+    {
+        points = null;
+        if (!JToken.DeepEquals(star["role"], new JValue(role)) ||
+            !JToken.DeepEquals(star["receipt"], new JValue(receipt)) ||
+            !(star["ink"] is JArray ink) || ink.Count != 36) return false;
+        var result = new Vector2[ink.Count];
+        for (int i = 0; i < ink.Count; i++)
+        {
+            if (!(ink[i] is JArray pair) || pair.Count != 2) return false;
+            for (int axis = 0; axis < 2; axis++)
+            {
+                if (pair[axis].Type != JTokenType.Integer ||
+                    !int.TryParse(pair[axis].ToString(), out int coordinate) ||
+                    coordinate < -10000 || coordinate > 10000) return false;
+                result[i][axis] = coordinate / 10000f;
+            }
+        }
+        if (!result.Any(p => p != result[0])) return false;
+        var value = new JArray("first-star-v1", role, eventId, ink.DeepClone()).ToString(Formatting.None);
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        string hash = BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(value)))
+            .Replace("-", "").ToLowerInvariant();
+        if (hash != receipt) return false;
+        points = result;
+        return true;
+    }
+
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+    internal bool AcceptStarReviewSnapshot(JObject response, string role, int epoch)
+    {
+        if (_arrivalOnly || !LifeReview.Empty || _bridgeMemory != null || !IsWritebackCurrent(role, epoch) ||
+            response == null || (string)response["characterId"] != role ||
+            (int?)response["characterEpoch"] != epoch || !(response["data"] is JObject data) ||
+            !(data["entries"] is JArray) || !(data["coreFacts"] is JArray)) return false;
+        AcceptBridgeMemory(data);
+        return true;
+    }
+#endif
 
     private void AcceptBridgeMemory(JObject value)
     {
-        var data = JsonUtility.FromJson<MemoryData>(value.ToString(Formatting.None));
+        var data = DecodeMemory(value);
         if (data?.entries == null || data.coreFacts == null) return;
         _data = data;
         RebuildReflectionAccum();
@@ -201,7 +327,7 @@ public class PetMemory : MonoBehaviour
         IEnumerable<MemoryEntry> pending = GetPendingReflectionEntries();
         foreach (MemoryEntry entry in pending)
         {
-            if (entry.category != "reflection")
+            if (entry.star == null && entry.category != "reflection")
                 _reflectionAccum += entry.importance;
         }
     }
@@ -280,7 +406,7 @@ public class PetMemory : MonoBehaviour
 
         // 先合并同类近似记忆，避免“主人喜欢音乐”被重复写入几十次。
         MemoryEntry duplicate = _data.entries.FirstOrDefault(e =>
-            string.Equals(e.category, category, StringComparison.OrdinalIgnoreCase)
+            e.star == null && string.Equals(e.category, category, StringComparison.OrdinalIgnoreCase)
             && (string.IsNullOrEmpty(topic) || string.IsNullOrEmpty(e.topic)
                 || string.Equals(e.topic, topic, StringComparison.OrdinalIgnoreCase))
             && MemoryGovernance.IsNearDuplicate(e.summary, cleanSummary));
@@ -386,16 +512,16 @@ public class PetMemory : MonoBehaviour
     private void TrimCapacity()
     {
         DateTime now = DateTime.Now;
-        _data.entries.RemoveAll(e => MemoryGovernance.IsExpired(e, now));
+        _data.entries.RemoveAll(e => e.star == null && MemoryGovernance.IsExpired(e, now));
 
         TrimTier(MemoryGovernance.DurableTier, maxDurableMemories, now);
         TrimTier(MemoryGovernance.EpisodicTier, maxEpisodicMemories, now);
         TrimTier(MemoryGovernance.ToolTier, maxToolMemories, now);
         TrimTier(MemoryGovernance.ReflectionTier, maxReflectionMemories, now);
 
-        while (_data.entries.Count > Math.Max(1, maxMemories))
+        while (_data.entries.Count(e => e.star == null) > Math.Max(1, maxMemories))
         {
-            MemoryEntry victim = _data.entries
+            MemoryEntry victim = _data.entries.Where(e => e.star == null)
                 .OrderBy(e => MemoryGovernance.RetentionScore(e, now))
                 .ThenBy(e => e.timestamp)
                 .FirstOrDefault();
@@ -407,7 +533,7 @@ public class PetMemory : MonoBehaviour
     private void TrimTier(string tier, int limit, DateTime now)
     {
         if (limit < 0) limit = 0;
-        var tierEntries = _data.entries.Where(e => string.Equals(e.tier, tier, StringComparison.OrdinalIgnoreCase)).ToList();
+        var tierEntries = _data.entries.Where(e => e.star == null && string.Equals(e.tier, tier, StringComparison.OrdinalIgnoreCase)).ToList();
         while (tierEntries.Count > limit)
         {
             MemoryEntry victim = tierEntries
@@ -472,7 +598,7 @@ public class PetMemory : MonoBehaviour
 
         // 取出从上次反思到现在的非 reflection 记忆；游标不会因容量淘汰而失真。
         var candidates = GetPendingReflectionEntries()
-            .Where(e => e.category != "reflection" && !MemoryGovernance.IsExpired(e, DateTime.Now))
+            .Where(e => e.star == null && e.category != "reflection" && !MemoryGovernance.IsExpired(e, DateTime.Now))
             .OrderByDescending(e => MemoryGovernance.RetentionScore(e, DateTime.Now))
             .Take(6)
             .ToList();
@@ -611,7 +737,7 @@ public class PetMemory : MonoBehaviour
         bool hasQuery = !string.IsNullOrWhiteSpace(query);
 
         var ranked = _data.entries
-            .Where(e => !MemoryGovernance.IsExpired(e, now))
+            .Where(e => e.star == null && !MemoryGovernance.IsExpired(e, now))
             .Select(e => new
             {
                 Entry = e,
@@ -655,7 +781,7 @@ public class PetMemory : MonoBehaviour
     public int RemoveExpiredMemories()
     {
         DateTime now = DateTime.Now;
-        int removed = _data.entries.RemoveAll(e => MemoryGovernance.IsExpired(e, now));
+        int removed = _data.entries.RemoveAll(e => e.star == null && MemoryGovernance.IsExpired(e, now));
         if (removed > 0)
         {
             _data.lastReflectionIndex = Mathf.Min(_data.lastReflectionIndex, _data.entries.Count);
@@ -682,6 +808,7 @@ public class PetMemory : MonoBehaviour
     /// <summary>清空所有记忆</summary>
     public void ClearMemories()
     {
+        _bridgeMemory?.ForgetStars(_data.entries.Where(e => e.star != null).Select(e => e.id));
         _data.entries.Clear();
         _data.coreFacts.Clear();
         _data.conversationSummary = "";
@@ -692,7 +819,7 @@ public class PetMemory : MonoBehaviour
         _reflectionAccum = 0;
         _topicCooldowns.Clear();
         Save();
-        Debug.Log("[PetMemory] 🧹 忆境已清空");
+        if (!OfflineChangesOnly) Debug.Log("[PetMemory] 🧹 忆境已清空");
     }
 
     /// <summary>获取记忆条数</summary>
@@ -702,26 +829,68 @@ public class PetMemory : MonoBehaviour
     //  持久化
     // ==================================================================
 
-    public void Save()
+    // 没有连接凭据时不可把 Bridge 的镜像当作旧版单机 JSON。
+    // 首次加载和每次离线提交前都检查，防止服务在本进程启动后接管。
+    private static bool IsProtectedMirror(string path)
     {
-        // 测试模式允许内存态验证治理逻辑，但禁止任何记忆落盘。
-        if (System.IO.File.Exists(DataPathConfig.TestModeFile)) return;
-        if (_bridgeMemory != null) { _bridgeMemory.MarkChanged(); return; }
         try
         {
-            string json = JsonUtility.ToJson(_data, prettyPrint: true);
+            if (File.Exists(Path.Combine(Path.GetDirectoryName(path), "bridge.sqlite"))) return true;
+            var data = JObject.Parse(File.ReadAllText(path));
+            return data["firstMeeting"] != null || !(data["entries"] is JArray rows) ||
+                rows.Any(row => !(row is JObject item) ||
+                    (item["star"] != null && item["star"].Type != JTokenType.Null));
+        }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is JsonException)
+        {
+            // 读不出归属时保留原件和备份。
+            return true;
+        }
+    }
+
+    public void Save()
+    {
+        if (_arrivalOnly) return;
+        // 测试模式允许内存态验证治理逻辑，但禁止任何记忆落盘。
+        if (System.IO.File.Exists(DataPathConfig.TestModeFile)) return;
+        if (_bridgeMemory != null)
+        {
+            _bridgeMemory.MarkChanged();
+            FxRuntime.Report("memory", "sync-pending");
+            return;
+        }
+        try
+        {
+            if (OfflineChangesOnly || IsProtectedMirror(FilePath))
+            {
+                OfflineChangesOnly = true;
+                if (!_reportedOfflineSave)
+                    Debug.LogWarning("[PetMemory] 未能安全写入当前角色的忆境，修改仅在本次视图有效。请检查记忆服务和存档。");
+                _reportedOfflineSave = true;
+                FxRuntime.Report("memory", "view-only");
+                return;
+            }
+            string json = _data.entries.Any(e => e.star != null)
+                ? CaptureBridgeMemory().ToString(Formatting.Indented)
+                : JsonUtility.ToJson(_data, prettyPrint: true);
             AtomicFileWriter.WriteAllText(WriteFilePath, json, new System.Text.UTF8Encoding(false));
+            FxRuntime.Report("memory", "local-saved");
         }
         catch (Exception e)
         {
+            FxRuntime.Report("memory", "save-failed");
             Debug.LogError($"[PetMemory] ❌ 保存失败: {e.Message}");
         }
     }
 
     public void Load()
     {
+        if (_arrivalOnly) { OfflineChangesOnly = true; return; }
         try
         {
+            if (_bridgeMemory == null) OfflineChangesOnly |= IsProtectedMirror(FilePath);
             if (!File.Exists(FilePath))
             {
                 Debug.Log("[PetMemory] 无已有记忆，从零开始");
@@ -744,6 +913,7 @@ public class PetMemory : MonoBehaviour
                 // 兼容旧格式：旧记录没有 importance，默认 5
                 foreach (var e in _data.entries)
                 {
+                    if (e.star != null) continue;
                     if (e.importance == 0) e.importance = 5;
                     if (string.IsNullOrEmpty(e.category)) e.category = "tool";
                     if (string.IsNullOrEmpty(e.id))
@@ -815,7 +985,9 @@ public class PetMemory : MonoBehaviour
         try
         {
             string json = File.ReadAllText(path);
-            return JsonUtility.FromJson<MemoryData>(json);
+            return json.IndexOf("\"star\"", StringComparison.Ordinal) >= 0
+                ? DecodeMemory(JObject.Parse(json))
+                : JsonUtility.FromJson<MemoryData>(json);
         }
         catch (Exception e)
         {

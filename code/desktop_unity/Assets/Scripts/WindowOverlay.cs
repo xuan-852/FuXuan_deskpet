@@ -302,6 +302,7 @@ public class WindowOverlay : MonoBehaviour
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW", ExactSpelling = true, SetLastError = true)]
     private static extern IntPtr GetDailyWindowLong(IntPtr hwnd, int index);
     private bool _dailyClosing;
+    private int _dailyCloseRequested;
 
     private void OnApplicationQuit() => ReleaseDailyHook();
     private void OnDestroy() => ReleaseDailyHook();
@@ -374,6 +375,16 @@ public class WindowOverlay : MonoBehaviour
     /// </summary>
     private void Update()
     {
+#if FX_DAILY && !UNITY_EDITOR
+        if (System.Threading.Interlocked.Exchange(ref _dailyCloseRequested, 0) != 0)
+        {
+            // Leave the native dispatch stack before Unity tears down the overlay.
+            UnityEngine.Debug.Log("[M19] Deferred window close.");
+            ReleaseDailyHook();
+            Application.Quit();
+            return;
+        }
+#endif
         if (System.Environment.GetEnvironmentVariable("FU_XUAN_SOUL_SILENT") == "1") return;
         if (_bootWaiting) return; // the watchdog must not reveal an unpainted surface
         if (Application.isEditor || _suspended || SystemTrayManager.LifeHidden) return;
@@ -1116,6 +1127,14 @@ public class WindowOverlay : MonoBehaviour
 
     private IntPtr WindowProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
+#if FX_DAILY && !UNITY_EDITOR
+        // Do not destroy the HWND while USER32 is still inside our managed hook.
+        if (msg == 0x0010 && hWnd == _hookedHwnd && !_dailyClosing && R32Daily.Enabled)
+        {
+            System.Threading.Interlocked.Exchange(ref _dailyCloseRequested, 1);
+            return IntPtr.Zero;
+        }
+#endif
         if (msg == WM_NCHITTEST && clickThrough)
             return new IntPtr(HTTRANSPARENT);
         // 系统关机/注销前 Windows 会先询问所有顶层窗口。必须明确同意，

@@ -83,7 +83,7 @@ public class TimeWeatherController : MonoBehaviour
     {
         UpdateTime();
         // The isolated room has its own environment. It needs local time only.
-        if (LifeReview.Balance || (LifeReview.Enabled &&
+        if ((R32Daily.Enabled && DataPathConfig.IsTestMode) || LifeReview.Balance || (LifeReview.Enabled &&
             string.Equals(System.Environment.GetEnvironmentVariable("FX_READING_STAGE_DIR"),
                 DataPathConfig.DataRoot, System.StringComparison.OrdinalIgnoreCase)))
             weatherUpdateInterval = 0f;

@@ -14,15 +14,17 @@ namespace FuXuanPet.Core.Perception
         public readonly VisibleDesktopWindow[] Windows;
         public readonly DesktopRect[] SelfMasks;
         public readonly bool PrivacyProtected, HostPaused;
+        public readonly HostPauseCause PauseCause;
         public readonly IntPtr ForegroundWindow;
 
         public DesktopReading(DesktopGeometry geometry, DesktopRect virtualDesktop, DesktopRect taskbar,
             ForegroundApp? app, VisibleDesktopWindow[] windows, DesktopRect[] masks, bool privacy, bool paused,
-            IntPtr foregroundWindow = default)
+            IntPtr foregroundWindow = default, HostPauseCause cause = HostPauseCause.None)
         {
             Geometry = geometry; VirtualDesktop = virtualDesktop; Taskbar = taskbar; App = app;
             Windows = windows; SelfMasks = masks; PrivacyProtected = privacy; HostPaused = paused;
             ForegroundWindow = foregroundWindow;
+            PauseCause = paused && !privacy ? cause : HostPauseCause.None;
         }
     }
 
@@ -124,7 +126,7 @@ namespace FuXuanPet.Core.Perception
             if (refreshCpu) UpdateCpuLoad();
             IntPtr foreground = GetForegroundWindow();
             bool fullscreen = IsFullscreen(foreground);
-            bool paused = HostRadarGate.ShouldPause(interactive, notify, _cpuLoad, fullscreen);
+            var cause = HostRadarGate.Causes(interactive, notify, _cpuLoad, fullscreen);
             if (notify == 1) return new DesktopReading(geometry, virtualDesktop, default, null, null, null, true, true);
 
             var names = new Dictionary<uint, string>();
@@ -161,7 +163,8 @@ namespace FuXuanPet.Core.Perception
                 return new DesktopReading(geometry, virtualDesktop, default, null, null, null, true, true);
 
             TryBounds(FindWindowW("Shell_TrayWnd", null), out DesktopRect taskbar);
-            return new DesktopReading(geometry, virtualDesktop, taskbar, app, windows.ToArray(), masks.ToArray(), false, paused, foreground);
+            return new DesktopReading(geometry, virtualDesktop, taskbar, app, windows.ToArray(), masks.ToArray(),
+                false, cause != HostPauseCause.None, foreground, cause);
         }
 
         private string WindowClass(IntPtr hwnd)

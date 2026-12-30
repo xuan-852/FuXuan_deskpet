@@ -10,6 +10,7 @@ public static class Phase2PromptBoundary
 
     public static bool IsUntrustedSource(string source) =>
         source == "screen" || source == "ocr" || source == "clipboard" ||
+        source == "call_me" ||
         source == "take_screenshot" || source == "get_clipboard" || source == "file_read";
 
     public static string ReadOnlyBlock(string source, string content)
@@ -30,7 +31,7 @@ public partial class ChatManager
     private bool _sawPrivateToolData;
     internal bool ActiveReplyContainsPrivateData => _sawPrivateToolData;
     private readonly Dictionary<string, string> _readOnlyToolResults = new Dictionary<string, string>();
-    private bool ToolAccessGranted => enableTools && Phase2PromptBoundary.MayUseTools(_explicitToolTurn, _toolTurnRevoked);
+    private bool ToolAccessGranted => enableTools && !R32Talk.Review && Phase2PromptBoundary.MayUseTools(_explicitToolTurn, _toolTurnRevoked);
 
     private static string FormatToolContext(string tool, string result)
     {

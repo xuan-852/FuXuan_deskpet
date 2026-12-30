@@ -48,9 +48,11 @@ public partial class ChatManager
     /// <summary>反思协程：将候选记忆发给 DeepSeek 做高层提炼</summary>
     private IEnumerator DoReflection(List<PetMemory.MemoryEntry> candidates)
     {
-        string expectedCharacterId = CharacterPackLoader.Shared.ActivePackId;
-        int expectedEpoch = CharacterPackLoader.Shared.CharacterEpoch;
-        string prompt = PetMemory.Instance.BuildReflectionPrompt(candidates);
+        var owner = CompanionOwnership.Capture();
+        var memory = PetMemory.Instance;
+        int history = _historyRevision;
+        if (!owner.CanWrite(memory)) yield break;
+        string prompt = memory.BuildReflectionPrompt(candidates);
         string reply = null;
 
         // 使用 DeepSeek API（不占对话历史，纯粹后台调用）
@@ -76,7 +78,7 @@ public partial class ChatManager
                 "reflect"));
 
         if (string.IsNullOrEmpty(reply)) yield break;
-        if (PetMemory.Instance == null || !PetMemory.Instance.IsWritebackCurrent(expectedCharacterId, expectedEpoch))
+        if (history != _historyRevision || !owner.CanWrite(memory))
         {
             Debug.Log("[ChatManager] 角色已切换，丢弃过期反思写回");
             yield break;
@@ -94,7 +96,7 @@ public partial class ChatManager
             string trimmed = line.Trim();
             if (trimmed.Length > 5)
             {
-                PetMemory.Instance.CommitReflection(trimmed);
+                memory.CommitReflection(trimmed);
             }
         }
 
@@ -175,8 +177,12 @@ public partial class ChatManager
         // 搜索前先清除旧缓存，避免搜索失败时仍使用过时结果
         _cachedKnowledgeContext = "";
 
+        var owner = CompanionOwnership.Capture();
+        int history = _historyRevision;
+        int ticket = ++_knowledgeSearchTicket;
         string result = "";
         yield return kb.SearchAndFormat(_lastConversationTopic, kb.maxContextResults, r => result = r);
+        if (history != _historyRevision || ticket != _knowledgeSearchTicket || !owner.Current) yield break;
 
         if (!string.IsNullOrEmpty(result))
         {

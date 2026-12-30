@@ -37,7 +37,9 @@ public partial class Model3DRenderer
     internal bool OwnsDesktopTravel => RuleTravel || _brainActive || (_motion?.MaintainsPosture ?? false);
     internal bool HoldsDesktopGroundIntent => RuleTravel || _brainDirection != 0 || _v1ReviewHold || _perchOwnsAutonomy ||
 #if UNITY_EDITOR || FX_DAILY
-        _m17 != null ||
+        // Keep the daily ground intent through cold start and hard worker
+        // faults as well. Landing and unpause must not draw a random walk.
+        R32DailyActive || _m17 != null ||
 #endif
         (_motion?.MaintainsPosture ?? false);
     private static bool LegacyMouseProbe => ChatManager.IsTestMode &&
@@ -79,6 +81,7 @@ public partial class Model3DRenderer
         _clothStageMotion = null;
 #if UNITY_EDITOR || FX_DAILY
         if (_m17 != null && StepM17()) return;
+        if (_m17 == null && R32DailyActive) StepMatchingResident();
 #endif
         if (!_overlayOwnerActive || _desktopActions == null) return;
         if (_desktopGrab)

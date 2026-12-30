@@ -24,7 +24,7 @@ public partial class Model3DRenderer
         _lifeEnabled = _guideHands && DailyMotion.Enabled;
         if (!_lifeEnabled) return;
         _life = new LifeStudy(seed);
-        if (!LifeReview.Baseline) _continuity = new LifeContinuity();
+        if (!LifeReview.Baseline) _continuity = _companionRuntime.Continuity;
         _inquiry = new LifeInquiry();
         if (!LifeReview.Control) _desktopLook = new DesktopAttention();
         _repose = new LifeRepose(seed);

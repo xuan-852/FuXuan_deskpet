@@ -25,7 +25,9 @@ public partial class Model3DRenderer
         bool review = _perchReview.HasValue;
         bool autonomous = !ChatManager.IsTestMode && !_v1ReviewHold && !_stageReview && (_continuum == null || !_continuum.SuppressProactive);
 #if UNITY_EDITOR || FX_DAILY
-        autonomous &= _m17 == null;
+        // During startup and a worker outage, the old autonomous controller
+        // must not take over a seated pose that the returning gait cannot own.
+        autonomous &= _m17 == null && !R32DailyActive;
 #endif
         bool supported = (review || autonomous) && IsReady && _overlayOwnerActive && _motion != null && _brain != null &&
             _bodyPoseCommit != null && _pet.onGround && !_pet.isDragging && !_pet.isPaused &&

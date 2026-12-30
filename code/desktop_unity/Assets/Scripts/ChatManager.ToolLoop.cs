@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 
 /// <summary>
@@ -198,6 +199,7 @@ public partial class ChatManager
                 string result;
 
                 // ⚠️ 危险工具 → 必须先经用户确认（防 AI 幻觉 / prompt 注入误删文件、关机等）
+                string approvalId = null;
                 if (toolInvoker && ToolRegistry.IsDangerous(call.name))
                 {
                     bool confirmed = false;
@@ -205,7 +207,7 @@ public partial class ChatManager
                     yield return StartCoroutine(WaitForDangerousToolConfirmation(
                         call.name, call.arguments,
                         $"⚠️ 本座欲施「{call.name}」——{desc}。\n点一下本座 = 允许，按 ESC = 拒绝。",
-                        ok => confirmed = ok));
+                        ok => confirmed = ok, id => approvalId = id));
 
                     if (!confirmed)
                     {
@@ -231,7 +233,7 @@ public partial class ChatManager
                 if (toolInvoker && toolInvoker.IsCoroutineTool(call.name))
                 {
                     // ★ 看门狗全程有效（不归零 _requestStartTime），卡死时自动超时
-                    yield return StartCoroutine(toolInvoker.ExecuteCoroutine(call.name, call.arguments));
+                    yield return StartCoroutine(toolInvoker.ExecuteForTurn(call.name, call.arguments, approvalId));
                     // 如果超时标志被设置，立即终止整个循环
                     if (_abortRequested || generation != _requestGeneration) yield break;
                     result = toolInvoker.GetCoroutineResult();
@@ -275,21 +277,91 @@ public partial class ChatManager
         PublishFinalReply(_lastReply, _lastReply);
     }
 
+    // Only simplify approvals when the same argument reader as the executor
+    // resolves a single, fully specified plain reminder.
+    internal static string ReminderApprovalPrompt(string toolName, string argsJson, string fallback)
+    {
+        bool deleting = toolName == "delete_reminder";
+        if ((!deleting && toolName != "set_reminder") || string.IsNullOrWhiteSpace(argsJson) || argsJson.Length > 1024)
+            return fallback;
+
+        JObject args;
+        try
+        {
+            args = JObject.Parse(argsJson, new JsonLoadSettings
+            {
+                DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error
+            });
+        }
+        catch (Newtonsoft.Json.JsonException) { return fallback; }
+
+        bool Displayable(string body) =>
+            !string.IsNullOrWhiteSpace(body) && body.Length <= 36 && body == body.Trim()
+            && ToolHelpers.SanitizeLogValue(toolName, body) == body
+            && !System.Text.RegularExpressions.Regex.IsMatch(body, @"[\p{C}\p{Zl}\p{Zp}<>「」]");
+
+        const string controls = "点我同意，按 Esc 拒绝";
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        if (deleting)
+        {
+            // A prefix could resolve to a different item after the approval wait.
+            // Require the full stored ID and an unambiguous visible abbreviation.
+            var manager = ReminderManager.Instance;
+            string id = ToolHelpers.JsonRead(argsJson, "id");
+            if (manager == null || args.Count != 1 || args["id"]?.Type != JTokenType.String
+                || id != (string)args["id"] || !Guid.TryParseExact(id, "N", out _))
+                return fallback;
+
+            string prefix = id.Substring(0, 8);
+            var matches = manager.GetAllReminders().FindAll(r =>
+                r?.id != null && r.id.StartsWith(prefix, StringComparison.Ordinal));
+            if (matches.Count != 1 || matches[0].id != id) return fallback;
+
+            var item = matches[0];
+            if (item.done || !string.IsNullOrEmpty(item.recurring) || ReminderManager.HasAction(item)
+                || !Displayable(item.text)
+                || !DateTime.TryParseExact(item.remindAt, "O", culture, System.Globalization.DateTimeStyles.RoundtripKind, out var stored)
+                || !ReminderManager.TryResolveTime(item.remindAt, out var due, out _)
+                || due != stored || due.Ticks % TimeSpan.TicksPerSecond != 0)
+                return fallback;
+
+            string stamp = due.ToString("yyyy-MM-dd HH:mm:ss", culture);
+            return $"要删除这条提醒吗？\n{stamp}\n「{item.text}」\n编号 {prefix}\n{controls}";
+        }
+
+        if (args.Count != 2 || args["text"]?.Type != JTokenType.String
+            || args["remind_at"]?.Type != JTokenType.String)
+            return fallback;
+
+        string text = ToolHelpers.JsonRead(argsJson, "text");
+        string time = ToolHelpers.JsonRead(argsJson, "remind_at");
+        if (!Displayable(text) || text != (string)args["text"] || time != (string)args["remind_at"]
+            || !string.IsNullOrEmpty(ToolHelpers.JsonRead(argsJson, "action_type"))
+            || !string.IsNullOrEmpty(ToolHelpers.JsonRead(argsJson, "recurring"))
+            || !string.IsNullOrEmpty(ToolHelpers.JsonRead(argsJson, "priority"))
+            || !ReminderManager.TryResolveTime(time, out var at, out _))
+            return fallback;
+        if (time != at.ToString("yyyy-MM-dd HH:mm", culture) && time != at.ToString("yyyy-MM-dd HH:mm:ss", culture))
+            return fallback;
+
+        return $"要本座提醒你一次吗？\n{time}\n「{text}」\n{controls}";
+    }
+
     /// <summary>
     /// 显示危险操作确认并等待用户决定；超时自动拒绝，避免工具回环永久挂起。
     /// </summary>
     private IEnumerator WaitForDangerousToolConfirmation(
-        string toolName, string argsJson, string prompt, Action<bool> onResolved)
+        string toolName, string argsJson, string prompt, Action<bool> onResolved, Action<string> onBridgeApproved)
     {
         bool confirmed = false;
         string description = ToolRegistry.GetDangerDescription(toolName);
         var confirmBubble = FindObjectOfType<ChatBubble>();
 
-        if (confirmBubble != null)
-            confirmBubble.ShowMessage(prompt, 60f, ChatBubble.MsgPriority.High);
+        if (confirmBubble != null && !ToolConfirmManager.HasPending)
+            confirmBubble.ShowMessage(ReminderApprovalPrompt(toolName, argsJson, prompt), 60f, ChatBubble.MsgPriority.High);
 
-        yield return ToolConfirmManager.WaitForDecision(toolName, argsJson, description,
-            ok => confirmed = ok);
+        yield return ToolConfirmManager.WaitForTurnDecision(toolName, argsJson, description,
+            ok => confirmed = ok, onBridgeApproved: onBridgeApproved);
 
         if (confirmed && confirmBubble != null)
             confirmBubble.ShowMessage("✅ 已获准许，施法！", 2.5f, ChatBubble.MsgPriority.Normal);

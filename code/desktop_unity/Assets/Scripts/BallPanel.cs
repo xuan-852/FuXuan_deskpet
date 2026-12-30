@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using System.Collections.Generic;
 using System;
 
@@ -6,7 +6,7 @@ using System;
 /// 悬浮球子面板 — 每个悬浮球菜单项对应一个独立面板
 ///
 /// 面板类型：
-/// - 设置 (Settings)：任务权重调节 + 保存/清空
+/// - 设置 (Settings)：任务权重调节 + 保存/管理忆境
 /// - 报告 (Report)：MotionMemoryManager 演武心经报告
 /// - 便签 (Reminders)：卜算记事簿待办/已完成管理
 ///
@@ -330,10 +330,15 @@ public class BallPanel : MonoBehaviour
             }
         }
 
-        if (GUILayout.Button("🗑 清空忆境", _buttonStyle, GUILayout.Height(34)))
+        if (GUILayout.Button("管理忆境", _buttonStyle, GUILayout.Height(34)))
         {
-            if (PetMemory.Instance != null)
-                PetMemory.Instance.ClearMemories();
+            var panel = FindObjectOfType<RightPanel>();
+            if (panel != null)
+            {
+                Close();
+                panel.OpenMemoryManager();
+            }
+            else Debug.LogWarning("[BallPanel] 忆境面板尚未就绪");
         }
 
         GUILayout.EndScrollView();
@@ -458,32 +463,13 @@ public class BallPanel : MonoBehaviour
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("✓ 添加", _buttonStyle, GUILayout.Height(32)))
             {
-                if (!string.IsNullOrEmpty(_newReminderText))
+                bool added = _reminders.TryAddFromPanel(_newReminderText, _newReminderTime, out _reminderStatusMsg);
+                _reminderStatusColor = added ? Color.green : Color.red;
+                if (added)
                 {
-                    DateTime remindAt;
-                    if (string.IsNullOrEmpty(_newReminderTime))
-                        remindAt = DateTime.Now.AddHours(1);
-                    else if (!DateTime.TryParse(_newReminderTime, out remindAt))
-                    {
-                        _reminderStatusMsg = "❌ 时间格式有误";
-                        _reminderStatusColor = Color.red;
-                        remindAt = DateTime.Now.AddHours(1);
-                    }
-
-                    if (remindAt <= DateTime.Now)
-                        remindAt = DateTime.Now.AddMinutes(5);
-
-                    _reminders.AddReminder(_newReminderText, remindAt, null, "normal", "user");
-                    _reminderStatusMsg = $"✅ 已添加：{_newReminderText}";
-                    _reminderStatusColor = Color.green;
                     _newReminderText = "";
                     _newReminderTime = "";
                     _showAddReminder = false;
-                }
-                else
-                {
-                    _reminderStatusMsg = "❌ 请输入内容";
-                    _reminderStatusColor = Color.red;
                 }
             }
             if (GUILayout.Button("✕", _closeButtonStyle, GUILayout.Width(50), GUILayout.Height(32)))
@@ -554,11 +540,11 @@ public class BallPanel : MonoBehaviour
                     bool newDone = GUILayout.Toggle(r.done,
                         new GUIContent("", "标记完成"),
                         new GUIStyle { fixedWidth = 20, fixedHeight = 20 });
-                    if (newDone != r.done)
+                    if (newDone && !r.done)
                     {
-                        if (newDone) _reminders.MarkDone(r.id);
-                        _reminderStatusMsg = newDone ? $"✅ 已勾销「{r.text}」" : "";
-                        _reminderStatusColor = Color.green;
+                        bool saved = _reminders.MarkDone(r.id);
+                        _reminderStatusMsg = saved ? $"✅ 已勾销「{r.text}」" : "❌ 未能勾销，请刷新后重试";
+                        _reminderStatusColor = saved ? Color.green : Color.red;
                     }
                 }
 
@@ -576,9 +562,9 @@ public class BallPanel : MonoBehaviour
 
                 if (GUILayout.Button("✕", _closeButtonStyle, GUILayout.Width(30), GUILayout.Height(28)))
                 {
-                    _reminders.DeleteReminder(r.id);
-                    _reminderStatusMsg = $"🗑️ 已删除「{r.text}」";
-                    _reminderStatusColor = Color.gray;
+                    bool saved = _reminders.DeleteReminder(r.id);
+                    _reminderStatusMsg = saved ? $"🗑️ 已删除「{r.text}」" : "❌ 未能删除，请刷新后重试";
+                    _reminderStatusColor = saved ? Color.gray : Color.red;
                 }
 
                 GUILayout.EndHorizontal();

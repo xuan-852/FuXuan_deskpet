@@ -30,13 +30,14 @@ public static class WebChatLaunch
         return port;
     }
 
-    public static ProcessStartInfo Settings(string playerDir, int port, string profile, string token)
+    public static ProcessStartInfo Settings(string playerDir, int port, string profile, string token,
+        bool welcome = false)
     {
         if (port <= 0 || port > 65535 || string.IsNullOrWhiteSpace(token) ||
             string.IsNullOrWhiteSpace(profile)) throw new ArgumentException("Missing WebView2 launch settings");
         string dir = Path.Combine(playerDir, "Chat");
         var info = new ProcessStartInfo(Path.Combine(dir, "FuXuan.WebView.exe"),
-            port.ToString(CultureInfo.InvariantCulture) + " 940 660 auto chat")
+            port.ToString(CultureInfo.InvariantCulture) + (welcome ? " 940 660 auto welcome" : " 940 660 auto chat"))
         {
             WorkingDirectory = dir,
             UseShellExecute = false,
@@ -66,6 +67,8 @@ public partial class RightPanel
     private IntPtr _webChatWindow;
     private float _webChatNextCheck;
     private float _webChatDeadline;
+    // The form can disappear a poll before the host process exits.
+    private float _webChatWindowLostAt = -1f;
     private bool _webChatClosing;
 
     private delegate bool WebWindowVisitor(IntPtr handle, IntPtr context);
@@ -106,8 +109,9 @@ public partial class RightPanel
             ToggleHotkeyPanel();
     }
 
-    private void ToggleWebChat(bool fromInbox)
+    private void ToggleWebChat(bool fromInbox, bool welcome = false)
     {
+        if (welcome && (!fromInbox || !DailyMotion.ArrivalReview || !ChatManager.IsTestMode)) return;
         if (_webChatStart != null || _webChatClosing) return;
         string profile = DataPathConfig.DataRoot;
         int port = WebChatLaunch.ResolvePort(DailyMotion.Enabled, ChatManager.IsTestMode, fromInbox,
@@ -139,7 +143,7 @@ public partial class RightPanel
                 WebChatFallback();
                 return;
             }
-            var info = WebChatLaunch.Settings(GetRunDirectory(), port, profile, token);
+            var info = WebChatLaunch.Settings(GetRunDirectory(), port, profile, token, welcome);
             _webChatStart = Task.Run(() =>
             {
                 foreach (string file in new[] { "FuXuan.WebView.exe", "Microsoft.Web.WebView2.Core.dll",
@@ -171,7 +175,8 @@ public partial class RightPanel
             _webChatNextCheck = now + (_webChatWindow == IntPtr.Zero ? .15f : 1f);
             if (_webChat.HasExited)
             {
-                bool failed = !_webChatClosing && _webChatWindow == IntPtr.Zero;
+                bool failed = !_webChatClosing && _webChatWindow == IntPtr.Zero
+                    && (_webChatWindowLostAt < 0f || _webChat.ExitCode != 0);
                 ReleaseWebChat();
                 if (failed) WebChatFallback();
                 return;
@@ -179,12 +184,18 @@ public partial class RightPanel
             if (_webChatClosing) return;
             if (!OwnsWebWindow(_webChat, _webChatWindow))
             {
+                bool hadWindow = _webChatWindow != IntPtr.Zero;
                 _webChatWindow = FindWebWindow(_webChat);
                 if (_webChatWindow == IntPtr.Zero)
                 {
-                    if (now > _webChatDeadline) WebChatFallback();
+                    if (hadWindow) _webChatWindowLostAt = now;
+                    // After startup, give a closing host one normal poll interval
+                    // to report its exit status. Never extend the cold-start limit.
+                    if (now > _webChatDeadline && (_webChatWindowLostAt < 0f || now - _webChatWindowLostAt >= 1f))
+                        WebChatFallback();
                     return;
                 }
+                _webChatWindowLostAt = -1f;
                 Debug.Log("[WebChat] host window visible");
             }
             // The independent host reports initialization/navigation failure via its native fallback.
@@ -225,6 +236,7 @@ public partial class RightPanel
         _webChat?.Dispose();
         _webChat = null;
         _webChatWindow = IntPtr.Zero;
+        _webChatWindowLostAt = -1f;
         _webChatClosing = false;
     }
 

@@ -34,6 +34,7 @@ namespace FuXuanPet.Core.Continuum
                 case "queued": return "queued";
                 case "running": return "running";
                 case "awaiting-approval": return "awaiting-approval";
+                case "recorded": return "recorded";
                 case "done": return "done";
                 case "failed": return "failed";
                 case "cancelled": return "cancelled";
@@ -88,6 +89,7 @@ namespace FuXuanPet.Core.Continuum
                 case "awaiting-approval": return new Color(1.00f, 0.68f, 0.22f, 1f);
                 case "running": return new Color(0.62f, 0.52f, 1.00f, 1f);
                 case "queued": return new Color(1.00f, 0.84f, 0.60f, 1f);
+                case "recorded": return new Color(1.00f, 0.89f, 0.56f, 1f);
                 case "done": return new Color(1.00f, 0.86f, 0.38f, 1f);
                 case "failed": return new Color(0.92f, 0.24f, 0.26f, 1f);
                 case "cancelled": return new Color(0.70f, 0.78f, 0.90f, 1f);

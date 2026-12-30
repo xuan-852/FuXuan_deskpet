@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -10,7 +10,7 @@ using UnityEngine;
 public class SetReminderTool : IPetTool
 {
     public string ToolName => "set_reminder";
-    public string ToolDescription => "【卜算记事】设置提醒/待办事项。用户说「提醒我xxx」「记一下xxx」「设个提醒」时调用。支持时间（yyyy-MM-dd HH:mm）、重复周期（daily/weekly/monthly）、优先级（high/normal/low）和到期动作（到时自动执行工具/外包任务）。默认1小时后。";
+    public string ToolDescription => "【卜算记事】设置提醒/待办事项。用户说「提醒我xxx」「记一下xxx」「设个提醒」时调用。支持时间（yyyy-MM-dd HH:mm）、重复周期（daily/weekly/monthly）、优先级（high/normal/low）和到期动作（到时按权限执行工具或申请委托）。默认1小时后。";
     public string ToolParametersJson => ToolSchema.Schema(
         ToolSchema.Req("text", "string", "提醒内容"),
         ToolSchema.Opt("remind_at", "string", "提醒时间，格式 yyyy-MM-dd HH:mm，为空则自动设为1小时后"),
@@ -24,33 +24,16 @@ public class SetReminderTool : IPetTool
     );
     public bool IsAsync => false;
 
-    public string Execute(string argsJson)
+    public string Execute(string argsJson) => ExecuteWithReceipt(argsJson, null);
+
+    internal string ExecuteWithReceipt(string argsJson, Action<ReminderManager.Reminder> onSaved)
     {
         string text = ToolHelpers.JsonRead(argsJson, "text");
         string timeStr = ToolHelpers.JsonRead(argsJson, "remind_at");
         if (string.IsNullOrEmpty(text)) return "❌ 未说要提醒何事";
 
-        DateTime remindAt;
-        if (!string.IsNullOrEmpty(timeStr))
-        {
-            if (!DateTime.TryParse(timeStr, out remindAt))
-                return "❌ 时辰格式不对，本座只识 yyyy-MM-dd HH:mm 之流";
-        }
-        else
-        {
-            remindAt = DateTime.Now.AddHours(1);
-        }
-
-        if (remindAt <= DateTime.Now)
-        {
-            DateTime fixedTime = remindAt;
-            for (int i = 0; i < 5 && fixedTime <= DateTime.Now; i++)
-                fixedTime = fixedTime.AddYears(1);
-            if (fixedTime > DateTime.Now)
-                remindAt = fixedTime;
-            else
-                return "❌ 定在过去可不行，本座不会时光倒流之术";
-        }
+        if (!ReminderManager.TryResolveTime(timeStr, out DateTime remindAt, out string error))
+            return error;
 
         string recurring = ToolHelpers.JsonRead(argsJson, "recurring");
         string priority = ToolHelpers.JsonRead(argsJson, "priority");
@@ -58,6 +41,9 @@ public class SetReminderTool : IPetTool
 
         // ★ P2 定时动作：解析 action_* 参数
         ReminderManager.ReminderAction action = BuildAction(argsJson);
+        if (!string.IsNullOrEmpty(ToolHelpers.JsonRead(argsJson, "action_type")) &&
+            (action == null || !action.TryResolve(out _, out _)))
+            return "❌ 定时动作缺少有效的工具或任务参数，未保存提醒";
 
         var mgr = ReminderManager.Instance;
         if (mgr == null) return "❌ 卜算记事簿未就绪";
@@ -65,7 +51,11 @@ public class SetReminderTool : IPetTool
         var r = mgr.AddReminder(text, remindAt,
             string.IsNullOrEmpty(recurring) ? null : recurring,
             priority, "ai", action);
-        string actionTag = action != null ? "，到时将自动执行动作" : "";
+        if (r == null) return "❌ 记事簿保存失败，这次提醒没有设定";
+        // This receipt means "recorded" only. Never report future actions as completed.
+        if (action == null && !r.done) onSaved?.Invoke(r);
+        string actionTag = action == null ? "" : ToolRegistry.IsDangerous(action.toolName)
+            ? "，到时需你再次确认才会执行" : "，到时将执行动作";
         return $"✅ 已记入卜算记事簿！提醒「{text}」定于 {remindAt:yyyy-MM-dd HH:mm}{actionTag}" +
                $"\n📌 ID: {r.id.Substring(0, 8)}… 可对我说「查提醒」查阅";
     }
@@ -96,6 +86,7 @@ public class SetReminderTool : IPetTool
             return new ReminderManager.ReminderAction
             {
                 type = "openclaw_task",
+                toolName = "openclaw_task",
                 task = task,
                 mode = string.IsNullOrEmpty(mode) ? "agent" : mode
             };
@@ -149,11 +140,11 @@ public class MarkReminderDoneTool : IPetTool
         var mgr = ReminderManager.Instance;
         if (mgr == null) return "❌ 卜算记事簿未就绪";
 
-        var all = mgr.GetAllReminders();
-        var match = all.Find(r => r.id.StartsWith(id) && !r.done);
-        if (match == null) return $"❌ 未找到 ID 以「{id}」开头的待办事项";
-
-        mgr.MarkDone(match.id);
+        var matches = mgr.GetPendingReminders().FindAll(r => r.id.StartsWith(id, StringComparison.Ordinal));
+        if (matches.Count == 0) return $"❌ 未找到 ID 以「{id}」开头的待办事项";
+        if (matches.Count > 1) return "❌ 有多条提醒符合，请提供更长的 ID";
+        var match = matches[0];
+        if (!mgr.MarkDone(match.id)) return "❌ 记事簿保存失败，这次提醒没有勾销";
         return $"✅ 已勾销「{match.text}」";
     }
 
@@ -181,11 +172,11 @@ public class DeleteReminderTool : IPetTool
         var mgr = ReminderManager.Instance;
         if (mgr == null) return "❌ 卜算记事簿未就绪";
 
-        var all = mgr.GetAllReminders();
-        var match = all.Find(r => r.id.StartsWith(id));
-        if (match == null) return $"❌ 未找到 ID 以「{id}」开头的事项";
-
-        mgr.DeleteReminder(match.id);
+        var matches = mgr.GetAllReminders().FindAll(r => r.id.StartsWith(id, StringComparison.Ordinal));
+        if (matches.Count == 0) return $"❌ 未找到 ID 以「{id}」开头的事项";
+        if (matches.Count > 1) return "❌ 有多条提醒符合，请提供更长的 ID";
+        var match = matches[0];
+        if (!mgr.DeleteReminder(match.id)) return "❌ 记事簿保存失败，这次提醒没有删除";
         return $"✅ 已销毁记事「{match.text}」";
     }
 

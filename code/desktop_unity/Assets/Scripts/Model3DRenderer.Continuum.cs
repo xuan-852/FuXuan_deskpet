@@ -28,7 +28,7 @@ public partial class Model3DRenderer
                 if (!string.IsNullOrEmpty(retEnv) && float.TryParse(retEnv, out float r) && r > 0f) returnSec = r;
             }
             catch { /* environment read is best-effort */ }
-            _continuum = new FocalContinuum(idleAfter, returnSec);
+            _continuum = new FocalContinuum(idleAfter, returnSec) { FollowOsIdle = !R32DailyActive };
         }
         return _continuum;
     }
@@ -61,7 +61,7 @@ public partial class Model3DRenderer
     {
         if (_overlayCamera == null || _modelRoot == null || _animator == null) return;
         var director = EnsureContinuum();
-        float idleSeconds = _continuumIdleOverride ?? ReadOsIdleSeconds();
+        float idleSeconds = _continuumIdleOverride ?? (director.FollowOsIdle ? ReadOsIdleSeconds() : 0f);
         bool hardInterrupt = _pet == null || _pet.isDragging || _desktopGrab || _m0GrabProbe != null;
         director.Step(Time.deltaTime, idleSeconds, hardInterrupt);
 

@@ -1,0 +1,218 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+#if UNITY_EDITOR || FX_DAILY
+using FuXuanPet.Core.M4;
+#endif
+
+// Only implementations registered by compiled code can be selected. A profile
+// contains IDs, no DLL paths, services, credentials, permission flags or commands.
+public sealed class FxCatalog
+{
+    readonly Dictionary<string,FxUnit> units = new Dictionary<string,FxUnit>(StringComparer.Ordinal);
+    public void Register(FxUnit unit) => units.Add(unit.Id,unit);
+    public FxGraph Compile(string json)
+    {
+        if (string.IsNullOrEmpty(json) || json.Length > 65536) throw new InvalidDataException("Invalid profile size");
+        var obj = JObject.Parse(json, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+        if (obj.Count != 2 || obj["schema"]?.Type != JTokenType.Integer || (int)obj["schema"] != 1 ||
+            !(obj["components"] is JArray list) || list.Count == 0 || list.Count > 256)
+            throw new InvalidDataException("Expected schema 1 and a component list");
+        var selected = new List<FxUnit>();
+        foreach (var token in list)
+        {
+            if (token.Type != JTokenType.String || !Regex.IsMatch((string)token, @"\A[a-zA-Z0-9._-]{1,64}\z"))
+                throw new InvalidDataException("Invalid component identifier");
+            if (!units.TryGetValue((string)token, out var unit))
+                throw new InvalidDataException("Component not in this build: " + (string)token);
+            selected.Add(unit);
+        }
+        return new FxGraph(selected);
+    }
+}
+
+public static partial class FxRuntime
+{
+    static GameObject owner;
+    static FxGraph graph;
+    static string profile;
+    static float reportAt;
+    static int fileFailures;
+    static readonly Dictionary<string,string> results = new Dictionary<string,string>(StringComparer.Ordinal);
+    static readonly Dictionary<string,long> counts = new Dictionary<string,long>(StringComparer.Ordinal);
+    static readonly HashSet<string> pending = new HashSet<string>(StringComparer.Ordinal);
+    static readonly object sync = new object();
+    public static event Action<FxCatalog> RegisterComponents;
+    public static FxGraph Current => graph;
+    public static string Profile => profile;
+    public static readonly FxPort<string> Pose = new FxPort<string>("body/presented");
+    public static readonly FxPort<string> ServiceEvent = new FxPort<string>("services/event");
+
+    public static string Resolve(string[] args, bool daily)
+    {
+        int index = Array.IndexOf(args, "-fx-profile");
+        if (index < 0) return daily ? "daily" : "standard";
+        if (index+1 >= args.Length || Array.LastIndexOf(args,"-fx-profile") != index ||
+            !Regex.IsMatch(args[index+1], @"\A[a-z][a-z0-9_-]{0,47}\z"))
+            throw new InvalidDataException("Invalid -fx-profile");
+        return args[index+1];
+    }
+
+    public static FxGraph Compile(string json, bool daily, bool review = false)
+    {
+        var catalog = new FxCatalog();
+        ProductComposition.Register(catalog);
+        catalog.Register(FxUnit.Provide("body.commit",FxDomain.Present,Pose, x => x.Source<string>()));
+        catalog.Register(FxUnit.Provide("services.results",FxDomain.ServiceResult,ServiceEvent, x => x.Source<string>()));
+#if UNITY_EDITOR || FX_DAILY
+        RegisterDaily(catalog);
+#else
+        if (daily) throw new InvalidOperationException("Daily components not compiled");
+#endif
+        RegisterComponents?.Invoke(catalog);
+        var compiled = catalog.Compile(json);
+        ProductComposition.Validate(compiled,review);
+        compiled.Provider(Pose);
+        compiled.Provider(ServiceEvent);
+#if UNITY_EDITOR || FX_DAILY
+        ValidateDaily(compiled,daily);
+#endif
+        return compiled;
+    }
+
+    public static void Mount(GameObject host, FxDomain phase)
+    {
+        if (host == null) throw new ArgumentNullException(nameof(host));
+        if (graph == null || owner != host)
+        {
+            bool review = ProductComposition.PalmOnly;
+            string name = review ? "palm" : Resolve(Environment.GetCommandLineArgs(),R32Daily.Enabled);
+            bool daily = R32Daily.Enabled && !review;
+            string path = Path.Combine(Application.streamingAssetsPath,"Profiles",name+".json");
+            if (!File.Exists(path) || new FileInfo(path).Length > 65536)
+                throw new InvalidDataException("Profile unavailable: " + name);
+            var compiled = Compile(File.ReadAllText(path),daily,review);
+            lock (sync) { results.Clear(); counts.Clear(); pending.Clear(); }
+            graph = compiled;
+            owner = host;
+            profile = name;
+            reportAt = 0;
+            fileFailures = 0;
+            Debug.Log("[Fx] profile=" + name + " order=" + string.Join(",",graph.Units.Select(x => x.Id)));
+        }
+        graph.Run(phase,host);
+#if UNITY_EDITOR || FX_DAILY
+        if (phase == FxDomain.Startup && DailyGraph)
+        {
+            Report("workspace",Workspace ? "enabled" : "disabled");
+            Report("motor",UseWorker ? "m17-requested" : "m4-requested");
+            Report("decision","pending");
+            Report("observer",Shadow ? "requested" : "disabled");
+        }
+#endif
+        if (phase == FxDomain.Services) Flush();
+    }
+
+    // Called from service continuations as well as Unity. Accept only bounded
+    // status tokens. Neither prompts nor observed desktop data enter the report.
+    public static void Report(string id,string status)
+    {
+        if (graph == null || !Token(id) || !Token(status)) return;
+        lock (sync)
+        {
+            if (results.Count >= 96 && !results.ContainsKey(id)) return;
+            results[id] = status;
+            counts.TryGetValue(id,out var count);
+            counts[id] = count+1;
+            pending.Add(id);
+        }
+    }
+
+    static bool Token(string value)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length > 64) return false;
+        foreach (char ch in value)
+            if (!(ch>='a' && ch<='z' || ch>='A' && ch<='Z' || ch>='0' && ch<='9' || ch=='-' || ch=='_' || ch=='.' || ch=='+'))
+                return false;
+        return true;
+    }
+
+    public static void Presented(string source)
+    {
+        if (graph == null) return;
+        graph.Run(FxDomain.Present,source);
+        Report("body",graph.Read(Pose));
+    }
+
+    public static void Heartbeat(GameObject host)
+    {
+        if (owner != host || graph == null || Time.realtimeSinceStartup < reportAt) return;
+        Flush();
+    }
+
+    // Async results are sampled on the main thread. No Unity objects are
+    // accessed from Report, and the executor never waits on model inference.
+    static void Flush()
+    {
+        reportAt = Time.realtimeSinceStartup + 5;
+        try
+        {
+            var signals = new JObject();
+            string[] changed;
+            lock (sync)
+            {
+                foreach (var pair in results)
+                    signals[pair.Key] = new JObject { ["status"]=pair.Value, ["count"]=counts[pair.Key] };
+                changed = pending.ToArray();
+                pending.Clear();
+            }
+            foreach (var key in changed)
+                graph.Run(FxDomain.ServiceResult,key);
+            var nodes = new JArray();
+            foreach (var unit in graph.Units)
+                nodes.Add(new JObject {
+                    ["component"]=unit.Id, ["domain"]=unit.Domain.ToString(),
+                    ["output"]=unit.Output.Name, ["type"]=unit.Output.Type.Name,
+                    ["inputs"]=new JArray(unit.Inputs.Select(i => i.Name)),
+                    ["runs"]=graph.Count(unit.Id), ["failed"]=graph.Failed(unit.Id)
+                });
+            var report = new JObject { ["profile"]=profile, ["utc"]=DateTime.UtcNow.ToString("O"),
+                ["build"]=typeof(FxRuntime).Module.ModuleVersionId.ToString("N"),
+                ["components"]=nodes, ["signals"]=signals };
+            if (Application.isEditor) return;
+            string path = Path.Combine(DataPathConfig.DataRoot,"runtime-assembly.json");
+            File.WriteAllText(path+".tmp",report.ToString(Formatting.Indented),new UTF8Encoding(false));
+            if (File.Exists(path)) File.Replace(path+".tmp",path,null);
+            else File.Move(path+".tmp",path);
+            fileFailures = 0;
+        }
+        catch (IOException)
+        {
+            // A Windows reader can temporarily deny delete sharing. Keep the
+            // last valid snapshot intact. Never sleep or spin on the game thread.
+            reportAt = Time.realtimeSinceStartup + (fileFailures < 3 ? 1 : 15);
+            if (++fileFailures == 3) Debug.LogWarning("[Fx] assembly snapshot temporarily locked");
+        }
+        catch (Exception error)
+        {
+            reportAt = Time.realtimeSinceStartup + 60;
+            Debug.LogWarning("[Fx] diagnostic unavailable: " + error.GetType().Name);
+        }
+    }
+
+    public static void Release(GameObject host)
+    {
+        if (owner != host || graph == null) return;
+        Flush();
+        owner = null;
+        graph = null;
+        profile = null;
+        lock (sync) { results.Clear(); counts.Clear(); pending.Clear(); }
+    }
+}

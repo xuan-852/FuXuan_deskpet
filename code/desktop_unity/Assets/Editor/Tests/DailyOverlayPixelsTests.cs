@@ -35,4 +35,26 @@ public class DailyOverlayPixelsTests
             if (actual[i] != expected[i])
                 Assert.Fail($"Unexpected component {i % 4} at pixel {i / 4}");
     }
+
+    [Test]
+    public void WindowRegionUsesCoverageNotBrightnessAndHonorsDesktopClip()
+    {
+        const int black = unchecked((int)0xff000000);
+        int[] pixels = { black, 0x01000000, black, 0, 0x7f403020, black,
+                         0, 0x00ffffff, 0, 0, 0, 0,
+                         0, black, 0, black, 0, black };
+        var build = typeof(NativeLive2DOverlay).GetMethod("BuildAlphaRegion",
+            BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(build);
+        var data = (int[])build.Invoke(null, new object[] { pixels, 6, 3, 1, 5, null });
+        CollectionAssert.AreEqual(new[] {
+            32, 1, 4, 64, 1, 0, 5, 3,
+            1, 0, 3, 1, 4, 0, 5, 1,
+            1, 2, 2, 3, 3, 2, 4, 3
+        }, new System.ArraySegment<int>(data, 0, 24));
+        var empty = (int[])build.Invoke(null, new object[] { pixels, 6, 3, 4, 4, data });
+        Assert.AreSame(data, empty);
+        CollectionAssert.AreEqual(new[] { 32, 1, 0, 0, 0, 0, 0, 0 },
+            new System.ArraySegment<int>(empty, 0, 8));
+    }
 }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using UnityEngine;
 
@@ -25,7 +25,11 @@ public partial class ChatManager
     private void RecordConversationMemory(string reply)
     {
         if (IsTestMode || !_explicitToolTurn || _sawPrivateToolData) return;
-        if (PetMemory.Instance == null || string.IsNullOrEmpty(reply)) return;
+        var memory = PetMemory.Instance;
+        var owner = CompanionOwnership.Capture();
+        int history = _historyRevision;
+        bool Writable() => this != null && history == _historyRevision && owner.CanWrite(memory);
+        if (!Writable() || string.IsNullOrEmpty(reply)) return;
 
         _conversationSinceSummary++;
 
@@ -39,11 +43,12 @@ public partial class ChatManager
             {
                 LocalLLMAgentService.Instance.ExtractMemory(lastUserMsg, extract =>
                 {
+                    if (!Writable()) return;
                     if (extract.shouldRemember && MemoryGovernance.AcceptExtractedMemory(
                         lastUserMsg, extract.summary, extract.importance,
                         extract.confidence, extract.memoryType))
                     {
-                        PetMemory.Instance.AddMemoryWithMetadata(
+                        memory.AddMemoryWithMetadata(
                             $"主人明确告知：{extract.summary}",
                             extract.topic,
                             "conversation",
@@ -51,18 +56,17 @@ public partial class ChatManager
                             "local_model",
                             extract.confidence,
                             extract.expiresAfterDays);
-                        Debug.Log($"[ChatManager] 💾 已确认长期记忆: [{extract.topic}] {extract.summary}");
                     }
                     else if (string.IsNullOrWhiteSpace(extract.summary))
                     {
                         // 只有本地提取失败/无可解析结果才用原话兜底；模型明确判定“不值得记”时不写入。
-                        PersistExplicitMemoryFallback(lastUserMsg);
+                        PersistExplicitMemoryFallback(memory, lastUserMsg);
                     }
                 });
             }
             else
             {
-                PersistExplicitMemoryFallback(lastUserMsg);
+                PersistExplicitMemoryFallback(memory, lastUserMsg);
             }
         }
 
@@ -84,7 +88,7 @@ public partial class ChatManager
             //   异步智能摘要（bool 在回调返回前就读），导致智能摘要永远不生效
             Action fallbackSummary = () =>
             {
-                if (!MemoryGovernance.HasExplicitMemorySignal(summaryInput)) return;
+                if (!Writable() || !MemoryGovernance.HasExplicitMemorySignal(summaryInput)) return;
                 var recentTopics = summaryMessages.Skip(summarySkip).ToList();
 
                 if (recentTopics.Count > 0)
@@ -93,7 +97,7 @@ public partial class ChatManager
                     string summary = combined.Length > 100
                         ? combined.Substring(0, 100) + "…"
                         : combined;
-                    PetMemory.Instance.UpdateConversationSummary(
+                    memory.UpdateConversationSummary(
                         $"近日与主人谈论了: {summary}");
                 }
             };
@@ -104,11 +108,11 @@ public partial class ChatManager
             {
                 LocalLLMAgentService.Instance.SummarizeConversation(summaryInput, (ok, summary) =>
                 {
+                    if (!Writable()) return;
                     if (ok && !string.IsNullOrEmpty(summary) && summary.Length > 5)
                     {
-                        PetMemory.Instance.UpdateConversationSummary(
+                        memory.UpdateConversationSummary(
                             $"近日与主人谈论了: {summary}");
-                        Debug.Log($"[ChatManager] 📝 本地灵识摘要: {summary}");
                     }
                     else
                     {
@@ -124,12 +128,12 @@ public partial class ChatManager
     }
 
     /// <summary>本地提取失败时的确定性兜底，只保存带明确记忆信号的用户原话。</summary>
-    private void PersistExplicitMemoryFallback(string userMessage)
+    private static void PersistExplicitMemoryFallback(PetMemory memory, string userMessage)
     {
         if (!MemoryGovernance.HasStrongMemorySignal(userMessage)) return;
         string brief = userMessage.Trim();
         if (brief.Length > 120) brief = brief.Substring(0, 120) + "…";
-        PetMemory.Instance.AddMemoryWithMetadata(
+        memory.AddMemoryWithMetadata(
             $"主人明确告知：{brief}",
             "主人信息",
             "conversation",

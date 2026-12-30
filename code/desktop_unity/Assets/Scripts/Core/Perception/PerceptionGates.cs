@@ -135,10 +135,27 @@ namespace FuXuanPet.Core.Perception
         }
     }
 
+    [Flags]
+    public enum HostPauseCause : byte
+    {
+        None = 0, Inactive = 1, Notification = 2, Load = 4, Fullscreen = 8
+    }
+
     public static class HostRadarGate
     {
         // SHQueryUserNotificationState reports lock/saver, busy, exclusive D3D and presentation as 1–4.
         public static bool ShouldPause(bool interactiveDesktop, int notificationState, double cpuLoad, bool fullscreen)
-            => !interactiveDesktop || (notificationState >= 1 && notificationState <= 4) || cpuLoad >= .85 || fullscreen;
+            => Causes(interactiveDesktop, notificationState, cpuLoad, fullscreen) != HostPauseCause.None;
+
+        // Same observation, no native queries or application identifiers.
+        public static HostPauseCause Causes(bool interactiveDesktop, int notificationState, double cpuLoad, bool fullscreen)
+        {
+            var flags = HostPauseCause.None;
+            if (!interactiveDesktop) flags |= HostPauseCause.Inactive;
+            if (notificationState >= 1 && notificationState <= 4) flags |= HostPauseCause.Notification;
+            if (cpuLoad >= .85) flags |= HostPauseCause.Load;
+            if (fullscreen) flags |= HostPauseCause.Fullscreen;
+            return flags;
+        }
     }
 }

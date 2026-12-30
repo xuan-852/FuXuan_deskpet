@@ -27,6 +27,36 @@ public static class LocalLLMClient
     private const int DEFAULT_TIMEOUT = 75;
     private const int MAX_RETRY = 2;
 
+    // The isolated first meeting can use a physically local Ollama model only.
+    // A requested review with a rejected host must not fall back to the account.
+    internal static bool IsolatedArrival => DailyMotion.ArrivalReview ||
+        Environment.GetEnvironmentVariable("FX_FIRST_STAR_ARRIVAL") == "1";
+
+    internal static bool AllowArrivalEndpoint() => DailyMotion.ArrivalReview &&
+        Environment.GetEnvironmentVariable("FU_XUAN_NO_CLOUD") == "1" && BaseUrl == DEFAULT_BASE_URL;
+
+    internal static bool InstalledLocally(string tags, string model)
+    {
+        if (string.IsNullOrWhiteSpace(model) || model.EndsWith(":cloud", StringComparison.OrdinalIgnoreCase)
+            || model.EndsWith("-cloud", StringComparison.OrdinalIgnoreCase)) return false;
+        try
+        {
+            if (!(Newtonsoft.Json.Linq.JObject.Parse(tags)["models"] is Newtonsoft.Json.Linq.JArray entries))
+                return false;
+            foreach (var entry in entries)
+            {
+                if (!(entry is Newtonsoft.Json.Linq.JObject row) || (string)row["name"] != model) continue;
+                return string.IsNullOrEmpty((string)row["remote_model"]) &&
+                    string.IsNullOrEmpty((string)row["remote_host"]) &&
+                    row["size"]?.Type == Newtonsoft.Json.Linq.JTokenType.Integer && (long)row["size"] > 0;
+            }
+        }
+        catch (Newtonsoft.Json.JsonException) { }
+        catch (ArgumentException) { }
+        catch (OverflowException) { }
+        return false;
+    }
+
     /// <summary>
     /// 当前使用的 base URL（可通过 SetBaseUrl 修改）
     /// </summary>
@@ -190,6 +220,16 @@ public static class LocalLLMClient
         string modelToCheck,
         Action<bool, string, bool> onResult)
     {
+        if (R32Talk.BlockRemote)
+        {
+            onResult?.Invoke(false, "本地陪伴仅连接本机 Ollama（127.0.0.1:11434）", true);
+            yield break;
+        }
+        if (IsolatedArrival && !AllowArrivalEndpoint())
+        {
+            onResult?.Invoke(false, "隔离初遇只允许本机 Ollama", true);
+            yield break;
+        }
         string endpoint = BaseUrl;
         string url = endpoint.Substring(0, endpoint.Length - 3) + "/api/tags";
         var healthTask = DirectGetAsync(url, 5);
@@ -208,7 +248,8 @@ public static class LocalLLMClient
             // The exact configured model must be present before requests are allowed.
             string body = health.Body ?? "";
             // 检查模型是否存在
-            bool modelFound = body.Contains(modelToCheck) || body.Contains(modelToCheck.Replace(":latest", ""));
+            bool modelFound = (IsolatedArrival || R32Talk.Local) ? InstalledLocally(body, modelToCheck)
+                : body.Contains(modelToCheck) || body.Contains(modelToCheck.Replace(":latest", ""));
             ReadyModels.RemoveWhere(m => string.Equals(m, modelToCheck, StringComparison.OrdinalIgnoreCase));
             if (modelFound) ReadyModels.Add(modelToCheck);
             if (string.Equals(modelToCheck, ModelName, StringComparison.OrdinalIgnoreCase))
@@ -237,7 +278,7 @@ public static class LocalLLMClient
     private static bool TryStartOllama(out string message)
     {
         message = "";
-        if (Application.isEditor || ChatManager.IsTestMode)
+        if (IsolatedArrival || Application.isEditor || ChatManager.IsTestMode)
             return false;
 
         DateTime now = DateTime.UtcNow;
@@ -355,11 +396,20 @@ public static class LocalLLMClient
         string content = "";
         bool success = false;
 
-        for (int retry = 0; retry <= MAX_RETRY; retry++)
+        int retryLimit = IsolatedArrival ? 0 : MAX_RETRY;
+        for (int retry = 0; retry <= retryLimit; retry++)
         {
             if (retry > 0)
                 yield return new WaitForSeconds(0.5f);
 
+            // Settings can change while a coroutine waits. Never replay a private
+            // request to the new endpoint, including a local proxy or cloud alias.
+            if (R32Talk.BlockRemote || (R32Talk.Local && !IsModelReady(requestModel)) ||
+                (IsolatedArrival && (!AllowArrivalEndpoint() || !IsModelReady(requestModel))))
+            {
+                onResult?.Invoke(false, "本机模型连接已失效");
+                yield break;
+            }
             // Opt-in per account on machines where GPU initialization hangs. Never change a
             // custom OpenAI-compatible endpoint, the system proxy or Ollama's global preferences.
             bool cpu = DailyMotion.Enabled && BaseUrl == DEFAULT_BASE_URL &&
@@ -392,7 +442,7 @@ public static class LocalLLMClient
                 string errBody = res.Body ?? "";
                 string errMsg = ExtractErrorMessage(errBody) ?? res.Error;
                 Debug.LogWarning($"[LocalLLM] 请求失败 (retry={retry}): {errMsg}");
-                if (retry >= MAX_RETRY)
+                if (retry >= retryLimit)
                 {
                     // 连续失败 → 标记不可用
                     ReadyModels.Remove(requestModel);
@@ -407,6 +457,102 @@ public static class LocalLLMClient
     }
 
     // ──────────────────────────────────────────────
+
+    // An account can have other backends. No conversation or memory is built
+    // for this lane until the named model has been verified on loopback.
+    internal static IEnumerator CompanionAsync(R32Talk.Turn turn, Func<List<ChatMessage>> prepare,
+        Action<bool, string> completed)
+    {
+        if (!turn.Current() || !IsModelReady(turn.Model))
+        {
+            completed(false, "");
+            yield break;
+        }
+        var tags = DirectGetAsync("http://127.0.0.1:11434/api/tags", 5);
+        while (!tags.IsCompleted) yield return null;
+        if (tags.Status != TaskStatus.RanToCompletion || !tags.Result.Ok ||
+            !InstalledLocally(tags.Result.Body, turn.Model) || !turn.Current())
+        {
+            completed(false, "");
+            yield break;
+        }
+        var full = prepare();
+        var cpu = System.IO.File.Exists(System.IO.Path.Combine(DataPathConfig.DataRoot, "ollama-cpu.flag"));
+        string text = "";
+        var reading = turn.Reading;
+        // At most one correction, inside the same local request. A changed
+        // session, cancellation, connection failure or redirect stops here.
+        var messages = reading ?? full;
+        bool recall = reading != null;
+        string safeFallback = "";
+        for (int attempt = 0; attempt < 2; ++attempt)
+        {
+            var options = new Dictionary<string, object>
+            {
+                ["num_ctx"] = 6144, ["num_predict"] = recall ? 144 : 384,
+                ["temperature"] = recall ? 0f : turn.Model == R32Talk.VPet ? .24f : .56f,
+                ["top_p"] = .9f, ["num_thread"] = 6, ["num_gpu"] = cpu ? 0 : -1
+            };
+            if (!recall && turn.Model == R32Talk.VPet)
+            {
+                options["repeat_penalty"] = 1.06f;
+                options["repeat_last_n"] = 192;
+            }
+            string request = Newtonsoft.Json.JsonConvert.SerializeObject(new
+            {
+                model = turn.Model, messages, stream = false, think = false, keep_alive = "90s", options
+            });
+            if (!turn.Current()) { completed(false, ""); yield break; }
+            var post = DirectPostAsync("http://127.0.0.1:11434/api/chat", request, 60);
+            while (!post.IsCompleted) yield return null;
+            if (post.Status != TaskStatus.RanToCompletion || !post.Result.Ok || !turn.Current())
+            {
+                completed(false, "");
+                yield break;
+            }
+            text = R32Talk.Extract(post.Result.Body, turn.Owner);
+            if (recall && R32Talk.Review)
+                Debug.Log("[R32Recall] source=user accepted=" + !string.IsNullOrEmpty(text));
+            bool needsText = R32Talk.NeedsTextOnlyReply(text);
+            bool receipt = R32Talk.RetryUnpromptedReceipt(text, full[full.Count - 1].content);
+            bool loop = !recall && R32Talk.Echoed(text, full);
+            if (needsText || receipt || R32Talk.PromisesExternalAction(text))
+            {
+                turn.Owner.SafeExpression = "";
+                text = safeFallback = needsText ? R32Talk.NoPicture :
+                    (receipt ? R32Talk.NoReceipt : R32Talk.NoPromise);
+                if (attempt != 0) break;
+                messages = needsText ? R32Talk.TextOnlyRetry(full) : R32Talk.ConversationRetry(full);
+            }
+            else if (loop)
+            {
+                turn.Owner.SafeExpression = "";
+                text = safeFallback = R32Talk.LostThread;
+                if (attempt != 0) break;
+                messages = R32Talk.EchoRetry(full);
+            }
+            else if (string.IsNullOrEmpty(text) && recall)
+                messages = full;
+            else break;
+            recall = false;
+        }
+        if (!string.IsNullOrEmpty(safeFallback))
+        {
+            if (string.IsNullOrEmpty(text)) text = safeFallback;
+            if (R32Talk.Review) Debug.Log((safeFallback == R32Talk.NoPicture ? "[R32TextOnly]" :
+                "[R32CompanionOnly]") + " revised=" + (text != safeFallback));
+        }
+        if (string.IsNullOrEmpty(text))
+        {
+            completed(false, "");
+            yield break;
+        }
+        UsageLogger.Record("local", turn.Model, 0, 0, 0, 0);
+        if (R32Talk.Review)
+            Debug.Log("[R32TalkProbe] pairs=" + (full.Count - 2) / 2 + " model=" + turn.Model);
+        completed(true, text);
+    }
+
     //  简化接口：单一 system + user prompt
     // ──────────────────────────────────────────────
 

@@ -1,5 +1,4 @@
-﻿#if UNITY_EDITOR || FX_DAILY
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace FuXuanPet.Core.M4
@@ -19,6 +18,9 @@ namespace FuXuanPet.Core.M4
         public bool Visible;
         public float Unfinished;
         public float Change;
+        // Unresolved spatial detail is not a temporal change. The resident
+        // supplies this only for a currently visible, sampled part of a scene.
+        public float Detail;
         public float Known;
         public float Expense;
     }
@@ -100,6 +102,14 @@ namespace FuXuanPet.Core.M4
         public RestAttentionDecision Evaluate(
             IList<RestAttentionCandidate> candidates, RestAttentionContext context)
         {
+            return Rank(candidates, context, true);
+        }
+
+        // The resident owns its own measured evidence. Ranking a proposal
+        // must neither spend novelty nor alter the legacy one-shot API.
+        internal RestAttentionDecision Rank(IList<RestAttentionCandidate> candidates,
+            RestAttentionContext context, bool consume)
+        {
             RestAttentionDecision result = new RestAttentionDecision
             {
                 Mode = RestAttentionMode.None,
@@ -132,7 +142,7 @@ namespace FuXuanPet.Core.M4
                 float expense = Unit(item.Expense);
 
                 Memory memory;
-                bool hasMemory = memories.TryGetValue(item.Id, out memory);
+                bool hasMemory = memories.TryGetValue(item.Id, out memory) && consume;
                 if (hasMemory)
                 {
                     // New evidence or a new round of unresolved work raises
@@ -143,9 +153,11 @@ namespace FuXuanPet.Core.M4
                         memory.SeenChange = 0f;
                     memory.LastUnfinished = unfinished;
                 }
-                if (change <= 0f) continue;
                 float seen = hasMemory ? memory.SeenChange : 0f;
+                // Detail belongs to the measured resident path. The public
+                // one-shot/change high-water-mark contract stays unchanged.
                 float novelty = change - seen;
+                if (!consume) novelty = Math.Max(novelty,Unit(item.Detail));
                 if (novelty <= NoveltyEpsilon) continue;
 
                 float familiarity = 1f - FamiliarityWeight * known;
@@ -166,15 +178,18 @@ namespace FuXuanPet.Core.M4
 
             RestAttentionMode mode = bestValue >= TurnThreshold
                 ? RestAttentionMode.Turn : RestAttentionMode.Glance;
-            Memory bestMemory;
-            if (!memories.TryGetValue(best.Id, out bestMemory))
+            if (consume)
             {
-                bestMemory = new Memory();
-                memories[best.Id] = bestMemory;
+                Memory bestMemory;
+                if (!memories.TryGetValue(best.Id, out bestMemory))
+                {
+                    bestMemory = new Memory();
+                    memories[best.Id] = bestMemory;
+                }
+                float attendedChange = Unit(best.Change);
+                if (attendedChange > bestMemory.SeenChange) bestMemory.SeenChange = attendedChange;
+                bestMemory.LastUnfinished = Unit(best.Unfinished);
             }
-            float attendedChange = Unit(best.Change);
-            if (attendedChange > bestMemory.SeenChange) bestMemory.SeenChange = attendedChange;
-            bestMemory.LastUnfinished = Unit(best.Unfinished);
 
             result.Mode = mode;
             result.TargetId = best.Id;
@@ -216,4 +231,3 @@ namespace FuXuanPet.Core.M4
         }
     }
 }
-#endif

@@ -45,6 +45,24 @@ namespace FuXuanPet.Core.M4
         internal float AuditMix => _blend;
         internal float AuditArmMix => _blend * _idleArmWeight;
         internal bool AuditHasFuture => _future != null;
+        // Optional read-only comparison for a recorded V1 tick. Never supply
+        // the alternate arm pose to Current, the model history or its seed.
+        private Quaternion?[] _auditArms;
+        private bool _auditArmsCurrent;
+        internal void ObserveArmGate()
+        {
+            if (AuditV1) _auditArms ??= new Quaternion?[(int)HumanBodyBones.LastBone];
+        }
+
+        internal bool TryUngatedArm(HumanBodyBones bone, out Quaternion q)
+        {
+            q = default;
+            if (_disposed || !_auditArmsCurrent || (uint)bone >= (uint)_auditArms.Length ||
+                !_auditArms[(int)bone].HasValue) return false;
+            q = _auditArms[(int)bone].Value;
+            return true;
+        }
+
         private float[] _auditInitialHistory;
         private float[][] _auditReplayNoise;
         private int _auditAcceptedBlocks;
@@ -67,6 +85,22 @@ namespace FuXuanPet.Core.M4
         private Task<(float[] Pose, float[] Feedback, long Completed)> _job;
         private IntPtr _model;
         private ControlToken _control;
+        // A study may explicitly stage a single stationary listening turn.
+        // Default direct calls still relinquish the entire pose to matching.
+        private long _auditListenEpoch = -1;
+        private float _auditListenYaw;
+        private bool AuditListening => _control.Authority == ControlAuthority.UserDirectCall &&
+            _control.Epoch == _auditListenEpoch;
+        internal bool AuditV1 => _dailyDefaults == null;
+
+        internal bool StageAuditListener(ControlToken token, float yaw)
+        {
+            if (_disposed || !AuditV1 || !_fallback.Listen(token, yaw)) return false;
+            _auditListenEpoch = token.Epoch;
+            _auditListenYaw = Mathf.Clamp(yaw, -36f, 36f);
+            return true;
+        }
+
         private LocomotionIntent _intent;
         private float[] _future;
         private float[] _ready;
@@ -159,7 +193,7 @@ namespace FuXuanPet.Core.M4
 
         public bool Submit(LocomotionIntent intent)
         {
-            if (_disposed) return false;
+            if (_disposed || AuditListening) return false;
             if (!_fallback.Submit(intent)) return false;
             if ((intent.Velocity - _intent.Velocity).sqrMagnitude > .025f ||
                 Mathf.Abs(Mathf.DeltaAngle(_intent.Facing, intent.Facing)) > 12f) Invalidate();
@@ -176,12 +210,13 @@ namespace FuXuanPet.Core.M4
             _bodyState = default;
             _control = token;
             Current.ControlEpoch = token.Epoch;
-            _intent = new LocomotionIntent(Vector3.zero, 0f, token.Epoch);
+            _intent = new LocomotionIntent(Vector3.zero, AuditListening ? _auditListenYaw : 0f, token.Epoch);
             Invalidate();
         }
 
         public void Advance(float deltaTime)
         {
+            _auditArmsCurrent = false;
             if (_disposed) return;
             _fallback.Advance(deltaTime);
             _bodyState = _fallback.BodyState;
@@ -214,7 +249,7 @@ namespace FuXuanPet.Core.M4
             if (_job != null && (Stopwatch.GetTimestamp() - _started) / (double)Stopwatch.Frequency > .25)
                 Fault = "inference deadline exceeded";
             WriteFallback();
-            if (Fault != null || _control.Authority != ControlAuthority.Autonomous) return;
+            if (Fault != null || (_control.Authority != ControlAuthority.Autonomous && !AuditListening)) return;
 
             if ((_future == null || _frame >= HistoryFrames) && _ready != null)
             {
@@ -239,6 +274,7 @@ namespace FuXuanPet.Core.M4
                     !_fallback.Settled || _fallback.CurrentKind != MotionKind.Idle;
                 _idleArmWeight = Mathf.MoveTowards(_idleArmWeight, travelling ? 0f : 1f, deltaTime * 8f);
                 int offset = Mathf.Min(_frame, HistoryFrames - 1) * PoseSize;
+                _auditArmsCurrent = _auditArms != null && predictionCurrent && _blend > 0f;
                 BlendNeuralPose(offset);
                 if (!_reported)
                 {
@@ -278,6 +314,9 @@ namespace FuXuanPet.Core.M4
                     case HumanBodyBones.RightUpperArm:
                     case HumanBodyBones.RightLowerArm:
                     case HumanBodyBones.RightHand:
+                        if (_auditArmsCurrent)
+                            _auditArms[(int)Bones[joint]] = Quaternion.Slerp(Current.Rotations[joint],
+                                DecodeRotation(_future, offset + joint * 6), _blend);
                         BlendJoint(joint, offset, arms);
                         break;
                 }
@@ -478,6 +517,7 @@ namespace FuXuanPet.Core.M4
 
         private void Invalidate()
         {
+            _auditArmsCurrent = false;
             if (_ready != null) AuditDiscarded++;
             _revision++;
             _future = null;

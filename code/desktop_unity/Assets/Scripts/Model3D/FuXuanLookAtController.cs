@@ -125,6 +125,18 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
     private bool _screenHeadTracks;
 #if UNITY_EDITOR || FX_DAILY
     private float _nearElevation, _nearFollow;
+    private int _r32Frame = -1;
+    private Vector2 _r32Eye, _r32Head;
+
+    // A small residual for this owner's current target only. Keep both the
+    // pose layer and the angles reported to M22 on the same corrected values.
+    internal void SetR32Assist(Vector2 eye, Vector2 head)
+    {
+        _r32Frame = Time.frameCount;
+        _r32Eye = eye;
+        _r32Head = head;
+    }
+
     // A close target below the eyeline can exceed the normal screen gaze
     // cone. Only extend the head component, preserving eye and torso limits.
     internal void SetNearElevation(float downDegrees)
@@ -150,6 +162,9 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
 
     public void SetGazeTarget(float? targetX, float? targetY)
     {
+#if UNITY_EDITOR || FX_DAILY
+        _r32Frame = -1;
+#endif
         if (targetX.HasValue || targetY.HasValue)
         {
             _hasExternalTarget = true;
@@ -194,15 +209,31 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
         Vector2 desired = target * _dampingWeight;
         Vector2 legacySaccade = _microLifeEyes || _screenObservation ? Vector2.zero : _saccadeOffset;
 
+        Vector2 eyeTarget = desired + legacySaccade * _dampingWeight;
+        Vector2 headTarget = _screenObservation && !_screenHeadTracks ? Vector2.zero : desired;
+#if UNITY_EDITOR || FX_DAILY
+        // Feed the existing lag filters. Losing this target immediately
+        // invalidates its measurement without snapping the neck to neutral.
+        if (_r32Frame == Time.frameCount && _screenObservation && _hasExternalTarget && !_benchmarkEyeOwned)
+        {
+            float weight = _dampingWeight * Mathf.Clamp01(2f * _externalTarget.magnitude);
+            eyeTarget.x = Mathf.Clamp(eyeTarget.x + _r32Eye.x * weight / 11f, -1, 1);
+            eyeTarget.y = Mathf.Clamp(eyeTarget.y + _r32Eye.y * weight / 7.5f, -1, 1);
+            if (_screenHeadTracks)
+            {
+                headTarget.x += _r32Head.x * weight / 13.5f;
+                headTarget.y += _r32Head.y * weight / 8.5f;
+            }
+        }
+#endif
         // Stage 1: 眼球最先到位（时间常数 ~0.055s）
         float eyeAlpha = 1f - Mathf.Exp(-18.5f * dt);
-        _eyeCurrent = Vector2.Lerp(_eyeCurrent, desired + legacySaccade * _dampingWeight, eyeAlpha);
+        _eyeCurrent = Vector2.Lerp(_eyeCurrent, eyeTarget, eyeAlpha);
         Vector2 idleEyeTarget = _hasExternalTarget || _screenObservation ? Vector2.zero : _idleEyeOffset;
         _idleEyeCurrent = Vector2.Lerp(_idleEyeCurrent, idleEyeTarget, eyeAlpha);
 
         // Stage 2: 头部二阶延迟跟随（滞后 ~0.14s）
         float headLagAlpha = 1f - Mathf.Exp(-9.5f * dt);
-        Vector2 headTarget = _screenObservation && !_screenHeadTracks ? Vector2.zero : desired;
         _headDelayedInput = Vector2.Lerp(_headDelayedInput, headTarget, headLagAlpha);
         float headFollowAlpha = 1f - Mathf.Exp(-7.2f * dt);
         _headCurrent = Vector2.Lerp(_headCurrent, _headDelayedInput, headFollowAlpha);

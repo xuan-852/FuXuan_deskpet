@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -350,72 +350,58 @@ public class OpenClawTaskTool : IPetTool
         if (!string.IsNullOrEmpty(idleStr) && int.TryParse(idleStr, out int parsedIdle))
             maxIdleHeartbeats = Mathf.Clamp(parsedIdle, 2, 20);
 
-        // ★ P5.2：检索相似轨迹，把成功经验/失败教训附加到任务描述（历史参考）
-        string finalTask = originalTask;
-        string refText = "";
-        if (TaskTrajectoryManager.Instance != null)
+        // Submission uses only the approved task, never old task text or results.
+        if (ApiClient.ShouldBlockCloudPublic())
         {
-            refText = TaskTrajectoryManager.Instance.BuildReferenceText(originalTask);
-            if (!string.IsNullOrEmpty(refText))
-            {
-                finalTask = originalTask + "\n\n【历史参考 · 仅供执行借鉴，勿向用户复述】\n" + refText;
-                Debug.Log($"[OpenClawTaskTool] 📜 已附加 {refText.Split('\n').Length} 行历史轨迹参考");
-            }
+            onResult?.Invoke("❌ 当前模式不允许外包，未发送任务。");
+            yield break;
+        }
+        var owner = CompanionOwnership.Capture();
+        var history = TaskTrajectoryManager.Instance;
+        if (history != null)
+        {
+            var matches = history.GetSimilarTrajectories(originalTask, 1);
+            FxRuntime.Report("trajectory", matches.Count == 0 ? "no-match" :
+                matches[0].success ? "prior-success" : "prior-failure");
         }
 
-        // 在后台线程运行（避免阻塞主线程）
-        var taskRunner = Task.Run(async () =>
+        // Both bridge calls use UnityWebRequest and the Unity clock. Yield on the
+        // player loop and check ownership again before submitting the task.
+        var health = OpenClawBridge.CheckHealthAsync();
+        yield return new WaitUntil(() => health.IsCompleted);
+        if (!owner.Current || ApiClient.ShouldBlockCloudPublic())
         {
-            bool healthy = await OpenClawBridge.CheckHealthAsync();
-            if (!healthy)
-            {
-                string err = $"❌ 太卜神行法无法发动：未检测到通神阵法（{OpenClawBridge.LastError}）。请先运行 openclaw_bridge.js 启动桥接服务器。";
-                RecordTrajectory(originalTask, mode, false, "", err, 0);
-                return err;
-            }
+            onResult?.Invoke("❌ 委托已失效，未执行。");
+            yield break;
+        }
+        if (health.IsCanceled || health.IsFaulted || !health.Result || OpenClawBridge.HasActiveTask)
+        {
+            onResult?.Invoke("❌ 本机委托服务尚未就绪或正在执行另一项任务。");
+            yield break;
+        }
 
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            string result = await OpenClawBridge.ExecuteTaskAndWaitAsync(finalTask, mode, timeoutSec, maxSteps, heartbeatSeconds, maxIdleHeartbeats);
-            sw.Stop();
-
-            // ★ P5.2：执行完毕后自动记录轨迹（成功存结果摘要，失败存错误原因）
-            bool success = !result.StartsWith("❌");
-            // ★ P5.3：结构化沉淀——步骤数来自桥接层实时收集（进度可见性复用同一数据源）
-            RecordTrajectory(originalTask, mode, success,
-                success ? result : "",
-                success ? "" : result,
-                (int)sw.Elapsed.TotalSeconds,
-                OpenClawBridge.LastTaskStepCount);
-            return result;
-        });
-
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var taskRunner = OpenClawBridge.ExecuteTaskAndWaitAsync(originalTask, mode, timeoutSec,
+            maxSteps, heartbeatSeconds, maxIdleHeartbeats);
         yield return new WaitUntil(() => taskRunner.IsCompleted);
-
-        if (taskRunner.IsFaulted)
+        sw.Stop();
+        if (!owner.Current)
         {
-            string err = $"❌ 任务执行出错: {taskRunner.Exception?.InnerException?.Message}";
-            RecordTrajectory(originalTask, mode, false, "", err, 0);
-            onResult?.Invoke(err);
+            onResult?.Invoke("❌ 当前角色或控制权已切换，已丢弃过期结果。");
+            yield break;
         }
-        else
-            onResult?.Invoke(taskRunner.Result);
+        string result = taskRunner.IsFaulted ? "❌ 任务执行出错" :
+            taskRunner.IsCanceled ? "❌ 任务已取消" : taskRunner.Result;
+        if (string.IsNullOrWhiteSpace(result)) result = "❌ 任务没有返回结果";
+        bool success = !result.StartsWith("❌", StringComparison.Ordinal);
+        if (history != null && history == TaskTrajectoryManager.Instance)
+        {
+            history.RecordTrajectory(originalTask, mode, success, success ? result : "",
+                success ? "" : result, (int)sw.Elapsed.TotalSeconds, OpenClawBridge.LastTaskStepCount);
+        }
+        onResult?.Invoke(result);
     }
 
-    /// <summary>记录执行轨迹（记录原始任务描述，不含附加的历史参考）</summary>
-    private static void RecordTrajectory(string task, string mode, bool success, string summary, string error, int durationSec, int stepCount = 0)
-    {
-        try
-        {
-            if (TaskTrajectoryManager.Instance != null)
-                TaskTrajectoryManager.Instance.RecordTrajectory(task, mode, success, summary, error, durationSec, stepCount);
-        }
-        catch (Exception e)
-        {
-            Debug.LogWarning($"[OpenClawTaskTool] 轨迹记录失败: {e.Message}");
-        }
-    }
-
-    /// <summary>解析 template_args JSON 字符串 → 占位符字典</summary>
     private static Dictionary<string, string> ParseTemplateArgs(string json)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);

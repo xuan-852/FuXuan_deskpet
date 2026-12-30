@@ -576,6 +576,7 @@ public partial class RightPanel : MonoBehaviour
 
     void Update()
     {
+        if (_memoryClear != null && !MemoryPageFocused()) ResetMemoryClear();
         RefreshRefs();
         RefreshBodySkillTerminal();
         EnsureTrayHelpSubscription();
@@ -765,6 +766,7 @@ public partial class RightPanel : MonoBehaviour
     /// <summary>切换窗口开关（带淡入淡出：打开立即 alpha 0→1；关闭先播放淡出，动画结束才隐藏）</summary>
     public void Toggle()
     {
+        ResetMemoryClear();
         if (_isOpen)
         {
             // 正在淡出时再次按 → 取消淡出（立刻恢复）
@@ -787,6 +789,7 @@ public partial class RightPanel : MonoBehaviour
     /// <summary>按当前视图应用窗口尺寸，并确保全部操作区都留在 Windows 可用工作区内。</summary>
     private void ApplyViewSize()
     {
+        ResetMemoryClear();
         InvalidateExternalHitZones();
         float w = _currentView == PanelView.SessionList ? SESSION_LIST_W
             : IsSubPanelView(_currentView) ? SUB_PANEL_W
@@ -1013,6 +1016,7 @@ public partial class RightPanel : MonoBehaviour
     /// <summary>关闭窗口（带淡出动画：先播放淡出，动画结束才真正隐藏）</summary>
     public void Close()
     {
+        ResetMemoryClear();
         if (!_isOpen) return;
         if (_closing) return;
         _closing = true;
@@ -2640,6 +2644,7 @@ public partial class RightPanel : MonoBehaviour
 
     private void EnableExternalMode()
     {
+        ResetMemoryClear();
         if (_externalMode) return;
         // ★ 必须确保面板打开：OnGUI 开头 !_isOpen 会提前 return，外置窗口会空白
         if (!_isOpen)
@@ -2677,6 +2682,7 @@ public partial class RightPanel : MonoBehaviour
 
     private void DisableExternalMode()
     {
+        ResetMemoryClear();
         if (!_externalMode) return;
         _externalMode = false;
         _externalInputDirty = false;

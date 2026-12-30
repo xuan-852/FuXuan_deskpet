@@ -600,7 +600,13 @@ public class DesktopPet : MonoBehaviour
 #endif
 
         // ---- 智能性能监控（根据系统负载自适应帧率/分辨率）----
-        ProductComposition.AttachStartupFoundation(gameObject);
+        try { ProductComposition.AttachStartupFoundation(gameObject); }
+        catch (Exception failure)
+        {
+            enabled = false;
+            Debug.LogError("[Fx] startup refused: " + failure.Message);
+            return;
+        }
         _perfMonitor = GetComponent<PerformanceMonitor>();
         // 性能档位变化 → 同步刷新渲染分辨率
         _perfMonitor.OnTierChanged += OnPerformanceTierChanged;
@@ -736,6 +742,7 @@ public class DesktopPet : MonoBehaviour
 
     private void Update()
     {
+        FxRuntime.Heartbeat(gameObject);
         EnsurePhysicsInputCoordinator();
         ReleasePhysicsInputLease("frame-boundary");
 
@@ -1131,6 +1138,7 @@ public class DesktopPet : MonoBehaviour
     {
         get
         {
+            if (_renderer is HybridRenderer hybrid && hybrid.R32StartingIn3D) return true;
             var stage = ActiveStageRenderer;
             return stage != null && (stage.HoldStageGroundTasks || stage.HoldsDesktopGroundIntent);
         }
@@ -1325,6 +1333,7 @@ public class DesktopPet : MonoBehaviour
 
     private void OnDestroy()
     {
+        FxRuntime.Release(gameObject);
         BeginShutdown("对象销毁");
     }
 
@@ -1476,11 +1485,13 @@ public class DesktopPet : MonoBehaviour
         public float normalizedX;
     }
 
+    internal bool HasPlacedPet { get; private set; }
     private static string PetPositionPath => System.IO.Path.Combine(DataPathConfig.DataRoot, "pet_position.json");
 
     /// <summary>拖拽结束后保存水平停靠位置；安装更新不会触及 DataRoot。</summary>
     public void SavePetPosition()
     {
+        HasPlacedPet = true;
         try
         {
             int maxX = Mathf.Max(1, Screen.width - petWidth);
@@ -1503,6 +1514,7 @@ public class DesktopPet : MonoBehaviour
             if (state == null || (state.version != 1 && state.version != 2)) return;
             int maxX = Mathf.Max(0, Screen.width - petWidth);
             petX = Mathf.Clamp(Mathf.RoundToInt(state.normalizedX * maxX), 0, maxX);
+            HasPlacedPet = true;
             // 桌宠的既定行为是地面行走，重启后始终落在地面，避免保存一个不会保持的“空中位置”。
             petY = GetGroundFloor() - petHeight;
             Debug.Log($"[DesktopPet] 已恢复桌宠水平位置: x={petX}，屏幕 {Screen.width}x{Screen.height}");

@@ -187,13 +187,33 @@ public partial class RightPanel
         if (content.StartsWith("@@view:"))
         {
             string viewCmd = content.Substring("@@view:".Length).Trim();
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if (viewCmd == "arrival-status")
+            {
+                if (DailyMotion.ArrivalReview && ChatManager.IsTestMode)
+                {
+                    Debug.Log(FormattableString.Invariant($"[Arrival] end {DateTime.UtcNow.Ticks} {Time.realtimeSinceStartupAsDouble:F6}"));
+                    var memory = PetMemory.Instance;
+                    bool matched = memory != null && memory.ArrivalMeetingReady &&
+                        !string.IsNullOrWhiteSpace(memory.FirstMeetingName) &&
+                        PreferencesManager.Instance != null &&
+                        PreferencesManager.Instance.GetPreference("call_me") == memory.FirstMeetingName;
+                    Debug.Log(matched ? "[WebChat] current role address ready" : "[WebChat] no matching address");
+                }
+                return;
+            }
+#endif
 #if UNITY_EDITOR || FX_DAILY
-            if (viewCmd == "webchat")
+            if (viewCmd == "webchat" || viewCmd == "welcome")
             {
                 if (DailyMotion.Enabled && ChatManager.IsTestMode && Time.frameCount != _hotkeyFrame)
                 {
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+                    if (viewCmd == "welcome" && DailyMotion.ArrivalReview)
+                        Debug.Log(FormattableString.Invariant($"[Arrival] start {DateTime.UtcNow.Ticks} {Time.realtimeSinceStartupAsDouble:F6}"));
+#endif
                     _hotkeyFrame = Time.frameCount;
-                    ToggleWebChat(true);
+                    ToggleWebChat(true, viewCmd == "welcome");
                 }
                 return;
             }
@@ -298,6 +318,8 @@ public partial class RightPanel
             case "report": OpenSubPanel(BallPanel.PanelType.Report); break;
             case "usage": OpenSubPanel(BallPanel.PanelType.Usage); break;
             case "memory": OpenSubPanel(BallPanel.PanelType.Memory); break;
+            case "memory-review": RequestClearMemories(PetMemory.Instance); break;
+            case "memory-cancel": ResetMemoryClear(); break;
             case "onboarding": OpenOnboarding(true); break;
             case "about": OpenAbout(); break;
             case "chat":

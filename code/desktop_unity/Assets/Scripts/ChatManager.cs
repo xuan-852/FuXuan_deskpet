@@ -119,6 +119,8 @@ public partial class ChatManager : MonoBehaviour
         public string content;
         public string tool_call_id;  // tool 角色的回复 id
         public string name;          // tool 角色的函数名
+        [System.NonSerialized] internal LocalRoleplayPromptBuilder.MeetingTurn meeting;
+        [System.NonSerialized] internal R32Talk.Pair r32;
         [System.NonSerialized]
         public string toolCallsJson; // assistant 消息的 tool_calls JSON（只在 role=assistant 时有意义）
     }
@@ -184,6 +186,9 @@ public partial class ChatManager : MonoBehaviour
 
     // ---- 请求代际：看门狗中止/新消息接管时递增，旧协程恢复后凭代际不符自动退场 ----
     private int _requestGeneration = 0;
+    private int _historyRevision;
+    private int _knowledgeSearchTicket;
+    private int _summaryTicket;
     /// <summary>当前在途的 SendRequestCoroutine（看门狗用于 StopCoroutine 强制中断）</summary>
     private Coroutine _activeRequestCoroutine = null;
 
@@ -272,6 +277,9 @@ public partial class ChatManager : MonoBehaviour
         }
         _messageQueue.Clear();
         _history.RemoveAll(e => e.role != "system");
+        _historyRevision++;
+        _conversationSinceSummary = 0;
+        _lastConversationTopic = "";
         _historySummary = "";
         _cachedKnowledgeContext = "";
         _isSentenceAnimating = false;
@@ -279,6 +287,7 @@ public partial class ChatManager : MonoBehaviour
         _sentenceIdx = 0;
         _lastReply = "";
         _lastError = "";
+        MotionAgent.Instance?.emotion?.ClearContactSignal();
         RefreshSystemPromptTemplateForActiveCharacter();
         SetRequestStatus("已切换角色: " + (string.IsNullOrWhiteSpace(newPackId) ? CharacterPackLoader.DefaultPackId : newPackId), RequestStage.Idle);
         _onUpdate?.Invoke();
@@ -391,7 +400,7 @@ public partial class ChatManager : MonoBehaviour
 
     private IEnumerator SendRequestCoroutine(int generation, string requestCaseId)
     {
-        if (ChatConfig.UseOllamaMode)
+        if (ChatConfig.UseOllamaMode || LocalLLMClient.IsolatedArrival)
             yield return StartCoroutine(DoOllamaOnlyReply());
         else
             yield return StartCoroutine(DoToolLoop());
@@ -405,6 +414,7 @@ public partial class ChatManager : MonoBehaviour
         }
 
         bool replyPublished = _replyPublished;
+        FxRuntime.Report("chat", replyPublished ? "published" : "no-reply");
         _isWaiting = false;
         _requestStartTime = 0f; // 请求完成，停止看门狗
         if (replyPublished)
@@ -415,9 +425,11 @@ public partial class ChatManager : MonoBehaviour
             SetRequestStatus("请求失败", RequestStage.Error);
         }
         _onUpdate?.Invoke();
+        // A listener may have switched roles or started another turn synchronously.
+        if (generation != _requestGeneration || _abortRequested) yield break;
 
         // 只在带 case_id 的质量测试中启动裁判；日常运行零额外评分开销。
-        if (replyPublished && !string.IsNullOrEmpty(requestCaseId) && !string.IsNullOrEmpty(_lastReply))
+        if (replyPublished && !LocalLLMClient.IsolatedArrival && !string.IsNullOrEmpty(requestCaseId) && !string.IsNullOrEmpty(_lastReply))
         {
             string judgeInput = GetLastUserMessage();
             string judgeReply = _lastReply;
@@ -438,15 +450,9 @@ public partial class ChatManager : MonoBehaviour
         // 否则 SendMessageInternal 会写入新协程引用，随后被旧协程末尾的 null 覆盖。
         _activeRequestCoroutine = null;
 
-        // ——— 处理队列中的下一条消息 ———
-        if (_messageQueue.Count > 0)
-        {
-            var next = _messageQueue.Dequeue();
-            SendMessageInternal(next.text, next.onUpdate, next.caseId, next.explicitTurn);
-        }
-
         // 失败请求不触发反思、人格演化和知识库后台检索，避免把失败状态写成有效交互。
-        if (replyPublished && PetMemory.Instance != null && !IsTestMode)
+        if (replyPublished && _explicitToolTurn && !_sawPrivateToolData && PetMemory.Instance != null &&
+            !IsTestMode && !ApiClient.ShouldBlockCloudPublic() && !LocalLLMClient.IsolatedArrival)
         {
             var candidates = PetMemory.Instance.CheckReflection();
             if (candidates != null && candidates.Count >= 2)
@@ -455,8 +461,16 @@ public partial class ChatManager : MonoBehaviour
             }
         }
 
-        if (replyPublished)
+        if (replyPublished && _explicitToolTurn && !_sawPrivateToolData && !LocalLLMClient.IsolatedArrival)
         {
+            // 完成当前轮记录之后才能出队。下一条消息会覆盖用户、回复与授权状态。
+            if (!IsTestMode && !string.IsNullOrWhiteSpace(_lastReply) && MotionAgent.Instance != null &&
+                MotionAgent.Instance.emotion != null)
+            {
+                MotionAgent.Instance.emotion.NoteConversation();
+                FxRuntime.Report("emotion", "conversation");
+            }
+
             // ——— 人格演化：记录本次交互 ———
             RecordPersonalityInteraction();
 
@@ -464,6 +478,12 @@ public partial class ChatManager : MonoBehaviour
             StartCoroutine(BackgroundKnowledgeSearch());
         }
 
+        // ——— 处理队列中的下一条消息 ———
+        if (_messageQueue.Count > 0)
+        {
+            var next = _messageQueue.Dequeue();
+            SendMessageInternal(next.text, next.onUpdate, next.caseId, next.explicitTurn);
+        }
     }
 
     /// <summary>
@@ -482,7 +502,21 @@ public partial class ChatManager : MonoBehaviour
     private IEnumerator DoOllamaOnlyReply()
     {
         string userMessage = GetLastUserMessage();
-        if (ToolAccessGranted && LocalToolRouter.IsExplicitBodyRequest(userMessage))
+        if (LocalLLMClient.IsolatedArrival && LocalContextAnswer.TryAddressChange(userMessage, out string newName))
+        {
+            yield return StartCoroutine(ChangeMeetingAddress(userMessage, newName));
+            yield break;
+        }
+        if (R32Talk.BlockRemote)
+        {
+            _lastError = "本地陪伴仅连接这台电脑的 Ollama（127.0.0.1:11434），没有发送本条消息。";
+            SetRequestStatus("请检查本地模型地址", RequestStage.Error);
+            OnRequestError?.Invoke(_lastError);
+            yield break;
+        }
+        bool mayPlan = !R32Talk.Local || R32Talk.MayPlan(userMessage);
+        if (R32Talk.Review) Debug.Log($"[R32TalkRoute] planner={mayPlan}");
+        if (ToolAccessGranted && mayPlan && LocalToolRouter.IsExplicitBodyRequest(userMessage))
         {
             // 明确身体请求先走确定性认证路由；聊天模型不可用时也能执行真实技能。
             // 仍复用原有白名单、参数加固和 ToolCallInvoker，不开放原始参数入口。
@@ -549,7 +583,7 @@ public partial class ChatManager : MonoBehaviour
 
         // 本地模型不直接接收 65 个 Function Calling schema。
         // 先用轻量模型分类，再按意图注入小型术式目录，减少上下文和误调用。
-        if (ToolAccessGranted && toolInvoker != null && LocalLLMAgentService.Instance != null
+        if (ToolAccessGranted && mayPlan && toolInvoker != null && LocalLLMAgentService.Instance != null
             && LocalLLMAgentService.Instance.CanProcess)
         {
             LocalLLMAgentService.IntentResult intent = new LocalLLMAgentService.IntentResult
@@ -675,6 +709,39 @@ public partial class ChatManager : MonoBehaviour
         }
     }
 
+    // Never ask a model to decide whose name to save. Use the same per-turn
+    // permission, whitelist, confirmation and invoker as other local tools.
+    private IEnumerator ChangeMeetingAddress(string text, string newName)
+    {
+        int generation = _requestGeneration;
+        int epoch = CharacterPackLoader.Shared.CharacterEpoch;
+        var owner = new LocalRoleplayPromptBuilder.MeetingTurn(() =>
+            generation == _requestGeneration && !_abortRequested && ToolAccessGranted);
+        string tool = newName == null ? "remove_preference" : "set_preference";
+        var args = new JObject { ["key"] = "call_me" };
+        if (newName != null) { args["value"] = newName; args["source"] = "user"; }
+        _sawPrivateToolData = true;
+        string result = null;
+        if (IsTestMode && owner.Pending() && PetMemory.Instance?.ArrivalMeetingReady == true &&
+            LocalToolRouter.IsAllowed(tool, "operation") &&
+            LocalToolRouter.TryHardenPlanArguments(tool, text, args.ToString(), out string hardened, out _))
+        {
+            var plan = new LocalToolPlan { Success = true, ShouldExecute = true, ToolName = tool, ArgumentsJson = hardened };
+            yield return StartCoroutine(ExecuteLocalPlannedToolCoroutine(plan, value => result = value, owner));
+        }
+
+        if (_abortRequested || generation != _requestGeneration || epoch != CharacterPackLoader.Shared.CharacterEpoch)
+            yield break;
+        bool applied = result != null && result.StartsWith("✅", StringComparison.Ordinal) &&
+            LocalLLMClient.AllowArrivalEndpoint() && PetMemory.Instance?.ArrivalMeetingReady == true &&
+            PreferencesManager.Instance != null && PreferencesManager.Instance.GetPreference("call_me") == newName;
+        // Do not echo the value into a log, shared transcript or another history.
+        string reply = !applied ? "这次没有确认更改称呼。" :
+            newName == null ? "好，之后就不用原来的称呼了。初见记录仍在。" : "好，往后就叫你「" + newName + "」。";
+        _fullReplyText = reply;
+        PublishFinalReply(reply, reply);
+    }
+
     private void PublishDeterministicBodyReply(string reply)
     {
         string display = CleanDisplayText(reply);
@@ -696,8 +763,27 @@ public partial class ChatManager : MonoBehaviour
     /// <summary>
     /// 执行本地模型提出的单个工具计划。危险工具复用云端同一套确认机制。
     /// </summary>
-    private IEnumerator ExecuteLocalPlannedToolCoroutine(LocalToolPlan plan, System.Action<string> onResult)
+    private IEnumerator ExecuteLocalPlannedToolCoroutine(LocalToolPlan plan, System.Action<string> onResult,
+        LocalRoleplayPromptBuilder.MeetingTurn addressOwner = null)
     {
+        if (addressOwner == null && LocalLLMClient.IsolatedArrival &&
+            (plan.ToolName == "set_preference" || plan.ToolName == "remove_preference"))
+        {
+            // Model guesses cannot initiate an address edit, even when the
+            // planner supplies the correct key. Other preferences are unchanged.
+            string key = null;
+            try
+            {
+                JToken value = JObject.Parse(plan.ArgumentsJson ?? "")["key"];
+                if (value?.Type == JTokenType.String) key = (string)value;
+            }
+            catch (Newtonsoft.Json.JsonException) { }
+            if (string.IsNullOrWhiteSpace(key) || key.Trim() == "call_me")
+            {
+                onResult?.Invoke("未更改称呼，需要明确的本人请求。");
+                yield break;
+            }
+        }
         if (!ToolAccessGranted)
         {
             onResult?.Invoke("当前轮次仅允许文字回复。");
@@ -716,32 +802,41 @@ public partial class ChatManager : MonoBehaviour
         SetRequestStatus("正在" + GetToolDisplayName(plan.ToolName) + "…", RequestStage.RunningTool);
         OnToolCalled?.Invoke(plan.ToolName);
 
+        string approvalId = null;
         if (ToolRegistry.IsDangerous(plan.ToolName))
         {
             bool confirmed = false;
             string desc = ToolRegistry.GetDangerDescription(plan.ToolName);
+            string confirmation = $"⚠️ 本地模型欲施「{plan.ToolName}」——{desc}。\n点一下本座 = 允许，按 ESC = 拒绝。";
+            if (addressOwner != null)
+            {
+                string proposed = (string)JObject.Parse(plan.ArgumentsJson)["value"];
+                confirmation = proposed != null ? $"允许当前角色以后叫你「{proposed}」吗？" :
+                    "允许当前角色停用这个称呼吗？初见记录会保留。";
+            }
             yield return StartCoroutine(WaitForDangerousToolConfirmation(
-                plan.ToolName, plan.ArgumentsJson,
-                $"⚠️ 本地模型欲施「{plan.ToolName}」——{desc}。\n点一下本座 = 允许，按 ESC = 拒绝。",
-                ok => confirmed = ok));
+                plan.ToolName, plan.ArgumentsJson, confirmation, ok => confirmed = ok, id => approvalId = id));
 
             if (!confirmed)
             {
                 result = "❌ 用户拒绝了此操作";
                 Debug.Log($"[ChatManager] 🚫 用户拒绝本地术式: {plan.ToolName}");
-                OnToolResult?.Invoke(plan.ToolName, result);
-                RecordMemoryForTool(plan.ToolName, plan.ArgumentsJson, result);
+                if (addressOwner == null)
+                {
+                    OnToolResult?.Invoke(plan.ToolName, result);
+                    RecordMemoryForTool(plan.ToolName, plan.ArgumentsJson, result);
+                }
                 onResult?.Invoke(result);
                 yield break;
             }
 
         }
 
-        if (_abortRequested || !ToolAccessGranted) yield break;
-        yield return StartCoroutine(toolInvoker.ExecuteCoroutine(plan.ToolName, plan.ArgumentsJson));
+        if (_abortRequested || !ToolAccessGranted || (addressOwner != null && !addressOwner.Pending())) yield break;
+        yield return StartCoroutine(toolInvoker.ExecuteForTurn(plan.ToolName, plan.ArgumentsJson, approvalId));
         if (_abortRequested) yield break;
         result = toolInvoker.GetCoroutineResult() ?? "❌ 本地术式没有返回结果";
-        ReportToolResult(plan.ToolName, plan.ArgumentsJson, result);
+        if (addressOwner == null) ReportToolResult(plan.ToolName, plan.ArgumentsJson, result);
         onResult?.Invoke(result);
     }
 
@@ -1123,25 +1218,20 @@ public partial class ChatManager : MonoBehaviour
         if (characterDesc.Length > 200)
             characterDesc = characterDesc.Substring(0, 200) + "…";
 
-        // 收集最近几轮对话作为上下文
-        var recentEntries = new List<string>();
-        for (int i = Math.Max(0, _history.Count - 6); i < _history.Count; i++)
-        {
-            var e = _history[i];
-            if (e.role == "user" || e.role == "assistant")
-            {
-                recentEntries.Add($"{e.role}: {e.content}");
-            }
-        }
-        string recentHistory = string.Join("\n", recentEntries);
-
-        // 取用户最后一条消息
+        // The current user turn is sent separately. Only accepted turns under
+        // the same meeting, address, model and character epoch can supply history.
+        int generation = _requestGeneration;
+        var meeting = LocalLLMClient.IsolatedArrival
+            ? new LocalRoleplayPromptBuilder.MeetingTurn(() => !_abortRequested && generation == _requestGeneration)
+            : null;
+        int current = -1;
         string userMessage = "";
         for (int i = _history.Count - 1; i >= 0; i--)
         {
             if (_history[i].role == "user")
             {
                 userMessage = _history[i].content;
+                current = i;
                 break;
             }
         }
@@ -1151,13 +1241,35 @@ public partial class ChatManager : MonoBehaviour
             yield break;
         }
 
+        // Preserve complete, authenticated local pairs without replaying a tool
+        // result, a cloud fallback, an ambient remark or the current message twice.
+        var entry = _history[current];
+        R32Talk.Turn companion = R32Talk.Local && meeting == null && _explicitToolTurn &&
+            telemetryReason == "ollama_mode" && string.IsNullOrEmpty(toolResultContext) && !_sawPrivateToolData
+            ? new R32Talk.Turn(() => !_abortRequested && _requestGeneration == generation &&
+                current < _history.Count && ReferenceEquals(_history[current], entry))
+            : null;
+        var recentEntries = new List<string>();
+        for (int i = current - 1; companion == null && i >= Math.Max(0, current - 6); i--)
+        {
+            var e = _history[i];
+            if (meeting != null && e.meeting?.Current() != true) break;
+            if (e.role == "user" || e.role == "assistant")
+                recentEntries.Add($"{e.role}: {e.content}");
+        }
+        recentEntries.Reverse();
+        string recentHistory = string.Join("\n", recentEntries);
+
         bool fallbackSuccess = false;
         string fallbackReply = "";
-        string deterministicReply;
+        string deterministicReply = "";
 
         // 时间/天气属于实时事实，不交给本地小模型猜测；有明确数据时直接回答，
         // 没有天气数据时也明确返回“未知”，避免生成看似合理的伪事实。
-        if (LocalContextAnswer.TryBuild(userMessage, out deterministicReply))
+        bool recalled = meeting != null && meeting.TryRecall(userMessage, out deterministicReply);
+        if (recalled || (companion != null
+            ? LocalContextAnswer.TryPresentQuestion(userMessage, out deterministicReply)
+            : LocalContextAnswer.TryBuild(userMessage, out deterministicReply)))
         {
             fallbackSuccess = true;
             fallbackReply = deterministicReply;
@@ -1170,12 +1282,18 @@ public partial class ChatManager : MonoBehaviour
             // 本地聊天质量优先：允许 qwen3:8b 用更长时间完成完整回复，不再用动作模型的低延迟上限截断。
             float timeout = 75f;
             float startTime = Time.time;
-            LocalLLMAgentService.Instance.GenerateFallbackReply(characterDesc, recentHistory, userMessage, (ok, reply) =>
+            Action<bool, string> received = (ok, reply) =>
             {
                 gotResult = true;
                 fallbackSuccess = ok;
                 fallbackReply = reply;
-            }, toolResultContext);
+            };
+            if (companion != null)
+                LocalLLMAgentService.Instance.CompanionReply(companion,
+                    () => companion.Build(_history, current), received);
+            else
+                LocalLLMAgentService.Instance.GenerateFallbackReply(characterDesc, recentHistory,
+                    userMessage, received, toolResultContext, meeting);
 
             // 等待结果或超时
             while (!gotResult)
@@ -1189,6 +1307,9 @@ public partial class ChatManager : MonoBehaviour
             }
         }
 
+        if (_abortRequested || generation != _requestGeneration) yield break;
+        if (meeting != null && !meeting.Current()) fallbackSuccess = false;
+        if (companion != null && !companion.Current()) fallbackSuccess = false;
         if (!fallbackSuccess || string.IsNullOrEmpty(fallbackReply))
         {
             QualityTelemetry.RecordChat(
@@ -1201,14 +1322,36 @@ public partial class ChatManager : MonoBehaviour
         }
 
         // 成功：先做零 Token 人设护栏，再加入历史和遥测，保证 UI/复核看到的是最终文本
-        fallbackReply = LocalReplyPostProcessor.Process(fallbackReply, userMessage);
-        _history.Add(new Entry { role = "assistant", content = _sawPrivateToolData ? "已回答授权读取的内容。" : fallbackReply });
+        if (companion == null)
+            fallbackReply = LocalReplyPostProcessor.Process(fallbackReply, userMessage);
+        else
+            entry.r32 = companion.Owner;
+        if (meeting != null) _history[current].meeting = meeting;
+        _history.Add(new Entry { role = "assistant", meeting = meeting, r32 = companion?.Owner,
+            content = _sawPrivateToolData ? "已回答授权读取的内容。" : fallbackReply });
+        // Deliver the visible answer but prevent ordinary Bridge transcript persistence.
+        if (meeting != null) _sawPrivateToolData = true;
         // ★ 清洗后再赋值，避免 markdown/表情标记泄漏到 UI
         _lastReply = CleanDisplayText(fallbackReply);
         _fullReplyText = _lastReply;
 
         // 触发显示（使用流式路径的显示机制）
         PublishFinalReply(_lastReply, fallbackReply);
+        if (companion != null)
+        {
+            R32Talk.ReviewVisible(_lastReply);
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            // SpeakText has already started through the active renderer. A label
+            // can colour that utterance, never queue an independent performance.
+            var preset = R32Talk.ReplyPreset(companion.Owner.SafeExpression);
+            if (preset != null && companion.Current())
+            {
+                var actor = FindObjectOfType<HybridRenderer>();
+                if (actor != null && actor.IsUsing3D && actor.model3DRenderer != null)
+                    actor.model3DRenderer.BeginR32Reply(preset);
+            }
+#endif
+        }
 
         // 记录记忆
         RecordConversationMemory(fallbackReply);
@@ -1216,7 +1359,8 @@ public partial class ChatManager : MonoBehaviour
         QualityTelemetry.RecordChat(
             "local", LocalRoleplayPromptBuilder.TelemetryModelName(LocalLLMClient.ChatModelName), true, true,
             Mathf.RoundToInt((Time.realtimeSinceStartup - localStartedAt) * 1000f),
-            telemetryReason ?? "local_reply", fallbackReply.Length, false, _activeRequestCaseId);
+            recalled ? "local_meeting_record" : telemetryReason ?? "local_reply",
+            fallbackReply.Length, false, _activeRequestCaseId);
 
         Debug.Log($"[ChatManager] 🔄 离线回退成功（{fallbackReply.Length} 字）");
         onHandled?.Invoke(true);
@@ -1324,7 +1468,7 @@ public partial class ChatManager : MonoBehaviour
                 Debug.Log($"[ChatManager] ✂️ 历史超字符预算({HISTORY_CHAR_BUDGET})，裁剪 {cutEnd} 条旧消息");
 
                 // 异步本地摘要（免费 Ollama），更新缓存；失败则回退为简单截断
-                SummarizeTrimmedHistory(trimmedTexts);
+                if (!LocalLLMClient.IsolatedArrival) SummarizeTrimmedHistory(trimmedTexts);
             }
         }
     }
@@ -1342,12 +1486,15 @@ public partial class ChatManager : MonoBehaviour
 
         if (LocalLLMAgentService.Instance != null && LocalLLMAgentService.Instance.CanProcess)
         {
+            var owner = CompanionOwnership.Capture();
+            int history = _historyRevision;
+            int ticket = ++_summaryTicket;
             LocalLLMAgentService.Instance.SummarizeConversation(text, (ok, summary) =>
             {
+                if (this == null || history != _historyRevision || ticket != _summaryTicket || !owner.Current) return;
                 if (ok && !string.IsNullOrEmpty(summary))
                 {
                     _historySummary = summary;
-                    Debug.Log($"[ChatManager] 📜 旧史摘要: {summary}");
                 }
             });
         }
@@ -1355,14 +1502,19 @@ public partial class ChatManager : MonoBehaviour
         {
             // 回退：简单截断
             _historySummary = text.Length > 80 ? text.Substring(0, 80) + "…" : text;
-            Debug.Log($"[ChatManager] 📜 旧史摘要(本地截断): {_historySummary}");
         }
     }
 
     /// <summary>清空对话历史</summary>
     public void ClearHistory()
     {
+        if (LocalLLMClient.IsolatedArrival) CancelCurrentRequest();
         _history.Clear();
+        _historyRevision++;
+        _conversationSinceSummary = 0;
+        _lastConversationTopic = "";
+        _historySummary = "";
+        _cachedKnowledgeContext = "";
         _lastReply = "";
         _lastError = "";
     }

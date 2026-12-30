@@ -50,6 +50,38 @@ public class M21SupportTests
         Assert.IsTrue(gate.Ready(15,2,dt));
     }
 
+    [TestCase(90f,88.81f)]
+    [TestCase(-90f,-88.81f)]
+    [TestCase(18f,20.77f)]
+    [TestCase(-18f,-20.77f)]
+    public void DirectRequestAndPublishedYawAgreeAfterBothSignConversions(float facing,float packetDegrees)
+    {
+        float request = -Mathf.DeltaAngle(0,facing);
+        float displayed = -packetDegrees;
+        float corrected = M15Balance.FacingGate.Error(displayed,request,true);
+        float legacy = M15Balance.FacingGate.Error(displayed,request,false);
+        Assert.AreEqual(Mathf.DeltaAngle(displayed,facing),legacy);
+        Assert.Greater(Mathf.Abs(legacy),11);
+        Assert.Less(Mathf.Abs(corrected),3);
+
+        var gate = new M15Balance.FacingGate();
+        gate.Begin();
+        // Neither facing the opposite way nor turning quickly on the spot
+        // lets the feet plant. Check before the independent 2.5 s timeout.
+        for (int i=0;i<25;i++)
+            Assert.IsFalse(gate.Ready(M15Balance.FacingGate.Error(-displayed,request,true),0,.02f));
+        for (int i=0;i<15;i++) Assert.IsFalse(gate.Ready(corrected,1,.02f));
+        for (int i=0;i<10;i++) Assert.IsFalse(gate.Ready(corrected,.1f,.02f));
+        for (int i=0;i<2;i++) gate.Ready(corrected,.1f,.02f);
+        Assert.IsTrue(gate.Ready(corrected,.1f,.02f));
+    }
+
+    [TestCase(179f,-179f,2f)]
+    [TestCase(-179f,179f,-2f)]
+    [TestCase(0f,0f,0f)]
+    public void DirectHeadingWrapsAtTheBack(float displayed,float request,float expected) =>
+        Assert.AreEqual(expected,M15Balance.FacingGate.Error(displayed,request,true),.001f);
+
     [Test]
     public void BentKneeDoesNotRebaseAtFiftyMillimetres()
     {

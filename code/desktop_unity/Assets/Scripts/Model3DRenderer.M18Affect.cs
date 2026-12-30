@@ -24,6 +24,7 @@ public partial class Model3DRenderer
 
     private void ReleaseM18Face()
     {
+        ResetR32Acting();
         if (_m18OwnsFace) _expressionController?.ClearExternalMorphFrame();
         _m18OwnsFace = false;
         _m18Effort = _m18Alert = _m18Relief = _m18Concern = 0;
@@ -216,6 +217,7 @@ public partial class Model3DRenderer
         w[13] *= 1 - closing;
         w[7] = Mathf.Max(w[7],32*_unwind);
         w[8] = Mathf.Max(w[8],29*_unwind);
+        ComposeR32Acting(w);
     }
 
     private void ComposeM18Face(float[] w, CompanionActivity activity)

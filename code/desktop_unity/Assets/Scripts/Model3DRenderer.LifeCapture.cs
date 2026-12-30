@@ -51,7 +51,8 @@ public partial class Model3DRenderer
         while (!c.Closing)
         {
             double now = Time.realtimeSinceStartupAsDouble;
-            if (c.Error != null || SystemTrayManager.LifeHidden || (c.Seen == 0 && now >= waitingUntil) ||
+            if ((c.Live && File.Exists(Path.Combine(DataPathConfig.DataRoot, "visit.exit"))) ||
+                c.Error != null || SystemTrayManager.LifeHidden || (c.Seen == 0 && now >= waitingUntil) ||
                 (now >= check && !DataPathConfig.IsTestMode))
             {
                 c.Close(now, false);
@@ -94,6 +95,7 @@ public partial class Model3DRenderer
         sealed class Frame
         {
             public double Time;
+            public long Epoch, Sequence, Revision;
             public int Index, UnityFrame, X, Y, W, H, Left, Right, Sw, Sh;
             public byte[] Pixels;
         }
@@ -106,6 +108,7 @@ public partial class Model3DRenderer
         internal double End = double.PositiveInfinity;
         readonly int _seconds;
         readonly string _path;
+        internal readonly bool Live = H28VisitSurface.Enabled;
         readonly ConcurrentQueue<Frame> _free = new ConcurrentQueue<Frame>();
         readonly BlockingCollection<Frame> _pending = new BlockingCollection<Frame>(6);
         double _start, _stop;
@@ -140,6 +143,8 @@ public partial class Model3DRenderer
             if (length != checked(w * h * 4)) throw new InvalidDataException();
             if (f.Pixels == null || f.Pixels.Length != length) f.Pixels = new byte[length];
             Buffer.BlockCopy(raster, 0, f.Pixels, 0, length);
+            if (Live && Owner._starArray != null)
+                Owner._starArray.VisitClock(out f.Epoch, out f.Sequence, out f.Revision);
             f.Time = now; f.Index = index; f.UnityFrame = Time.frameCount;
             f.X = x; f.Y = y; f.W = w; f.H = h; f.Left = left; f.Right = right;
             f.Sw = Screen.width; f.Sh = Screen.height;
@@ -159,6 +164,17 @@ public partial class Model3DRenderer
         {
             try
             {
+                if (Live)
+                {
+                    using var slot = new H28VisitSurface(Path.GetDirectoryName(_path));
+                    foreach (var frame in _pending.GetConsumingEnumerable())
+                    {
+                        slot.Publish(frame.Pixels, frame.W, frame.H, frame.Epoch, frame.Sequence, frame.Revision);
+                        Written++;
+                        _free.Enqueue(frame);
+                    }
+                    return;
+                }
                 using var file = new BinaryWriter(File.Open(_path, FileMode.CreateNew, FileAccess.Write, FileShare.Read));
                 file.Write(0x4237314D); // M17B, little-endian. Indices count sampling opportunities.
                 foreach (var f in _pending.GetConsumingEnumerable())

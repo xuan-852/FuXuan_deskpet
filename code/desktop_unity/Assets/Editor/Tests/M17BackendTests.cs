@@ -472,6 +472,244 @@ public sealed class M17BackendTests
         Assert.That(Vector3.Distance(last,original.Current.Hips),Is.LessThan(.0001f));
     }
 
+    int ReachDailyBranch()
+    {
+        StartStream();
+        pipe.EnableDailyRecovery();
+        for (int i=0; i<48 && !pipe.InFlight; i++) pipe.Source.Advance(1f/30);
+        Assert.IsTrue(pipe.InFlight);
+        int at = pipe.RequestedAt;
+        Assert.That(at, Is.InRange(pipe.Tick, 47));
+        for (int i=0; i<48 && pipe.Tick<at; i++) pipe.Source.Advance(1f/30);
+        Assert.AreEqual(at, pipe.Tick);
+        return at;
+    }
+
+    [Test]
+    public void DailyShortDelayDoesNotRepeatTravelOrCatchUpAfterTheReply()
+    {
+        int at = ReachDailyBranch();
+        var source = pipe.Source;
+        for (int i=0; i<4; i++)
+        {
+            source.Advance(1f/30);
+            Assert.AreEqual(at, pipe.Tick);
+            Assert.AreEqual(1, pipe.PlanId);
+            Assert.AreEqual(Vector3.zero, source.Current.Translation);
+            Assert.AreEqual(Vector3.zero, source.BodyState.LinearVelocity.Value);
+            Assert.IsFalse(pipe.YieldToMatching);
+        }
+        Assert.AreEqual(1, pipe.Late);
+        Reply();
+        Assert.IsFalse(pipe.Presented());
+        source.Advance(1f/30);
+        Assert.AreEqual(2, pipe.PlanId);
+        Assert.AreEqual(at+1, pipe.Tick);
+        Assert.That(source.Current.Translation.x, Is.EqualTo(.005f).Within(1e-5f));
+        Assert.Zero(pipe.Recovered);
+        body.CommitPreparedFrame(bridge);
+        Assert.IsTrue(pipe.Presented());
+        Assert.IsFalse(pipe.Presented());
+        Assert.AreEqual(1, pipe.Recovered);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void DailyWaitYieldsImmediatelyToANewGoalOrDirectCall(bool call)
+    {
+        int at = ReachDailyBranch();
+        pipe.Source.Advance(.02f);
+        var owner = new BodyControl();
+        if (call)
+        {
+            Assert.IsTrue(owner.TryTakeControl(ControlAuthority.UserDirectCall));
+            pipe.Source.ObserveControl(owner.Current);
+        }
+        else pipe.SetGoal(new M18Goal(new M18Plan { Focus=M18Focus.Hand, Side=1, Reach=.65f }));
+        Reply();
+        pipe.Source.Advance(1f/30);
+        Assert.Greater(pipe.Tick, at);
+        Assert.AreEqual(1, pipe.Stale);
+        Assert.AreEqual(1, pipe.PlanId);
+        Assert.AreEqual(1, pipe.RequestedParent);
+        Assert.AreEqual(call ? "face" : "hold", pipe.RequestedOperation);
+        Assert.AreEqual(call ? 0 : 1, pipe.RequestedSide);
+        Assert.IsFalse(pipe.Presented());
+        Reply();
+        for (int i=0; i<16 && pipe.PlanId==1; i++) pipe.Source.Advance(1f/30);
+        Assert.AreEqual(3, pipe.PlanId);
+        Assert.AreEqual(owner.Current.Epoch, pipe.Source.Current.ControlEpoch);
+        Assert.AreEqual(pipe.RequestedGeneration, pipe.PublishedGeneration);
+    }
+
+    [Test]
+    public void DailyGraceEndsBeforeTheParentAndDoesNotAcceptAMissedBranch()
+    {
+        int at = ReachDailyBranch();
+        for (int i=0; i<7; i++) pipe.Source.Advance(1f/30);
+        Assert.Greater(pipe.Tick, at);
+        Reply();
+        pipe.Source.Advance(1f/30);
+        Assert.AreEqual(1, pipe.PlanId);
+        Assert.AreEqual(1, pipe.Late);
+        Assert.IsFalse(pipe.Degraded);
+        Assert.IsTrue(pipe.InFlight);
+        Assert.Greater(pipe.RequestedAt, pipe.Tick);
+        Reply();
+        for (int i=0; i<16 && pipe.PlanId==1; i++) pipe.Source.Advance(1f/30);
+        Assert.AreEqual(3, pipe.PlanId);
+        Assert.IsTrue(pipe.Presented());
+    }
+
+    [Test]
+    public void DailyMovingCommandHasAShorterWaitThanAQuietRenewal()
+    {
+        StartStream();
+        pipe.EnableDailyRecovery();
+        var source = pipe.Source;
+        Assert.IsTrue(source.Submit(new LocomotionIntent(Vector3.right*.36f,90,0)));
+        source.Advance(1f/30);
+        int at = pipe.RequestedAt;
+        for (int i=0; i<12 && pipe.Tick<at; i++) source.Advance(1f/30);
+        Assert.AreEqual(at, pipe.Tick);
+        for (int i=0; i<2; i++) source.Advance(1f/30);
+        Assert.AreEqual(at, pipe.Tick);
+        source.Advance(1f/30);
+        Assert.Greater(pipe.Tick, at);
+        Assert.IsFalse(pipe.Degraded);
+    }
+
+    [Test]
+    public void DailyChangingFacingCannotCreateAResumeRequestEveryStep()
+    {
+        StartStream();
+        pipe.EnableDailyRecovery();
+        pipe.Suspend();
+        bridge.SwitchTo(original,0);
+        Assert.IsFalse(pipe.TryResume(0));
+        StillReply();
+        for (int i=0; i<20; i++) Assert.IsFalse(pipe.TryResume(12));
+        Assert.IsFalse(pipe.InFlight);
+        Assert.AreEqual(1, pipe.Stale);
+        pipe.Elapse(.25);
+        Assert.IsFalse(pipe.TryResume(12));
+        Assert.IsTrue(pipe.InFlight);
+        Assert.AreEqual(-12, pipe.RequestedYaw);
+        Assert.Zero(pipe.RequestedReach);
+        Assert.AreSame(original, bridge.Source);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void DailyExhaustionAndInsufficientLeadUseOneNeutralResume(bool arrivesNearEnd)
+    {
+        ReachDailyBranch();
+        var source = pipe.Source;
+        for (int i=0; i<48 && pipe.Tick<47; i++) source.Advance(1f/30);
+        Assert.AreEqual(47, pipe.Tick);
+        if (arrivesNearEnd) Reply();
+        for (int i=0; i<3 && !pipe.YieldToMatching; i++) source.Advance(1f/30);
+        Assert.IsTrue(pipe.YieldToMatching);
+        Assert.IsTrue(pipe.Degraded);
+        Assert.AreEqual(BackendStatus.Ready, source.Status);
+        Assert.IsFalse(source.BodyState.IsValid);
+        Assert.AreEqual(Vector3.zero, source.Current.Translation);
+        int frozen = pipe.Tick;
+        Vector3 last = source.Current.Hips;
+        pipe.Suspend();
+        bridge.SwitchTo(original,0);
+        Assert.That(Vector3.Distance(last, original.Current.Hips), Is.LessThan(.0001f));
+        if (!arrivesNearEnd) Reply();
+        for (int i=0; i<30; i++) Assert.IsFalse(pipe.TryResume(0));
+        Assert.IsFalse(pipe.InFlight);
+        pipe.Elapse(.75);
+        Assert.IsFalse(pipe.TryResume(0));
+        Assert.AreEqual(frozen, pipe.RequestedAt);
+        Assert.AreEqual("hold", pipe.RequestedOperation);
+        Assert.AreEqual(1, pipe.RequestedParent);
+        Assert.Zero(pipe.RequestedSide);
+        StillReply();
+        Assert.IsTrue(pipe.TryResume(0));
+        bridge.SwitchTo(source,0);
+        Assert.IsFalse(pipe.Presented());
+        Assert.IsTrue(pipe.Degraded);
+        source.Advance(.02f);
+        Assert.That(source.Current.Translation.magnitude, Is.LessThan(1e-5f));
+        Assert.AreEqual(3, pipe.PlanId);
+        Assert.AreEqual(pipe.RequestedGeneration, pipe.PublishedGeneration);
+        body.CommitPreparedFrame(bridge);
+        Assert.IsTrue(pipe.Presented());
+        Assert.AreEqual(1, pipe.Recovered);
+        Assert.IsFalse(pipe.Degraded);
+    }
+
+    [Test]
+    public void DailyParkedResponseExpiresEvenIfTheSourceTickHasNotPassed()
+    {
+        StartStream();
+        pipe.EnableDailyRecovery();
+        pipe.SetGoal(new M18Goal(new M18Plan { Focus=M18Focus.Hand, Side=-1, Reach=.77f }));
+        pipe.Source.Advance(.02f);
+        Reply();
+        pipe.Source.Advance(.02f);
+        Assert.IsFalse(pipe.InFlight);
+        pipe.Elapse(2);
+        pipe.Source.Advance(.02f);
+        Assert.IsTrue(pipe.YieldToMatching);
+        pipe.Suspend();
+        bridge.SwitchTo(original,0);
+        Assert.AreEqual(1, pipe.Stale);
+        Assert.AreEqual(1, pipe.PlanId);
+        pipe.Elapse(1);
+        Assert.IsFalse(pipe.TryResume(0));
+        Assert.Zero(pipe.RequestedReach);
+        Assert.Zero(pipe.RequestedSide);
+    }
+
+    [Test]
+    public void DailyExpiredReentryBacksOffThenStopsWithoutPublishing()
+    {
+        ReachDailyBranch();
+        pipe.Elapse(2);
+        pipe.Source.Advance(.02f);
+        Assert.IsTrue(pipe.YieldToMatching);
+        pipe.Suspend();
+        bridge.SwitchTo(original,0);
+        Reply();
+        foreach (double delay in new[] { .75, 2, 6 })
+        {
+            pipe.Elapse(delay - .1);
+            for (int i=0; i<30; ++i) Assert.IsFalse(pipe.TryResume(0));
+            Assert.IsFalse(pipe.InFlight);
+            pipe.Elapse(.11);
+            Assert.IsFalse(pipe.TryResume(0));
+            Assert.IsTrue(pipe.InFlight);
+            StillReply();
+            pipe.Elapse(1.3);
+            if (delay == 6) Assert.Throws<TimeoutException>(() => pipe.TryResume(0));
+            else Assert.IsFalse(pipe.TryResume(0));
+            Assert.IsFalse(pipe.InFlight);
+            Assert.AreSame(original, bridge.Source);
+            Assert.AreEqual(1, pipe.PlanId);
+            Assert.Zero(pipe.Recovered);
+        }
+        Assert.AreEqual(BackendStatus.Faulted, pipe.Source.Status);
+        Assert.AreEqual(4, pipe.Late);
+        Assert.IsTrue(pipe.Degraded);
+    }
+
+    [Test]
+    public void DailyRecoveryDoesNotMaskDiscontinuity()
+    {
+        ReachDailyBranch();
+        pipe.Source.Advance(.02f);
+        StillReply(.25f);
+        Assert.Throws<InvalidDataException>(() => pipe.Source.Advance(1f/30));
+        Assert.AreEqual(BackendStatus.Faulted, pipe.Source.Status);
+        Assert.AreEqual(1, pipe.PlanId);
+        Assert.Zero(pipe.Recovered);
+    }
+
     [Test]
     public void InvalidCalibrationNeverTakesOver()
     {

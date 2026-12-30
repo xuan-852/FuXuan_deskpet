@@ -36,6 +36,22 @@ namespace FuXuanPet.Soul
     /// </summary>
     public sealed class SoulPlanner
     {
+        internal bool TraceWork;
+        // Hosts with explicit visibility must not interpret an absent, zeroed
+        // cue coordinate as an object at the centre of the body.
+        internal bool RequireVisibleCue;
+        // Optional, body-local readback for a repeat of an already held
+        // display. No actor type or scene belongs in the planner.
+        internal Func<float,bool> OpeningAvailable;
+        internal static bool SpontaneousDisplay(SoulIntentOption option) =>
+            option.Family == SoulIntentFamily.ExpressAffect &&
+            option.SuccessKind == SoulSuccessKind.HoldAttitude &&
+            !option.FromLlmWish && !option.TargetsCue && option.Work == null;
+
+        internal bool CanPresent(SoulIntentOption option) =>
+            OpeningAvailable == null || !SpontaneousDisplay(option) || OpeningAvailable(option.Affect.Openness);
+        internal string WorkScores;
+
         private const double Gamma = 0.78;
         private readonly double _bodyHeightMetres;
 
@@ -161,6 +177,11 @@ namespace FuXuanPet.Soul
         {
             var candidates = new List<SoulIntentOption>();
             GenerateCandidates(s, d, contextBucket, ledger, ablation, rng, speechProfile, candidates);
+            // Only the immediate choice sees the current measurement.
+            // A future sequence may use the pose once the body relaxes.
+            if (OpeningAvailable != null)
+                for (int i = candidates.Count - 1; i >= 0; --i)
+                    if (!CanPresent(candidates[i])) candidates.RemoveAt(i);
 
             if (extraWishes != null)
             {
@@ -172,6 +193,19 @@ namespace FuXuanPet.Soul
             var scores = new double[candidates.Count];
             for (int i = 0; i < candidates.Count; i++)
                 scores[i] = ScoreOption(s, d, candidates[i], contextBucket, ledger, wm, ablation);
+
+            if (TraceWork)
+            {
+                var trace = new System.Text.StringBuilder();
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    var option = candidates[i];
+                    trace.Append(option.Work == null ? option.Family.ToString() : "work@" + option.Work.EventId)
+                         .Append(':').Append(scores[i].ToString("F4", System.Globalization.CultureInfo.InvariantCulture))
+                         .Append(' ');
+                }
+                WorkScores = trace.ToString();
+            }
 
             // Select diverse top-6 beam
             var beamIdx = new List<int>();
@@ -262,6 +296,7 @@ namespace FuXuanPet.Soul
                 for (int j = 0; j < evalCount; j++)
                 {
                     SoulIntentOption c2 = candsNext[j];
+                    if (c2.Work != null && c2.Work.Key == c1.Work?.Key) continue;
                     // Avoid immediately undoing a just-chosen posture for free without benefit
                     double sc2 = ScoreOption(sNext, d, c2, contextBucket, ledger, wm, ablation);
                     // Penalize repeating the exact same family as step 1 in a macro sequence
@@ -326,6 +361,8 @@ namespace FuXuanPet.Soul
             sn.CueOffsetHeights = (float)(cueHomeH - newPosH);
             if (c1.Family == SoulIntentFamily.AttendStimulus || c1.Family == SoulIntentFamily.InvestigateReach || c1.Family == SoulIntentFamily.ShareWonder)
                 sn.NoveltyCue = s.NoveltyCue * 0.5f;
+            if (c1.Family == SoulIntentFamily.AttendStimulus)
+                sn.VisualGain = 0; // never count a single prediction twice
             sn.M17Declined = false;
             sn.BodyStable = true;
             sn.M17Operation = "hold";
@@ -378,7 +415,8 @@ namespace FuXuanPet.Soul
             }
 
             // 3. AttendStimulus toward real cue
-            if (s.NoveltyCue > 0.04f || s.CuriosityCueHint(d) || d.Curiosity > 0.55f)
+            bool hasCue = !RequireVisibleCue || s.NoveltyCue > .02f;
+            if (hasCue && (s.NoveltyCue > 0.04f || s.CuriosityCueHint(d) || d.Curiosity > 0.55f))
             {
                 for (int i = 0; i < 2; i++)
                 {
@@ -412,7 +450,11 @@ namespace FuXuanPet.Soul
             float[] absCueDist = { Math.Abs(s.CueOffsetHeights) };
             for (int i = 0; i < 4; i++)
             {
-                bool cueDirected = i < 2 && (s.NoveltyCue > 0.05f || absCueDist[0] < 0.35f);
+                bool cueDirected = hasCue && !s.VisualOnlyCue && s.VisualId == 0 && i < 2 && (s.NoveltyCue > 0.05f || absCueDist[0] < 0.35f);
+                // An isolated resident has neither a listener to gesture
+                // toward nor an unobserved object in its hand. Work and
+                // contact have their own measured proposals.
+                if (s.UserAbsent && !cueDirected) continue;
                 float dir = cueDirected ? Math.Sign(s.CueOffsetHeights == 0 ? (i % 2 == 0 ? 1 : -1) : s.CueOffsetHeights) : (rng.NextDouble() < 0.5 ? 1f : -1f);
                 float reach = cueDirected
                     ? 0.50f + 0.38f * (float)rng.NextDouble()   // arm extension fraction toward cue
@@ -506,7 +548,7 @@ namespace FuXuanPet.Soul
             }
 
             // 5b. ShareWonder (novel finding worth sharing aloud) & ApproachUser (warm gentle greeting inclination)
-            if (s.NoveltyCue > 0.35f && s.UserFlow < 0.4f && d.Energy > 0.45f)
+            if (!s.UserAbsent && !s.VisualOnlyCue && s.VisualId == 0 && s.NoveltyCue > 0.35f && s.UserFlow < 0.4f && d.Energy > 0.45f)
             {
                 for (int i = 0; i < 2; i++)
                 {
@@ -532,7 +574,7 @@ namespace FuXuanPet.Soul
                     });
                 }
             }
-            if (d.Social > 0.56f && d.Warmth > 0.42f && s.UserFlow < 0.35f)
+            if (!s.UserAbsent && d.Social > 0.56f && d.Warmth > 0.42f && s.UserFlow < 0.35f)
             {
                 var body = new SoulBodyParam
                 {
@@ -572,6 +614,10 @@ namespace FuXuanPet.Soul
                     ReasonTag = "rest_homeostasis"
                 });
             }
+
+            // A measured view has its own route planner. A projected
+            // horizontal coordinate is not a destination on the ground.
+            if (s.VisualId > 0) return;
 
             // 7. Spatial Reposition candidates — bounded by real room geometry & BFS topological reachability
             ComputeRoomBoundsHeights(s, _bodyHeightMetres, out double minDH, out double maxDH);
@@ -634,7 +680,9 @@ namespace FuXuanPet.Soul
                 pred = wm.Predict(s, opt, d.Energy);
             }
 
-            double cueAbs = Math.Abs(s.CueOffsetHeights);
+            // A verified palm work targets the measured palm, not the cursor. Ordinary
+            // investigation and room locomotion still reason about the desktop cue.
+            double cueAbs = Math.Abs(opt.Work != null ? s.WorkPalmOffsetHeights ?? s.CueOffsetHeights : s.CueOffsetHeights);
             // Horizontal wrist reach envelope in body heights (~0.32 body heights comfortably reachable)
             float rangeFactor = SoulMath.Clamp01((0.62f - (float)cueAbs) / 0.32f);
             double intrinsic;
@@ -646,6 +694,7 @@ namespace FuXuanPet.Soul
                     break;
                 case SoulIntentFamily.AttendStimulus:
                     intrinsic = 0.2 + 0.5 * s.NoveltyCue + 0.2 * d.Curiosity - 0.2 * s.UserFlow;
+                    if (s.VisualId > 0) intrinsic += d.Curiosity * Math.Min(.5,4 * s.VisualGain);
                     break;
                 case SoulIntentFamily.InvestigateReach:
                     intrinsic = 0.16 + 0.4 * d.Curiosity + 0.2 * s.NoveltyCue
@@ -711,7 +760,12 @@ namespace FuXuanPet.Soul
                 SoulBodyParam pref;
                 double hq = ledger.HabitQuality(contextBucket, opt.Family, out visits, out pref);
                 net += (hq - 0.5) * 0.32;
-                net -= ledger.Satiation(opt.Body, s.TimeSec) * 0.26;
+                // One exposure can be visible in both channels. Charge it
+                // once and leave work, contact and looking unaffected.
+                float sat = ledger.Satiation(opt.Body, s.TimeSec);
+                if (opt.SuccessKind == SoulSuccessKind.HoldAttitude && opt.Work == null)
+                    sat = Math.Max(sat,ledger.OpeningSatiation(opt.Affect.Openness, s.TimeSec));
+                net -= sat * 0.26;
                 net -= ledger.BackoffPenalty(opt.Family, s.TimeSec) * 0.5;
 
                 // Active commitments from promises modify utility softly (not hardcoded switch)
@@ -732,7 +786,8 @@ namespace FuXuanPet.Soul
 
             net += 0.06 * pred.Uncertainty * d.Curiosity * (1 - s.UserFlow);
             net += opt.OpenThreadScoreBonus; // bounded open-loop pull from real unfinished progress; never forces selection
-            if (opt.FromLlmWish) net += 0.03; // tiny tie-break only; never forces selection
+            // Preserve the existing SubmitWish tie-break for locally offered work too.
+            if (opt.FromLlmWish || opt.Work != null) net += 0.03;
             return net;
         }
     }

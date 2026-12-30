@@ -1,5 +1,11 @@
 # 代码真相架构文档（Code-Truth Architecture）
 
+## 2026-12-30 · R33 运行装配
+
+当前产品装配入口见 [组件装配与运行核验](modules/component-runtime.md)。DesktopPet 在物理及窗口初始化前后调用 ProductComposition，FxRuntime 按配置选择有类型的端口，FxGraph 校验依赖并按时钟执行。桌面端统一观察提案、工作区仲裁和运动目标提交，Bridge 保留权威写方。初次诊断优先核对所运行 Player 数据根的 `runtime-assembly.json`、程序集标识及报告时间。
+
+下文保留 N38 起的历史快照。旧文件数、行号、组件清单和启动顺序不代表 R33 当前运行结果。
+
 > **审计方式**: 全部结论以 `code/desktop_unity/Assets/Scripts/` 下真实代码为准（2026-08-26 快照，含本地工具路由/运行时就绪检查、安装器相关迭代，以及此前 N39-N44 修复）
 > **审计范围**: **122 个 .cs 文件**（2026-08-29 复核，含 Editor、Live2DFramework、ActionAgent、ActionPresets、ToolEngine 及 Preferences/TaskTemplate/TaskTrajectory 等）
 > **重要声明**: 本项目的 md 文档（README / docs / 各类方案文档）**部分已过时**，存在多处与代码不符的陈述。本文档即为"唯一可信"的架构参照。

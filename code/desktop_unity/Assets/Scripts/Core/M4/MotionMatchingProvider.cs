@@ -82,6 +82,8 @@ namespace FuXuanPet.Core.M4
         private Vector3 _hipOffset;
         private Vector3 _hipOffsetVelocity;
         private ControlToken _control;
+        private long _listeningEpoch = -1;
+        private float _listeningYaw;
         private LocomotionIntent _request;
         private float _blendTime;
         private float _switchTime;
@@ -98,6 +100,19 @@ namespace FuXuanPet.Core.M4
         private bool _stopRequested;
         private float? _brakeDistanceX;
         private byte _lastGroundedContact = 3;
+        private float[] _stopFootWeights;
+        private int _lastSingle = -1;
+
+        // Opt in only on a dedicated provider. During an incoming double
+        // support the fresh foot has yet to finish the ankle lock fade.
+        public void PreferSupportedStops()
+        {
+            _stopFootWeights = new float[MotionDatabase.Dimensions];
+            // Motion database: trajectory, then left and right ankle XYZ.
+            for (int i = MotionDatabase.TrajectoryDimensions; i < MotionDatabase.TrajectoryDimensions + 6; ++i)
+                _stopFootWeights[i] = 1;
+        }
+
         public int Row => _row;
         public MotionKind CurrentKind => _data.Kind[_row];
         public ActionChunk Current { get; }
@@ -181,6 +196,7 @@ namespace FuXuanPet.Core.M4
             _facing = facing;
             _request = new LocomotionIntent(Vector3.zero, facing, _control.Epoch);
             _row = 0;
+            _lastSingle = -1;
             _actualVelocity = _wishVelocity = Vector3.zero;
             _yawVelocity = _switchTime = _remainder = 0;
             _forceSearch = true;
@@ -202,6 +218,17 @@ namespace FuXuanPet.Core.M4
             BeginInertialization(0);
         }
 
+        // Stage one bounded heading for the next local call. This does not
+        // grant control, queue translation or override an active user's call.
+        public bool Listen(ControlToken token, float relativeYaw)
+        {
+            if (token.Authority != ControlAuthority.UserDirectCall || token.Epoch <= _control.Epoch ||
+                token.Epoch <= _listeningEpoch || float.IsNaN(relativeYaw) || float.IsInfinity(relativeYaw)) return false;
+            _listeningEpoch = token.Epoch;
+            _listeningYaw = Mathf.Clamp(relativeYaw, -36f, 36f);
+            return true;
+        }
+
         public void ObserveControl(ControlToken token)
         {
             // One BodyControl instance increments its epoch for every transfer.
@@ -212,7 +239,10 @@ namespace FuXuanPet.Core.M4
             _braking |= _wishVelocity.sqrMagnitude > .003f;
             _stopRequested = _braking;
             _brakeDistanceX = null;
-            _request = new LocomotionIntent(Vector3.zero, 0f, token.Epoch);
+            bool listening = token.Authority == ControlAuthority.UserDirectCall &&
+                             token.Epoch == _listeningEpoch;
+            _request = new LocomotionIntent(Vector3.zero, listening ? _listeningYaw : 0f, token.Epoch);
+            _listeningEpoch = -1;
             _forceSearch = true;
             _recentStart = false;
             Current.ControlEpoch = token.Epoch;
@@ -328,6 +358,19 @@ namespace FuXuanPet.Core.M4
                         ? _profile.trajectoryWeight : _profile.poseWeight;
                 long started = Stopwatch.GetTimestamp();
                 int best = _data.Find(_query, _weights, desired, _profile.searchNodeBudget);
+                if (desired == MotionKind.Stop && _stopFootWeights != null && _lastSingle >= 0 &&
+                    best >= 0 && _data.Contacts[best] == 3)
+                {
+                    // Also match the preceding support with today's braking
+                    // trajectory. Compare both against the current feet, never
+                    // rewind playback or rewrite the candidate's contact data.
+                    _data.WriteQuery(_lastSingle, _plannedTrajectory, _query);
+                    int other = _data.Find(_query, _weights, desired, _profile.searchNodeBudget);
+                    _data.WriteQuery(queryPose, _plannedTrajectory, _query);
+                    if (CompletesStop(_data, other, _data.Contacts[_lastSingle]) &&
+                        _data.Cost(other, _query, _stopFootWeights) < _data.Cost(best, _query, _stopFootWeights))
+                        best = other;
+                }
                 LastSearchTicks += Stopwatch.GetTimestamp() - started;
                 SearchCount++;
                 bool fits = (_data.Kind[next] & desired) != 0;
@@ -344,6 +387,10 @@ namespace FuXuanPet.Core.M4
                 if (switched) _switchTime = _profile.switchCooldown;
             }
 
+            _lastSingle = _stopFootWeights != null && CurrentKind == MotionKind.Walk &&
+                _data.Kind[next] == MotionKind.Walk && next == _data.Next[_row] &&
+                (Current.FootContact == 1 || Current.FootContact == 2) && _data.Contacts[next] == 3
+                ? _row : -1;
             _row = next;
             _recentStart = preparing;
             ApplyPose(turningInPlace);
@@ -359,6 +406,22 @@ namespace FuXuanPet.Core.M4
                 contact = (_lastGroundedContact & 1) != 0 ? (byte)1 : (byte)2;
             }
             Current.FootContact = contact;
+        }
+
+        // The old plant must survive the entire landing, including
+        // every intermediate frame. A truncated clip cannot promise this.
+        public static bool CompletesStop(MotionDatabase data, int row, byte plant)
+        {
+            if (data == null || (uint)row >= data.Count || (plant != 1 && plant != 2) ||
+                data.Contacts[row] != plant) return false;
+            for (int i = 0; i < MotionDatabase.Fps && data.Kind[row] == MotionKind.Stop; i++)
+            {
+                if ((data.Contacts[row] & plant) == 0) return false;
+                if (data.Contacts[row] == 3) return true;
+                if (data.Next[row] == row) return false;
+                row = data.Next[row];
+            }
+            return false;
         }
 
         private void PredictTrajectory(bool preparing, bool stopping)

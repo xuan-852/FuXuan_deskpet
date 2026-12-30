@@ -1,8 +1,8 @@
 import { openRoleStorage, turnLimit } from './bridge-storage.mjs';
 import { createCharacterPackRegistry } from './character-pack-registry.mjs';
 import { createTaskWorldProjector } from './task-world-projection.mjs';
-import { randomUUID } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { extname, join } from 'node:path';
 
 const snapshotFields = ['apertureMode', 'foregroundApp', 'visibleWindows', 'taskbarRect',
@@ -31,6 +31,113 @@ class HttpError extends Error {
 }
 function demand(condition, status, message) {
     if (!condition) throw new HttpError(status, message);
+}
+
+const starKind = 'first-star-v1';
+const isStar = entry => entry?.star?.kind === starKind;
+const validInk = ink => tuple(ink, 36) && ink.every(p => tuple(p, 2) &&
+    p.every(n => Number.isInteger(n) && Math.abs(n) <= 10000)) &&
+    ink.some(([x, y]) => x !== ink[0][0] || y !== ink[0][1]);
+
+function starReceipt(role, id, ink) {
+    return createHash('sha256').update(JSON.stringify([starKind, role, id, ink])).digest('hex');
+}
+
+// A receipt identifies a particular role and event. It never substitutes for HTTP authentication.
+export function recallStar(entries, role, id, receipt) {
+    if (typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id)) return null;
+    const matches = entries.filter(e => e.id === id);
+    const entry = matches[0];
+    if (matches.length !== 1 || !isStar(entry) || entry.star.role !== role ||
+        entry.star.receipt !== receipt || !validInk(entry.star.ink) ||
+        starReceipt(role, id, entry.star.ink) !== receipt) return null;
+    return entry.star.ink.map(point => [...point]);
+}
+
+function appendStar(data, role, ink) {
+    demand(validInk(ink), 400, 'Expected 36 quantized points');
+    // Reserve room for the default PetMemory budget of 30 ordinary rows.
+    demand(data.entries.length < 100 && data.entries.filter(isStar).length < 70, 409, 'Memory full');
+    const id = randomUUID().replaceAll('-', '');
+    const receipt = starReceipt(role, id, ink);
+    data.entries.push({ id, tier: 'durable', category: 'star', source: 'user',
+        summary: '第一颗星 · ' + id.slice(0, 8), star: { kind: starKind, role, ink, receipt } });
+    return { id, receipt };
+}
+
+// The native welcome screen owns its settings. Only consult its existing flags;
+// never rewrite the user's preferences from a webview or import their contents.
+function existingUser(root) {
+    function readSmall(file) {
+        const path = join(root, file);
+        const stat = lstatSync(path);
+        if (!stat.isFile() || stat.size > 65536) return null;
+        return JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+    }
+    try {
+        const state = 'ui_experience_state.json';
+        const preferences = 'pet_preferences.json';
+        if (existsSync(join(root, preferences))) {
+            const prefs = readSmall(preferences);
+            if (!Array.isArray(prefs?.entries) || prefs.entries.length ||
+                (prefs.addressOverrides != null && (!Array.isArray(prefs.addressOverrides) ||
+                    prefs.addressOverrides.length))) return true;
+        }
+        if (existsSync(join(root, state))) {
+            const flags = readSmall(state);
+            return !['legacyUserDetected', 'onboardingCompleted', 'onboardingSkipped']
+                .every(key => flags?.[key] === false);
+        }
+        // Match the conservative fallback in UserExperienceState for upgrades.
+        return readdirSync(root).some(file => file !== preferences && /\.json$/i.test(file) &&
+            file !== 'MANIFEST.json');
+    } catch {
+        return true;
+    }
+}
+
+function validMeetingName(name) {
+    return typeof name === 'string' && name.length <= 40 &&
+        !/[<>\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]/u.test(name);
+}
+
+// One reference, never a copy of the stroke. A similar later drawing cannot
+// become the first meeting after a withdrawal.
+function unlinkForgottenMeeting(data) {
+    const meeting = data.firstMeeting;
+    if (meeting?.eventId && !data.entries.some(row => isStar(row) && row.id === meeting.eventId))
+        meeting.eventId = '';
+}
+
+// Legacy JsonUtility clients may omit the nested payload. A generic snapshot can
+// update ordinary memory but cannot mint, replace, prune or replay a star.
+function reconcileStars(current, incoming, forget) {
+    const saved = new Map(current.filter(isStar).map(e => [e.id, e]));
+    const seen = new Set();
+    const result = [];
+    for (const entry of incoming) {
+        const existing = saved.get(entry.id);
+        if (existing) {
+            demand(!seen.has(entry.id), 409, 'Duplicate star event');
+            seen.add(entry.id);
+            if (!forget.has(entry.id)) result.push(existing);
+        } else if (!isStar(entry)) {
+            // JsonUtility can strip the nested payload yet replay the withdrawn title.
+            // Keep pre-existing legacy rows, but only appendStar can add a new star event.
+            if (entry.category === 'star') {
+                const prior = current.find(row => row.id === entry.id);
+                if (!prior) continue;
+                demand(prior.category === 'star', 409, 'Reserved star category');
+            }
+            result.push(entry);
+        }
+    }
+    // An omitted row could be automatic capacity trimming by an old client.
+    // Only explicitly forgotten IDs may disappear; never delete a concurrently added star.
+    for (const [id, entry] of saved)
+        if (!seen.has(id) && !forget.has(id)) result.push(entry);
+    demand(result.length <= 100, 409, 'Memory full');
+    return result;
 }
 
 export function decodeSnapshot(raw) {
@@ -76,10 +183,19 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
         defaultCharacterId: storageEnv.FU_XUAN_CHARACTER_ID || 'fuxuan',
     });
     let store = openRoleStorage(dataRoot, registry.activeCharacterId, storageEnv);
+    // One short-lived undo guard. The previous text never goes to a second store.
+    let correction = null;
+    // Revisions can repeat after deletion. A confirmation is valid only in this
+    // process, for the current snapshot, until the next write or role change.
+    let inkDraft = null;
+    const undoWindowMs = 20000;
+    const digest = text => createHash('sha256').update(text).digest('hex');
     let turns = store.history?.turns ? [...store.history.turns] : [];
     let previousTasks = store.history?.tasks ? [...store.history.tasks] : [];
     const listeners = new Set();
     const nativeApprovals = new Map();
+    // A transient visual receipt only. Never create a TaskStore item or retain reminder text.
+    let reminderGrant = null;
     const taskWorld = createTaskWorldProjector({ now });
     let control = { epoch: 0, priority: 4, reason: 'ready', origin: 'bridge' };
     let snapshot = null;
@@ -88,6 +204,17 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
     let unityLeaseUntil = 0;
     let workerId = null;
     let grabUntil = 0;
+
+    function meetingView(data) {
+        const saved = data.firstMeeting;
+        if (saved?.completed === true) return {
+            offer: false, completed: true, name: saved.name, eventId: saved.eventId,
+        };
+        const offer = !Object.hasOwn(data, 'firstMeeting') && !registry.hasSwitchedRole &&
+            !data.entries.length && !data.coreFacts?.length && !data.conversationSummary &&
+            !turns.length && !previousTasks.length && !existingUser(dataRoot);
+        return { offer, completed: false, name: '', eventId: '' };
+    }
 
     const profile = () => ({
         schemaVersion: 1, instanceId, control,
@@ -128,6 +255,10 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
     function resolve(entry, status) {
         audit(entry, status);
         entry.status = status;
+        if (reminderGrant?.entry === entry) {
+            if (status === 'allowed') reminderGrant.allowedAt = now();
+            else reminderGrant = null;
+        }
     }
 
     function retire(status) {
@@ -258,7 +389,9 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
 
         if (path === '/v1/runtime' && method === 'POST') {
             const body = await readJson(req, 512);
-            demand(exact(body, ['grabActive', 'workerId']) && typeof body.grabActive === 'boolean' &&
+            const reportsSave = exact(body, ['grabActive', 'workerId', 'savedReminderApproval']) &&
+                typeof body.savedReminderApproval === 'string' && /^[a-f0-9-]{36}$/.test(body.savedReminderApproval);
+            demand((exact(body, ['grabActive', 'workerId']) || reportsSave) && typeof body.grabActive === 'boolean' &&
                 typeof body.workerId === 'string' && /^[a-f0-9]{32}$/.test(body.workerId),
                 400, 'Invalid runtime heartbeat');
             const wasOffline = unityLeaseUntil <= now();
@@ -273,8 +406,28 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
             }
             if (wasOffline || body.grabActive) publish();
             const approvals = active ? [...nativeApprovals.values()].filter(a => a.turnId === active.id) : [];
+            // Approval alone never lights the seal. Require a fresh report from the same
+            // worker after a successful synchronous write, and stop on the first withdrawal.
+            let savedReminder = null;
+            if (reminderGrant) {
+                const grant = reminderGrant;
+                const entry = grant.entry;
+                const turn = turns.find(t => t.id === entry.turnId);
+                const elapsed = grant.allowedAt == null ? null : now() - grant.allowedAt;
+                if (wasOffline || grant.workerId !== workerId || grant.roleEpoch !== registry.characterEpoch ||
+                    entry.epoch !== control.epoch || !turn || !['running', 'completed'].includes(turn.status) ||
+                    entry.expiresAt <= now() || (elapsed != null && (elapsed < 0 || elapsed >= 4000)) ||
+                    (grant.reported && body.savedReminderApproval !== entry.id)) {
+                    reminderGrant = null;
+                } else if (entry.status === 'allowed' && elapsed != null && reportsSave &&
+                    body.savedReminderApproval === entry.id) {
+                    grant.reported = true;
+                    savedReminder = { approvalId: entry.id, alpha: Math.min(1, (4000 - elapsed) / 1000) };
+                }
+            }
             return send(res, 200, { ...profile(), turn: active ? publicTurn(active) : null, approvals,
-                taskWorld: taskWorld.project({ taskStore, nativeApprovals }) });
+                supportsSavedReminder: true,
+                taskWorld: taskWorld.project({ taskStore, nativeApprovals, savedReminder }) });
         }
 
         if (path === '/v1/runtime/reply' && method === 'POST') {
@@ -328,6 +481,9 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
             const entry = { ...body, id: randomUUID(), priority: 2, expiresAt: now() + 60000, status: 'pending' };
             audit(entry, 'requested');
             nativeApprovals.set(entry.id, entry);
+            reminderGrant = entry.tool === 'set_reminder'
+                ? { entry, workerId, roleEpoch: registry.characterEpoch, allowedAt: null, reported: false }
+                : null;
             return send(res, 201, { approval: entry });
         }
 
@@ -379,6 +535,8 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
             taskStore.clear();
             nativeApprovals.clear();
             store.close?.();
+            inkDraft = null;
+            correction = null;
             store = next;
             turns = store.history?.turns ? [...store.history.turns] : [];
             previousTasks = store.history?.tasks ? [...store.history.tasks] : [];
@@ -426,6 +584,8 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
                 characterId: registry.activeCharacterId,
                 characterEpoch: registry.characterEpoch,
                 revision,
+                inkDraft: inkDraft ??= randomUUID(),
+                firstMeeting: meetingView(data),
                 entries: data.entries.filter(entry => entry.tier === 'durable'),
             });
         }
@@ -438,18 +598,68 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
                 data,
             });
         }
-        if (path === '/v1/runtime/memory' && method === 'PUT') {
-            const body = await readJson(req, 128 * 1024);
+        const confirmInk = path === '/v1/memory' && method === 'POST';
+        if (confirmInk || (path === '/v1/runtime/memory' && method === 'PUT')) {
+            const body = await readJson(req, confirmInk ? 4096 : 128 * 1024);
             checkMemoryOwner(body);
-            const { revision } = store.memory.read();
+            const { data, revision } = store.memory.read();
             demand(body.revision === revision, 409, 'Memory revision conflict');
-            demand(isObject(body.data) && Array.isArray(body.data.entries) && body.data.entries.length <= 100 &&
-                body.data.entries.every(isObject) && Array.isArray(body.data.coreFacts), 400, 'Invalid memory data');
-            const written = store.memory.write(body.data, revision);
+            let next = body.data;
+            let created;
+            if (confirmInk && Object.hasOwn(body, 'firstMeeting')) {
+                const fields = ['characterId', 'characterEpoch', 'revision', 'inkDraft', 'firstMeeting'];
+                const withInk = Object.hasOwn(body, 'starInk');
+                if (withInk) fields.push('starInk');
+                demand(exact(body, fields) && body.characterId === registry.activeCharacterId &&
+                    body.characterEpoch === registry.characterEpoch, 400, 'Explicit character identity required');
+                demand(inkDraft && body.inkDraft === inkDraft, 409, 'Refresh before confirming welcome');
+                const choice = body.firstMeeting;
+                if (!withInk && exact(choice, ['forgetName']) && choice.forgetName === true) {
+                    demand(data.firstMeeting?.completed && data.firstMeeting.name, 409, 'No name to forget');
+                    data.firstMeeting.name = '';
+                } else {
+                    demand(exact(choice, ['name']) && validMeetingName(choice.name), 400, 'Invalid address');
+                    demand(meetingView(data).offer, 409, 'Welcome is no longer available');
+                    if (withInk) created = appendStar(data, registry.activeCharacterId, body.starInk);
+                    data.firstMeeting = { completed: true, name: choice.name.trim(), eventId: created?.id ?? '' };
+                }
+                next = data;
+            } else if (confirmInk || Object.hasOwn(body, 'starInk')) {
+                const fields = ['characterId', 'characterEpoch', 'revision', 'starInk'];
+                if (confirmInk) {
+                    demand(inkDraft && body.inkDraft === inkDraft, 409, 'Refresh before confirming ink');
+                    fields.push('inkDraft');
+                }
+                demand(exact(body, fields) &&
+                    body.characterId === registry.activeCharacterId && body.characterEpoch === registry.characterEpoch,
+                    400, 'Explicit character identity required');
+                next = data;
+                created = appendStar(next, registry.activeCharacterId, body.starInk);
+            } else {
+                demand(isObject(next) && Array.isArray(next.entries) && next.entries.length <= 100 &&
+                    next.entries.every(isObject) && Array.isArray(next.coreFacts), 400, 'Invalid memory data');
+                if (Object.hasOwn(body, 'forgetStars'))
+                    demand(body.characterId === registry.activeCharacterId &&
+                        body.characterEpoch === registry.characterEpoch &&
+                        Array.isArray(body.forgetStars) && body.forgetStars.length <= 100 &&
+                        body.forgetStars.every(id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id)),
+                        400, 'Invalid forgotten events');
+                next.entries = reconcileStars(data.entries, next.entries, new Set(body.forgetStars));
+                // JsonUtility may omit unknown metadata. Stale ordinary snapshots
+                // may neither create a welcome nor undo an explicit withdrawal.
+                if (data.firstMeeting) next.firstMeeting = data.firstMeeting;
+                else delete next.firstMeeting;
+                unlinkForgottenMeeting(next);
+            }
+            const written = store.memory.write(next, revision);
+            inkDraft = null;
+            correction = null;
             return send(res, 200, {
                 characterId: registry.activeCharacterId,
                 characterEpoch: registry.characterEpoch,
-                ...written,
+                created,
+                ...(confirmInk && body.firstMeeting ? { firstMeeting: meetingView(written.data) } : {}),
+                ...(confirmInk ? { revision: written.revision } : written),
             });
         }
 
@@ -461,20 +671,52 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
             demand(body.revision === revision, 409, 'Memory revision conflict');
             const index = data.entries.findIndex(entry => entry.id === memoryId && entry.tier === 'durable');
             demand(index >= 0, 404, 'Long-term memory not found');
+            const entry = data.entries[index];
+            const star = isStar(entry);
+            const identified = body.characterId === registry.activeCharacterId &&
+                body.characterEpoch === registry.characterEpoch;
+            demand(data.entries.filter(row => row.id === memoryId).length === 1, 409, 'Ambiguous memory ID');
+            if ((star && method === 'DELETE') || Object.hasOwn(body, 'receipt'))
+                demand(identified && recallStar(data.entries, registry.activeCharacterId, memoryId, body.receipt),
+                    409, 'Star receipt mismatch');
+            let previous = null;
             if (method === 'DELETE') data.entries.splice(index, 1);
             else {
                 const allowedKeys = ['revision', 'summary'];
                 if (Object.hasOwn(body, 'characterId')) allowedKeys.push('characterId');
                 if (Object.hasOwn(body, 'characterEpoch')) allowedKeys.push('characterEpoch');
+                if (star && Object.hasOwn(body, 'receipt')) allowedKeys.push('receipt');
+                if (body.undoCorrection === true) allowedKeys.push('undoCorrection');
                 demand(exact(body, allowedKeys) && isText(body.summary, 180) && body.summary.trim(),
                     400, 'Invalid memory summary');
-                data.entries[index].summary = body.summary.trim();
+                if (body.undoCorrection === true) {
+                    demand(!star && identified && correction && correction.id === memoryId &&
+                        correction.revision === revision && correction.expires > now() &&
+                        correction.characterId === body.characterId && correction.epoch === body.characterEpoch &&
+                        correction.digest === digest(body.summary), 409, 'Correction undo unavailable');
+                    entry.summary = body.summary;
+                    if (correction.source === undefined) delete entry.source;
+                    else entry.source = correction.source;
+                } else {
+                    const summary = body.summary.trim();
+                    if (!star && entry.summary !== summary) {
+                        if (identified && isText(entry.summary, 180) && entry.summary.trim())
+                            previous = { id: memoryId, digest: digest(entry.summary), source: entry.source,
+                                characterId: body.characterId, epoch: body.characterEpoch };
+                        entry.source = 'user_correction';
+                    }
+                    entry.summary = summary;
+                }
             }
+            unlinkForgottenMeeting(data);
             const written = store.memory.write(data, revision);
+            inkDraft = null;
+            correction = previous && { ...previous, revision: written.revision, expires: now() + undoWindowMs };
             return send(res, 200, {
                 characterId: registry.activeCharacterId,
                 characterEpoch: registry.characterEpoch,
                 revision: written.revision,
+                ...(correction ? { undoWindowMs } : {}),
             });
         }
 

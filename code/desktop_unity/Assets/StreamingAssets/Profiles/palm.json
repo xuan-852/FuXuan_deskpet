@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "components": [
+    "PerformanceMonitor",
+    "MotionMemoryManager",
+    "WindowOverlay",
+    "MainThreadDispatcher",
+    "SystemTrayManager",
+    "DragHandler",
+    "AttentionReactionAdapter",
+    "HybridRenderer",
+    "PetMemory",
+    "body.commit",
+    "services.results"
+  ]
+}

@@ -5,6 +5,7 @@ namespace FuXuanPet.Soul
 {
     public sealed class SoulWish
     {
+        internal SoulWorkInterest Work { get; set; }
         public string Id;
         public string Text;
         public SoulBodyParam Body;
@@ -52,6 +53,22 @@ namespace FuXuanPet.Soul
         public SoulWorldModel WorldModel { get; }
         public SoulPlannerAblation Ablation;
         public bool FreezeLearning;
+        internal bool ObserverOnly { get; set; }
+        internal bool SuppressWristProgress { get; set; }
+        internal bool RequireVisibleCue { set => _planner.RequireVisibleCue = value; }
+        internal Func<float,bool> OpeningAvailable { set => _planner.OpeningAvailable = value; }
+
+        // An embodied expression can finish without a tool, a physical
+        // task receipt or a reward. The ledger already holds the evidence.
+        internal bool FinishShownDisplay(int goal)
+        {
+            if (!_hasCurrent || goal <= 0 || TotalGoalsStarted != goal ||
+                Ledger.LastShownGoal != goal || !SoulPlanner.SpontaneousDisplay(_current) ||
+                _planner.CanPresent(_current)) return false;
+            _hasCurrent = false;
+            if (_hasQueuedSecond && !_planner.CanPresent(_queuedSecond)) _hasQueuedSecond = false;
+            return true;
+        }
         public long CurrentEpoch { get; private set; }
         public string LastDecisionExplanation { get; private set; } = "init";
         public string LastOutcomeLabel { get; private set; } = "none";
@@ -161,25 +178,30 @@ namespace FuXuanPet.Soul
 
         public void Tick(SoulStimulus s)
         {
+            if (_hasTicked && s.ControlEpoch < CurrentEpoch) return;
             double now = s.TimeSec;
             double dt = !_hasTicked ? 0.02 : Math.Max(0.0, Math.Min(0.5, now - _lastNow));
             _hasTicked = true;
             _lastNow = now;
             _lastKnownTime = now;
             Ledger.EnsureSessionReanchored(now);
-            TickOpenGoalsPre(s, now);
+            bool pauseWork = false;
+            TickOpenGoalsPre(s, now, ref pauseWork);
 
             // Expire wishes on TTL or epoch mismatch (stale LLM/user turn responses silently discarded)
             for (int i = _pendingWishes.Count - 1; i >= 0; i--)
             {
                 var w = _pendingWishes[i];
-                if (w.ExpiresSec <= now || w.ControlEpoch != s.ControlEpoch)
+                if (w.ExpiresSec <= now || w.ControlEpoch != s.ControlEpoch ||
+                    (w.Work != null && !WorkValid(w.Work, now)))
                     _pendingWishes.RemoveAt(i);
             }
+            if (CurrentEpoch != s.ControlEpoch) _hasQueuedSecond = false;
+            if (CurrentEpoch != s.ControlEpoch || s.VisualId == 0) _lastViewOffer = 0;
             CurrentEpoch = s.ControlEpoch;
 
             // Safety / hard authority preemption: immediate local release (<1 tick, never waits for LLM)
-            bool hardVeto = !s.ControlAvailable || !s.SpaceValid || !s.OnGround || s.Dragging || s.Paused ||
+            bool hardVeto = pauseWork || !s.ControlAvailable || !s.SpaceValid || !s.OnGround || s.Dragging || s.Paused ||
                             s.MotionLocked || s.HardInterrupt || s.ScreenOwnsPose;
             if (hardVeto)
             {
@@ -192,6 +214,13 @@ namespace FuXuanPet.Soul
                 _nonSpeakingSince = -1;
                 UpdateDrivesIdle(s, dt, interrupted: true);
                 return;
+            }
+
+            if (_planner.RequireVisibleCue && _hasCurrent && _current.TargetsCue &&
+                (s.NoveltyCue <= .02f || s.VisualId != _attemptContext.VisualId))
+            {
+                EmitTerminalReceipt(s, SoulOutcomeKind.Superseded, 0f, "lost_cue", now);
+                _hasCurrent = _hasQueuedSecond = false;
             }
 
             // Worker safety decline is an environmental verdict (not model self-report)
@@ -265,7 +294,8 @@ namespace FuXuanPet.Soul
                 double horizon = (Ablation & SoulPlannerAblation.Impatient) != 0
                     ? Math.Min(2.8, _current.ExpectedDuration * 0.5) : _current.ExpectedDuration;
 
-                if (_current.SuccessKind == SoulSuccessKind.WristReach && p01 >= 0.95f && CurrentStepElapsed > 1.2)
+                if ((_current.Work == null || WorkProgress == null) &&
+                    _current.SuccessKind == SoulSuccessKind.WristReach && p01 >= 0.95f && CurrentStepElapsed > 1.2)
                 {
                     _goalSatisfiedTime += dt;
                     if (_goalSatisfiedTime > 0.3)
@@ -283,13 +313,11 @@ namespace FuXuanPet.Soul
 
                 if (!stepEnded && _current.SuccessKind == SoulSuccessKind.OrientGaze)
                 {
-                    double gx = s.MeasuredGazeX, gy = s.MeasuredGazeY;
-                    double err = Math.Sqrt((gx - _current.Affect.GazeX) * (gx - _current.Affect.GazeX) +
-                                          (gy - _current.Affect.GazeY) * (gy - _current.Affect.GazeY));
-                    float gp = SoulMath.Clamp01(1f - (float)err / 1.2f);
+                    float gp = p01;
                     if (gp > _peakProgress) _peakProgress = gp;
                     _lastProgress01 = gp;
-                    if (gp > 0.65f && CurrentStepElapsed > 1.4 && now - _stepStartTime > 1.4)
+                    if ((s.VisualId > 0 ? gp >= 1f : gp > 0.65f) &&
+                        CurrentStepElapsed > 1.4 && now - _stepStartTime > 1.4)
                     {
                         // Hold gaze success for a comfortable dwell rather than instant switch
                         if (CurrentStepElapsed > Math.Min(_current.ExpectedDuration, 2.6))
@@ -325,7 +353,13 @@ namespace FuXuanPet.Soul
             {
                 // Periodic competition between current commitment and newly emerging desires
                 double replanEvery = _current.Family == SoulIntentFamily.QuietPresence ? 4.2 : 3.4;
-                if (CurrentStepElapsed >= Math.Min(_current.ExpectedDuration * 0.55, replanEvery))
+                // A new, measured viewing opportunity may enter the normal
+                // competition before an attitude expires. A forecast grants
+                // neither the body nor any success credit.
+                bool freshView = s.VisualId > 0 && s.VisualId != _lastViewOffer &&
+                    s.VisualGain > 0 && _current.SuccessKind == SoulSuccessKind.HoldAttitude;
+                if (freshView) _lastViewOffer = s.VisualId;
+                if (freshView || CurrentStepElapsed >= Math.Min(_current.ExpectedDuration * 0.55, replanEvery))
                     TryReplan(s, now, forceNew: false);
             }
             else
@@ -364,9 +398,13 @@ namespace FuXuanPet.Soul
                     Math.Abs(s.StageOffsetHeights - _initialStageOffset - _current.TargetStageDelta) < 0.28f;
                 bool precondOk = s.ControlAvailable && s.SpaceValid && s.OnGround && spatialArrived &&
                                  (next.Family != SoulIntentFamily.InvestigateReach || !s.M17Declined) &&
-                                 (next.TargetsCue ? Math.Abs(s.CueOffsetHeights) < 0.62f : true) &&
+                                 (!next.TargetsCue || (s.VisualId == _attemptContext.VisualId &&
+                                     (!_planner.RequireVisibleCue || s.NoveltyCue > .02f) &&
+                                     Math.Abs(s.CueOffsetHeights) < 0.62f)) &&
                                  (next.Family != SoulIntentFamily.SpeechEmbodied || s.UserSpeaking);
 
+                CheckQueuedThread(next, s, now, ref precondOk);
+                precondOk &= _planner.CanPresent(next);
                 if (precondOk)
                 {
                     _hasQueuedSecond = false;
@@ -403,8 +441,9 @@ namespace FuXuanPet.Soul
                 }
             }
             StartOption(s, chosen, now, false);
-            _hasQueuedSecond = proposal.HasSecondStep && proposal.SequenceValue > proposal.ContinueValue + 0.02;
-            _queuedSecond = proposal.Second;
+            _hasQueuedSecond = _hasCurrent && _current.Work == null && proposal.Second.Work == null &&
+                proposal.HasSecondStep && proposal.SequenceValue > proposal.ContinueValue + 0.02;
+            _queuedSecond = _hasQueuedSecond ? proposal.Second : default;
         }
 
         private void TryReplan(SoulStimulus s, double now, bool forceNew)
@@ -425,15 +464,42 @@ namespace FuXuanPet.Soul
             if (_hasCurrent)
                 EmitTerminalReceipt(s, SoulOutcomeKind.Superseded, Math.Max(0f, _lastProgress01), "replan_switch", now);
             StartOption(s, proposal.First, now, false);
-            _hasQueuedSecond = proposal.HasSecondStep;
-            _queuedSecond = proposal.Second;
+            _hasQueuedSecond = _hasCurrent && _current.Work == null && proposal.Second.Work == null &&
+                proposal.HasSecondStep;
+            _queuedSecond = _hasQueuedSecond ? proposal.Second : default;
         }
+
+        // A world lookup is mandatory for work-bound options, never inferred from a pose.
+        public Func<string, int, string, string, bool> CanRecallWork { get; set; }
+        // Fresh authority gates selection separately from the lifetime of the unresolved goal.
+        internal Func<long, bool> WorkAuthorized { get; set; }
+        internal Func<SoulWorkInterest, float> WorkProgress { get; set; }
+        internal void TraceWorkScores() { _planner.TraceWork = true; _planner.WorkScores = null; }
+        internal string WorkScores => _planner.WorkScores;
+
+        bool WorkValid(SoulWorkInterest work, double now) =>
+            now < work.Until && CanRecallWork != null &&
+            CanRecallWork(work.Role, work.CharacterEpoch, work.EventId, work.Receipt);
+
+        bool WorkIdle(SoulStimulus s) =>
+#if UNITY_EDITOR || FX_DAILY
+            OpenGoals != null && !OpenGoals.Occluded &&
+#endif
+            (Ablation & SoulPlannerAblation.NoOpenThread) == 0 &&
+            s.ControlAvailable && s.OnGround && s.SpaceValid && !s.HardInterrupt && !s.Paused &&
+            !s.Dragging && !s.ScreenOwnsPose && !s.MotionLocked && !s.M17Declined &&
+            !s.UserEngaged && !s.UserSpeaking && s.UserFlow <= 0.45f &&
+            (WorkAuthorized == null || WorkAuthorized(s.ControlEpoch));
+
+        bool WorkAvailable(SoulWorkInterest work, SoulStimulus s) =>
+            WorkIdle(s) && WorkValid(work, s.TimeSec);
 
         private List<SoulIntentOption> BuildWishCandidates(SoulStimulus s, double now)
         {
             var list = new List<SoulIntentOption>();
             foreach (var w in _pendingWishes)
             {
+                if (w.Work != null && !WorkAvailable(w.Work, s)) continue;
                 // Sample slight continuous variation around wish parameters so repeated wishes never replay identical trajectories
                 var body = new SoulBodyParam
                 {
@@ -450,7 +516,8 @@ namespace FuXuanPet.Soul
                     SuccessKind = w.Family == SoulIntentFamily.InvestigateReach ? SoulSuccessKind.WristReach : SoulSuccessKind.HoldAttitude,
                     TargetWristProgress = 0.14f + 0.22f * body.Reach,
                     ExpectedDuration = 5.5f,
-                    FromLlmWish = true,
+                    Work = w.Work,
+                    FromLlmWish = w.Work == null,
                     TargetsCue = w.TargetsCue,
                     ReasonTag = "wish:" + w.Id
                 };
@@ -461,6 +528,11 @@ namespace FuXuanPet.Soul
 
         private void StartOption(SoulStimulus s, SoulIntentOption opt, double now, bool fromSequence)
         {
+            if (opt.Work != null && !WorkAvailable(opt.Work, s))
+            {
+                _hasCurrent = _hasQueuedSecond = false;
+                return;
+            }
             opt.Body = opt.Body.Sanitize();
             opt.Affect = opt.Affect.Sanitize();
             _current = opt;
@@ -473,8 +545,9 @@ namespace FuXuanPet.Soul
             _initialStageOffset = s.StageOffsetHeights;
             _peakProgress = 0f; _lastProgress01 = 0f; _stallDuration = 0; _goalSatisfiedTime = 0;
             _lastSpeechGestureRefresh = now;
-            TotalGoalsStarted++;
             OnOpenGoalStart(s, opt, now);
+            if (!_hasCurrent) return;
+            TotalGoalsStarted++;
             if (!string.IsNullOrEmpty(opt.ReasonTag) && opt.ReasonTag.StartsWith("wish:"))
             {
                 string wid = opt.ReasonTag.Substring(5);
@@ -486,11 +559,14 @@ namespace FuXuanPet.Soul
 
         private float MeasureProgress01(SoulStimulus s, SoulIntentOption opt)
         {
+            if (opt.Work != null && WorkProgress != null)
+                return SoulMath.Clamp01(WorkProgress(opt.Work));
             switch (opt.SuccessKind)
             {
                 case SoulSuccessKind.WristReach:
                 {
                     float arm = opt.Body.Side > 0 ? s.LeftWristProgress : s.RightWristProgress;
+                    if (SuppressWristProgress || (_planner.RequireVisibleCue && arm < 0)) return 0;
                     if (arm < 0) arm = s.LeftWristProgress >= s.RightWristProgress ? s.LeftWristProgress : s.RightWristProgress;
                     float gain = Math.Max(0f, arm - _initialArmProgress);
                     return SoulMath.Clamp01(gain / Math.Max(0.08f, opt.TargetWristProgress));
@@ -503,6 +579,11 @@ namespace FuXuanPet.Soul
                 }
                 case SoulSuccessKind.OrientGaze:
                 {
+                    // For a measured scene the eyes alone are not a gaze
+                    // receipt. Turning the whole body can leave both eyes
+                    // centred while the visible landmark is perfectly held.
+                    if (s.VisualId > 0)
+                        return s.VisualId == _attemptContext.VisualId ? SoulMath.Clamp01(s.VisualDwell / 1.4f) : 0;
                     double dx = s.MeasuredGazeX - opt.Affect.GazeX, dy = s.MeasuredGazeY - opt.Affect.GazeY;
                     return SoulMath.Clamp01(1f - (float)Math.Sqrt(dx * dx + dy * dy) / 1.2f);
                 }
@@ -517,14 +598,18 @@ namespace FuXuanPet.Soul
             }
         }
 
+        partial void CheckQueuedThread(SoulIntentOption next, SoulStimulus s, double now, ref bool allowed);
         partial void InitOpenGoals();
-        partial void TickOpenGoalsPre(SoulStimulus s, double now);
+        partial void TickOpenGoalsPre(SoulStimulus s, double now, ref bool pauseWork);
         partial void AppendOpenThreadCandidates(List<SoulIntentOption> target, SoulStimulus s, double now);
         partial void OnOpenGoalStart(SoulStimulus s, SoulIntentOption opt, double now);
         partial void OnOpenGoalTerminal(SoulStimulus s, SoulOutcomeKind kind, string reason, double now);
 
         private void EmitTerminalReceipt(SoulStimulus s, SoulOutcomeKind kind, float progress, string reason, double now)
         {
+            // Observer options can expire, but the actor did not execute them.
+            // Do not reward the observer, penalize it or update its habit ledger.
+            if (ObserverOnly) return;
             OnOpenGoalTerminal(s, kind, reason, now);
             string bucket = Drives.ContextBucket(s.UserFlow > 0.45f, s.HourOfDay);
             var r = new SoulReceipt
@@ -558,6 +643,7 @@ namespace FuXuanPet.Soul
         }
 
         private SoulStimulus _attemptContext;
+        private int _lastViewOffer;
         private float _energyAtAttempt;
 
         public void CaptureAttemptContext(SoulStimulus s, SoulIntentOption opt)

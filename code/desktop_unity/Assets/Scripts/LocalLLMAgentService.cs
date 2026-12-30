@@ -318,13 +318,27 @@ JSON 格式：{""intent"": ""类型"", ""emotion"": ""情绪"", ""brief"": ""一
         string recentHistory,
         string userMessage,
         Action<bool, string> onResult,
-        string toolResultContext = null)
+        string toolResultContext = null,
+        LocalRoleplayPromptBuilder.MeetingTurn historyOwner = null)
     {
-        LocalChatModelProfile profile = LocalChatModelProfiles.Get(LocalLLMClient.ChatModelName);
+        string model = LocalLLMClient.ChatModelName;
+        LocalChatModelProfile profile = LocalChatModelProfiles.Get(model);
+        if (LocalLLMClient.IsolatedArrival)
+        {
+            // A caller without provenance can ask a new question, not replay old
+            // history. Revalidate after queueing and before publishing a reply.
+            var turn = historyOwner ?? new LocalRoleplayPromptBuilder.MeetingTurn();
+            if (!turn.Pending() || !EnqueueTask(() => MeetingReply(turn, model, profile,
+                historyOwner == null ? "" : recentHistory, userMessage, toolResultContext, onResult), model))
+                onResult?.Invoke(false, "本地接续尚未就绪");
+            return;
+        }
+
         string memoryContext = "";
         if (PetMemory.Instance != null)
         {
             memoryContext = PromptContextBudget.TrimSection(
+                (PreferencesManager.Instance?.FormatRoleAddress() ?? "") +
                 PetMemory.Instance.GetFormattedMemories(userMessage),
                 PromptContextBudget.LocalMemoryChars,
                 "本地忆境");
@@ -336,15 +350,38 @@ JSON 格式：{""intent"": ""类型"", ""emotion"": ""情绪"", ""brief"": ""一
         float temperature = profile.Temperature;
         int maxTokens = profile.MaxTokens;
         bool queued = EnqueueTask(() => LocalLLMClient.PromptAsync(
-            "你是符玄。请严格按照下面的本地角色卡和输出契约作答。\n\n" + prompt,
+            "你是" + CharacterCardLoader.DisplayName + "。请严格按照下面的本地角色卡和输出契约作答。\n\n" + prompt,
             userMessage,
             onResult,
             temperature: temperature,
             maxTokens: maxTokens,
             timeout: profile.TimeoutSeconds,
-            modelOverride: LocalLLMClient.ChatModelName), LocalLLMClient.ChatModelName);
+            modelOverride: model), model);
         if (!queued)
             onResult?.Invoke(false, "本地聊天模型尚未就绪");
+    }
+
+    internal void CompanionReply(R32Talk.Turn turn, Func<List<LocalLLMClient.ChatMessage>> prepare,
+        Action<bool, string> completed)
+    {
+        if (!turn.Current() || !EnqueueTask(() => LocalLLMClient.CompanionAsync(turn, prepare, completed), turn.Model))
+            completed(false, "");
+    }
+
+    private static IEnumerator MeetingReply(LocalRoleplayPromptBuilder.MeetingTurn turn,
+        string model, LocalChatModelProfile profile, string history, string question, string toolResult,
+        Action<bool, string> completed)
+    {
+        if (!turn.Pending())
+        {
+            completed?.Invoke(false, "");
+            yield break;
+        }
+        yield return LocalLLMClient.PromptAsync(turn.Prompt(history, toolResult, question), question, (ok, reply) =>
+        {
+            bool valid = ok && turn.Pending() && LocalLLMClient.IsModelReady(model);
+            completed?.Invoke(valid, valid ? turn.AcceptReply(reply) : "");
+        }, profile.Temperature, profile.MaxTokens, profile.TimeoutSeconds, model);
     }
 
     // ──────────────────────────────────────────────────────────────────

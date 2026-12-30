@@ -154,6 +154,65 @@ namespace FuXuanPet.Soul
             return cell.PosteriorMean;
         }
 
+        // A displayed posture and a successfully executed arm task are
+        // different facts. This short-lived, role-local history is never
+        // persisted as an episode, a habit, a wrist receipt or a reward.
+        private readonly Queue<Tuple<double,float>> _recentOpenings = new Queue<Tuple<double,float>>();
+        private int _showingGoal, _lastShown;
+        private double _showingSince, _lastSample = -1;
+        private float _openingSum;
+        private int _openingSamples;
+        public int LastShownGoal => _lastShown;
+        public int ShownCount { get; private set; }
+
+        public bool ObserveOpening(double now, int goal, float proposed, float actual)
+        {
+            if (!(now >= 0 && now < double.PositiveInfinity && now > _lastSample))
+                return false;
+            bool continuous = _lastSample >= 0 && now - _lastSample <= .30;
+            _lastSample = now;
+            // Three consecutive samples at the 4 Hz decision rate, using
+            // both committed clavicles. No credit from a request or a fade.
+            if (goal <= _lastShown || !(Math.Abs(proposed) >= .1f && Math.Abs(proposed) <= 1f &&
+                Math.Abs(actual) <= 1f && proposed * actual > 0 &&
+                Math.Abs(actual-proposed) <= .3f * Math.Abs(proposed)))
+            {
+                _showingGoal = 0;
+                return false;
+            }
+            if (!continuous || _showingGoal != goal || _openingSum * actual <= 0)
+            {
+                _showingSince = now;
+                _showingGoal = goal;
+                _openingSamples = 0;
+                _openingSum = 0;
+            }
+            _openingSamples++;
+            _openingSum += actual;
+            if (_openingSamples < 3 || now - _showingSince < .48) return false;
+            _recentOpenings.Enqueue(Tuple.Create(now, _openingSum / _openingSamples));
+            while (_recentOpenings.Count > 16) _recentOpenings.Dequeue();
+            _lastShown = goal;
+            ShownCount++;
+            return true;
+        }
+
+        public float OpeningSatiation(float opening, double now)
+        {
+            if (!(Math.Abs(opening) <= 1f) || _recentOpenings.Count == 0) return 0;
+            float sum = 0;
+            foreach (var value in _recentOpenings)
+            {
+                double age = now - value.Item1;
+                if (age < 0 || age > 240 || value.Item2 * opening <= 0) continue;
+                float distance = value.Item2 - opening;
+                float overlap = Math.Min(Math.Abs(value.Item2), Math.Abs(opening)) /
+                                Math.Max(Math.Abs(value.Item2), Math.Abs(opening));
+                sum += overlap * (float)Math.Exp(-age/75.0 - distance*distance/.11);
+            }
+            return Math.Min(3f,sum);
+        }
+
         // Satiation of recently executed shapes (decays over ~75 s). Prevents
         // repeating the exact same gesture attractor even if it is a habit.
         public float Satiation(SoulBodyParam shape, double nowSec)

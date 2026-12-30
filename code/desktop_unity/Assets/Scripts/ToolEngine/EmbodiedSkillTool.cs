@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Text;
 using UnityEngine;
@@ -27,8 +27,12 @@ public class RequestBodySkillTool : IPetTool
             return $"❌ 技能 {skillId} 未获 AI 调用授权，请求被拒绝";
         if (!EmbodiedRuntimeAdmission.IsSkillAdmissible(skillId))
             return $"❌ 技能 {skillId} 未认证或不存在，请求被拒绝";
-        var renderer = GameObject.FindObjectOfType<Live2DRenderer>();
-        if (renderer == null) return "❌ 本座法身未现";
+        var renderer = ActiveCertifiedRenderer(out string rejection);
+        if (renderer == null)
+        {
+            FxRuntime.Report("tools", "skill-unavailable");
+            return rejection;
+        }
         return renderer.PlayCertifiedMotion(
             skillId,
             "request_body_skill",
@@ -50,7 +54,8 @@ public class RequestBodySkillTool : IPetTool
             onResult?.Invoke(first);
             yield break;
         }
-        var yieldRenderer = GameObject.FindObjectOfType<Live2DRenderer>();
+        var owner = CompanionOwnership.Capture();
+        var yieldRenderer = ActiveCertifiedRenderer(out _);
         if (yieldRenderer == null || !yieldRenderer.CanYieldLocomotionForUserRequest())
         {
             onResult?.Invoke(first);
@@ -58,10 +63,33 @@ public class RequestBodySkillTool : IPetTool
         }
         yieldRenderer.StopIdleLocomotionForUserRequest();
         float deadline = Time.time + 2f;
-        while (Time.time < deadline && !yieldRenderer.IsStationaryForBodyRequest())
+        while (Time.time < deadline && owner.Current && yieldRenderer != null &&
+               yieldRenderer.isActiveAndEnabled && !yieldRenderer.IsStationaryForBodyRequest())
             yield return null;
+        if (!owner.Current || yieldRenderer == null || ActiveCertifiedRenderer(out _) != yieldRenderer)
+        {
+            onResult?.Invoke("❌ 当前身体或控制权已经变化，动作未执行。");
+            yield break;
+        }
         onResult?.Invoke(Execute(argsJson));
     }
+
+    // The certified library currently supplies Live2D curves only. Never send
+    // them to a disabled fallback renderer while the 3D pose owner is active.
+    private static Live2DRenderer ActiveCertifiedRenderer(out string rejection)
+    {
+        var hybrid = GameObject.FindObjectOfType<HybridRenderer>();
+        var two = hybrid != null ? hybrid.live2DRenderer : GameObject.FindObjectOfType<Live2DRenderer>();
+        var three = hybrid != null ? hybrid.model3DRenderer : GameObject.FindObjectOfType<Model3DRenderer>();
+        bool active3D = (hybrid != null && (hybrid.IsUsing3D || hybrid.R32StartingIn3D)) ||
+            (three != null && three.isActiveAndEnabled && three.IsReady);
+        rejection = SkillRejection(active3D, two != null && two.isActiveAndEnabled);
+        return rejection == null ? two : null;
+    }
+
+    private static string SkillRejection(bool active3D, bool active2D) =>
+        active3D ? "❌ 当前是 3D 身体，这个动作仅有二维认证，未执行。" :
+        !active2D ? "❌ 当前身体尚未就绪，未执行。" : null;
 
     private static string BuildDescription()
     {

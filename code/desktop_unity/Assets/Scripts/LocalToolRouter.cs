@@ -174,6 +174,28 @@ public static class LocalToolRouter
         return ContainsActionKeyword(userMessage);
     }
 
+    // Companion-only gate. A preference or a topic at the start of an
+    // utterance is not, on its own, an instruction to read local data.
+    internal static bool StartsActionCommand(string message)
+    {
+        foreach (string keyword in ActionKeywords)
+        {
+            if (keyword == "喜欢" || keyword == "习惯" || keyword == "身体" ||
+                keyword == "天气" || keyword == "上课" || keyword == "偏好") continue;
+            if (message.StartsWith(keyword, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    internal static bool StartsBodyCommand(string message)
+    {
+        foreach (string word in ExplicitBodyPhrases)
+            if (message.StartsWith(word, StringComparison.OrdinalIgnoreCase)) return true;
+        foreach (string word in BodyActionWords)
+            if (message.StartsWith(word, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
     public static bool ContainsActionKeyword(string userMessage)
     {
         if (string.IsNullOrWhiteSpace(userMessage)) return false;

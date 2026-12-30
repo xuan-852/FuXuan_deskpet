@@ -29,6 +29,44 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
                 pixels[i] = SwapRB(pixels[i]);
     }
 
+    // RGNDATAHEADER followed by sorted, non-overlapping RECTs. Clip away
+    // only zero coverage. Even a black pixel with alpha=1 belongs to the layer.
+    private static int[] BuildAlphaRegion(int[] bgra, int width, int height, int left, int right, int[] data)
+    {
+        const int header = 8;
+        if (data == null) data = new int[header + 4 * height];
+        int next = header, minX = right, minY = height, maxX = left, maxY = 0;
+        for (int y = 0; y < height; y++)
+        {
+            int row = y * width, x = left;
+            while (x < right)
+            {
+                while (x < right && (uint)bgra[row + x] < 0x01000000u) x++;
+                if (x == right) break;
+                int start = x++;
+                while (x < right && (uint)bgra[row + x] >= 0x01000000u) x++;
+                if (next + 4 > data.Length) Array.Resize(ref data, data.Length * 2);
+                data[next++] = start;
+                data[next++] = y;
+                data[next++] = x;
+                data[next++] = y + 1;
+                minX = Math.Min(minX, start);
+                minY = Math.Min(minY, y);
+                maxX = Math.Max(maxX, x);
+                maxY = y + 1;
+            }
+        }
+        data[0] = header * sizeof(int);
+        data[1] = 1; // RDH_RECTANGLES
+        data[2] = (next - header) / 4;
+        data[3] = (next - header) * sizeof(int);
+        data[4] = next == header ? 0 : minX;
+        data[5] = next == header ? 0 : minY;
+        data[6] = next == header ? 0 : maxX;
+        data[7] = maxY;
+        return data;
+    }
+
 #if !UNITY_EDITOR
     internal event Action<long, DesktopRect, DesktopRect> G0SurfacePresented;
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out DesktopRect rect);
@@ -50,6 +88,8 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr CreateWindowExW(uint exStyle, string cls, string title, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool DestroyWindow(IntPtr hwnd);
     [DllImport("user32.dll", SetLastError = true)] private static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
+    [DllImport("gdi32.dll", SetLastError = true)]
+    private static extern IntPtr ExtCreateRegion(IntPtr transform, int bytes, [In] int[] data);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT dst, ref SIZE size, IntPtr hdcSrc, ref POINT src, uint key, ref BLENDFUNCTION blend, uint flags);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
@@ -79,6 +119,25 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     private int _clipLeft, _clipRight;
     private int _appliedClipLeft = -1, _appliedClipRight = -1;
     private int _presentedX, _presentedY;
+    private int[] _alphaRegion;
+    private bool _shaped, _revealAfterPresent;
+    private static int s_displayGeneration;
+    private int _displayGeneration;
+    private const uint WM_DISPLAYCHANGE = 0x007E, WM_DWMCOMPOSITIONCHANGED = 0x031E;
+    private const uint WM_POWERBROADCAST = 0x0218, PBT_APMRESUMEAUTOMATIC = 0x0012;
+
+    private bool ShapeActor
+    {
+        get
+        {
+#if FX_DAILY && UNITY_STANDALONE_WIN
+            return _dailyBgra != null && !CourtyardView && !LifeReminder.IsSurface(this, _source);
+#else
+            return false;
+#endif
+        }
+    }
+
 #if FX_DAILY && UNITY_STANDALONE_WIN
     // An opaque opt-in preview must never pass clicks to a window behind it.
     internal bool CourtyardView;
@@ -142,26 +201,38 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     {
         int left = _clipDesktop ? Mathf.Clamp(_clipLeft - x, 0, width) : 0;
         int right = _clipDesktop ? Mathf.Clamp(_clipRight - x, left, width) : width;
-        if (_appliedClipLeft < 0 && left == 0 && right == width)
+        // A layered window can retain its rectangular backing surface even
+        // when input hit tests still honor alpha. Bound the actual HWND too.
+        bool shape = ShapeActor;
+        if (!shape && !_shaped && _appliedClipLeft < 0 && left == 0 && right == width)
         {
             _appliedClipLeft = left;
             _appliedClipRight = right;
             return;
         }
-        if (_appliedClipLeft == left && _appliedClipRight == right) return;
+        if (!shape && !_shaped && _appliedClipLeft == left && _appliedClipRight == right) return;
 
         IntPtr region = IntPtr.Zero;
-        if (left != 0 || right != width)
+        if (shape)
+        {
+            _alphaRegion = BuildAlphaRegion(_dailyBgra, width, height, left, right, _alphaRegion);
+            region = _alphaRegion[2] == 0 ? CreateRectRgn(0, 0, 0, 0) :
+                ExtCreateRegion(IntPtr.Zero, _alphaRegion[0] + _alphaRegion[3], _alphaRegion);
+            if (region == IntPtr.Zero) throw new InvalidOperationException("Cannot create actor region.");
+        }
+        else if (left != 0 || right != width)
         {
             region = CreateRectRgn(left, 0, right, height);
             if (region == IntPtr.Zero) throw new InvalidOperationException("CreateRectRgn failed.");
         }
-        if (SetWindowRgn(_hwnd, region, true) == 0)
+        // UpdateLayeredWindow supplies the repaint immediately afterwards.
+        if (SetWindowRgn(_hwnd, region, !shape) == 0)
         {
             if (region != IntPtr.Zero) DeleteObject(region);
             throw new InvalidOperationException("SetWindowRgn failed.");
         }
 
+        _shaped = shape;
         _appliedClipLeft = left;
         _appliedClipRight = right;
     }
@@ -261,6 +332,10 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
     }
     private bool PresentBgra(int width, int height, long token)
     {
+        // Recreate outside WndProc, with fresh pixels available. A display
+        // reset can invalidate the composition even when ULW reports success.
+        if (ShapeActor && _displayGeneration != s_displayGeneration) DisposeWindow();
+        _displayGeneration = s_displayGeneration;
         EnsureWindow(width, height); if (_hwnd == IntPtr.Zero) return false;
 #if FX_DAILY && UNITY_STANDALONE_WIN
         if (CourtyardView) s_courtyard = _hwnd;
@@ -273,6 +348,16 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
         BLENDFUNCTION blend = new BLENDFUNCTION { BlendOp = AC_SRC_OVER, SourceConstantAlpha = 255, AlphaFormat = AC_SRC_ALPHA };
         if (!UpdateLayeredWindow(_hwnd, IntPtr.Zero, ref destination, ref size, _dc, ref source, 0, ref blend, ULW_ALPHA)) throw new InvalidOperationException("UpdateLayeredWindow error=" + Marshal.GetLastWin32Error());
 #if FX_DAILY && UNITY_STANDALONE_WIN
+        if (!CoverTest)
+#endif
+        {
+            const uint keepBounds = 0x0010 | 0x0001 | 0x0002; // NOACTIVATE | NOSIZE | NOMOVE
+            uint flags = _revealAfterPresent ? keepBounds | 0x0040u : keepBounds; // SHOWWINDOW
+            if (!SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags) && _revealAfterPresent)
+                throw new InvalidOperationException("Cannot reveal actor window.");
+            _revealAfterPresent = false;
+        }
+#if FX_DAILY && UNITY_STANDALONE_WIN
         if (_dailyBgra != null)
             Model3DRenderer.RecordLifeLayer(this, _source, _dailyBgra, destination.X, destination.Y,
                 width, height, _appliedClipLeft, _appliedClipRight);
@@ -281,10 +366,6 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
         _presentedY = destination.Y;
         _lastSuccessfulPresentAt = Time.unscaledTime; _lastFailure = "";
         if (!_visibleDiagnosticLogged) { _visibleDiagnosticLogged = true; Debug.Log("[NativeLive2DOverlay] sync visible: rect=(" + destination.X + "," + destination.Y + "," + width + "," + height + "), targetFps=" + PresentationLimit + ", lastSuccess=" + _lastSuccessfulPresentAt.ToString("F2")); }
-#if FX_DAILY && UNITY_STANDALONE_WIN
-        if (!CoverTest)
-#endif
-            SetWindowPos(_hwnd, HWND_TOPMOST, destination.X, destination.Y, width, height, 0x0010 | 0x0001 | 0x0002);
         if (G0SurfacePresented == null) return true;
 #if FX_DAILY && UNITY_STANDALONE_WIN
         // The gallery is a separate projection, never a desktop support observation.
@@ -311,9 +392,13 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
         _visibleDiagnosticLogged = false; DisposeWindow(); _width = width; _height = height;
         _appliedClipLeft = _appliedClipRight = -1;
         if (!s_registered) { s_proc = WindowProc; WNDCLASS wc = new WNDCLASS { proc = s_proc, hInstance = Marshal.GetHINSTANCE(typeof(NativeLive2DOverlay).Module), lpszClassName = ClassName }; ushort atom = RegisterClassW(ref wc); if (atom == 0 && Marshal.GetLastWin32Error() != 1410) throw new InvalidOperationException("RegisterClass error=" + Marshal.GetLastWin32Error()); s_registered = true; }
-        _hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, ClassName, "", WS_POPUP | WS_VISIBLE, 0, 0, width, height, IntPtr.Zero, IntPtr.Zero, Marshal.GetHINSTANCE(typeof(NativeLive2DOverlay).Module), IntPtr.Zero);
+        _revealAfterPresent = ShapeActor;
+        uint style = _revealAfterPresent ? WS_POPUP : WS_POPUP | WS_VISIBLE;
+        _hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, ClassName, "", style,
+            0, 0, width, height, IntPtr.Zero, IntPtr.Zero, Marshal.GetHINSTANCE(typeof(NativeLive2DOverlay).Module), IntPtr.Zero);
         if (_hwnd == IntPtr.Zero) throw new InvalidOperationException("CreateWindowEx error=" + Marshal.GetLastWin32Error());
-        SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, width, height, 0x0010 | 0x0040); IntPtr screen = GetDC(IntPtr.Zero); _dc = CreateCompatibleDC(screen); ReleaseDC(IntPtr.Zero, screen);
+        if (!_revealAfterPresent) SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, width, height, 0x0010 | 0x0040);
+        IntPtr screen = GetDC(IntPtr.Zero); _dc = CreateCompatibleDC(screen); ReleaseDC(IntPtr.Zero, screen);
         BITMAPINFO info = new BITMAPINFO { bmiHeader = new BITMAPINFOHEADER { biSize = (uint)Marshal.SizeOf(typeof(BITMAPINFOHEADER)), biWidth = width, biHeight = -height, biPlanes = 1, biBitCount = 32, biCompression = 0 } };
         _bitmap = CreateDIBSection(_dc, ref info, 0, out _bits, IntPtr.Zero, 0); if (_bitmap == IntPtr.Zero || _bits == IntPtr.Zero) throw new InvalidOperationException("CreateDIBSection error=" + Marshal.GetLastWin32Error()); _oldBitmap = SelectObject(_dc, _bitmap);
         Debug.Log("[NativeLive2DOverlay] Win32 layered model window created.");
@@ -350,6 +435,7 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
         if (_hwnd != IntPtr.Zero) DestroyWindow(_hwnd);
         _hwnd = _dc = _bitmap = _oldBitmap = _bits = IntPtr.Zero;
         _width = _height = 0;
+        _shaped = false;
     }
     private static IntPtr WindowProc(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam)
     {
@@ -367,6 +453,9 @@ public sealed class NativeLive2DOverlay : MonoBehaviour
             }
         }
 #endif
+        if (message == WM_DISPLAYCHANGE || message == WM_DWMCOMPOSITIONCHANGED ||
+            (message == WM_POWERBROADCAST && wParam.ToInt64() == PBT_APMRESUMEAUTOMATIC))
+            unchecked { s_displayGeneration++; }
         if (message == WM_NCHITTEST) return new IntPtr(HTTRANSPARENT);
         if (message == WM_DESTROY) return IntPtr.Zero;
         return DefWindowProcW(hwnd, message, wParam, lParam);

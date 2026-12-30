@@ -144,6 +144,31 @@ namespace FuXuanPet.Core.M4
             return distance;
         }
 
+        // Opt-in for slow, sustained courtyard approaches. A search that keeps
+        // re-entering the last few frames of a self-terminating walk restarts the
+        // same inertial blend indefinitely. Do not alter contact labels or Next.
+        private bool[] _shortWalkTail;
+        internal void RequireWalkContinuation(int frames)
+        {
+            if (frames <= 0 || frames > Fps) throw new ArgumentOutOfRangeException(nameof(frames));
+            _shortWalkTail = new bool[Count];
+            for (int row = 0; row < Count; row++)
+            {
+                if (Kind[row] != MotionKind.Walk) continue;
+                int at = row;
+                for (int i = 0; i < frames; i++)
+                {
+                    int next = Next[at];
+                    if (next == at || Kind[next] != MotionKind.Walk)
+                    {
+                        _shortWalkTail[row] = true;
+                        break;
+                    }
+                    at = next;
+                }
+            }
+        }
+
         public int Find(float[] query, float[] weights, MotionKind accepted, int budget)
         {
             int best = -1;
@@ -159,7 +184,7 @@ namespace FuXuanPet.Core.M4
             Node node = _nodes[at];
             if ((node.Mask & accepted) == 0) return;
             budget--;
-            if ((Kind[node.Row] & accepted) != 0)
+            if ((Kind[node.Row] & accepted) != 0 && !(_shortWalkTail?[node.Row] ?? false))
             {
                 float cost = Cost(node.Row, query, weights);
                 if (cost < bestCost || (cost == bestCost && node.Row < best))

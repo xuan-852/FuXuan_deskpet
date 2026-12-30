@@ -91,6 +91,9 @@ namespace FuXuanPet.Core.M4
     // from the top left. Actor is the chest, Height is projected stature/screen height.
     public struct M18Input
     {
+        // The rear plane and pointer are distinct observations. A window
+        // should never overwrite the cursor or masquerade as a hand target.
+        public DesktopDecisionSample Desktop;
         public M14Sense Sense;
         public M18ObjectSense Item;
         public Vector3 Inquiry; // Optional target in chest space. No sensory evidence.
@@ -329,6 +332,53 @@ namespace FuXuanPet.Core.M4
                 Strength = s.Sense.Strength;
                 return fresh;
             }
+        }
+
+        // An outside planner can own the objective while this executor owns
+        // the attempt. Never open a second trial after release for the same id.
+        // Sample only after the worker has published its generation.
+        int requestedId = -1, releasedId = -1;
+        internal M18Plan Execute(M18Input s, int id, M18Plan request)
+        {
+            if (id != requestedId)
+            {
+                if (trial.Reach > 0) Withdraw("superseded");
+                requestedId = id;
+            }
+            if (request.Reach <= 0 || id <= 0 || !s.Free || s.Cancel || s.Revoked || s.Away ||
+                s.Sense.Call || s.Sense.Flow || s.Walking || !s.Stable || s.Speed > .13f)
+            {
+                if (trial.Reach > 0)
+                {
+                    Withdraw("interrupted");
+                    releasedId = id;
+                }
+                if (request.Reach > 0) return Quiet("interrupted");
+                return request;
+            }
+            if (id == releasedId) return Quiet("settled");
+            if (s.GoalPending) return trial.Reach > 0 ? trial : Quiet("pending");
+            int side = request.Side;
+            if (s.SupportSide == side || !Known(Progress(s,side)) || (trial.Reach <= 0 && Progress(s,side) >= .99f))
+            {
+                releasedId = id;
+                return Withdraw("unavailable");
+            }
+            float curiosity = Unit(s.Drives.Curiosity);
+            float turn = Math.Abs(s.Facing-lastFacing);
+            lastFacing = s.Facing;
+            left.Observe(s.LeftProgress,curiosity,trial.Reach > 0,false,turn);
+            right.Observe(s.RightProgress,curiosity,trial.Reach > 0,false,turn);
+            if (trial.Reach <= 0)
+            {
+                Begin(s,M18Focus.Hand,side,request.Reach,request.Lift,request.Spread);
+                trial = request;
+                trial.Motive = "inspect";
+                return trial;
+            }
+            var next = CheckProgress(s,curiosity);
+            if (next.Reach <= 0) releasedId = id;
+            return next;
         }
 
         public M18Plan Tick(M18Input s)

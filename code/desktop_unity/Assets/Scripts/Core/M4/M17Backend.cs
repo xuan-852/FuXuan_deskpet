@@ -8,6 +8,88 @@ using Plan = M13Link.Reply;
 
 namespace FuXuanPet.Core.M4
 {
+    // Opt-in daily policy. The source clock can wait at a single branch point,
+    // but the age of a prediction and the retry budget use a monotonic clock.
+    internal sealed class M17Recovery
+    {
+        readonly Func<double> now;
+        int branch = -1, generation;
+        double submitted, nextProbe, healthySince;
+        float waited;
+        bool counted, missed, awaitingCommit;
+        public int Late { get; private set; }
+        public int Recovered { get; private set; }
+        public int Attempts { get; private set; }
+        public bool Degraded { get; private set; }
+        public bool YieldToMatching { get; private set; }
+        public bool Expired => now() - submitted > 1.25;
+        public bool CanProbe => now() >= nextProbe;
+
+        public M17Recovery(Func<double> clock) => now = clock;
+
+        public void Submitted(int at, int epoch, bool resuming)
+        {
+            branch = at;
+            generation = epoch;
+            submitted = now();
+            // A changing visible heading may revoke a resume without ever
+            // taking ownership. Bound even these replacement requests.
+            if (resuming) nextProbe = submitted + .25;
+            counted = false;
+            waited = 0;
+        }
+
+        public void Miss()
+        {
+            if (!counted) Late++;
+            counted = missed = true;
+            awaitingCommit = false;
+        }
+
+        public bool WaitAtBranch(int tick, int epoch, bool quiet, float dt)
+        {
+            if (tick != branch || epoch != generation) return false;
+            Miss();
+            waited += dt;
+            return waited <= (quiet ? .15f : .07f);
+        }
+
+        // Only a new, neutral request after the old job has drained can
+        // reacquire the body. No extra worker, delayed task or retry loop.
+        public bool TryDefer(bool handoff)
+        {
+            Miss();
+            Degraded = true;
+            YieldToMatching = handoff;
+            if (Attempts >= 3) return false;
+            Attempts++;
+            nextProbe = now() + (Attempts == 1 ? .75 : Attempts == 2 ? 2 : 6);
+            return true;
+        }
+
+        public void Interrupted()
+        {
+            YieldToMatching = awaitingCommit = false;
+        }
+
+        public void Accepted() => awaitingCommit = missed;
+
+        // Called only after BodyPoseCommit, never on receiving a packet or
+        // switching providers. A quick relapse keeps the same retry budget.
+        public bool Presented()
+        {
+            if (!awaitingCommit)
+            {
+                if (!missed && Attempts > 0 && now() - healthySince >= 30) Attempts = 0;
+                return false;
+            }
+            awaitingCommit = missed = Degraded = false;
+            healthySince = now();
+            Recovered++;
+            return true;
+        }
+    }
+
     // Only committed pose segments can be parents. A prediction may be received
     // early, but cannot own the body until its exact branch point is reached.
     internal sealed class M17Backend : IMotionBackend, IDisposable
@@ -49,6 +131,28 @@ namespace FuXuanPet.Core.M4
 
         const int NormalLead = 3, MaxLead = 6;
         const double Rate = 30;
+        bool preparedRig;
+        float toWorker = 1f;
+        internal float RigScale => map.Scale;
+        internal float ToWorker => toWorker;
+
+        // The signed worker uses one reference stage (scripts/motion/runtime.py).
+        // The sample joints are in model units. Decode once using this rig's leg
+        // scale and invert that same conversion on *metric* input channels.
+        internal static float MetricRatio(float measured, float reference, bool prepared)
+        {
+            if (!(measured >= .3f && measured <= 1.6f && reference > .3f && reference < 1.6f))
+                throw new InvalidDataException("Invalid M17 calibration");
+            if (!prepared)
+            {
+                if (Mathf.Abs(measured - reference) > 1e-5f)
+                    throw new InvalidDataException("M17 rig calibration");
+                return 1f;
+            }
+            if (Mathf.Abs(reference - .811783433f) > 1e-5f)
+                throw new InvalidDataException("Unknown M17 worker stage");
+            return reference / measured;
+        }
         readonly M13Link worker;
 
         readonly Func<Plan> receive;
@@ -75,6 +179,7 @@ namespace FuXuanPet.Core.M4
         long published;
         public readonly M15Balance Balance = new M15Balance();
         M15Balance.FacingGate facingGate;
+        internal bool DirectFacingGate { get; set; }
         public M14Feedback Feedback { get; private set; } = new M14Feedback();
         public bool Suspended { get; private set; }
         // Prediction offsets include preroll. Diagnostics and the slow drive
@@ -83,6 +188,7 @@ namespace FuXuanPet.Core.M4
         public int Tick => tick - skipped;
         public bool ExtendedHold { get; set; }
         public bool ReserveResponse { get; set; }
+        internal M17Recovery Recovery { get; set; }
         // Only raised by RoomSeat while feet are genuinely lifted off the floor.
         public bool SuppressFootLock { get; set; }
         public int PlanId => active?.seq ?? 0;
@@ -145,9 +251,10 @@ namespace FuXuanPet.Core.M4
             Current = new ActionChunk((HumanBodyBones[])channels.Clone());
         }
 
-        public M17Backend(BodyPoseCommit body, float frontYaw, HumanBodyBones[] channels, string data)
+        public M17Backend(BodyPoseCommit body, float frontYaw, HumanBodyBones[] channels, string data, bool preparedRig = false)
             : this(body,frontYaw,channels)
         {
+            this.preparedRig = preparedRig;
             worker = new M13Link(data);
             receive=worker.Poll;
             submit=worker.Submit;
@@ -164,6 +271,27 @@ namespace FuXuanPet.Core.M4
         }
 #endif
 
+        // Isolated decoded packets. Same calibration, timing, retarget and handoff.
+        internal M17Backend(BodyPoseCommit body, float frontYaw, HumanBodyBones[] channels,
+            FirstStarBody replay) : this(body, frontYaw, channels)
+        {
+            receive = replay.Receive;
+            submit = replay.Submit;
+            busy = () => replay.Pending;
+        }
+
+        internal double SourceSeconds => cursor / Rate;
+
+        // Opt-in for a quiet first acquisition only. Keep root, feet and all
+        // subsequent handoffs on the existing clock, including a direct call.
+        internal bool EaseFirstArms { get; set; }
+        float firstArmDuration;
+        static bool IsArm(HumanBodyBones h) =>
+            h == HumanBodyBones.LeftShoulder || h == HumanBodyBones.RightShoulder ||
+            h == HumanBodyBones.LeftUpperArm || h == HumanBodyBones.RightUpperArm ||
+            h == HumanBodyBones.LeftLowerArm || h == HumanBodyBones.RightLowerArm ||
+            h == HumanBodyBones.LeftHand || h == HumanBodyBones.RightHand;
+
         public bool Warmup()
         {
             if (Suspended) return false;
@@ -173,8 +301,8 @@ namespace FuXuanPet.Core.M4
             DecodeSample(reply,0,sample);
             if (reply.ready)
             {
-                if (!map.Calibrate(sample) || Mathf.Abs(map.Scale-reply.scale)>1e-5f)
-                    throw new InvalidDataException("M17 rig calibration");
+                if (!map.Calibrate(sample)) throw new InvalidDataException("M17 rig calibration");
+                toWorker = MetricRatio(map.Scale, reply.scale, preparedRig);
                 Predict(0);
                 return false;
             }
@@ -192,6 +320,7 @@ namespace FuXuanPet.Core.M4
             if (Status != BackendStatus.Ready || active == null)
                 throw new InvalidOperationException("M17 suspension without a live owner");
             Suspended = true;
+            Recovery?.Interrupted();
             Status = BackendStatus.Unseeded;
             generation++;
             if (pending != null) Stale++;
@@ -255,6 +384,13 @@ namespace FuXuanPet.Core.M4
             }
             if (reply != null)
             {
+                if (reply.epoch == generation && Recovery?.Expired == true)
+                {
+                    Stale++;
+                    generation++;
+                    DeferRecovery(false);
+                    return false;
+                }
                 if (reply.epoch == generation && Mathf.Abs(Mathf.DeltaAngle(angle,desired)) <= 1f)
                 {
                     CheckBranch(reply);
@@ -266,12 +402,13 @@ namespace FuXuanPet.Core.M4
                     int k = prefix * 174;
                     predictedPosition = Position = new Vector3(reply.poses[k],0,reply.poses[k+1])*map.Scale;
                     Suspended = false;
+                    Recovery?.Accepted();
                     return true;
                 }
                 Stale++;
                 if (reply.epoch == generation) generation++;
             }
-            if (!busy())
+            if (!busy() && (Recovery == null || Recovery.CanProbe))
             {
                 int k = (tick-active.at)*174;
                 point = new Vector2(active.poses[k],active.poses[k+1])*map.Scale;
@@ -296,6 +433,7 @@ namespace FuXuanPet.Core.M4
             Current.Yaw = seedYaw = facing;
             Current.Translation = Vector3.zero;
             Current.YawDelta = blendAge = 0;
+            firstArmDuration = 0;
             Current.ControlEpoch = control.Epoch;
             // Direct SOMA packets carry no measured contact forces. No foot
             // pin is requested. Support remains unknown on the state channel.
@@ -310,8 +448,17 @@ namespace FuXuanPet.Core.M4
         float listeningYaw;
         internal void Listen(long epoch,float visibleYaw)
         {
+            ListenAtHeading(epoch, Mathf.Clamp(visibleYaw,-36,36));
+        }
+
+        // Physical azimuth, expressed in the worker's +Z frame. The stage
+        // owner has already reserved the residual for eyes and shoulders.
+        internal void ListenAtHeading(long epoch, float visibleYaw)
+        {
+            if (!(visibleYaw >= -180 && visibleYaw <= 180))
+                throw new ArgumentOutOfRangeException(nameof(visibleYaw));
             listeningEpoch=epoch;
-            listeningYaw=Mathf.Clamp(visibleYaw,-36,36);
+            listeningYaw=visibleYaw;
         }
 
         public void ObserveControl(ControlToken token)
@@ -352,8 +499,8 @@ namespace FuXuanPet.Core.M4
             if (Status!=BackendStatus.Ready || intent.Epoch!=control.Epoch) return false;
             if (control.Authority!=ControlAuthority.Autonomous) return false;
             float desired = intent.Velocity.magnitude;
-            // Schema yaw is measured from +Z, while the screen-facing Unity
-            // root uses a negative rotation for the same physical heading.
+            // Intent is expressed in the locomotion frame. The direct worker
+            // request and the rendered avatar use its opposite sign.
             float target = -Mathf.DeltaAngle(0,intent.Facing);
             bool turn = Mathf.Abs(Mathf.DeltaAngle(target,angle))>.1f;
             if (desired>=.1f)
@@ -369,7 +516,7 @@ namespace FuXuanPet.Core.M4
         {
             if (!goal.Portable || Declined) goal=default;
             if(ExtendedHold && (op=="walk" || op=="stop" ||
-                (op=="face" && Mathf.Abs(Mathf.DeltaAngle(Current.Yaw,-yaw))>11f)))
+                (op=="face" && Mathf.Abs(M15Balance.FacingGate.Error(Current.Yaw,yaw,DirectFacingGate))>11f)))
                 facingGate.Begin();
             angle=yaw;
             speed=velocity;
@@ -383,15 +530,27 @@ namespace FuXuanPet.Core.M4
             // Changing the base motion preserves arm ownership, but does not
             // send planted stance constraints into a travelling prediction.
             M18Goal planted = Operation=="hold" ? goal : default;
+            // Only the unacknowledged change of intent can ease its approach.
+            // Renewals on the published plan keep the requested cruise speed.
+            // angle and observed body yaw share a sign. intent.Facing does not.
+            float requestSpeed = speed;
+            if (EaseLaunch && Operation == "walk" && !goal.Portable && !SuppressFootLock &&
+                control.Authority == ControlAuthority.Autonomous && PublishedGeneration != generation &&
+                BodyState.IsValid && BodyState.LinearVelocity.HasValue)
+                requestSpeed = R32Launch.Speed(speed, BodyState.LinearVelocity.Value.magnitude,
+                    Current.Yaw, angle);
+            LastRequestSpeed = requestSpeed;
             submit(new M13Link.Request {
                 seq=++sequence, parent=PlanId, at=at, epoch=generation, op=Operation,
-                x=point.x, z=point.y, yaw=angle, speed=speed,
-                stay=Operation=="hold", shiftMetres=Balance.GoalMetres,
+                x=point.x*toWorker, z=point.y*toWorker, yaw=angle,
+                speed=toWorker == 1f ? requestSpeed : requestSpeed > 0 ? Mathf.Clamp(requestSpeed*toWorker,.1f,1.6f) : 0,
+                stay=Operation=="hold", shiftMetres=Mathf.Clamp(Balance.GoalMetres*toWorker,-.05f,.05f),
                 carry=goal.Portable,
                 side=planted.Side, reach=planted.Reach, lift=planted.Lift, spread=planted.Spread, pair=planted.Pair,
                 offset=planted.Offset, depth=planted.Depth, bend=planted.Bend, incline=planted.Incline, brace=planted.Brace,
                 extendedHold=ExtendedHold && Operation=="hold"
             });
+            Recovery?.Submitted(at, generation, Suspended);
             dirty=false;
         }
 
@@ -403,7 +562,28 @@ namespace FuXuanPet.Core.M4
                 throw new InvalidDataException("M17 discontinuous branch");
         }
 
-        void NextTick()
+        void DeferRecovery(bool handoff)
+        {
+            if (Recovery.TryDefer(handoff)) return;
+            Status = BackendStatus.Faulted;
+            throw new TimeoutException("M17 recovery budget exhausted");
+        }
+
+        bool OutOfTime(string reason)
+        {
+            if (Recovery == null) throw new TimeoutException(reason);
+            DeferRecovery(true);
+            // The renderer will seed M4 from the last displayed pose this step.
+            // Don't apply the previous frame's translation or publish a pose
+            // that wasn't sampled, including when the seat owns locomotion.
+            cursor = tick;
+            Current.Translation = Vector3.zero;
+            Current.YawDelta = 0;
+            BodyState = default;
+            return false;
+        }
+
+        bool NextTick()
         {
             if (pending!=null)
             {
@@ -413,6 +593,7 @@ namespace FuXuanPet.Core.M4
                     if (pending.at<tick)
                     {
                         Late++;
+                        if (pending.epoch == generation) Recovery?.Miss();
                         lead=Math.Min(ExtendedHold ? 9 : MaxLead,lead+tick-pending.at+1);
                         fast=0;
                     }
@@ -425,6 +606,7 @@ namespace FuXuanPet.Core.M4
                     previousBranch = MeasureChanges && pending.epoch != active.epoch ? active : null;
                     active=pending;
                     pending=null;
+                    Recovery?.Accepted();
                     if (lead>NormalLead)
                     {
                         fast=InferenceMs*Rate<1000*NormalLead ? fast+1 : 0;
@@ -463,13 +645,14 @@ namespace FuXuanPet.Core.M4
             int due=active.End-lookahead-reserve;
             if ((dirty || tick>=due) && !busy() && pending==null)
             {
-                if (tick+NormalLead>active.End) throw new TimeoutException("M17 prediction late");
+                if (tick+NormalLead>active.End) return OutOfTime("M17 prediction late");
                 Predict(Math.Min(tick+lookahead,active.End));
             }
-            if (tick>=active.End) throw new TimeoutException("M17 prediction exhausted");
+            if (tick>=active.End) return OutOfTime("M17 prediction exhausted");
             DecodeSample(active,tick-active.at,left);
             tick++;
             DecodeSample(active,tick-active.at,right);
+            return true;
         }
 
         public void Advance(float dt)
@@ -478,9 +661,35 @@ namespace FuXuanPet.Core.M4
                 throw new InvalidOperationException("M17 invalid clock or lifecycle");
             try
             {
+                if (Recovery?.YieldToMatching == true) return;
                 pending ??= receive();
+                // A hidden or stalled Player can return with an old response
+                // still exactly on its source tick, even before the horizon.
+                if (Recovery != null && (pending != null || busy()) && Recovery.Expired)
+                {
+                    OutOfTime("M17 prediction expired");
+                    return;
+                }
+                double previous = cursor;
                 cursor+=dt*Rate;
-                while (tick<cursor-1e-5) NextTick();
+                while (tick<cursor-1e-5)
+                {
+                    if (Recovery != null && pending == null && !dirty && busy() &&
+                        Recovery.WaitAtBranch(tick, generation, Operation == "hold" && goal.Side == 0 &&
+                            active.epoch == generation && control.Authority == ControlAuthority.Autonomous, dt))
+                    {
+                        // Discard the unsampled interval. Do not extrapolate,
+                        // replay a step, or catch up when the reply arrives.
+                        cursor = tick;
+                        if (previous < tick - 1e-5) break;
+                        Current.Translation = Vector3.zero;
+                        Current.YawDelta = 0;
+                        BodyState = new MotionBodyState(MotionBodyState.Now, ++published,
+                            MotionSpace.Locomotion, predictedPosition, Vector3.zero);
+                        return;
+                    }
+                    if (!NextTick()) return;
+                }
                 Interpolate(left,right,Mathf.Clamp01((float)(cursor-tick+1)),sample);
                 Publish(dt);
             }
@@ -489,6 +698,39 @@ namespace FuXuanPet.Core.M4
                 Status=BackendStatus.Faulted;
                 throw;
             }
+        }
+
+        // Optional, read-only comparison tap. It does not request a second
+        // prediction or change the live balance and feedback history.
+        internal PoseFrame BeforeSupport { get; private set; }
+        // Read the same interpolated worker sample that M9 consumed. Its
+        // positions include model travel and have not been through support IK.
+        internal Vector3 ObservedJoint(int index) => Quaternion.Euler(0,front,0) *
+            M9Retarget.Point(sample.pos[index]) * map.Scale;
+        internal bool ObservedPlant { get; private set; }
+        internal float RequestedSpeed => speed;
+        internal float RequestedHeading => -angle;
+        // Raw consecutive 30 Hz packet angles and the interpolated input to
+        // Publish, before the seed blend and conversion to Unity degrees.
+        internal float PacketYaw0Rad => left.yaw;
+        internal float PacketYaw1Rad => right.yaw;
+        internal float SampleYawRad => sample.yaw;
+        internal bool Carrying => goal.Portable;
+        internal bool EaseLaunch { get; set; }
+        internal int LastRequestId => sequence;
+        internal float LastRequestSpeed { get; private set; }
+        internal void ObserveRetarget(BodyPoseCommit metric)
+        {
+            BeforeSupport = new PoseFrame();
+            BeforeSupport.Bind(metric.transform, metric.Rig);
+        }
+
+        void StagePelvis(PoseFrame target, Vector3 stage, Quaternion heading)
+        {
+            Vector3 localBody=(Vector3)target.WorldMatrix(HumanBodyBones.Hips).GetColumn(3)+stage;
+            Quaternion pelvis=target.WorldRotation(HumanBodyBones.Hips);
+            target.SetRootPose(Vector3.zero,heading);
+            target.SetWorldPose(hips,localBody,pelvis);
         }
 
         void Publish(float dt)
@@ -517,14 +759,35 @@ namespace FuXuanPet.Core.M4
             // M9 subtracts prediction travel; the player then applies the
             // actual stage translation. Anchor in that final coordinate system.
             bool planted=Operation=="hold" && (!ExtendedHold ||
-                facingGate.Ready(Mathf.DeltaAngle(yaw,-angle),Mathf.DeltaAngle(Current.Yaw,yaw),dt));
+                facingGate.Ready(M15Balance.FacingGate.Error(yaw,angle,DirectFacingGate),
+                    Mathf.DeltaAngle(Current.Yaw,yaw),dt));
+            if (BeforeSupport != null)
+            {
+                ObservedPlant = planted;
+                BeforeSupport.CopyFrom(pose);
+                StagePelvis(BeforeSupport,stage,heading);
+            }
             Balance.Support(pose,planted && !SuppressFootLock,dt,ExtendedHold ? stage : (Vector3?)null);
-            Vector3 localBody=(Vector3)pose.WorldMatrix(HumanBodyBones.Hips).GetColumn(3)+stage;
-            Quaternion pelvis=pose.WorldRotation(HumanBodyBones.Hips);
-            pose.SetRootPose(Vector3.zero,heading);
-            pose.SetWorldPose(hips,localBody,pelvis);
+            StagePelvis(pose,stage,heading);
+            if (EaseFirstArms && published == 0 && Operation == "hold" &&
+                control.Authority == ControlAuthority.Autonomous)
+            {
+                for (int i = 0; i < Current.Bones.Length; ++i)
+                    if (IsArm(Current.Bones[i]))
+                    {
+                        float angle = Quaternion.Angle(seed[i], pose.GetRotation(Current.Bones[i]));
+                        firstArmDuration = Mathf.Max(firstArmDuration, Mathf.Lerp(.35f, .62f,
+                            Mathf.InverseLerp(8, 32, angle)));
+                    }
+            }
+            float arms = firstArmDuration > blendAge
+                ? Mathf.SmoothStep(0, 1, blendAge / firstArmDuration) : w;
             for (int i=0;i<Current.Bones.Length;i++)
-                Current.Rotations[i]=Quaternion.Slerp(seed[i],pose.GetRotation(Current.Bones[i]),w);
+            {
+                var joint = Current.Bones[i];
+                Current.Rotations[i] = Quaternion.Slerp(seed[i], pose.GetRotation(joint),
+                    firstArmDuration > 0 && IsArm(joint) ? arms : w);
+            }
             Current.Hips=Vector3.Lerp(seedHips,pose.HipsLocalPosition,w);
             Current.YawDelta=Mathf.DeltaAngle(Current.Yaw,yaw);
             Current.Yaw=yaw;
@@ -576,6 +839,18 @@ namespace FuXuanPet.Core.M4
         public void SetGoal(M18Goal goal) => source.SetGoal(goal);
         public bool InFlight => request!=null;
         public void EnableResponseReserve() { source.ExtendedHold = source.ReserveResponse = true; }
+        double now;
+        public void EnableDailyRecovery()
+        {
+            EnableResponseReserve();
+            source.Recovery = new M17Recovery(() => now);
+        }
+        public void Elapse(double seconds) => now += seconds;
+        public bool YieldToMatching => source.Recovery.YieldToMatching;
+        public bool Degraded => source.Recovery.Degraded;
+        public int Late => source.Recovery.Late;
+        public int Recovered => source.Recovery.Recovered;
+        public bool Presented() => source.BodyState.IsValid && source.Recovery.Presented();
 
         public M17TestChannel(BodyPoseCommit body, HumanBodyBones[] channels, float[] bind)
         {

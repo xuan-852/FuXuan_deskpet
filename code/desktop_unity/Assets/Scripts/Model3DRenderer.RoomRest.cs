@@ -13,7 +13,35 @@ public partial class Model3DRenderer
         Environment.GetEnvironmentVariable("FX_ROOM_REST_ATTENTION") != "0";
 
     readonly RestSupport _restSupport = new RestSupport();
-    readonly RestAttention _restAttention = new RestAttention();
+    FuXuanPet.Core.M2.GazeDwell _restDwell;
+    long _restTicket, _restEpoch;
+    int _restOffered = -1;
+    double _restSampleAt = -1;
+    ResidentObservation[] _restCandidates;
+
+    void ForgetRoomReceipt()
+    {
+        _restDwell = default;
+        _restOffered = -1;
+        _restSampleAt = -1;
+    }
+
+    // Called only by the same authorized, committed-pose gate as M22.
+    // Another Horizon request, or a previous seat, cannot confirm this one.
+    void WitnessRoomRest(long epoch)
+    {
+        if (_restOffered < 0 || _restEpoch != epoch || _companionRuntime == null ||
+            !ReferenceEquals(_restBoundCourt,_court) || _court == null || _restOffered >= _court.Set.Count ||
+            _companionRuntime.Focus.Ticket != _restTicket ||
+            _m22Focus != M18Focus.Horizon || (_m18Plan.Motive != "rest-turn" &&
+            _m18Plan.Motive != "rest-glance") || !_court.Set.Visible(_restOffered)) return;
+        var target = _court.World(_court.At(_restOffered));
+        var aim = new Vector2(_m18Plan.X * Screen.width, _m18Plan.Y * Screen.height);
+        if ((target - aim).sqrMagnitude > 64f) return;
+        _restDwell.Commit(Time.realtimeSinceStartupAsDouble, _m22Aim,
+            _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg,
+            _m18Plan.FollowWithHead);
+    }
     CourtRoom _restBoundCourt;
     RestSupportChoice _restLastChoice = RestSupportChoice.BothDown;
     RestAttentionMode _restLastMode = RestAttentionMode.None;
@@ -26,9 +54,10 @@ public partial class Model3DRenderer
     void BindRoomRest()
     {
         if (ReferenceEquals(_restBoundCourt, _court)) return;
+        if (_restBoundCourt != null) _companionRuntime?.Focus.LeaveSpace();
         _restBoundCourt = _court;
         _restSupport.Reset();
-        _restAttention.Reset();
+        ForgetRoomReceipt();
         _restLastChoice = RestSupportChoice.BothDown;
         _restLastMode = RestAttentionMode.None;
         _restLastTarget = -1;
@@ -40,7 +69,8 @@ public partial class Model3DRenderer
     internal void ResetRoomRest()
     {
         _restSupport.Reset();
-        _restAttention.Reset();
+        ForgetRoomReceipt();
+        _companionRuntime?.Focus.Reset();
         _restLastChoice = RestSupportChoice.BothDown;
         _restLastMode = RestAttentionMode.None;
         _restLastTarget = -1;
@@ -56,10 +86,12 @@ public partial class Model3DRenderer
         double now = _court != null ? _court.Clock : 0d;
 
         // Rest attention only changes gaze/turn, never the body support state.
-        if (RestAttentionEnabled && !_repose.Active)
+        if (RestAttentionEnabled && !_repose.Active && _companionRuntime != null)
         {
             int count = _court.Set.Count;
-            var candidates = new RestAttentionCandidate[count];
+            if (_restCandidates == null || _restCandidates.Length != count)
+                _restCandidates = new ResidentObservation[count];
+            var candidates = _restCandidates;
             float maxChange = 0f;
             int visibleCount = 0;
             for (int i = 0; i < count; i++)
@@ -75,9 +107,11 @@ public partial class Model3DRenderer
                     visibleCount++;
                     if (change > maxChange) maxChange = change;
                 }
-                candidates[i] = new RestAttentionCandidate
+                candidates[i] = new ResidentObservation
                 {
                     Id = i,
+                    Position = surface.Offset,
+                    Near = 1 - Mathf.InverseLerp(.3f,1.4f,surface.Offset.magnitude),
                     Visible = visible,
                     Unfinished = balance.AttentionUnfinished(i),
                     Change = change,
@@ -94,7 +128,21 @@ public partial class Model3DRenderer
                     _m17Drive.Engaged,
                 Revoked = input.Revoked
             };
-            RestAttentionDecision decision = _restAttention.Evaluate(candidates, context);
+            var focus = _companionRuntime.Focus;
+            long epoch = _screenAttention.CurrentControl.Epoch;
+            float span = _restSampleAt < 0 ? .25f : (float)(now - _restSampleAt);
+            bool seen = _restEpoch == epoch && _restOffered >= 0 &&
+                _restDwell.TryConsume(Time.realtimeSinceStartupAsDouble);
+            var decision = focus.Step(unchecked((int)_companionRuntime.Epoch),span,candidates,context,
+                seen ? _restOffered : -1, _restTicket);
+            if (balance.FollowResults && balance.SeatOccupied && focus.ConfirmedId >= 0)
+                balance.Offered(focus.ConfirmedId);
+            if (seen || _restOffered != decision.TargetId || epoch != _restEpoch ||
+                span <= 0 || span > .5f) _restDwell = default;
+            _restEpoch = epoch;
+            _restSampleAt = now;
+            _restOffered = decision.TargetId;
+            _restTicket = focus.Ticket;
             if (decision.Mode != RestAttentionMode.None && decision.TargetId >= 0 &&
                 decision.TargetId < count)
             {
@@ -116,7 +164,6 @@ public partial class Model3DRenderer
             {
                 if (balance.FollowResults && decision.TargetId>=0)
                 {
-                    balance.Offered(decision.TargetId);
                     Debug.Log($"[After] attention={decision.Mode} id={decision.TargetId} value={decision.Attention:F2} t={now:F2}");
                 }
                 _seatNotice=balance.FollowResults && decision.TargetId>=0

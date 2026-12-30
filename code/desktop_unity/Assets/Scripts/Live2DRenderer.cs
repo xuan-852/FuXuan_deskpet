@@ -719,6 +719,11 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
             modelPrefab = Resources.Load<GameObject>("Live2D/Models/Fuxuan/符玄");
         }
 
+        // A serialized reference may survive even when the model script
+        // cannot be resolved in a player build. Use the existing file loader.
+        if (R32Daily.Enabled && modelPrefab != null && modelPrefab.GetComponentInChildren<CubismModel>(true) == null)
+            modelPrefab = null;
+
         // ★ 运行时降级：从 StreamingAssets 用 CubismModel3Json 加载
         if (modelPrefab == null && _modelRoot == null)
         {
@@ -752,6 +757,14 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
             Debug.Log($"[Live2DRenderer] _modelRoot.transform.childCount={_modelRoot.transform.childCount}");
 
             _cubismModel = _modelRoot.GetComponentInChildren<CubismModel>();
+            if (R32Daily.Enabled && (_cubismModel == null || _cubismModel.Drawables == null))
+            {
+                Debug.LogWarning("[Live2DRenderer] Incomplete 2D rig, refusing to bind input");
+                Destroy(_modelRoot);
+                _modelRoot = null;
+                enabled = false;
+                return;
+            }
             _physicsController = _modelRoot.GetComponentInChildren<CubismPhysicsController>();
             _paramStore = _modelRoot.GetComponentInChildren<CubismParameterStore>();
             RebuildParameterCache();
@@ -1983,6 +1996,7 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
 
     private void UpdateIdleBubble(float idleDuration)
     {
+        if (R32Daily.QuietPhrases) return;
         // 无交互超过 30 秒，进入待机气泡状态
         if (idleDuration >= 30f && !_pet.isPaused && !_pet.isDragging)
         {
@@ -3942,7 +3956,10 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
         StopExpressionForInputTransition();
         // SafeRecoverExternalActions releases only renderer-owned leases. The
         // test-exit path is the explicit final process boundary for the shared arbiter.
-        _inputCoordinator.ReleaseAll("test-exit-fallback");
+        // The 3D daily shell can leave Live2D disabled before its first Start.
+        // Release any existing shared host without creating one during teardown.
+        var coordinator = _inputCoordinator ?? GetComponent<Live2DInputCoordinatorHost>()?.Coordinator;
+        coordinator?.ReleaseAll("test-exit-fallback");
         Debug.Log("[EmbodiedSafeRecovery] recovered: test-exit");
         Debug.Log("[Live2DRenderer] test-exit input cleanup completed");
     }

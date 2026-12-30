@@ -17,6 +17,9 @@ public partial class Model3DRenderer
     private double _nextScreenSample;
     private int _screenSpaceVersion;
     private string _screenTracePath;
+#if UNITY_EDITOR || FX_DAILY
+    private bool _desktopObservationRevoked;
+#endif
 
     public bool ScreenRegionAuthorized => _screenChanges?.Region.HasValue ?? false;
     public bool SelectingScreenRegion => _screenInput?.Selecting ?? false;
@@ -61,15 +64,27 @@ public partial class Model3DRenderer
         ClearScreenRegion();
         _authorizedDisplaySize = WindowsScreenInput.Size;
         if (!_screenChanges.Authorize(rect, _authorizedDisplaySize)) return;
+#if UNITY_EDITOR || FX_DAILY
+        _desktopObservationRevoked = false;
+        _m17Sense?.ResumeAfterAuthorization();
+#endif
         if (ChatManager.IsTestMode)
             Debug.Log($"[M2.1] region authorized ({rect.x},{rect.y},{rect.width},{rect.height})");
     }
 
-    public void RevokeScreenRegion()
+    public void RevokeScreenRegion() => DeactivateScreenRegion(revoked: true);
+
+    // Hiding an overlay also drops all observation history and pixel grants.
+    // Unlike F10 it does not create a new user veto on the shared sampler.
+    private void DeactivateScreenRegion(bool revoked = false)
     {
 #if UNITY_EDITOR || FX_DAILY
-        // Revocation also closes the lightweight desktop sampler for this session.
-        if (_m18 != null) _m17Sense?.Dispose();
+        if (revoked)
+        {
+            _desktopObservationRevoked = true;
+            _m17Sense?.RevokeObservation();
+        }
+        else _m17Sense?.ClearObservation();
 #endif
         BridgeRuntime.Instance?.Control("privacy_revoked");
         ClearScreenRegion();

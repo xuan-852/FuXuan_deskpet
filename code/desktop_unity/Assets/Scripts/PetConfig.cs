@@ -62,6 +62,8 @@ public class PetConfig : MonoBehaviour
         DontDestroyOnLoad(gameObject);
         Load();
         ApplyLocalModelSettings(data);
+        if (R32Talk.Requested)
+            Debug.Log($"[R32Talk] local={R32Talk.Local} companion={LocalLLMClient.ChatModelName == R32Talk.VPet} cloud={ChatConfig.CloudRequestsEnabled}");
     }
 
     /// <summary>One application point for the shared endpoint and the two model roles.</summary>
@@ -97,8 +99,9 @@ public class PetConfig : MonoBehaviour
             {
                 // The CPU-only installation profile shares one small resident model. A saved
                 // model preference or the user's explicit environment override still wins.
-                if (DailyMotion.Enabled && File.Exists(Path.Combine(DataPathConfig.DataRoot, "ollama-cpu.flag")))
-                    data.chatLocalModel = data.localModel;
+                bool cpuOnly = DailyMotion.Enabled && File.Exists(Path.Combine(DataPathConfig.DataRoot, "ollama-cpu.flag"));
+                data.chatLocalModel = R32Talk.ChooseFirstChatModel(data.chatLocalModel, data.localModel,
+                    cpuOnly, R32Talk.Requested && ChatConfig.UseOllamaMode, System.Environment.GetCommandLineArgs());
                 Debug.Log("[PetConfig] 无已有配置，使用默认值");
                 return;
             }
