@@ -33,7 +33,7 @@ public partial class Model3DRenderer
             Valid = !input.Revoked && !input.Away, Declined = true, Operation = "unknown"
         };
         input.Desktop = sample;
-        FxRuntime.Plan(input,PlanDesktopInput);
+        FxRuntime.Plan(input,_companionRuntime,PlanDesktopInput);
         FxRuntime.Report("decision","observing-m4");
     }
 }

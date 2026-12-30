@@ -1,10 +1,10 @@
 # 代码真相架构文档（Code-Truth Architecture）
 
-## 2026-12-30 · R33 运行装配
+## 2026-12-30 · R35 运行装配
 
-当前产品装配入口见 [组件装配与运行核验](modules/component-runtime.md)。DesktopPet 在物理及窗口初始化前后调用 ProductComposition，FxRuntime 按配置选择有类型的端口，FxGraph 校验依赖并按时钟执行。桌面端统一观察提案、工作区仲裁和运动目标提交，Bridge 保留权威写方。初次诊断优先核对所运行 Player 数据根的 `runtime-assembly.json`、程序集标识及报告时间。
+当前产品装配入口见 [组件装配与运行核验](modules/component-runtime.md)。DesktopPet 在物理及窗口初始化前后调用 ProductComposition，FxRuntime 优先读取 schema 3 YAML 组件清单，缺失时兼容旧 JSON。FxGraph 按具名端口自动绑定，按依赖顺序执行每个时钟域，拒绝重复写方和同拍循环。日用 3D 的观察、实测、决策、计划处理、工作区检查、移动与运动提交均有节点，Unity 服务按清单挂载，Bridge 保留权威写方。初次诊断优先核对所运行 Player 数据根的 `runtime-assembly.json`、程序集标识及报告时间。
 
-下文保留 N38 起的历史快照。旧文件数、行号、组件清单和启动顺序不代表 R33 当前运行结果。
+下文保留 N38 起的历史快照。旧文件数、行号、组件清单和启动顺序不代表 R35 当前运行结果。
 
 > **审计方式**: 全部结论以 `code/desktop_unity/Assets/Scripts/` 下真实代码为准（2026-08-26 快照，含本地工具路由/运行时就绪检查、安装器相关迭代，以及此前 N39-N44 修复）
 > **审计范围**: **122 个 .cs 文件**（2026-08-29 复核，含 Editor、Live2DFramework、ActionAgent、ActionPresets、ToolEngine 及 Preferences/TaskTemplate/TaskTrajectory 等）

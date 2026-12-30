@@ -40,12 +40,41 @@ public partial class Model3DRenderer
     private bool M17Active => _m17!=null && _brain?.Source==_m17;
     private bool M17Walking => M17Active && (_m17.Operation=="walk" || _m17.Feedback.Speed>.16f);
 
+    private string _motorState, _motorOwner, _motorReason;
+    private int _motorAttempts;
+
+    // The configured backend, current locomotion source and most recent
+    // presented pose have different lifetimes. Publish transitions only.
+    private void ReportMotorState(string state, Exception failure = null)
+    {
+        string owner = M17Active ? (_m17 is M17Backend ? "m17" : "provider") :
+            _matchingSource != null && _brain?.Source == _matchingSource ? "m4" : "none";
+        int attempts = _m17Recovery?.Attempts ?? 0;
+        string cause = ResidentRecovery.Reason(_m17Recovery, failure);
+        if (state == _motorState && owner == _motorOwner &&
+            attempts == _motorAttempts && cause == _motorReason) return;
+        _motorState = state;
+        _motorOwner = owner;
+        _motorAttempts = attempts;
+        _motorReason = cause;
+        FxRuntime.Report("motor-owner", owner);
+        FxRuntime.Report("motor-state", state);
+        FxRuntime.Report("motor-reason", cause);
+        FxRuntime.Report("motor-attempts", attempts.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        FxRuntime.Report("motor-capability", M17Active && state == "presented" ? "execute" :
+            owner == "m4" && _m17 == null && _m17Sense != null && _companionRuntime != null ?
+                "observe-only" : "suspended");
+    }
+
     // The existing M4 provider continues to own the stage during worker warm-up.
     // The renderer owns one resident across motor failures. No backend owns
     // the sensor, the policy, the attention history or the control epoch.
     private void InitializeResidentRuntime()
     {
         if (Application.isEditor || Application.isBatchMode || !DailyMotion.Enabled) return;
+        _motorState = null;
+        _m17Recovery = null;
+        M17Unavailable = false;
         string root = Path.Combine(DailyMotion.Root, "sample");
         try
         {
@@ -64,11 +93,16 @@ public partial class Model3DRenderer
         {
             DisposeResidentRuntime();
             FxRuntime.Report("resident","unavailable");
+            ReportMotorState("resident-unavailable",failure);
             Debug.LogWarning("[Fx] resident unavailable: " + failure.GetType().Name);
             return;
         }
         if (FxRuntime.UseWorker) InitializeM17(root);
-        else FxRuntime.Report("motor","m4-selected");
+        else
+        {
+            FxRuntime.Report("motor","m4-selected");
+            ReportMotorState("matching");
+        }
     }
 
     private void DisposeResidentRuntime()
@@ -89,9 +123,7 @@ public partial class Model3DRenderer
 
     private void InitializeM17(string root)
     {
-        _m17Recovery = null;
         _m17ReportedLate = 0;
-        M17Unavailable = false;
         try
         {
             if (_brain==null || _brain.Source!=_matchingSource || _watchMotionModel ||
@@ -104,7 +136,8 @@ public partial class Model3DRenderer
             _glance = GlanceReview.Open(this);
             _replyLook = ReplyLook.Open(this);
             if (R32DailyActive && _bodyReview == null && _glance == null && _replyLook == null)
-                _m17.Recovery = _m17Recovery = new M17Recovery(() => MotionBodyState.Now);
+                _m17.Recovery = _m17Recovery =
+                    new M17Recovery(() => MotionBodyState.Now, FxRuntime.RecoveryPolicy());
             _m17.DirectFacingGate = _m17Recovery != null &&
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-r32facing") >= 0;
             _m17.EaseFirstArms = EnhancedReview;
@@ -127,6 +160,7 @@ public partial class Model3DRenderer
             }
             _motionDirector.enableAutonomousIdle=false;
             _bodyPoseCommit.PoseCommitted+=ObserveM17;
+            ReportMotorState("loading");
             Debug.Log("[DailyMotion] MotionBricks loading, M4 ready");
             if (_m17Recovery != null) LogM17State("loading");
         }
@@ -193,6 +227,8 @@ public partial class Model3DRenderer
         _m18ResetSweep = true;
         float facing = Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw);
         _brain.SwitchTo(_matchingSource, facing);
+        ReportMotorState(M17Degraded ? "recovering" : "suspended");
+        FxRuntime.Report("motor",M17Degraded ? "m4-temporary" : "m4-suspended");
         if (!_desktopGrab) _motion.SeedLocomotion(facing);
         _brainDirection = 0;
         _brainPixelRemainder = 0;
@@ -220,7 +256,6 @@ public partial class Model3DRenderer
             // grab/pause path revokes travel, hand targets and this generation.
             SuspendM17();
             _m17ReportedLate = M17LateCount;
-            FxRuntime.Report("motor","m4-temporary");
             LogM17State("m4-temporary");
             return false;
         }
@@ -270,7 +305,10 @@ public partial class Model3DRenderer
                     if (!_m17.TryResume(facing))
                     {
                         if (_m17Recovery != null && attempts != _m17Recovery.Attempts)
+                        {
+                            ReportMotorState("recovering");
                             LogM17State("m4-cooldown");
+                        }
                         return false;
                     }
                     _m17Facing = -facing;
@@ -278,6 +316,7 @@ public partial class Model3DRenderer
                     _m17NextSense = 0;
                 }
                 _brain.SwitchTo(_m17,facing);
+                ReportMotorState("awaiting-pose");
                 if (_m18!=null && !resuming) ApplyM18Scale();
                 _motion.SeedLocomotion(facing);
                 _brainDirection=0;
@@ -364,8 +403,10 @@ public partial class Model3DRenderer
             _motion.ActivePoseSourceId!=PoseSourceId.Locomotion) return;
         FxRuntime.Report("motor","m17-presented");
         bool restoring = M17Degraded;
-        if (_m17Recovery?.Presented() == true && (restoring || M17RecoveredCount <= 3 || M17RecoveredCount % 100 == 0))
+        bool current = _screenAttention != null && _screenAttention.CurrentControl.Epoch == _m17.ControlEpoch;
+        if (current && _m17Recovery?.Presented() == true && (restoring || M17RecoveredCount <= 3 || M17RecoveredCount % 100 == 0))
             LogM17State("recovered");
+        ReportMotorState(current && !M17Degraded ? "presented" : "awaiting-pose");
         _r32Stance?.Committed(Time.unscaledDeltaTime);
         var p=_animator.GetBoneTransform(HumanBodyBones.Hips).position;
         var position=_m17.Position;
@@ -441,6 +482,8 @@ public partial class Model3DRenderer
             else System.Threading.Tasks.Task.Run(retiring.Dispose);
         }
         _m17Presented = _m17Call = false;
+        if (error != null && !quitting)
+            ReportMotorState(_m17Recovery?.Stopped == true ? "recovery-stopped" : "unavailable", error);
         if (M17Unavailable && !quitting) LogM17State("m4-unavailable");
     }
 }

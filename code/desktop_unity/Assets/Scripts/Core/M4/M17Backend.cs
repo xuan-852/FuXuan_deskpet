@@ -13,6 +13,7 @@ namespace FuXuanPet.Core.M4
     internal sealed class M17Recovery
     {
         readonly Func<double> now;
+        readonly ResidentRecoveryPolicy policy;
         int branch = -1, generation;
         double submitted, nextProbe, healthySince;
         float waited;
@@ -25,7 +26,14 @@ namespace FuXuanPet.Core.M4
         public bool Expired => now() - submitted > 1.25;
         public bool CanProbe => now() >= nextProbe;
 
-        public M17Recovery(Func<double> clock) => now = clock;
+        public MotorRecoveryCause LastCause { get; private set; }
+        public bool Stopped { get; private set; }
+
+        public M17Recovery(Func<double> clock, ResidentRecoveryPolicy policy)
+        {
+            now = clock ?? throw new ArgumentNullException(nameof(clock));
+            this.policy = policy ?? throw new ArgumentNullException(nameof(policy));
+        }
 
         public void Submitted(int at, int epoch, bool resuming)
         {
@@ -56,14 +64,21 @@ namespace FuXuanPet.Core.M4
 
         // Only a new, neutral request after the old job has drained can
         // reacquire the body. No extra worker, delayed task or retry loop.
-        public bool TryDefer(bool handoff)
+        public bool TryDefer(bool handoff, MotorRecoveryCause cause)
         {
             Miss();
             Degraded = true;
+            LastCause = cause;
             YieldToMatching = handoff;
+            Stopped = true;
             if (Attempts >= 3) return false;
+            double? delay = policy(cause, Attempts);
+            // A replacement can decline recovery but cannot remove the rate
+            // limit, schedule a background retry, or reset the shared budget.
+            if (!delay.HasValue || !(delay.Value >= .25 && delay.Value <= 30)) return false;
             Attempts++;
-            nextProbe = now() + (Attempts == 1 ? .75 : Attempts == 2 ? 2 : 6);
+            nextProbe = now() + delay.Value;
+            Stopped = false;
             return true;
         }
 
@@ -369,7 +384,7 @@ namespace FuXuanPet.Core.M4
                 }
                 if (quiet) return i;
             }
-            throw new InvalidDataException("M17 no settled re-entry in hold prediction");
+            return -1;
         }
 
         public bool TryResume(float visibleFacing)
@@ -390,13 +405,24 @@ namespace FuXuanPet.Core.M4
                 {
                     Stale++;
                     generation++;
-                    DeferRecovery(false);
+                    DeferRecovery(false, MotorRecoveryCause.Expired);
                     return false;
                 }
                 if (reply.epoch == generation && Mathf.Abs(Mathf.DeltaAngle(angle,desired)) <= 1f)
                 {
                     CheckBranch(reply);
                     int prefix = RestingPrefix(reply, desired);
+                    if (prefix < 0)
+                    {
+                        // Keep M4 in control. Only a fresh neutral prediction
+                        // from the frozen, committed parent may try again.
+                        Stale++;
+                        generation++;
+                        if (Recovery != null && Recovery.TryDefer(false, MotorRecoveryCause.Unsettled))
+                            return false;
+                        Status = BackendStatus.Faulted;
+                        throw new InvalidDataException("M17 no settled re-entry in hold prediction");
+                    }
                     active = reply;
                     tick += prefix;
                     skipped += prefix;
@@ -564,17 +590,17 @@ namespace FuXuanPet.Core.M4
                 throw new InvalidDataException("M17 discontinuous branch");
         }
 
-        void DeferRecovery(bool handoff)
+        void DeferRecovery(bool handoff, MotorRecoveryCause cause)
         {
-            if (Recovery.TryDefer(handoff)) return;
+            if (Recovery.TryDefer(handoff, cause)) return;
             Status = BackendStatus.Faulted;
             throw new TimeoutException("M17 recovery budget exhausted");
         }
 
-        bool OutOfTime(string reason)
+        bool OutOfTime(string reason, MotorRecoveryCause cause = MotorRecoveryCause.Late)
         {
             if (Recovery == null) throw new TimeoutException(reason);
-            DeferRecovery(true);
+            DeferRecovery(true, cause);
             // The renderer will seed M4 from the last displayed pose this step.
             // Don't apply the previous frame's translation or publish a pose
             // that wasn't sampled, including when the seat owns locomotion.
@@ -669,7 +695,7 @@ namespace FuXuanPet.Core.M4
                 // still exactly on its source tick, even before the horizon.
                 if (Recovery != null && (pending != null || busy()) && Recovery.Expired)
                 {
-                    OutOfTime("M17 prediction expired");
+                    OutOfTime("M17 prediction expired", MotorRecoveryCause.Expired);
                     return;
                 }
                 double previous = cursor;
@@ -842,11 +868,14 @@ namespace FuXuanPet.Core.M4
         public bool InFlight => request!=null;
         public void EnableResponseReserve() { source.ExtendedHold = source.ReserveResponse = true; }
         double now;
-        public void EnableDailyRecovery()
+        public void EnableDailyRecovery() => EnableDailyRecovery(ResidentRecovery.Bounded);
+        public void EnableDailyRecovery(ResidentRecoveryPolicy policy)
         {
             EnableResponseReserve();
-            source.Recovery = new M17Recovery(() => now);
+            source.Recovery = new M17Recovery(() => now, policy);
         }
+        public int Attempts => source.Recovery.Attempts;
+        public MotorRecoveryCause LastCause => source.Recovery.LastCause;
         public void Elapse(double seconds) => now += seconds;
         public bool YieldToMatching => source.Recovery.YieldToMatching;
         public bool Degraded => source.Recovery.Degraded;

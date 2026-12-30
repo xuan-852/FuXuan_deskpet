@@ -78,17 +78,20 @@ public static partial class FxRuntime
     {
         public readonly M18Input Input;
         public readonly Func<M18Input,M18Plan> Decide;
-        public Observation(M18Input input,Func<M18Input,M18Plan> decide) { Input=input; Decide=decide; }
+        public readonly ResidentBinding Resident;
+        public Observation(M18Input input,Func<M18Input,M18Plan> decide) { Input=input; Decide=decide; Resident=null; }
+        public Observation(M18Input input,ResidentBinding resident) { Input=input; Resident=resident; Decide=null; }
     }
 
-    readonly struct Request
+    internal readonly struct Request
     {
         public readonly M18Goal Goal;
         public readonly IResidentMotor Worker;
-        public Request(M18Goal goal,IResidentMotor worker) { Goal=goal; Worker=worker; }
+        public readonly long Sequence;
+        public Request(M18Goal goal,IResidentMotor worker,long sequence) { Goal=goal; Worker=worker; Sequence=sequence; }
     }
 
-    static void RegisterDaily(FxCatalog cat)
+    static void RegisterDaily(FxCatalog cat,bool machine)
     {
         const FxDomain boot = FxDomain.Startup;
         cat.Register(FxUnit.Provide("planner.m18",boot,Brain,x => ResidentStrategy.M18));
@@ -109,12 +112,16 @@ public static partial class FxRuntime
         cat.Register(FxUnit.Provide("workspace.off",boot,Clearance,x => default(WorkspaceBinding)));
         cat.Register(FxUnit.Provide("motion.m17",boot,Worker,x => new MotorBinding(ResidentMotors.M17)));
         cat.Register(FxUnit.Provide("motion.m4",boot,Worker,x => default(MotorBinding)));
-        cat.Register(FxUnit.Provide("sense.desktop",FxDomain.Observe,Sense,x => x.Source<IDesktopSense>().Read(),SensorFactory));
-        cat.Register(FxUnit.Provide("world.local",FxDomain.Think,World,x => x.Source<Observation>().Input));
-        cat.Register(FxUnit.Provide("resident.decide",FxDomain.Think,PlanOutput,x =>
-            x.Source<Observation>().Decide(x.Read(World)),World,Brain,Observer));
-        cat.Register(FxUnit.Provide("control.goal",FxDomain.Command,Goal,x => x.Source<Request>().Goal));
-        cat.Register(FxUnit.Provide("body.submit",FxDomain.Command,Sent,x =>
+        cat.Register(FxUnit.Ingress("sense.desktop",FxDomain.Observe,Sense,x => x.Source<IDesktopSense>().Read(),SensorFactory));
+        if (machine) RegisterMachine(cat);
+        else
+        {
+            cat.Register(FxUnit.Provide("world.local",FxDomain.Think,World,x => x.Source<Observation>().Input));
+            cat.Register(FxUnit.Provide("resident.decide",FxDomain.Think,PlanOutput,x =>
+                x.Source<Observation>().Decide(x.Read(World)),World,Brain,Observer));
+        }
+        cat.Register(FxUnit.Ingress("control.goal",FxDomain.Command,Goal,x => x.Source<Request>().Goal));
+        cat.Register(FxUnit.Ingress("body.submit",FxDomain.Command,Sent,x =>
         {
             var worker = x.Source<Request>().Worker;
             if (!x.Read(Worker).Enabled || worker == null) return false;
@@ -131,13 +138,13 @@ public static partial class FxRuntime
                 if (unit.Output == Brain || unit.Output == Observer || unit.Output == Worker ||
                     unit.Output == Clearance || unit.Output == SensorFactory || unit.Output == ContinuityFactory ||
                     unit.Output == Hands || unit.Domain == FxDomain.Command ||
-                    unit.Domain == FxDomain.Observe || unit.Domain == FxDomain.Think)
+                    unit.Domain == FxDomain.Observe || unit.Domain == FxDomain.Think || unit.Domain == FxDomain.Resolve)
                     throw new InvalidDataException("Daily profile requires the daily shell");
             return;
         }
-        compiled.Provider(Sense);
-        compiled.Provider(World);
-        compiled.Provider(PlanOutput);
+        compiled.RequireDomain(Sense,FxDomain.Observe);
+        compiled.RequireDomain(World,FxDomain.Think);
+        compiled.RequireDomain(PlanOutput,FxDomain.Think);
         foreach (var port in new FxPort[] { SensorFactory, ContinuityFactory, Hands, Clearance, Brain, Observer, Worker })
         {
             string provider = compiled.Provider(port);
@@ -145,8 +152,11 @@ public static partial class FxRuntime
                 if (unit.Id == provider && unit.Domain != FxDomain.Startup)
                     throw new InvalidDataException(provider + " must be installed at startup");
         }
-        compiled.Provider(Goal);
-        compiled.Provider(Sent);
+        compiled.RequireDomain(Goal,FxDomain.Command);
+        compiled.RequireDomain(Sent,FxDomain.Command);
+        compiled.RequirePath(Goal,Sent);
+        if (compiled.Provider(Sent) != "body.submit") throw new InvalidDataException("Only body.submit may dispatch");
+        if (compiled.Schema == 3) ValidateMachine(compiled);
         if (compiled.Contains("observer.soul") && (compiled.Contains("planner.soul") || compiled.Contains("planner.soul-m18")))
             throw new InvalidDataException("Soul cannot be both controller and observer");
     }
@@ -174,8 +184,18 @@ public static partial class FxRuntime
     internal static void Submit(M18Goal goal,IResidentMotor worker)
     {
         if (!DailyGraph) { worker?.SetGoal(goal); return; }
-        graph.Run(FxDomain.Command,new Request(goal,worker));
-        Report("submission",graph.Read(Sent) ? "submitted" : "unavailable");
+        var request = new Request(goal,worker,graph.Count("body.submit")+1);
+        graph.Run(FxDomain.Command,request);
+        bool sent = graph.Read(Sent);
+        if (ResolveGraph)
+        {
+            var receipt = graph.Read(Dispatched);
+            if (receipt.Sequence != request.Sequence || receipt.Submitted != sent)
+                throw new InvalidOperationException("Mismatched motor receipt");
+            Report("dispatch",!sent ? "unavailable" : receipt.Declined ? "declined" :
+                receipt.Requested == receipt.Published ? "published" : "pending");
+        }
+        Report("submission",sent ? "submitted" : "unavailable");
     }
 }
 #endif

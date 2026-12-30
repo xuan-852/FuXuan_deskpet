@@ -1,10 +1,10 @@
-# R34 组件装配与运行核验
+# R35 组件装配与运行核验
 
 ## 作用
 
 同一份 Windows 日用程序可以在启动时选定组件组合。新实现可以注册独立的组件名，提供与旧实现相同的具名端口。每个输出端口只允许一个提供者，允许多个读取者。策略只提出计划。打断、窗口注意、工作区让位、身体提交和工具审批保留各自的职责。
 
-源码配置在 [StreamingAssets/Profiles](../../code/desktop_unity/Assets/StreamingAssets/Profiles)。使用 JSON 对象和组件名数组，便于直接审阅差异。安装包读取自身 `DesktopPet_Data/StreamingAssets/Profiles` 下的文件。修改源码目录不会改变已安装的旧程序。
+源码配置在 [StreamingAssets/Profiles](../../code/desktop_unity/Assets/StreamingAssets/Profiles)。按 RMCS 的方式，整机 YAML 仅选择已编译的组件，组件声明输入和输出。执行器在启动时按名称绑定、检查类型，拓扑排序后在每个时钟内依次执行。安装包读取自身 `DesktopPet_Data/StreamingAssets/Profiles` 下的文件。修改源码目录不会改变已安装的旧程序。
 
 | 配置 | 决策 | 运动 | 适用范围 |
 | --- | --- | --- | --- |
@@ -18,22 +18,45 @@
 
 带 `FX_DAILY` 的构建可用 `DesktopPet.exe -fx-profile daily` 选择日用配置。旧的 `-h42resident -r32daily` 仍有效。保持原有本地模型、禁云、站姿等独立设置。配置名只能使用小写字母开头的安全文件名。插件和模型须已随程序发布。切换配置要重启，旧版本复现还要保留对应代码、权重、Bridge 和角色资源。
 
+### 如何换一套配置
+
+从 [daily.yaml](../../code/desktop_unity/Assets/StreamingAssets/Profiles/daily.yaml) 另存一份 `trial.yaml`，例如只将 `motion.recovery` 换成 `motion.legacy-recovery`，在隔离数据目录用 `-fx-profile trial` 启动。保留旧版实现与清单。配置文件不包含编辑指令、程序集路径、工具参数或访问令牌。
+
+`FxProfile` 支持一个严格的 YAML 子集。前两行有效内容依次为 `schema: 3` 与 `components:`，列表每项以两个空格、短横和空格开头。ID 最长 64 字符，使用英文字母或下划线起头，后续允许数字、点和短横。支持空行与空格分隔的 # 注释。拒绝其他键、重复 ID、锚点、脚本、隐式布尔、超过 64 KiB 或 256 个组件的清单。只在同名 YAML 缺失时读取历史 JSON。损坏的 YAML 不能悄悄退回 JSON。
+
 ## 架构
 
 | 时机 | 输入和输出 | 负责代码 |
 | --- | --- | --- |
 | 启动、窗口、服务 | 先验证整张图，再按三个时机安装 Unity 组件。单个图只挂载一次 | `DesktopPet`、`ProductComposition`、`FxRuntime` |
 | 约 4 Hz 观察 | M15 读取本地信号。撤权后丢弃旧历史并暂停，显式再授权后恢复 | `sense.desktop`、`Model3DRenderer.ScreenAttention` |
-| 决策 | 同一份 M18Input 含 DesktopDecisionSample、当次观察和已测得的身体状态 | `world.local`、`resident.decide`、`CompanionRuntime` |
-| 提案到执行 | 生活、注意和工作区仍在渲染器内参与仲裁。发往 M17 的最终目标统一经 SubmitBodyGoal | `control.goal`、`body.submit` |
+| 决策 | 用同一角色、空间、控制代次和单调时间，采样上一阶段的真实腕部、速度、步行、眼角与拒绝状态 | `resident.sample`、`body.feedback`、`world.local`、`resident.decide` |
+| 计划处理 | 将当前提案冻结成快照，依次交给配置选中的处理节点。保留工作区、实际移动和目标检查 | `FxRuntime.PlanFlow`、`Model3DRenderer.PlanFlow` |
+| 执行 | 只有受信提交节点写运动目标，命令序号、拒绝及请求和发布代次单独记录 | `control.goal`、`body.submit`、`body.receipt` |
 | 逐帧呈现 | 小脑和姿态层继续走 BodyPoseCommit。实际提交后才记录呈现 | `body.commit` |
-| 异步结果 | 服务端和本地服务保留原有执行线程。结果状态在主线程合并更新 | `services.results`、`FxRuntime.Report` |
+| 异步结果 | Bridge、聊天、情绪、工具、记忆与轨迹的脱敏结果按序进入 128 项有界队列，在 Unity 主线程逐条消费 | `services.feed`、`services.results`、`FxRuntime.Services` |
 
 `FxGraph` 按名称和类型配对，检查缺失、重复、环和未经采样的跨时钟依赖。运行时输入只能读取声明过的端口。失败时下游不能再读到该轮之前的值。快时钟可以消费启动阶段的已安装对象。跨轮共享数据由宿主明确采样，避免把前一轮的愿望当作本轮的身体结果。
 
+### 单向执行与跨拍反馈
+
+```text
+Observe         sense.desktop
+Think           resident.sample → body.feedback → world.local → resident.decide
+Resolve         plan.snapshot → attention → reflect → inquiry → desktop → room
+                → resident → life → workspace → locomotion → goal
+Command         control.goal → body.submit → body.receipt
+Present         body.commit
+ServiceResult   services.feed → services.results
+```
+
+这是随包日用配置的执行关系。每行由原来的时钟驱动。跨域状态通过宿主截取快照，姿态实测在下次采样时进入 Think。不能跨域直接读上一条命令来替代实测。动态节点只能通过声明过的输入读取数据，不能在更新中再次调度或借宿主读取。普通算法没有宿主样本入口。每个组件可以有多个输出，本轮必须每个恰好写一次。某个输出缺失或出错时，该组件的全部输出失效。图释放时逆序调用组件提供的清理函数。
+
+`Resolve` 中部允许整段替换。新子图要把 `plan/snapshot` 接到 `plan/life`，删去已无路通往该出口的旧处理器。最后仍须经过工作区、移动及身体目标适配器，避免旁路控制。不同提议者要融合时由显式组件汇合，不预设并行仲裁器。兼容 JSON 使用同一组旧行为适配器单独构图，其 Resolve 节点不会计入 JSON 原始清单。
+
 ### 组件版本与状态归属
 
-`daily` 沿用 R33 的行为。用 `-fx-profile independent` 选择新组合。两者只差 `continuity.independent` 和 `hands.steady`。如需单独比较手型，复制一份 daily 配置，仅将 `hands.r33` 换成 `hands.steady`，再用新文件名启动。组件名由发布包内的注册表解析。换已编译的组件只需重启。新 C# 实现要随程序重新编译一次。
+`daily` 选择 R33 生活与手型策略。用 `-fx-profile independent` 选择新组合。两者只差 `continuity.independent` 和 `hands.steady`。如需单独比较手型，复制一份 daily 配置，仅将 `hands.r33` 换成 `hands.steady`，再用新文件名启动。组件名由发布包内的注册表解析。换已编译的组件只需重启。新 C# 实现要随程序重新编译一次。
 
 | 职责 | 可选组件名 | 约定 |
 |---|---|---|
@@ -42,25 +65,31 @@
 | 手型 | `hands.r33`、`hands.steady` | `HandPolicy` 在原有姿态链中决定手部引导与手指协同，不能抢占控制权或另写骨骼 |
 | 工作区 | `workspace.r32`、`workspace.verify`、`workspace.off` | 分别为 6007aa5e 的单次让位策略、停稳复核与有限重选、关闭。仅改变此项不会还原整个 R32 |
 | 决策 | `planner.m18`、`planner.soul`、`planner.soul-m18` | `ResidentStrategy` 绑定每个角色的决策函数。角色宿主核对控制代次与观察时间，旁观单独装配 |
+| 运动恢复 | `motion.recovery`、`motion.legacy-recovery` | 新策略允许未找到稳定接入段时有限退避，旧策略保留直接退出 |
 | 运动 | `motion.m17`、`motion.m4` | 日用程序集内用 `ResidentMotorFactory` 创建工作进程适配器。M4 沿用匹配路径，决策只观察。步态诊断可选 |
 
-日用配置采用 schema 2。缺少必需端口、多个提供者、类型或时钟冲突均应在装配时失败。为了读取历史 R33 配置，带 `sense.desktop` 的 schema 1 列表会明确补入 `sensor.m15`、`continuity.r33` 和 `hands.r33`，运行清单列出实际名称。旧配置本身不会被改写。标准与掌中审阅入口保持既有装配限制。
+日用 YAML 采用 schema 3。JSON schema 2 沿用原有组件名。缺少必需端口、多个提供者、类型或时钟冲突均应在装配时失败。为了读取历史 R33 配置，带 `sense.desktop` 的 schema 1 列表会明确补入 `sensor.m15`、`continuity.r33` 和 `hands.r33`，运行清单列出实际名称。旧配置本身不会被改写。标准与掌中审阅入口保持既有装配限制。
 
 `away` 表示光标位于主屏舞台之外。独立生活仅允许本人在仍拥有身体控制权时使用一份去掉指针、窗口、工作区和外部注意线索的输入。外界观察、Soul、工作区让位仍读原始权限状态。个人注视只接收本人的手或自主选择的空间方向。呼唤、撤权、取消和失去控制权始终优先。仅隔离无输入审阅可注册 `review.remote`，模拟副屏持续忙碌，不能读取真实桌面或指定动作。
 
 ### 添加可替换实现
 
-在启动装配前通过 `FxRuntime.RegisterComponents` 注册编译进程序的实现，或在对应目录的注册函数中声明。组件须有唯一名称。选择相同域及相同输出名称与类型，声明实际需要的输入。在新配置中用新名称替换原提供者。把两个实现同时写入同一输出会在启动前报错。可参考 [R33RuntimeTests](../../code/desktop_unity/Assets/Editor/Tests/R33RuntimeTests.cs) 的 `PluginReplacementLeavesRestOfGraphUntouched`，它在测试中替换提案生产者并读取新返回值。
-
-例如，在编译进程序的注册函数中加入一个新的手型策略。它可以复用旧版，再独立演进。保留原组件名和方法，给新实现单独命名。注册必须早于第一次装配。
+把静态无参工厂放到与 FxRuntime 一起构建的程序集，标注 `[FxExport]`。运行时只对这个程序集发现一次，按实际清单调用所选工厂。ID 不能重复，返回的节点名必须一致。工厂只构造声明和私有状态，外部副作用留到运行时。下例演示如何添加一个新手型提供者，随后只需在新 YAML 中用 `hands.example` 换掉 `hands.r33`。
 
 ```csharp
-FxRuntime.RegisterComponents += catalog =>
-    catalog.Register(FxUnit.Provide("hands.example", FxDomain.Startup,
-        FxRuntime.Hands, _ => HandGuidance.Steady));
+#if UNITY_EDITOR || FX_DAILY
+using FuXuanPet.Core.M4;
+
+public static class ExampleHands
+{
+    [FxExport("hands.example")]
+    static FxUnit Create() => FxUnit.Provide("hands.example", FxDomain.Startup,
+        FxRuntime.Hands, _ => HandGuidance.Steady);
+}
+#endif
 ```
 
-可在 [R34ProviderTests](../../code/desktop_unity/Assets/Editor/Tests/R34ProviderTests.cs) 查看新决策函数的实际接入、原始观察与自身活动的隔离、旧清单兼容与实例隔离测试。
+`FxUnit.Define` 用于多输出和带清理回调的实现。用 `new FxPort<T>(name, optional: true)` 声明可选输入，读取时用 `TryRead`。可选只允许提供者缺席，同名类型不匹配或引入循环仍然报错。旧的 `FxRuntime.RegisterComponents` 扩展点保留。参见 [执行器测试](../../code/desktop_unity/Assets/Editor/Tests/R35ExecutorTests.cs) 和 [替换子图测试](../../code/desktop_unity/Assets/Editor/Tests/R35PlanFlowTests.cs)。
 
 现有决策策略通过 `self/strategy` 和 `self/shadow` 组装。Soul 主控配置使用 `observer.none`，防止同一策略同时主控和旁观。当前公共数据仍借用 M18Input、M18Plan 和 M18Goal。运动执行器专有的校准、接触与恢复仍由 M17 适配层处理。M4 能保持感知、观察和基础身体更新，不提供与 M17 等价的全身技能。新增运动后端仍需实现对应的能力适配。
 
@@ -81,6 +110,13 @@ python scripts/test/component_runtime_report.py --live --require-activity
 - 工具注册、审批、任务返回、产物存在、用户可见结果分开验证。当前 3D 模式不会借用 2D 认证技能的成功回执。
 - 对话和工具执行仍受权限限制。任务轨迹按角色在本机保存，默认不把历史内容附到下一次委托。Bridge 继续持有会话、任务、记忆和世界快照的写权限。迟到结果复核角色与控制代次。
 
+- R35 报告包含 schema、所有输出、可选输入、读取次数、上次输出是否有效，以及服务事件丢弃计数。读取次数包含宿主检查，不能单独证明用户目标已达成。
+- 运动状态同时检查 `motor-owner`、`motor-state`、`motor-capability`、`motor-reason` 和 `motor-attempts`。M17 超时、过期和未稳定接入共用 0.75、2、6 秒三次退避预算。只在旧工作排空后重新申请，首个有效呈现之后再确认恢复。损坏数据和协议错误仍直接失败。M4 降级时不得把继续决策当作自主动作成功。
+
+**隔离构建要点。** 新工作树要备齐本机角色预制体、原贴图、运动插件、`Resources/M4/MotionMatching.bytes` 及配套 Motion 包。缺角色时可能只有 Live2D，缺动作数据时可能仍能采样却无法控制身体。不要把这些忽略资源、用户数据或本地 ChatConfig 提交到 Git。
+
 ## 迭代和边界
+
+R35 管理整机选件、Unity 服务挂载、日用决策与动作阶段。部分节点仍通过适配器调用已有的渲染器和心智对象。Unity 组件内部的帧更新、聊天和工具实际执行线程仍由原实现负责，服务事件只读。跨时钟的物理呈现和工作区真实成效需分开核验。
 
 新策略保留旧版及其配置入口。保留独立研究分支和旧实现。当前没有运行中 DLL 热替换，也没有将所有历史分支直接并入日用版。桌面连续体验、真人输入、跨端服务版本和跨日记忆要分别核验。配置不能授权屏幕采集、开启云端、解除工具审批或自动安装版本。

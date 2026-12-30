@@ -2,118 +2,200 @@
 using System.Collections.Generic;
 using System.Linq;
 
-// Domains are driven by the owning Unity or service clock. Data from an
-// earlier tick must enter through an explicit sample, never an implicit edge.
-public enum FxDomain { Startup, Window, Services, Observe, Think, Command, Present, ServiceResult }
+// Unity owns the phase clocks. A fresh sample starts every dynamic pass.
+// Only installed objects (Startup..Services) are readable in later phases.
+public enum FxDomain { Startup, Window, Services, Observe, Think, Resolve, Command, Present, ServiceResult }
 
 public abstract class FxPort
 {
     public readonly string Name;
     public readonly Type Type;
-    protected FxPort(string name, Type type)
+    public readonly bool Optional;
+    protected FxPort(string name, Type type, bool optional = false)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException(nameof(name));
         Name = name;
         Type = type;
+        Optional = optional;
     }
 }
 
 public sealed class FxPort<T> : FxPort
 {
-    public FxPort(string name) : base(name, typeof(T)) { }
+    public FxPort(string name, bool optional = false) : base(name, typeof(T), optional) { }
 }
 
 public sealed class FxUnit
 {
     public readonly string Id;
     public readonly FxDomain Domain;
-    public readonly FxPort Output;
+    public readonly IReadOnlyList<FxPort> Outputs;
+    public FxPort Output => Outputs[0]; // original single-output API
     public readonly IReadOnlyList<FxPort> Inputs;
-    internal readonly Func<FxInputs, object> Run;
+    internal readonly Action<FxInputs,FxOutputs> Update;
+    internal readonly bool FromHost;
+    internal readonly Action Shutdown;
 
-    private FxUnit(string id, FxDomain domain, FxPort output, Func<FxInputs,object> run, FxPort[] inputs)
+    private FxUnit(string id, FxDomain domain, FxPort[] outputs, Action<FxInputs,FxOutputs> update,
+        FxPort[] inputs, bool fromHost, Action shutdown)
     {
         if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException(nameof(id));
+        if (!Enum.IsDefined(typeof(FxDomain), domain)) throw new ArgumentException(nameof(domain));
+        if (outputs == null || outputs.Length == 0 || outputs.Any(p => p == null || p.Optional))
+            throw new ArgumentException("Declare at least one required output: " + id);
+        if (inputs == null || inputs.Any(p => p == null)) throw new ArgumentException(nameof(inputs));
         Id = id;
         Domain = domain;
-        Output = output ?? throw new ArgumentNullException(nameof(output));
-        Run = run;
+        Outputs = Array.AsReadOnly((FxPort[])outputs.Clone());
         Inputs = Array.AsReadOnly((FxPort[])inputs.Clone());
+        Update = update ?? throw new ArgumentNullException(nameof(update));
+        FromHost = fromHost;
+        Shutdown = shutdown;
     }
 
+    public static FxUnit Define(string id, FxDomain domain, FxPort[] inputs, FxPort[] outputs,
+        Action<FxInputs,FxOutputs> update, Action shutdown = null) =>
+        new FxUnit(id, domain, outputs, update, inputs, false, shutdown);
+
     public static FxUnit Provide<T>(string id, FxDomain domain, FxPort<T> output,
-        Func<FxInputs,T> run, params FxPort[] inputs)
+        Func<FxInputs,T> run, params FxPort[] inputs) => Single(id,domain,output,run,false,inputs);
+
+    internal static FxUnit Capture(string id,FxDomain domain,FxPort[] outputs,Action<FxInputs,FxOutputs> update) =>
+        new FxUnit(id,domain,outputs,update,Array.Empty<FxPort>(),true,null);
+
+    // Only built-in boundary adapters may unpack a Unity clock sample.
+    internal static FxUnit Ingress<T>(string id, FxDomain domain, FxPort<T> output,
+        Func<FxInputs,T> run, params FxPort[] inputs) => Single(id,domain,output,run,true,inputs);
+
+    static FxUnit Single<T>(string id,FxDomain domain,FxPort<T> output,
+        Func<FxInputs,T> run,bool host,FxPort[] inputs)
     {
         if (run == null) throw new ArgumentNullException(nameof(run));
-        return new FxUnit(id, domain, output, ctx => run(ctx), inputs);
+        return new FxUnit(id,domain,new FxPort[]{output},(i,o) => o.Write(output,run(i)),inputs,host,null);
     }
 }
 
 public sealed class FxInputs
 {
-    private readonly Dictionary<string, FxGraph.Binding> inputs;
+    readonly Dictionary<string, FxGraph.Slot> inputs;
+    readonly Dictionary<string,Type> absent;
     internal object Sample;
-    internal FxInputs(Dictionary<string, FxGraph.Binding> inputs) { this.inputs = inputs; }
-    public T Source<T>() => Sample is T item ? item : throw new InvalidOperationException("Missing " + typeof(T).Name);
+    internal bool Active;
+    internal FxInputs(Dictionary<string,FxGraph.Slot> inputs,Dictionary<string,Type> absent)
+    { this.inputs = inputs; this.absent = absent; }
+
+    public T Source<T>() => Active && Sample is T item ? item :
+        throw new InvalidOperationException("No host sample " + typeof(T).Name);
+
     public T Read<T>(FxPort<T> port)
     {
-        if (!inputs.TryGetValue(port.Name, out var source) || source.Unit.Output.Type != typeof(T))
-            throw new InvalidOperationException("Undeclared input " + port.Name);
+        if (!Active || !inputs.TryGetValue(port.Name,out var source) || source.Port.Type != typeof(T))
+            throw new InvalidOperationException("Undeclared or inactive input " + port.Name);
         return source.Read<T>();
+    }
+
+    public bool TryRead<T>(FxPort<T> port, out T value)
+    {
+        if (Active && absent.TryGetValue(port.Name,out var type) && type == typeof(T))
+        { value = default; return false; }
+        value = Read(port);
+        return true;
     }
 }
 
-// One producer per named port, arbitrary fan-out. Constructing a graph never
-// invokes user code. This matters because adding a Unity component can run Awake.
-public sealed class FxGraph
+public sealed class FxOutputs
 {
-    internal sealed class Binding
+    internal readonly Dictionary<string,FxGraph.Slot> Ports = new Dictionary<string,FxGraph.Slot>(StringComparer.Ordinal);
+    internal bool Active;
+    public void Write<T>(FxPort<T> port, T value)
     {
-        internal readonly FxUnit Unit;
-        internal readonly Dictionary<string, Binding> Edges = new Dictionary<string, Binding>(StringComparer.Ordinal);
-        internal readonly FxInputs Context;
+        if (!Active || !Ports.TryGetValue(port.Name,out var slot) || slot.Port.Type != typeof(T))
+            throw new InvalidOperationException("Undeclared or inactive output " + port.Name);
+        if (slot.Value != null) throw new InvalidOperationException("Duplicate write " + port.Name);
+        slot.Value = (object)value ?? throw new InvalidOperationException("Null output " + port.Name);
+    }
+}
+
+// One writer per name. Multiple outputs of one component are committed together.
+// Only declared edges determine ordering. No callback runs during graph validation.
+public sealed class FxGraph : IDisposable
+{
+    internal sealed class Slot
+    {
+        internal readonly FxPort Port;
+        internal readonly Binding Owner;
         internal object Value;
-        internal long Count;
-        internal bool Fault;
-        internal Binding(FxUnit unit) { Unit = unit; Context = new FxInputs(Edges); }
+        internal long Reads;
+        internal Slot(FxPort port, Binding owner) { Port=port; Owner=owner; }
         internal T Read<T>()
         {
-            if (Fault || Count == 0 || !(Value is T value))
-                throw new InvalidOperationException("No current output " + Unit.Output.Name);
+            if (!Owner.Ready || !(Value is T value)) throw new InvalidOperationException("No current output " + Port.Name);
+            Reads++;
             return value;
         }
     }
 
-    readonly Dictionary<string,Binding> outputs = new Dictionary<string,Binding>(StringComparer.Ordinal);
+    internal sealed class Binding
+    {
+        internal readonly FxUnit Unit;
+        internal readonly Dictionary<string,Slot> Edges = new Dictionary<string,Slot>(StringComparer.Ordinal);
+        internal readonly Dictionary<string,Type> Absent = new Dictionary<string,Type>(StringComparer.Ordinal);
+        internal readonly FxInputs Context;
+        internal readonly FxOutputs Published = new FxOutputs();
+        internal long Count;
+        internal bool Fault, Ready;
+        internal Binding(FxUnit unit) { Unit = unit; Context = new FxInputs(Edges,Absent); }
+        internal void Clear()
+        {
+            Ready = false;
+            foreach (var slot in Published.Ports.Values) slot.Value = null;
+        }
+    }
+
+    readonly Dictionary<string,Slot> outputs = new Dictionary<string,Slot>(StringComparer.Ordinal);
     readonly Dictionary<string,Binding> ids = new Dictionary<string,Binding>(StringComparer.Ordinal);
     readonly Dictionary<FxDomain,List<Binding>> order = new Dictionary<FxDomain,List<Binding>>();
     readonly HashSet<FxDomain> running = new HashSet<FxDomain>();
     readonly HashSet<FxDomain> mounted = new HashSet<FxDomain>();
+    bool disposed, updating;
+    public int Schema { get; }
     public IEnumerable<FxUnit> Units => order.OrderBy(p => p.Key).SelectMany(p => p.Value).Select(b => b.Unit);
     public bool Contains(string id) => ids.ContainsKey(id);
     public long Count(string id) => ids[id].Count;
     public bool Failed(string id) => ids[id].Fault;
+    public long Reads(FxPort port) => Require(port,"report").Reads;
+    public bool Ready(string id) => ids[id].Ready;
 
-    public FxGraph(IEnumerable<FxUnit> units)
+    public FxGraph(IEnumerable<FxUnit> units,int schema = 0)
     {
+        Schema = schema;
         var nodes = new List<Binding>();
         foreach (var unit in units)
         {
             if (ids.ContainsKey(unit.Id)) throw new InvalidOperationException("Duplicate component " + unit.Id);
-            if (outputs.TryGetValue(unit.Output.Name, out var other))
-                throw new InvalidOperationException("Duplicate output " + unit.Output.Name + " from " + other.Unit.Id + " and " + unit.Id);
             var binding = new Binding(unit);
             nodes.Add(binding);
-            outputs.Add(unit.Output.Name,binding);
             ids.Add(unit.Id,binding);
+            foreach (var port in unit.Outputs)
+            {
+                if (outputs.TryGetValue(port.Name,out var other))
+                    throw new InvalidOperationException("Duplicate output " + port.Name + " from " + other.Owner.Unit.Id + " and " + unit.Id);
+                var slot = new Slot(port,binding);
+                outputs.Add(port.Name,slot);
+                binding.Published.Ports.Add(port.Name,slot);
+            }
         }
         foreach (var b in nodes)
         {
             foreach (var port in b.Unit.Inputs)
             {
-                var upstream = Require(port, b.Unit.Id);
-                if (upstream.Unit.Domain != b.Unit.Domain &&
-                    (upstream.Unit.Domain > FxDomain.Services || upstream.Unit.Domain > b.Unit.Domain))
+                if (b.Edges.ContainsKey(port.Name) || b.Absent.ContainsKey(port.Name))
+                    throw new InvalidOperationException("Duplicate input " + b.Unit.Id + " / " + port.Name);
+                if (port.Optional && !outputs.ContainsKey(port.Name))
+                { b.Absent.Add(port.Name,port.Type); continue; }
+                var upstream = Require(port,b.Unit.Id);
+                var from = upstream.Owner.Unit.Domain;
+                if (from != b.Unit.Domain && (from > FxDomain.Services || from > b.Unit.Domain))
                     throw new InvalidOperationException("Cross-clock input needs explicit snapshot: " + b.Unit.Id + " <- " + port.Name);
                 b.Edges.Add(port.Name,upstream);
             }
@@ -123,24 +205,48 @@ public sealed class FxGraph
         foreach (var b in nodes) Visit(b,visiting,sorted);
     }
 
-    Binding Require(FxPort port, string id)
+    Slot Require(FxPort port,string id)
     {
         if (!outputs.TryGetValue(port.Name,out var source))
             throw new InvalidOperationException("Missing " + port.Name + " required by " + id);
-        if (source.Unit.Output.Type != port.Type)
-            throw new InvalidOperationException("Type mismatch " + port.Name + " from " + source.Unit.Id + " to " + id);
+        if (source.Port.Type != port.Type)
+            throw new InvalidOperationException("Type mismatch " + port.Name + " from " + source.Owner.Unit.Id + " to " + id);
         return source;
     }
 
-    public string Provider(FxPort port) => Require(port,"profile").Unit.Id;
-    public T Read<T>(FxPort<T> port) => Require(port,"consumer").Read<T>();
+    public void RequireDomain(FxPort port,FxDomain domain)
+    {
+        if (Require(port,"profile").Owner.Unit.Domain != domain)
+            throw new InvalidOperationException(port.Name + " must run in " + domain);
+    }
+
+    public void RequirePath(FxPort upstream,FxPort downstream)
+    {
+        var expected = Require(upstream,"path");
+        var seen = new HashSet<Binding>();
+        bool DependsOn(Binding node)
+        {
+            if (!seen.Add(node)) return false;
+            foreach (var edge in node.Edges.Values)
+                if (edge == expected || DependsOn(edge.Owner)) return true;
+            return false;
+        }
+        if (!DependsOn(Require(downstream,"path").Owner))
+            throw new InvalidOperationException("Missing dependency " + upstream.Name + " -> " + downstream.Name);
+    }
+
+    public string Provider(FxPort port) => Require(port,"profile").Owner.Unit.Id;
+    public T Read<T>(FxPort<T> port)
+    {
+        if (updating) throw new InvalidOperationException("Read inside update must use declared inputs: " + port.Name);
+        return Require(port,"consumer").Read<T>();
+    }
 
     void Visit(Binding b, HashSet<Binding> visiting, HashSet<Binding> sorted)
     {
         if (sorted.Contains(b)) return;
-        if (!visiting.Add(b))
-            throw new InvalidOperationException("Dependency cycle at " + b.Unit.Id + " / " + b.Unit.Output.Name);
-        foreach (var input in b.Edges.Values) Visit(input,visiting,sorted);
+        if (!visiting.Add(b)) throw new InvalidOperationException("Dependency cycle at " + b.Unit.Id + " / " + b.Unit.Output.Name);
+        foreach (var input in b.Edges.Values) Visit(input.Owner,visiting,sorted);
         if (!order.TryGetValue(b.Unit.Domain,out var list)) order[b.Unit.Domain] = list = new List<Binding>();
         list.Add(b);
         visiting.Remove(b);
@@ -149,29 +255,50 @@ public sealed class FxGraph
 
     public void Run(FxDomain domain, object sample)
     {
+        if (disposed) throw new ObjectDisposedException(nameof(FxGraph));
+        if (updating) throw new InvalidOperationException("Nested update: " + domain);
         if (mounted.Contains(domain) || !order.TryGetValue(domain,out var list)) return;
         if (!running.Add(domain)) throw new InvalidOperationException("Recursive " + domain);
+        updating = Schema == 3 && domain > FxDomain.Services;
         try
         {
-            // Failed producers must not leave stale values available to downstream consumers.
-            foreach (var b in list) b.Value = null;
+            foreach (var b in list) b.Clear();
             foreach (var b in list)
             {
-                b.Context.Sample = sample;
+                b.Context.Active = b.Published.Active = true;
+                if (Schema < 3 || b.Unit.FromHost) b.Context.Sample = sample;
                 try
                 {
-                    foreach (var input in b.Edges.Values)
-                        if (input.Value == null || input.Fault)
-                            throw new InvalidOperationException("Inactive input " + input.Unit.Id + " for " + b.Unit.Id);
-                    b.Value = b.Unit.Run(b.Context) ?? throw new InvalidOperationException("Null output from " + b.Unit.Id);
+                    foreach (var edge in b.Edges.Values)
+                        if (!edge.Owner.Ready)
+                            throw new InvalidOperationException("Inactive input " + edge.Port.Name + " for " + b.Unit.Id);
+                    b.Unit.Update(b.Context,b.Published);
+                    foreach (var slot in b.Published.Ports.Values)
+                        if (slot.Value == null) throw new InvalidOperationException("Missing write " + slot.Port.Name);
                     b.Count++;
                     b.Fault = false;
+                    b.Ready = true;
                 }
-                catch { b.Fault = true; throw; }
-                finally { b.Context.Sample = null; }
+                catch { b.Clear(); b.Fault = true; throw; }
+                finally { b.Context.Sample = null; b.Context.Active = b.Published.Active = false; }
             }
             if (domain <= FxDomain.Services) mounted.Add(domain);
         }
-        finally { running.Remove(domain); }
+        finally { running.Remove(domain); updating = false; }
+    }
+
+    public void Dispose()
+    {
+        if (running.Count != 0) throw new InvalidOperationException("Cannot dispose an active graph");
+        if (disposed) return;
+        disposed = true;
+        List<Exception> errors = null;
+        foreach (var unit in Units.Reverse())
+        {
+            ids[unit.Id].Clear();
+            try { unit.Shutdown?.Invoke(); }
+            catch (Exception ex) { (errors ??= new List<Exception>()).Add(ex); }
+        }
+        if (errors != null) throw new AggregateException(errors);
     }
 }

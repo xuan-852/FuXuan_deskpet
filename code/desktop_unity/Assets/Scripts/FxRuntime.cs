@@ -15,33 +15,43 @@ using FuXuanPet.Core.M4;
 // contains IDs, no DLL paths, services, credentials, permission flags or commands.
 public sealed class FxCatalog
 {
-    readonly Dictionary<string,FxUnit> units = new Dictionary<string,FxUnit>(StringComparer.Ordinal);
-    public void Register(FxUnit unit) => units.Add(unit.Id,unit);
-    public FxGraph Compile(string json)
+    readonly Dictionary<string,Func<FxUnit>> units = new Dictionary<string,Func<FxUnit>>(StringComparer.Ordinal);
+
+    public void Register(FxUnit unit) => Register(unit.Id,() => unit);
+    public void Register(string id,Func<FxUnit> create)
     {
-        if (string.IsNullOrEmpty(json) || json.Length > 65536) throw new InvalidDataException("Invalid profile size");
-        var obj = JObject.Parse(json, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
-        if (obj.Count != 2 || obj["schema"]?.Type != JTokenType.Integer ||
-            ((int)obj["schema"] != 1 && (int)obj["schema"] != 2) ||
-            !(obj["components"] is JArray list) || list.Count == 0 || list.Count > 256)
-            throw new InvalidDataException("Expected schema 1 or 2 and a component list");
+        if (units.ContainsKey(id)) throw new InvalidOperationException("Duplicate component ID " + id);
+        units.Add(id,create ?? throw new ArgumentNullException(nameof(create)));
+    }
+
+    FxUnit Create(string id)
+    {
+        if (!units.TryGetValue(id,out var factory)) throw new InvalidDataException("Component not in this build: " + id);
+        var unit = factory();
+        if (unit == null || unit.Id != id) throw new InvalidOperationException("Factory ID mismatch: " + id);
+        return unit;
+    }
+
+    public FxGraph Compile(string text) => Compile(FxProfile.Parse(text));
+
+    internal FxGraph Compile(JObject obj)
+    {
+        var list = (JArray)obj["components"];
         var selected = new List<FxUnit>();
         foreach (var token in list)
         {
             if (token.Type != JTokenType.String || !Regex.IsMatch((string)token, @"\A[a-zA-Z0-9._-]{1,64}\z"))
                 throw new InvalidDataException("Invalid component identifier");
-            if (!units.TryGetValue((string)token, out var unit))
-                throw new InvalidDataException("Component not in this build: " + (string)token);
-            selected.Add(unit);
+            selected.Add(Create((string)token));
         }
 #if UNITY_EDITOR || FX_DAILY
         // Archived R33 profiles predate explicit factories. The compatibility
         // bindings appear by name in the live graph. Schema 2 never fills gaps.
         if ((int)obj["schema"] == 1 && selected.Exists(u => u.Id == "sense.desktop"))
             foreach (string id in new[] { "sensor.m15", "continuity.r33", "hands.r33" })
-                selected.Add(units[id]);
+                selected.Add(Create(id));
 #endif
-        return new FxGraph(selected);
+        return new FxGraph(selected,(int)obj["schema"]);
     }
 }
 
@@ -74,20 +84,32 @@ public static partial class FxRuntime
 
     public static FxGraph Compile(string json, bool daily, bool review = false)
     {
+        var parsed = FxProfile.Parse(json);
+        bool machine = (int)parsed["schema"] == 3;
         var catalog = new FxCatalog();
+        FxExports.Register(catalog);
         ProductComposition.Register(catalog);
-        catalog.Register(FxUnit.Provide("body.commit",FxDomain.Present,Pose, x => x.Source<string>()));
-        catalog.Register(FxUnit.Provide("services.results",FxDomain.ServiceResult,ServiceEvent, x => x.Source<string>()));
+        catalog.Register(FxUnit.Ingress("body.commit",FxDomain.Present,Pose, x => x.Source<string>()));
+        if (machine)
+            catalog.Register(FxUnit.Provide("services.results",FxDomain.ServiceResult,ServiceEvent,
+                x => x.Read(ServiceFeed).Status,ServiceFeed));
+        else
+            catalog.Register(FxUnit.Provide("services.results",FxDomain.ServiceResult,ServiceEvent,x => x.Source<string>()));
 #if UNITY_EDITOR || FX_DAILY
-        RegisterDaily(catalog);
+        RegisterDaily(catalog,machine);
 #else
         if (daily) throw new InvalidOperationException("Daily components not compiled");
 #endif
         RegisterComponents?.Invoke(catalog);
-        var compiled = catalog.Compile(json);
+        var compiled = catalog.Compile(parsed);
         ProductComposition.Validate(compiled,review);
-        compiled.Provider(Pose);
-        compiled.Provider(ServiceEvent);
+        compiled.RequireDomain(Pose,FxDomain.Present);
+        compiled.RequireDomain(ServiceEvent,FxDomain.ServiceResult);
+        if (machine)
+        {
+            compiled.RequireDomain(ServiceFeed,FxDomain.ServiceResult);
+            compiled.RequirePath(ServiceFeed,ServiceEvent);
+        }
 #if UNITY_EDITOR || FX_DAILY
         ValidateDaily(compiled,daily);
 #endif
@@ -102,10 +124,10 @@ public static partial class FxRuntime
             bool review = ProductComposition.PalmOnly;
             string name = review ? "palm" : Resolve(Environment.GetCommandLineArgs(),R32Daily.Enabled);
             bool daily = R32Daily.Enabled && !review;
-            string path = Path.Combine(Application.streamingAssetsPath,"Profiles",name+".json");
-            if (!File.Exists(path) || new FileInfo(path).Length > 65536)
-                throw new InvalidDataException("Profile unavailable: " + name);
-            var compiled = Compile(File.ReadAllText(path),daily,review);
+            var text = FxProfile.Read(Path.Combine(Application.streamingAssetsPath,"Profiles"),name);
+            var compiled = Compile(text,daily,review);
+            graph?.Dispose();
+            ResetServices();
             lock (sync) { results.Clear(); counts.Clear(); pending.Clear(); }
             graph = compiled;
             owner = host;
@@ -138,7 +160,8 @@ public static partial class FxRuntime
             results[id] = status;
             counts.TryGetValue(id,out var count);
             counts[id] = count+1;
-            pending.Add(id);
+            if (graph != null && graph.Schema == 3) EnqueueService(id,status);
+            else pending.Add(id);
         }
     }
 
@@ -160,7 +183,9 @@ public static partial class FxRuntime
 
     public static void Heartbeat(GameObject host)
     {
-        if (owner != host || graph == null || Time.realtimeSinceStartup < reportAt) return;
+        if (owner != host || graph == null) return;
+        DrainServices();
+        if (Time.realtimeSinceStartup < reportAt) return;
         Flush();
     }
 
@@ -171,6 +196,7 @@ public static partial class FxRuntime
         reportAt = Time.realtimeSinceStartup + 5;
         try
         {
+            DrainServices();
             var signals = new JObject();
             string[] changed;
             lock (sync)
@@ -188,9 +214,13 @@ public static partial class FxRuntime
                     ["component"]=unit.Id, ["domain"]=unit.Domain.ToString(),
                     ["output"]=unit.Output.Name, ["type"]=unit.Output.Type.Name,
                     ["inputs"]=new JArray(unit.Inputs.Select(i => i.Name)),
-                    ["runs"]=graph.Count(unit.Id), ["failed"]=graph.Failed(unit.Id)
+                    ["optionalInputs"]=new JArray(unit.Inputs.Where(i => i.Optional).Select(i => i.Name)),
+                    ["outputs"]=new JArray(unit.Outputs.Select(i => i.Name)),
+                    ["readers"]=new JObject(unit.Outputs.Select(i => new JProperty(i.Name,graph.Reads(i)))),
+                    ["runs"]=graph.Count(unit.Id), ["failed"]=graph.Failed(unit.Id), ["ready"]=graph.Ready(unit.Id)
                 });
             var report = new JObject { ["profile"]=profile, ["utc"]=DateTime.UtcNow.ToString("O"),
+                ["schema"]=graph.Schema, ["serviceDrops"]=serviceDrops,
                 ["build"]=typeof(FxRuntime).Module.ModuleVersionId.ToString("N"),
                 ["components"]=nodes, ["signals"]=signals };
             if (Application.isEditor) return;
@@ -219,8 +249,11 @@ public static partial class FxRuntime
         if (owner != host || graph == null) return;
         Flush();
         owner = null;
+        var retiring = graph;
         graph = null;
         profile = null;
+        ResetServices();
+        retiring.Dispose();
         lock (sync) { results.Clear(); counts.Clear(); pending.Clear(); }
     }
 }

@@ -1,0 +1,247 @@
+﻿#if UNITY_EDITOR || FX_DAILY
+using System;
+using FuXuanPet.Core.Autonomy;
+using FuXuanPet.Core.M0;
+using FuXuanPet.Core.M2;
+using FuXuanPet.Core.M3;
+using FuXuanPet.Core.M4;
+using UnityEngine;
+using PlanFrame = FxRuntime.PlanFrame;
+using PlanDraft = FxRuntime.PlanDraft;
+
+public partial class Model3DRenderer
+{
+    // Each adapter works on a copy. Updating a later plan never mutates the
+    // proposal used for wrist credit or an earlier stage's graph output.
+    internal PlanDraft PlanAttention(PlanFrame f)
+    {
+        var d = f.Initial;
+        var s = f.Observation.Sense;
+        if (_m19Attention != null && _observer == null)
+            _m19Attention.Offer(ref d.Plan, f.Available && !_thought.Active && !_lifeQuiet && !s.Call && s.Strength <= .02f &&
+                !_screenAttention.Observing && !_screenAttention.Busy &&
+                !(_expressionController?.IsSpeaking ?? false),
+                _springBone?.LeftSleeveMotion ?? 0f, _springBone?.RightSleeveMotion ?? 0f,
+                _m18Left, _m18Right, f.Input.Item, M17Walking);
+        return d;
+    }
+
+    internal PlanDraft PlanReflection(PlanFrame f, PlanDraft d)
+    {
+        ReflectLife(ref d.Plan, f.Available, f.Input, f.Yaw);
+        return d;
+    }
+
+    internal PlanDraft PlanInquiry(PlanFrame f, PlanDraft d)
+    {
+        if (_observer != null) AttendField(ref d.Plan, f.Input, f.Available, f.Now);
+        else ProposeInquiry(ref d.Plan, f.Input, f.Available, f.Now);
+        return d;
+    }
+
+    internal PlanDraft PlanDesktop(PlanFrame f, PlanDraft d)
+    {
+        ObserveDesktop(ref d.Plan, f.Observation, f.Available, f.Yaw, f.Now);
+        if (_desktopLook?.ConsumeAcquisition(f.Now) == true || f.Receipt != M18Focus.None)
+        {
+            _m17Drive.ObserveNovelty();
+            _continuity?.Attend();
+        }
+        return d;
+    }
+
+    internal PlanDraft PlanRoom(PlanFrame f, PlanDraft d)
+    {
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        LookInRoom(ref d.Plan, f.Observation, f.Available, f.Now, f.Yaw, out d.RoomFacing, out d.Approach);
+#endif
+        return d;
+    }
+
+    internal PlanDraft PlanResident(PlanFrame f, PlanDraft d)
+    {
+        if (_residentDaily)
+            ObserveDailyResident(ref d.Plan, f.Observation, f.Now, _screenAttention.CurrentControl.Epoch);
+        return d;
+    }
+
+    internal PlanDraft PlanLife(PlanFrame f, PlanDraft d)
+    {
+        var p = d.Plan;
+        if (f.Personal.Independent)
+        {
+            // Private activity starts from an empty plan. It cannot acquire a
+            // stale pointer or window when the user moves to another monitor.
+            if (p.Look == M18Focus.None && p.Focus == M18Focus.None &&
+                p.Reach <= 0 && !p.Carrying && p.Brace <= 0 && p.Step == 0 && p.Turn == 0 &&
+                !_lifeQuiet && !_life.Responding && !_screenAttention.Observing && !_screenAttention.Busy &&
+                !(_expressionController?.IsSpeaking ?? false))
+            {
+                d.Plan = default;
+                d.Travel = ContinueLife(ref d.Plan, f.Personal.Input, true, f.Room, f.Height, f.Yaw);
+                _personalDrive = true;
+            }
+            else _continuity.Interrupt(false);
+        }
+        else d.Travel = ContinueLife(ref d.Plan, f.Observation, f.Available, f.Room, f.Height, f.Yaw);
+        FxRuntime.Report("life", _personalDrive ? "independent" : f.Observation.Revoked ? "revoked" :
+            f.Observation.Away ? "interrupted" : f.Available ? "available" : "occupied");
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        var s = f.Observation.Sense;
+        _court?.ObserveAir(ref d.Plan, f.Available && !_lifeQuiet && !f.Observation.Away && !s.Call &&
+            s.Strength <= .02f && !_screenAttention.Observing && !_screenAttention.Busy && !ViewingDesktop &&
+            !_life.Responding && !M17Walking && d.Travel == 0, f.Now);
+#endif
+        return d;
+    }
+
+    internal FxRuntime.WorkspacePlan PlanWorkspace(PlanFrame f, PlanDraft d)
+    {
+        // A replacement may propose travel without running ContinueLife.
+        // Recheck its permission before either evaluating or issuing the trip.
+        if (!f.Room || (!f.Available || f.Observation.Away) && !_personalDrive ||
+            f.Observation.Revoked || f.Observation.Cancel || f.Observation.Sense.Call)
+            d.Travel = 0;
+        var decision = AssessWorkspace(f.Workspace, f.Observation, f.Now, f.Ppm, f.Height, ref d.Plan, ref d.Travel);
+        _m18Cancel = false;
+        if (_lifeEnabled && d.Plan.Look == M18Focus.Hand && d.Plan.Focus == M18Focus.Hand && d.Plan.Lift > 0)
+            ReserveSightline(ref d.Plan);
+        _m18Plan = d.Plan;
+        _m19?.Assess(d.Plan, f.Available);
+        AppraiseM18(d.Plan);
+        return new FxRuntime.WorkspacePlan(d, decision);
+    }
+
+    internal FxRuntime.LocomotionPlan PlanLocomotion(PlanFrame f, FxRuntime.WorkspacePlan admitted)
+    {
+        var workspaceDecision = admitted.Decision;
+        var p = admitted.Draft.Plan;
+        var s = f.Observation.Sense;
+        var attention = _screenAttention;
+        var stage = f.Stage;
+        float x = f.X, ppm = f.Ppm, height = f.Height, yaw = f.Yaw, travel = admitted.Draft.Travel;
+        bool free = f.Observation.Free, room = f.Room, minimal = f.Minimal;
+        bool available = f.Available, away = f.Observation.Away;
+        double now = f.Now;
+        bool localTrip = _personalDrive && _personalTrip && _m17Drive.ForPurpose;
+        var driveSense = localTrip ? f.Personal.Input.Sense : s;
+        _m17Drive.Tick(driveSense, x, f.Observation.Speed, f.Stable, minimal || workspaceDecision.Brake || attention.Observing ||
+            p.Look != M18Focus.None || ViewingDesktop || !free, free, false, attention.Busy,
+            !minimal && room && !p.HoldTravel && _continuity == null, (!available || away) && !localTrip ||
+            (_m17Drive.ForPurpose ? s.Strength > .02f || _lifeQuiet || LifeReminder.StayNearby || _observer!=null : s.Strength <= .02f),
+            brakeTravel: workspaceDecision.Brake, clearingWorkspace: workspaceDecision.Clearing);
+        // Retire a previous unobserved trip before a new owner can take the same direction.
+        if (!_m17Drive.Walking || !_m17Drive.ForPurpose || workspaceDecision.Brake)
+        {
+            _personalTrip = false;
+            _r32Travel.Retire();
+        }
+        OfferWorkspaceExit(workspaceDecision,f.Workspace.HasCaret,ppm,x);
+        // Losing access erases the target immediately. Only return a
+        // previously borrowed heading when no other activity has taken it.
+        if (_desktopLook?.NeedsNeutral==true)
+        {
+            if (_m17Drive.Command!=null || _m17Drive.Walking || _m17Drive.Recall)
+                _desktopLook.YieldFacing();
+            else if (free && !M17Walking && _m17.Settled && p.Turn==0 && p.Step==0 &&
+                (Mathf.Abs(_m17Drive.Facing)<16 || _m17Drive.FacePoint(_m17Drive.Facing,0)))
+                _desktopLook.YieldFacing();
+        }
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (AutonomousSeat && _roomSeat.Active)
+        {
+            TraceArrival(now, _visitTravelStep + 1, "seated");
+            // No background standing task may move the root or claim the occupied hands.
+            return new FxRuntime.LocomotionPlan(p, true, false);
+        }
+        int visitSequence = _visitTravelStep + 1;
+        string travelOutcome = "gated";
+        if (available && !away && !s.Call && !attention.Busy && f.Stable &&
+            !M17Walking && _m17Drive.Command == null && _m17.Operation == "hold")
+        {
+            int side = VisitTravelGoal(out travelOutcome);
+            if (side != 0)
+            {
+                int target = StageCenter + Mathf.RoundToInt(side * 1.05f * ppm);
+                int safe = stage.LimitWalk(StageCenter, target, null, out _, false, M19Clearance);
+                if (_m17Drive.Approach((safe-StageCenter)/ppm, x, true))
+                {
+                    travelOutcome = "accepted";
+                    Debug.Log($"[H29Travel] accepted {++_visitTravelStep} from={StageCenter} goal={safe}");
+                }
+                else travelOutcome = "declined";
+            }
+        }
+        TraceArrival(now, visitSequence, travelOutcome);
+        if (RoomListening && _m17Drive.Recall) _m17Drive.RebaseFacing(_listeningBearing);
+        float? roomFacing = admitted.Draft.RoomFacing;
+        float approach = admitted.Draft.Approach;
+        if (roomFacing.HasValue && !M17Walking && _m17.Settled && available &&
+            !workspaceDecision.Brake && !workspaceDecision.Clearing)
+        {
+            if (approach!=0 && f.Stable && _m17Drive.Command==null)
+            {
+                int desired=StageCenter+Mathf.RoundToInt(approach*height);
+                int bounded=stage.LimitWalk(StageCenter,desired,null,out _,false,M19Clearance);
+                if (_m17Drive.Approach(Mathf.Clamp((bounded-StageCenter)/ppm,-1.55f,1.55f),x,true) &&
+                    _court?.Mind!=null && _court.Subject<0) _court.LeftPosition();
+            }
+            _m17Drive.FacePoint(yaw,roomFacing.Value);
+        }
+#endif
+        if (_desktopLook?.RequestedFacing is float desiredYaw && available && !M17Walking && _m17.Settled &&
+            !R32WindowAlreadyTurning && _m17Drive.FacePoint(yaw,desiredYaw))
+            _desktopLook.Committed(desiredYaw,now);
+        if (travel != 0 && _m17Drive.Command == null && !M17Walking && f.Stable)
+        {
+            int desired = StageCenter + Mathf.RoundToInt(travel * height);
+            int bounded = stage.LimitWalk(StageCenter, desired, null, out _, false, M19Clearance);
+            if (_m17Drive.Approach(Mathf.Clamp((bounded-StageCenter)/ppm,-1.55f,1.55f),x,true))
+            {
+                _personalTrip = _personalDrive;
+                if (R32TravelActive)
+                    _r32Travel.Issue(attention.CurrentControl.Epoch,_m17.PublishedGeneration,StageCenter,
+                        Screen.width,height,Math.Sign(bounded-StageCenter));
+                else _continuity?.Accepted(travel);
+            }
+        }
+        // RoomToMove gates idle wandering after input has gone quiet. An
+        // approach requires the opposite evidence and an unobstructed step.
+        bool soulStep = _companionRuntime.Expressing && f.Bid.Step == p.Step && p.Motive == "step" &&
+            room && !workspaceDecision.Brake && !workspaceDecision.Clearing;
+        if (p.Step != 0 && available && !_lifeQuiet && !away && (s.Strength > .02f || soulStep) &&
+            _m17.Operation == "hold" && f.Stable && !M17Walking && _m17Drive.Command == null)
+        {
+            int desired = StageCenter + Mathf.RoundToInt(p.Step * height);
+            int bounded = stage.LimitWalk(StageCenter, desired, null, out _, false, M19Clearance);
+            if (_m17Drive.Approach((bounded - StageCenter) / ppm, x) && soulStep)
+                _companionRuntime.StepIssued();
+        }
+        if (p.Turn != 0 && (available || _personalDrive) && (!_lifeQuiet || p.Motive == "remind") &&
+            _m17.Operation == "hold" && f.Stable && !M17Walking)
+            _m17Drive.Orient(yaw, p.Turn);
+        if (_m17Drive.Command != null) _m17Facing = _m17Drive.Facing;
+        bool holding = _m17.Operation == "hold" && !_m17Drive.Walking && !_m17Drive.Engaged;
+        return new FxRuntime.LocomotionPlan(p, false, holding);
+    }
+
+    internal FxRuntime.BodyPlan PlanBody(PlanFrame f, FxRuntime.LocomotionPlan motion)
+    {
+        if (motion.Seated) return new FxRuntime.BodyPlan(motion, default);
+        var s = f.Observation.Sense;
+        var p = motion.Plan;
+        bool free = f.Observation.Free, revoked = f.Observation.Revoked;
+        bool available = f.Available, away = f.Observation.Away;
+        // An undisturbed watch or an accepted workspace exit can continue
+        // across typing. No competing reach, light or cursor tracking.
+        // A suppression, call or control transfer always drops the goal.
+        bool vigil = QuietVigil && free && !revoked && !s.Call;
+        bool offering = _lifeEnabled && _lifeWing.Receiving && p.Look==M18Focus.Wing && !M17Walking;
+        bool portable = p.Carrying && p.Focus==M18Focus.Hand && p.Brace==0 &&
+            available && free && !away && !revoked && !s.Call && !s.Flow;
+        var goal = portable || motion.Holding && ((available || _personalDrive) && (f.Stable || offering) || vigil)
+            ? new M18Goal(p) : default;
+        return new FxRuntime.BodyPlan(motion, goal);
+    }
+}
+#endif

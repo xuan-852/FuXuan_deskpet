@@ -1,5 +1,7 @@
 ﻿#if UNITY_EDITOR || FX_DAILY
 using System;
+using FuXuanPet.Soul;
+using FuXuanPet.Core.Autonomy;
 
 namespace FuXuanPet.Core.M4
 {
@@ -15,6 +17,22 @@ namespace FuXuanPet.Core.M4
             if (!Enum.IsDefined(typeof(ResidentPolicy),services)) throw new ArgumentOutOfRangeException(nameof(services));
             this.create = create ?? throw new ArgumentNullException(nameof(create));
             Services = services;
+        }
+
+        // The strategy constructs its per-resident state exactly once. The
+        // hybrid and the renderer see the same execution helper.
+        internal void CreateState(int seed,bool shadow,out M18Mind mind,out SoulBrain soul)
+        {
+            mind = new M18Mind(seed, true) { Reading = new AstralField() };
+            // No profile, identity, file path, voice, external actions or
+            // learned credit for a hypothetical action. No exposed brain.
+            soul = null;
+            if (shadow || Services != ResidentPolicy.A)
+                soul = new SoulBrain(seed, new SoulLedger(), new SoulWorldModel())
+                {
+                    FreezeLearning = true, ObserverOnly = Services == ResidentPolicy.A,
+                    RequireVisibleCue = true
+                };
         }
 
         internal Func<M18Input,M18Plan> Bind(CompanionRuntime resident) =>

@@ -429,182 +429,27 @@ public partial class Model3DRenderer
         bool room = support.RoomToMove(personal.Input.Sense) && (available || separate);
         _personalDrive = false;
         bool minimal = false;
-        M18Plan p = default;
-        float travel=0;
-        M18Plan bid=default;
+        var initial = new FxRuntime.PlanDraft();
+        M18Plan bid = default;
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        float? roomFacing;
-        float approach;
-        minimal=LifeReview.Balance && _lifeEnabled && _court?.Balance!=null && _court.Open;
+        minimal = LifeReview.Balance && _lifeEnabled && _court?.Balance != null && _court.Open;
         if (minimal)
-            BalanceRoom(ref p,observation,available,now,yaw,out roomFacing,out approach);
+            BalanceRoom(ref initial.Plan, observation, available, now, yaw, out initial.RoomFacing, out initial.Approach);
         else
 #endif
         {
             PrepareLife(ref input, height);
             observation.Desktop = SenseDesktopDecision(observation, available, height, now, attention.CurrentControl.Epoch);
             input.Desktop = observation.Desktop;
-            p = bid = FxRuntime.Plan(input, PlanDesktopInput);
-            if (_m19Attention != null && _observer==null)
-                _m19Attention.Offer(ref p, available && !_thought.Active && !_lifeQuiet && !s.Call && s.Strength <= .02f &&
-                    !attention.Observing && !attention.Busy &&
-                    !(_expressionController?.IsSpeaking ?? false),
-                    _springBone?.LeftSleeveMotion ?? 0f, _springBone?.RightSleeveMotion ?? 0f,
-                    _m18Left, _m18Right, input.Item, M17Walking);
-            ReflectLife(ref p, available, input, yaw);
-            if (_observer!=null) AttendField(ref p,input,available,now);
-            else ProposeInquiry(ref p,input,available,now);
-            ObserveDesktop(ref p,observation,available,yaw,now);
-            bool acquired = _desktopLook?.ConsumeAcquisition(now) == true;
-            if (acquired || receipt != M18Focus.None)
-            {
-                _m17Drive.ObserveNovelty();
-                _continuity?.Attend();
-            }
-#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
-            LookInRoom(ref p,observation,available,now,yaw,out roomFacing,out approach);
-#endif
-            if (_residentDaily)
-                ObserveDailyResident(ref p, observation, now, attention.CurrentControl.Epoch);
-            if (separate)
-            {
-                // A new bid must come from her own body and space. No stale
-                // desktop proposal may acquire the new authority.
-                if (p.Look == M18Focus.None && p.Focus == M18Focus.None &&
-                    p.Reach <= 0 && !p.Carrying && p.Brace <= 0 && p.Step == 0 && p.Turn == 0 &&
-                    !_lifeQuiet && !_life.Responding && !attention.Observing && !attention.Busy &&
-                    !(_expressionController?.IsSpeaking ?? false))
-                {
-                    var localPlan = default(M18Plan);
-                    travel = ContinueLife(ref localPlan,personal.Input,true,room,height,yaw);
-                    p = localPlan;
-                    _personalDrive = true;
-                }
-                else _continuity.Interrupt(false);
-            }
-            else travel = ContinueLife(ref p,observation,available,room,height,yaw);
-            FxRuntime.Report("life", _personalDrive ? "independent" : revoked ? "revoked" :
-                away ? "interrupted" : available ? "available" : "occupied");
-#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
-            _court?.ObserveAir(ref p,available && !_lifeQuiet && !away && !s.Call &&
-                s.Strength <= .02f && !attention.Observing && !attention.Busy && !ViewingDesktop &&
-                !_life.Responding && !M17Walking && travel == 0, now);
-#endif
+            initial.Plan = bid = FxRuntime.Plan(input, _companionRuntime, PlanDesktopInput);
         }
-        var workspaceDecision = AssessWorkspace(workspace,observation,now,ppm,height,ref p,ref travel);
-        _m18Cancel = false;
-        if (_lifeEnabled && p.Look==M18Focus.Hand && p.Focus==M18Focus.Hand && p.Lift>0)
-            ReserveSightline(ref p);
-        _m18Plan = p;
-        _m19?.Assess(p, available);
-        AppraiseM18(p);
-        bool localTrip = _personalDrive && _personalTrip && _m17Drive.ForPurpose;
-        var driveSense = localTrip ? personal.Input.Sense : s;
-        _m17Drive.Tick(driveSense, x, feedback.Speed, feedback.Stable, minimal || workspaceDecision.Brake || attention.Observing ||
-            p.Look != M18Focus.None || ViewingDesktop || !free, free, false, attention.Busy,
-            !minimal && room && !p.HoldTravel && _continuity == null, (!available || away) && !localTrip ||
-            (_m17Drive.ForPurpose ? s.Strength > .02f || _lifeQuiet || LifeReminder.StayNearby || _observer!=null : s.Strength <= .02f),
-            brakeTravel: workspaceDecision.Brake, clearingWorkspace: workspaceDecision.Clearing);
-        // Retire a previous unobserved trip before a new owner can take the same direction.
-        if (!_m17Drive.Walking || !_m17Drive.ForPurpose || workspaceDecision.Brake)
-        {
-            _personalTrip = false;
-            _r32Travel.Retire();
-        }
-        OfferWorkspaceExit(workspaceDecision,workspace.HasCaret,ppm,x);
-        // Losing access erases the target immediately. Only return a
-        // previously borrowed heading when no other activity has taken it.
-        if (_desktopLook?.NeedsNeutral==true)
-        {
-            if (_m17Drive.Command!=null || _m17Drive.Walking || _m17Drive.Recall)
-                _desktopLook.YieldFacing();
-            else if (free && !M17Walking && _m17.Settled && p.Turn==0 && p.Step==0 &&
-                (Mathf.Abs(_m17Drive.Facing)<16 || _m17Drive.FacePoint(_m17Drive.Facing,0)))
-                _desktopLook.YieldFacing();
-        }
-#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        if (AutonomousSeat && _roomSeat.Active)
-        {
-            TraceArrival(now, _visitTravelStep + 1, "seated");
-            // No background standing task may move the root or claim the occupied hands.
-            SubmitBodyGoal(default);
-            return;
-        }
-        int visitSequence = _visitTravelStep + 1;
-        string travelOutcome = "gated";
-        if (available && !away && !s.Call && !attention.Busy && feedback.Stable &&
-            !M17Walking && _m17Drive.Command == null && _m17.Operation == "hold")
-        {
-            int side = VisitTravelGoal(out travelOutcome);
-            if (side != 0)
-            {
-                int target = StageCenter + Mathf.RoundToInt(side * 1.05f * ppm);
-                int safe = stage.LimitWalk(StageCenter, target, null, out _, false, M19Clearance);
-                if (_m17Drive.Approach((safe-StageCenter)/ppm, x, true))
-                {
-                    travelOutcome = "accepted";
-                    Debug.Log($"[H29Travel] accepted {++_visitTravelStep} from={StageCenter} goal={safe}");
-                }
-                else travelOutcome = "declined";
-            }
-        }
-        TraceArrival(now, visitSequence, travelOutcome);
-        if (RoomListening && _m17Drive.Recall) _m17Drive.RebaseFacing(_listeningBearing);
-        if (roomFacing.HasValue && !M17Walking && _m17.Settled && available)
-        {
-            if (approach!=0 && feedback.Stable && _m17Drive.Command==null)
-            {
-                int desired=StageCenter+Mathf.RoundToInt(approach*height);
-                int bounded=stage.LimitWalk(StageCenter,desired,null,out _,false,M19Clearance);
-                if (_m17Drive.Approach(Mathf.Clamp((bounded-StageCenter)/ppm,-1.55f,1.55f),x,true) &&
-                    _court?.Mind!=null && _court.Subject<0) _court.LeftPosition();
-            }
-            _m17Drive.FacePoint(yaw,roomFacing.Value);
-        }
-#endif
-        if (_desktopLook?.RequestedFacing is float desiredYaw && available && !M17Walking && _m17.Settled &&
-            !R32WindowAlreadyTurning && _m17Drive.FacePoint(yaw,desiredYaw))
-            _desktopLook.Committed(desiredYaw,now);
-        if (travel != 0 && _m17Drive.Command == null && !M17Walking && feedback.Stable)
-        {
-            int desired = StageCenter + Mathf.RoundToInt(travel * height);
-            int bounded = stage.LimitWalk(StageCenter, desired, null, out _, false, M19Clearance);
-            if (_m17Drive.Approach(Mathf.Clamp((bounded-StageCenter)/ppm,-1.55f,1.55f),x,true))
-            {
-                _personalTrip = _personalDrive;
-                if (R32TravelActive)
-                    _r32Travel.Issue(attention.CurrentControl.Epoch,_m17.PublishedGeneration,StageCenter,
-                        Screen.width,height,Math.Sign(bounded-StageCenter));
-                else _continuity.Accepted(travel);
-            }
-        }
-        // RoomToMove gates idle wandering after input has gone quiet. An
-        // approach requires the opposite evidence and an unobstructed step.
-        bool soulStep = _companionRuntime.Expressing && bid.Step == p.Step && p.Motive == "step" &&
-            room && !workspaceDecision.Brake && !workspaceDecision.Clearing;
-        if (p.Step != 0 && available && !_lifeQuiet && !away && (s.Strength > .02f || soulStep) &&
-            _m17.Operation == "hold" && feedback.Stable && !M17Walking && _m17Drive.Command == null)
-        {
-            int desired = StageCenter + Mathf.RoundToInt(p.Step * height);
-            int bounded = stage.LimitWalk(StageCenter, desired, null, out _, false, M19Clearance);
-            if (_m17Drive.Approach((bounded - StageCenter) / ppm, x) && soulStep)
-                _companionRuntime.StepIssued();
-        }
-        if (p.Turn != 0 && (available || _personalDrive) && (!_lifeQuiet || p.Motive == "remind") &&
-            _m17.Operation == "hold" && feedback.Stable && !M17Walking)
-            _m17Drive.Orient(yaw, p.Turn);
-        if (_m17Drive.Command != null) _m17Facing = _m17Drive.Facing;
-        bool holding = _m17.Operation == "hold" && !_m17Drive.Walking && !_m17Drive.Engaged;
-        // An undisturbed watch or an accepted workspace exit can continue
-        // across typing. No competing reach, light or cursor tracking.
-        // A suppression, call or control transfer always drops the goal.
-        bool vigil = QuietVigil && free && !revoked && !s.Call;
-        bool offering = _lifeEnabled && _lifeWing.Receiving && p.Look==M18Focus.Wing && !M17Walking;
-        bool portable = p.Carrying && p.Focus==M18Focus.Hand && p.Brace==0 &&
-            available && free && !away && !revoked && !s.Call && !s.Flow;
-        var goal = portable || holding && ((available || _personalDrive) && (feedback.Stable || offering) || vigil)
-            ? new M18Goal(p) : default;
+        var resolved = FxRuntime.ResolvePlan(new FxRuntime.PlanFrame(this, initial, bid, input, observation,
+            receipt, personal, workspace, stage, available, room, feedback.Stable, minimal, x, ppm, height, yaw, now));
+        var goal = resolved.Goal;
         SubmitBodyGoal(goal);
+        if (resolved.Motion.Seated) return;
+        var p = resolved.Motion.Plan;
+        bool holding = resolved.Motion.Holding;
         // Credit only the resident's own admitted wrist bid, never a hand
         // reserved by the workspace, a shared activity or a later override.
         _companionRuntime.Presented(goal.Reach > 0 && _companionRuntime.ArmPurpose == ResidentArmPurpose.Wrist &&

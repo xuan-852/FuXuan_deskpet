@@ -1,4 +1,4 @@
-"""Read an R33 assembly snapshot. No access to the user's conversations or desktop."""
+"""Check component wiring and execution counters without reading desktop or chat content."""
 import argparse
 from collections import Counter
 from datetime import datetime, timezone
@@ -7,6 +7,59 @@ import os
 from pathlib import Path
 import re
 import sys
+
+
+def parse_yaml(text):
+    """The schema 3 subset accepted by FxProfile.cs; no general YAML loader."""
+    ids = []
+    header = iter(("schema: 3", "components:"))
+    reserved = {"null", "yes", "no", "true", "false", "on", "off"}
+    for number, line in enumerate(re.split(r"\r\n?|\n", text), 1):
+        if re.search(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\ufeff]", line):
+            raise ValueError(f"invalid YAML character on line {number}")
+        line = re.split(r"(?:^| )#", line, maxsplit=1)[0].rstrip(" ")
+        if not line:
+            continue
+        expected = next(header, None)
+        if expected:
+            if line != expected:
+                raise ValueError(f"expected {expected!r} on YAML line {number}")
+            continue
+        match = re.fullmatch(r"  - ([A-Za-z_][A-Za-z0-9._-]{0,63})", line)
+        if not match or match[1].lower() in reserved or match[1] in ids:
+            raise ValueError(f"invalid or duplicate component on YAML line {number}")
+        ids.append(match[1])
+        if len(ids) > 256:
+            raise ValueError("too many components")
+    if not ids:
+        raise ValueError("missing YAML components")
+    return {"schema": 3, "components": ids}
+
+
+def read_manifest(directory, name, schema):
+    if not re.fullmatch("[a-z][a-z0-9_-]{0,47}", name):
+        raise ValueError("invalid profile name")
+    # Historical players have no schema in their reports and only consumed
+    # JSON. Never silently compare a deployed YAML graph to its old JSON twin.
+    if schema is not None and (type(schema) is not int or schema not in (1, 2, 3)):
+        raise ValueError("unsupported profile schema")
+    path = directory / (name + (".yaml" if schema == 3 else ".json"))
+    with path.open("rb") as file:
+        raw = file.read(65537)
+    if len(raw) > 65536:
+        raise ValueError("profile too large")
+    text = raw.decode("utf-8-sig")
+    if schema == 3:
+        return parse_yaml(text)
+    manifest = json.loads(text)
+    if (type(manifest["schema"]) is not int or manifest["schema"] not in (1, 2)
+            or (schema is not None and schema != manifest["schema"])):
+        raise ValueError("JSON profile schema mismatch")
+    return manifest
+
+
+def outputs(node):
+    return node.get("outputs", [node["output"]])
 
 
 def validate(report, manifest):
@@ -21,19 +74,49 @@ def validate(report, manifest):
     errors = []
     if observed != planned or any(n != 1 for n in observed.values()):
         errors.append(f"profile mismatch: missing {list(planned-observed)}, extra {list(observed-planned)}")
+    declared = {p for node in nodes for p in outputs(node)}
     ports = set()
     for node in nodes:
         name = node["component"]
-        for source in node["inputs"]:
+        optional = set(node.get("optionalInputs", []))
+        for source in set(node["inputs"]) | optional:
+            if source in optional and source not in declared:
+                continue
             if source not in ports:
                 errors.append(f"{name} needs {source} before it runs")
-        if node["output"] in ports:
-            errors.append(f"duplicate port {node['output']}")
-        ports.add(node["output"])
+        provided = outputs(node)
+        if not provided or provided[0] != node["output"]:
+            errors.append(f"{name} has inconsistent outputs")
+        for port in provided:
+            if port in ports:
+                errors.append(f"duplicate port {port}")
+            ports.add(port)
+        if "readers" in node:
+            counts = node["readers"]
+            if (not isinstance(counts, dict) or set(counts) != set(provided)
+                    or any(type(v) is not int or v < 0 for v in counts.values())):
+                errors.append(f"invalid port counters on {name}")
         if node["failed"]:
             errors.append(f"{name} failed")
         if node["domain"] in ("Startup", "Window", "Services") and node["runs"] != 1:
             errors.append(f"{name} did not mount exactly once")
+    return errors
+
+
+def activity_errors(report, manifest):
+    errors = []
+    for port in ("desktop/sense", "intent/proposal", "body/presented"):
+        if not any(port in outputs(n) and n["runs"] > 0 for n in report["components"]):
+            errors.append(f"no observed activity on {port}")
+    if "motion.m17" in manifest["components"]:
+        if report["signals"].get("motor", {}).get("status") != "m17-presented":
+            errors.append("M17 was selected but is not presenting")
+        if manifest.get("schema") == 3:
+            for component in ("plan.goal", "body.submit", "body.receipt"):
+                if component in manifest["components"] and not any(
+                    n["component"] == component and n["runs"] > 0 for n in report["components"]
+                ):
+                    errors.append(f"no observed activity on {component}")
     return errors
 
 
@@ -49,24 +132,23 @@ def main():
     args = parser.parse_args()
     report = json.loads(args.report.read_text(encoding="utf-8-sig"))
     name = report["profile"]
-    if not re.fullmatch("[a-z][a-z0-9_-]{0,47}", name):
-        raise ValueError("invalid profile name")
-    manifest = json.loads((args.profiles / f"{name}.json").read_text(encoding="utf-8-sig"))
+    manifest = read_manifest(args.profiles, name, report.get("schema"))
     errors = validate(report, manifest)
     age = (datetime.now(timezone.utc) - datetime.fromisoformat(report["utc"].replace("Z", "+00:00"))).total_seconds()
-    print(f"{name}   {report['build']}   {report['utc']}   age={age:.1f}s")
+    print(f"{name}   schema={manifest['schema']}   {report['build']}   {report['utc']}   age={age:.1f}s")
     if args.live and not -1 <= age <= 15:
         errors.append("stale heartbeat")
+    if report.get("serviceDrops", 0):
+        print(f"service receipts dropped: {report['serviceDrops']}", file=sys.stderr)
     for n in report["components"]:
-        print(f"{n['domain']:14} {n['component']:32} {n['runs']:8}  -> {n['output']}")
+        reads = n.get("readers", {})
+        labels = [f"{p} (reads={reads[p]})" if p in reads else p for p in outputs(n)]
+        status = "failed" if n["failed"] else "pending" if n.get("ready") is False else ""
+        print(f"{n['domain']:14} {n['component']:32} {n['runs']:8} {status:7} -> {', '.join(labels)}")
     for key, item in sorted(report["signals"].items()):
         print(f"{key:20} {item['status']:34} {item['count']:8}")
     if args.require_activity:
-        for port in ("desktop/sense", "intent/proposal", "body/presented"):
-            if not any(n["output"] == port and n["runs"] > 0 for n in report["components"]):
-                errors.append(f"no observed activity on {port}")
-        if "motion.m17" in manifest["components"] and report["signals"].get("motor", {}).get("status") != "m17-presented":
-            errors.append("M17 was selected but is not presenting")
+        errors.extend(activity_errors(report, manifest))
     for msg in errors:
         print(msg, file=sys.stderr)
     return int(bool(errors))

@@ -28,7 +28,7 @@ public static class ProductComposition
     static void Add<T>(FxCatalog catalog, FxDomain domain, System.Func<GameObject,T> create,
         params FxPort[] dependencies) where T : Component
     {
-        catalog.Register(FxUnit.Provide(typeof(T).Name,domain,Port<T>(),
+        catalog.Register(FxUnit.Ingress(typeof(T).Name,domain,Port<T>(),
             context => create(context.Source<GameObject>()),dependencies));
     }
 
@@ -84,7 +84,7 @@ public static class ProductComposition
             return Ensure<ChatManager>(h);
         },Port<ActivityTracker>(),Port<PetConfig>(),Port<PetMemory>(),Port<PersonalityManager>(),
             Port<KnowledgeBaseManager>(),Port<LocalLLMAgentService>(),Port<ChatBubble>(),Port<TaskTrajectoryManager>());
-        cat.Register(FxUnit.Provide("ToolCallInvoker",FxDomain.Services,Port<ToolCallInvoker>(),ctx =>
+        cat.Register(FxUnit.Ingress("ToolCallInvoker",FxDomain.Services,Port<ToolCallInvoker>(),ctx =>
         {
             var chat = ctx.Read(Port<ChatManager>());
             var tools = Ensure<ToolCallInvoker>(ctx.Source<GameObject>());
@@ -101,6 +101,15 @@ public static class ProductComposition
 
     internal static void Validate(FxGraph graph,bool review)
     {
+        foreach (var unit in graph.Units)
+            foreach (var port in unit.Outputs)
+            {
+                if (!port.Name.StartsWith("unity/",System.StringComparison.Ordinal)) continue;
+                var expected = port.Name == Port<PerformanceMonitor>().Name || port.Name == Port<MotionMemoryManager>().Name
+                    ? FxDomain.Startup : port.Name == Port<WindowOverlay>().Name || port.Name == Port<MainThreadDispatcher>().Name ||
+                    port.Name == Port<SystemTrayManager>().Name ? FxDomain.Window : FxDomain.Services;
+                graph.RequireDomain(port,expected);
+            }
         graph.Provider(Port<PerformanceMonitor>());
         graph.Provider(Port<MotionMemoryManager>());
         graph.Provider(Port<WindowOverlay>());

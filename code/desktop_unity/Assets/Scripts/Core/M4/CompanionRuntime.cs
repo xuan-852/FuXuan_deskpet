@@ -10,6 +10,8 @@ namespace FuXuanPet.Core.M4
     // writer. The controls offered here are proposals in projected body units.
     public sealed partial class CompanionRuntime
     {
+        internal ResidentStrategy Strategy { get; }
+        internal bool ObservingSoul { get; }
         public M18Mind Mind { get; }
         public ILifeContinuity Continuity { get; }
         public M22AttentionReceipt Attention { get; } = new M22AttentionReceipt();
@@ -51,15 +53,10 @@ namespace FuXuanPet.Core.M4
             Continuity = continuity ?? ContinuityProviders.Original();
             Policy = policy;
             worldHour = hour;
-            Mind = new M18Mind(seed, true) { Reading = new AstralField() };
-            // No profile, identity, file path, voice, external actions or
-            // learned credit for a hypothetical action. No exposed brain.
-            if (shadow || policy != ResidentPolicy.A)
-                soul = new SoulBrain(seed, new SoulLedger(), new SoulWorldModel())
-                {
-                    FreezeLearning = true, ObserverOnly = policy == ResidentPolicy.A,
-                    RequireVisibleCue = true
-                };
+            Strategy = strategy;
+            ObservingSoul = shadow && policy == ResidentPolicy.A;
+            strategy.CreateState(seed,shadow,out var mind,out soul);
+            Mind = mind;
             desktopPlan = strategy.Bind(this);
         }
 
@@ -220,6 +217,14 @@ namespace FuXuanPet.Core.M4
 
         public M18Plan DecideDesktop(M18Input input)
         {
+            BeginDesktopDecision(input);
+            return desktopPlan(input);
+        }
+
+        internal M18Plan ProposeDesktop(M18Input input) => desktopPlan(input);
+
+        internal void BeginDesktopDecision(M18Input input)
+        {
             var d = input.Desktop;
             if (Epoch < 0 || !d.View.Desktop || d.Control < lastDesktopControl ||
                 d.Now <= lastDesktopDecision)
@@ -230,7 +235,6 @@ namespace FuXuanPet.Core.M4
             // records what actually reached it, rather than the host offer.
             if (soul == null)
                 ObservedVisualId = d.Valid && !input.Revoked && !input.Away ? d.View.VisualId : 0;
-            return desktopPlan(input);
         }
 
         internal M18Plan PlanM18(M18Input input)
