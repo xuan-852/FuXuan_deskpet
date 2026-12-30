@@ -453,7 +453,7 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
 
     /// <summary>截取当前模型渲染快照（PNG bytes）；默认裁切到模型区域，供视觉分析用。</summary>
     /// <param name="cropToModelArea">false 时保留固定 RT 画布，仅限可重复的本地时序测量。</param>
-    public byte[] CaptureModelSnapshot(bool cropToModelArea = true)
+    public virtual byte[] CaptureModelSnapshot(bool cropToModelArea = true)
     {
         if (_overlayRT == null || !_overlayRT.IsCreated()) return null;
         if (_overlayCamera == null) return null;
@@ -668,12 +668,12 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
     private float _eyeSmoothY = 0f;
     private bool _eyeSmoothActive = false;
 
-    private void Awake()
+    protected void Awake()
     {
         _behaviorCoordinator = new BehaviorCoordinator(_lifeStateStore);
     }
 
-    private void Start()
+    protected void Start()
     {
         Debug.Log("[Live2DRenderer] Start() 被调用了");
         _pet = GetComponent<DesktopPet>();
@@ -682,12 +682,7 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
         _dragHandler = GetComponent<DragHandler>();
         _chatBubble = GetComponent<ChatBubble>();
         if (_chatBubble == null) _chatBubble = FindObjectOfType<ChatBubble>();
-        _lifeChatManager = FindObjectOfType<ChatManager>();
-        if (_lifeChatManager != null)
-        {
-            _lifeChatManager.OnRequestStarted += OnLifeChatRequestStarted;
-            _lifeChatManager.OnNewReply += OnLifeChatReply;
-        }
+        SubscribeLifeChat();
         _timeController = GetComponent<TimeWeatherController>();
         if (_timeController == null) _timeController = FindObjectOfType<TimeWeatherController>();
         Debug.Log($"[Live2DRenderer] DesktopPet={(_pet != null)}, DragHandler={(_dragHandler != null)}, ChatBubble={(_chatBubble != null)}, TimeWeatherController={(_timeController != null)}");
@@ -699,7 +694,7 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
         TryLoadModel();
     }
 
-    private void TryLoadModel()
+    protected virtual void TryLoadModel()
     {
         Debug.Log($"[Live2DRenderer] TryLoadModel() modelPrefab当前值={modelPrefab}");
         // ★ 无条件优先用 AssetDatabase 按路径加载（场景序列化引用可能损毁）
@@ -3392,7 +3387,7 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
     /// 强制播放指定动作（新系统 — 按名称，支持表情和复合动作）
     /// 名称格式: "exp:happy" = 表情, "act:stretch" = 复合动作, "idle:5" = 旧式动作
     /// </summary>
-    public void ForceAction(string actionSpec, System.Action onComplete = null)
+    public virtual void ForceAction(string actionSpec, System.Action onComplete = null)
     {
         if (!_loaded || _cubismModel == null || ActionController == null)
         {
@@ -3987,8 +3982,15 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
     {
         // Unity invokes OnEnable before Start on first load. A later component
         // re-enable must restore the chat event subscription released below.
-        if (_behaviorCoordinator == null || _lifeChatManager != null) return;
-        _lifeChatManager = FindObjectOfType<ChatManager>();
+        if (_behaviorCoordinator != null) SubscribeLifeChat();
+    }
+
+    private void SubscribeLifeChat()
+    {
+        if (_lifeChatManager != null) return;
+        _lifeChatManager = GetComponent<ChatManager>();
+        if (_lifeChatManager == null && FxRuntime.Current == null)
+            _lifeChatManager = FindObjectOfType<ChatManager>();
         if (_lifeChatManager == null) return;
         _lifeChatManager.OnRequestStarted += OnLifeChatRequestStarted;
         _lifeChatManager.OnNewReply += OnLifeChatReply;
@@ -4943,7 +4945,7 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
         return true;
     }
 
-    public void PlayExpression(string name, float fadeTime = -1f)
+    public virtual void PlayExpression(string name, float fadeTime = -1f)
     {
         TryPlayExpression(name, fadeTime);
     }
@@ -4974,7 +4976,7 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
     /// Stops renderer-owned action and expression output through the lifecycle
     /// boundary. The generated-motion lease is intentionally left to its owner.
     /// </summary>
-    public void StopAllActionsAndExpressions(float fadeTime = 0.2f)
+    public virtual void StopAllActionsAndExpressions(float fadeTime = 0.2f)
     {
         CancelCertifiedMotion("renderer-stop-all");
         StopExpression(fadeTime);
@@ -5080,7 +5082,7 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
     }
 
     /// <summary>播放复合动作</summary>
-    public void PlayAction(string name, System.Action onComplete = null)
+    public virtual void PlayAction(string name, System.Action onComplete = null)
     {
         if (ActionController == null)
         {
@@ -5371,7 +5373,7 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
         _dragPointerReceived = true;
     }
 
-    public void ShowDragPose()
+    public virtual void ShowDragPose()
     {
         if (_modelRoot != null && !_dragBaseRotationInitialized)
         {
@@ -5418,7 +5420,7 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
             Debug.Log($"[Live2DRenderer] 点击姿势已取消: {reason}");
     }
 
-    public void ShowClickPose(Vector2 screenPos)
+    public virtual void ShowClickPose(Vector2 screenPos)
     {
         if (!CanApplyClickPose())
         {
@@ -5520,7 +5522,7 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
         _poseLockUntil = Time.time + CLICK_LOCK_TIME;
     }
 
-    public void ShowLandPose()
+    public virtual void ShowLandPose()
     {
         // Landing is the physical recovery boundary after drag takeover. Make
         // cleanup idempotent so a duplicate land callback cannot revive action state.
@@ -5535,13 +5537,13 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
         _poseLocked = false;
     }
 
-    public void ShowWalkPose()
+    public virtual void ShowWalkPose()
     {
         if (_poseLocked && Time.time < _poseLockUntil) return;
         _poseLocked = false;
     }
 
-    public void ShowStopPose(float lockSeconds)
+    public virtual void ShowStopPose(float lockSeconds)
     {
         if (lockSeconds > 0f)
         {
@@ -5550,7 +5552,7 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
         }
     }
 
-    public void ShowWallHitPose(int direction)
+    public virtual void ShowWallHitPose(int direction)
     {
         // 开启反弹动画计时器
         _wallHitTime = WALL_HIT_DURATION;
@@ -5566,13 +5568,13 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
         Debug.Log($"[Live2DRenderer] 墙碰! direction={direction}");
     }
 
-    public void SetEyeTarget(float? targetX, float? targetY)
+    public virtual void SetEyeTarget(float? targetX, float? targetY)
     {
         _eyeTargetX = targetX;
         _eyeTargetY = targetY;
     }
 
-    public void OnPetUpdate(int petX, int petY, int petWidth, int petHeight,
+    public virtual void OnPetUpdate(int petX, int petY, int petWidth, int petHeight,
                             int petVx, int petVy, bool onGround, bool isDragging, bool isPaused)
     {
         if (!_loaded || _cubismModel == null) return;
@@ -5969,7 +5971,7 @@ public partial class Live2DRenderer : MonoBehaviour, IPetRenderer
     /// <summary>
     /// 设置模型透明度（HybridRenderer 交叉淡入淡出用）
     /// </summary>
-    public void SetAlpha(float alpha)
+    public virtual void SetAlpha(float alpha)
     {
         if (_modelRoot == null) return;
         var renderers = _modelRoot.GetComponentsInChildren<Renderer>(true);

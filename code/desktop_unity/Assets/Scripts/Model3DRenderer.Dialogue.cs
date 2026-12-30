@@ -30,7 +30,7 @@ public partial class Model3DRenderer
         if (_dialogueHead == null) return false;
 
         _dialogue = new DialoguePerformance(expressionProfile);
-        _dialogueFace = _modelRoot.AddComponent<DialogueFace>();
+        _dialogueFace = FxAvatar.Add<DialogueFace>(_modelRoot);
         if (_dialogueFace.Bind(_meshRenderer, rig, expressionProfile, _dialogue, _lookAtController)) return true;
         Destroy(_dialogueFace);
         _dialogueFace = null;

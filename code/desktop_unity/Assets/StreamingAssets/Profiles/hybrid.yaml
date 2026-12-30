@@ -9,6 +9,8 @@ components:
   - SystemTrayManager
   - DragHandler
   - AttentionReactionAdapter
+  - Live2DRenderer
+  - Model3DRenderer
   - HybridRenderer
   - RightPanel
   - TimeWeatherController
@@ -33,6 +35,47 @@ components:
   - AutoChat
   - ProactiveMessageScheduler
   - VisualHeartbeat
+
+  # Policies used by the actual service instances
+  - chat.context
+  - memory.rank
+  - tools.selection
+  - tasks.rank
+  - bridge.transport
+  - runtime.readiness
+
+  # Per-avatar providers
+  - avatar.expression
+  - avatar.look
+  - avatar.procedural
+  - avatar.director
+  - avatar.cloth
+  - avatar.micro
+  - avatar.synergy
+  - avatar.dialogue
+  - avatar.support
+  - avatar.boundary
+  - avatar.soul
+  - avatar.overlay
+  - avatar.cerebellum
+
+  # Per-body pose source and registered layer writers
+  - pose.source
+  - pose.gaze
+  - pose.microlife
+  - pose.synergy
+  - pose.garment
+  - pose.stance
+  - pose.proximity
+  - pose.footsupport
+  - pose.boundarylean
+  - pose.soul
+  - pose.seat
+  - pose.reply
+  - pose.reading
+  - pose.stararray
+  - pose.glance
+  - pose.firststar
 
   # Presentation and service results
   - body.commit

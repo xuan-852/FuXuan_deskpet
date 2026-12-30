@@ -89,7 +89,9 @@ public static partial class FxRuntime
         var catalog = new FxCatalog();
         FxExports.Register(catalog);
         ProductComposition.Register(catalog);
-        catalog.Register(FxUnit.Ingress("body.commit",FxDomain.Present,Pose, x => x.Source<string>()));
+        FxPose.Register(catalog);
+        FxAvatar.Register(catalog);
+        catalog.Register(Presentation("body.commit"));
         if (machine)
             catalog.Register(FxUnit.Provide("services.results",FxDomain.ServiceResult,ServiceEvent,
                 x => x.Read(ServiceFeed).Status,ServiceFeed));
@@ -102,18 +104,35 @@ public static partial class FxRuntime
 #endif
         RegisterComponents?.Invoke(catalog);
         var compiled = catalog.Compile(parsed);
+        try
+        {
+            ValidateAssembly(compiled, machine, daily, review);
+            return compiled;
+        }
+        catch
+        {
+            compiled.Dispose();
+            throw;
+        }
+    }
+
+    static void ValidateAssembly(FxGraph compiled,bool machine,bool daily,bool review)
+    {
         ProductComposition.Validate(compiled,review);
+        FxPose.Validate(compiled);
+        FxAvatar.Validate(compiled);
         compiled.RequireDomain(Pose,FxDomain.Present);
+        compiled.RequireBoundary(Pose);
         compiled.RequireDomain(ServiceEvent,FxDomain.ServiceResult);
         if (machine)
         {
             compiled.RequireDomain(ServiceFeed,FxDomain.ServiceResult);
+            compiled.RequireBoundary(ServiceFeed);
             compiled.RequirePath(ServiceFeed,ServiceEvent);
         }
 #if UNITY_EDITOR || FX_DAILY
         ValidateDaily(compiled,daily);
 #endif
-        return compiled;
     }
 
     public static void Mount(GameObject host, FxDomain phase)
@@ -136,12 +155,18 @@ public static partial class FxRuntime
             fileFailures = 0;
             Debug.Log("[Fx] profile=" + name + " order=" + string.Join(",",graph.Units.Select(x => x.Id)));
         }
+        if (phase != FxDomain.Startup) graph.Run(FxDomain.Startup,host);
         graph.Run(phase,host);
 #if UNITY_EDITOR || FX_DAILY
         if (phase == FxDomain.Startup && DailyGraph)
         {
             Report("workspace",Workspace ? "enabled" : "disabled");
-            Report("motor",UseWorker ? "m17-requested" : "m4-requested");
+            var motor = graph.Provider(Worker);
+            Report("motor-provider",motor);
+            Report("motor-request",UseWorker ? "execute" : "observe-only");
+            if (motor == "motion.m17" || motor == "motion.m4")
+                Report("motor", UseWorker ? "m17-requested" : "m4-requested");
+            else Report("motor","provider-requested");
             Report("decision","pending");
             Report("observer",Shadow ? "requested" : "disabled");
         }
@@ -212,12 +237,13 @@ public static partial class FxRuntime
             foreach (var unit in graph.Units)
                 nodes.Add(new JObject {
                     ["component"]=unit.Id, ["domain"]=unit.Domain.ToString(),
+                    ["implementation"]=unit.Implementation?.FullName, ["boundary"]=unit.Outputs.Any(unit.IsBoundary),
                     ["output"]=unit.Output.Name, ["type"]=unit.Output.Type.Name,
                     ["inputs"]=new JArray(unit.Inputs.Select(i => i.Name)),
                     ["optionalInputs"]=new JArray(unit.Inputs.Where(i => i.Optional).Select(i => i.Name)),
                     ["outputs"]=new JArray(unit.Outputs.Select(i => i.Name)),
                     ["readers"]=new JObject(unit.Outputs.Select(i => new JProperty(i.Name,graph.Reads(i)))),
-                    ["runs"]=graph.Count(unit.Id), ["failed"]=graph.Failed(unit.Id), ["ready"]=graph.Ready(unit.Id)
+                    ["applied"]=graph.Applied(unit.Id), ["runs"]=graph.Count(unit.Id), ["failed"]=graph.Failed(unit.Id), ["ready"]=graph.Ready(unit.Id)
                 });
             var report = new JObject { ["profile"]=profile, ["utc"]=DateTime.UtcNow.ToString("O"),
                 ["schema"]=graph.Schema, ["serviceDrops"]=serviceDrops,

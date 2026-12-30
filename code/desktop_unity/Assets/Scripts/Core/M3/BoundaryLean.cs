@@ -3,7 +3,7 @@
 namespace FuXuanPet.Core.M3
 {
     [DefaultExecutionOrder(9)]
-    internal sealed class BoundaryLean : MonoBehaviour, IPoseLayer
+    internal class BoundaryLean : MonoBehaviour, IPoseLayer
     {
         private Transform _spine, _chest;
         private float _velocity;

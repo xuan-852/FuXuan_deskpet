@@ -35,6 +35,22 @@ public sealed class FxUnit
     internal readonly Action<FxInputs,FxOutputs> Update;
     internal readonly bool FromHost;
     internal readonly Action Shutdown;
+    private FxPort boundary;
+    internal Type Implementation { get; private set; }
+
+    // Boundaries are stamped by the adapter which owns the side effect.
+    // A plain node publishing an identically named output is not an adapter.
+    internal FxUnit WithBoundary(FxPort port, Type implementation = null)
+    {
+        if (boundary != null || !Outputs.Contains(port))
+            throw new InvalidOperationException("Invalid boundary on " + Id);
+        boundary = port;
+        Implementation = implementation;
+        return this;
+    }
+
+    internal bool IsBoundary(FxPort port) => boundary != null &&
+        boundary.Name == port.Name && boundary.Type == port.Type;
 
     private FxUnit(string id, FxDomain domain, FxPort[] outputs, Action<FxInputs,FxOutputs> update,
         FxPort[] inputs, bool fromHost, Action shutdown)
@@ -142,7 +158,7 @@ public sealed class FxGraph : IDisposable
         internal readonly Dictionary<string,Type> Absent = new Dictionary<string,Type>(StringComparer.Ordinal);
         internal readonly FxInputs Context;
         internal readonly FxOutputs Published = new FxOutputs();
-        internal long Count;
+        internal long Count, Applied;
         internal bool Fault, Ready;
         internal Binding(FxUnit unit) { Unit = unit; Context = new FxInputs(Edges,Absent); }
         internal void Clear()
@@ -161,6 +177,13 @@ public sealed class FxGraph : IDisposable
     public int Schema { get; }
     public IEnumerable<FxUnit> Units => order.OrderBy(p => p.Key).SelectMany(p => p.Value).Select(b => b.Unit);
     public bool Contains(string id) => ids.ContainsKey(id);
+    // A factory being installed does not prove that its output ran on a body.
+    public long Applied(string id) => ids[id].Applied;
+    internal Action Usage(FxPort port)
+    {
+        var owner = Require(port,"usage").Owner;
+        return () => { if (!disposed) owner.Applied++; };
+    }
     public long Count(string id) => ids[id].Count;
     public bool Failed(string id) => ids[id].Fault;
     public long Reads(FxPort port) => Require(port,"report").Reads;
@@ -213,6 +236,15 @@ public sealed class FxGraph : IDisposable
             throw new InvalidOperationException("Type mismatch " + port.Name + " from " + source.Owner.Unit.Id + " to " + id);
         return source;
     }
+
+    public void RequireBoundary(FxPort port)
+    {
+        var unit = Require(port, "boundary").Owner.Unit;
+        if (!unit.IsBoundary(port))
+            throw new System.IO.InvalidDataException("Missing trusted adapter for " + port.Name + " on " + unit.Id);
+    }
+
+    public bool HasPort(FxPort port) => outputs.TryGetValue(port.Name, out var slot) && slot.Port.Type == port.Type;
 
     public void RequireDomain(FxPort port,FxDomain domain)
     {

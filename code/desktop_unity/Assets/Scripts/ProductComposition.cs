@@ -1,4 +1,7 @@
-﻿using UnityEngine;
+﻿using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Object = UnityEngine.Object;
 
 // The boot phases stay separated by DesktopPet's physics and window setup.
 // Every dependency is validated before the first AddComponent (and Awake).
@@ -23,114 +26,134 @@ public static class ProductComposition
         }
     }
 
-    static FxPort<T> Port<T>() => new FxPort<T>("unity/" + typeof(T).Name);
+    // The contract owns its clock, location, dependencies and mandatory wiring.
+    // Replacing an implementation never drops its approval or policy inputs.
+    static readonly Dictionary<Type, FxUnity.ISlot> slots = DefineSlots();
 
-    static void Add<T>(FxCatalog catalog, FxDomain domain, System.Func<GameObject,T> create,
-        params FxPort[] dependencies) where T : Component
+    static Dictionary<Type, FxUnity.ISlot> DefineSlots()
     {
-        catalog.Register(FxUnit.Ingress(typeof(T).Name,domain,Port<T>(),
-            context => create(context.Source<GameObject>()),dependencies));
+        var all = new Dictionary<Type, FxUnity.ISlot>();
+        void Add<T>(FxDomain phase = FxDomain.Services, bool child = false, Func<FxInputs,T> current = null,
+            Action<FxInputs,T> bind = null, FxPort[] inputs = null, Action before = null) where T : Component =>
+            all.Add(typeof(T), new FxUnity.Slot<T>(phase, child, current, bind, inputs, before));
+
+        Add<PerformanceMonitor>(FxDomain.Startup);
+        Add<MotionMemoryManager>(FxDomain.Startup, current: _ => MotionMemoryManager.Instance);
+        // Preserve the click-through setting previously serialized by SampleScene.
+        Add<WindowOverlay>(FxDomain.Window, bind: (_, w) => w.clickThrough = false);
+        Add<MainThreadDispatcher>(FxDomain.Window);
+        Add<SystemTrayManager>(FxDomain.Window);
+        Add<DragHandler>();
+        Add<AttentionReactionAdapter>();
+        Add<Live2DRenderer>(bind: (_,r) => FxSurface.Prepare(r));
+        Add<Model3DRenderer>(bind: (_,r) => FxSurface.Prepare(r));
+        Add<HybridRenderer>(inputs: new FxPort[]{Port<DragHandler>(), Port<AttentionReactionAdapter>(),
+            new FxPort<Live2DRenderer>(Port<Live2DRenderer>().Name,true),
+            new FxPort<Model3DRenderer>(Port<Model3DRenderer>().Name,true)},
+            bind: (i, hybrid) =>
+            {
+                if (i.TryRead(Port<Live2DRenderer>(),out _)) FxSurface.Bind(i,hybrid);
+                if (!PalmOnly && !DailyMotion.ArrivalReview) return;
+                var fallback = hybrid.GetComponent<Live2DRenderer>();
+                if (fallback != null) fallback.enabled = false;
+            });
+        Add<RightPanel>(inputs: new FxPort[]{Port<HybridRenderer>(), FxServicePolicies.Readiness},
+            bind: (i,m) => FxServicePolicies.Bind(i,m));
+        Add<TimeWeatherController>();
+        Add<ReminderManager>();
+        Add<PreferencesManager>(current: _ => PreferencesManager.Instance);
+        Add<TaskTemplateManager>(current: _ => TaskTemplateManager.Instance);
+        Add<ServerPollService>();
+        Add<ChatBubble>();
+        Add<IdleChatGenerator>(inputs: new FxPort[]{Port<ChatBubble>()});
+        Add<ActivityTracker>(child: true, current: _ => ActivityTracker.Instance);
+        Add<PetConfig>(child: true, current: _ => PetConfig.Instance);
+        Add<PetMemory>(child: true, current: _ => PetMemory.Instance,
+            inputs: new FxPort[]{FxServicePolicies.Memory}, bind: (i,m) => FxServicePolicies.Bind(i,m));
+        Add<PersonalityManager>(child: true, current: _ => PersonalityManager.Instance);
+        Add<KnowledgeBaseManager>(child: true, current: _ => KnowledgeBaseManager.Instance);
+        Add<LocalLLMAgentService>(child: true, current: _ => LocalLLMAgentService.Instance);
+        Add<TaskTrajectoryManager>(current: _ => TaskTrajectoryManager.Instance,
+            inputs: new FxPort[]{Port<PetMemory>(),FxServicePolicies.Tasks},bind: (i,m) => FxServicePolicies.Bind(i,m));
+        Add<ChatManager>(inputs: new FxPort[]{Port<ActivityTracker>(),Port<PetConfig>(),Port<PetMemory>(),
+            Port<PersonalityManager>(),Port<KnowledgeBaseManager>(),Port<LocalLLMAgentService>(),
+            Port<ChatBubble>(),Port<TaskTrajectoryManager>(),FxServicePolicies.Chat,
+            Port<HybridRenderer>(),Port<PreferencesManager>(),Port<TaskTemplateManager>(),
+            Port<MotionMemoryManager>(),Port<MotionAgent>(),FxServicePolicies.Bridge},
+            bind: (i,m) => FxServicePolicies.Bind(i,m), before: () =>
+            {
+                foreach (var panel in Object.FindObjectsOfType<BallPanel>())
+                {
+                    panel.Close();
+                    panel.enabled = false;
+                }
+            });
+        Add<ToolCallInvoker>(current: i => i.Read(Port<ChatManager>()).toolInvoker,
+            inputs: new FxPort[]{Port<ChatManager>(),FxServicePolicies.Tools},
+            bind: (i,m) => i.Read(Port<ChatManager>()).toolInvoker = FxServicePolicies.Bind(i,m));
+        Add<MotionAgent>(inputs: new FxPort[]{Port<HybridRenderer>(), Port<PersonalityManager>()});
+        Add<GpuLoadMonitor>();
+        Add<DualModelValidator>();
+        Add<AutoChat>(inputs: new FxPort[]{Port<ChatManager>()});
+        Add<ProactiveMessageScheduler>(inputs: new FxPort[]{Port<ChatManager>()});
+        Add<VisualHeartbeat>(inputs: new FxPort[]{Port<ChatManager>()});
+        return all;
     }
 
-    static void Service<T>(FxCatalog catalog,params FxPort[] inputs) where T : Component =>
-        Add<T>(catalog,FxDomain.Services,Ensure<T>,inputs);
-
-    static void RegisterChat(FxCatalog cat)
+    static FxPort<T> Port<T>() where T : Component => FxUnity.Port<T>();
+    internal static bool Known(Type contract)
     {
-        Add(cat,FxDomain.Services,h => ActivityTracker.Instance != null ? ActivityTracker.Instance : EnsureChild<ActivityTracker>(h));
-        Add(cat,FxDomain.Services,h => PetConfig.Instance != null ? PetConfig.Instance : EnsureChild<PetConfig>(h));
-        Add(cat,FxDomain.Services,h => PetMemory.Instance != null ? PetMemory.Instance : EnsureChild<PetMemory>(h));
-        Add(cat,FxDomain.Services,h => PersonalityManager.Instance != null ? PersonalityManager.Instance : EnsureChild<PersonalityManager>(h));
-        Add(cat,FxDomain.Services,h => KnowledgeBaseManager.Instance != null ? KnowledgeBaseManager.Instance : EnsureChild<KnowledgeBaseManager>(h));
-        Add(cat,FxDomain.Services,h => LocalLLMAgentService.Instance != null ? LocalLLMAgentService.Instance : EnsureChild<LocalLLMAgentService>(h));
+        foreach (var type in slots.Keys)
+            if (type.IsAssignableFrom(contract)) return true;
+        return false;
     }
+    internal static FxUnity.Slot<T> Slot<T>() where T : Component =>
+        slots.TryGetValue(typeof(T), out var slot) ? (FxUnity.Slot<T>)slot :
+            throw new InvalidOperationException("Unknown Unity contract " + typeof(T).Name);
 
     internal static void Register(FxCatalog cat)
     {
-        Add<PerformanceMonitor>(cat,FxDomain.Startup,Ensure<PerformanceMonitor>);
-        Add(cat,FxDomain.Startup,h => MotionMemoryManager.Instance != null ? MotionMemoryManager.Instance : Ensure<MotionMemoryManager>(h));
-        Add<WindowOverlay>(cat,FxDomain.Window,Ensure<WindowOverlay>);
-        Add<MainThreadDispatcher>(cat,FxDomain.Window,Ensure<MainThreadDispatcher>);
-        Add<SystemTrayManager>(cat,FxDomain.Window,Ensure<SystemTrayManager>);
-        Service<DragHandler>(cat);
-        Service<AttentionReactionAdapter>(cat);
-        Add(cat,FxDomain.Services,h =>
-        {
-            var hybrid = Ensure<HybridRenderer>(h);
-            if (PalmOnly || DailyMotion.ArrivalReview)
-            {
-                var fallback = h.GetComponent<Live2DRenderer>();
-                if (fallback != null) fallback.enabled = false;
-            }
-            return hybrid;
-        },Port<DragHandler>(),Port<AttentionReactionAdapter>());
-        Service<RightPanel>(cat,Port<HybridRenderer>());
-        Service<TimeWeatherController>(cat);
-        Service<ReminderManager>(cat);
-        Add(cat,FxDomain.Services,h => PreferencesManager.Instance != null ? PreferencesManager.Instance : Ensure<PreferencesManager>(h));
-        Add(cat,FxDomain.Services,h => TaskTemplateManager.Instance != null ? TaskTemplateManager.Instance : Ensure<TaskTemplateManager>(h));
-        Service<ServerPollService>(cat);
-        Service<ChatBubble>(cat);
-        Service<IdleChatGenerator>(cat,Port<ChatBubble>());
-        RegisterChat(cat);
-        Add(cat,FxDomain.Services,h => TaskTrajectoryManager.Instance != null ? TaskTrajectoryManager.Instance : Ensure<TaskTrajectoryManager>(h),Port<PetMemory>());
-        Add(cat,FxDomain.Services,h =>
-        {
-            foreach (var panel in Object.FindObjectsOfType<BallPanel>())
-            {
-                panel.Close();
-                panel.enabled = false;
-            }
-            return Ensure<ChatManager>(h);
-        },Port<ActivityTracker>(),Port<PetConfig>(),Port<PetMemory>(),Port<PersonalityManager>(),
-            Port<KnowledgeBaseManager>(),Port<LocalLLMAgentService>(),Port<ChatBubble>(),Port<TaskTrajectoryManager>());
-        cat.Register(FxUnit.Ingress("ToolCallInvoker",FxDomain.Services,Port<ToolCallInvoker>(),ctx =>
-        {
-            var chat = ctx.Read(Port<ChatManager>());
-            var tools = Ensure<ToolCallInvoker>(ctx.Source<GameObject>());
-            if (chat.toolInvoker == null) chat.toolInvoker = tools;
-            return tools;
-        },Port<ChatManager>()));
-        Service<MotionAgent>(cat,Port<HybridRenderer>());
-        Service<GpuLoadMonitor>(cat);
-        Service<DualModelValidator>(cat);
-        Service<AutoChat>(cat,Port<ChatManager>());
-        Service<ProactiveMessageScheduler>(cat,Port<ChatManager>());
-        Service<VisualHeartbeat>(cat,Port<ChatManager>());
+        foreach (var slot in slots.Values) cat.Register(slot.Default());
     }
+
+    static readonly HashSet<string> reviewUnits = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "PerformanceMonitor", "MotionMemoryManager", "WindowOverlay", "MainThreadDispatcher",
+        "SystemTrayManager", "DragHandler", "AttentionReactionAdapter", "HybridRenderer",
+        "Live2DRenderer", "Model3DRenderer", "PetMemory", "body.commit", "services.feed", "services.results"
+    };
 
     internal static void Validate(FxGraph graph,bool review)
     {
+        // A partial R36 policy group must not reactivate the legacy defaults.
+        var policies = new FxPort[]{FxServicePolicies.Chat,FxServicePolicies.Memory,FxServicePolicies.Tools,
+            FxServicePolicies.Tasks,FxServicePolicies.Readiness,FxServicePolicies.Bridge};
+        if (Array.Exists(policies, graph.HasPort))
+            foreach (var policy in policies) graph.RequireDomain(policy,FxDomain.Startup);
         foreach (var unit in graph.Units)
-            foreach (var port in unit.Outputs)
-            {
-                if (!port.Name.StartsWith("unity/",System.StringComparison.Ordinal)) continue;
-                var expected = port.Name == Port<PerformanceMonitor>().Name || port.Name == Port<MotionMemoryManager>().Name
-                    ? FxDomain.Startup : port.Name == Port<WindowOverlay>().Name || port.Name == Port<MainThreadDispatcher>().Name ||
-                    port.Name == Port<SystemTrayManager>().Name ? FxDomain.Window : FxDomain.Services;
-                graph.RequireDomain(port,expected);
-            }
-        graph.Provider(Port<PerformanceMonitor>());
-        graph.Provider(Port<MotionMemoryManager>());
-        graph.Provider(Port<WindowOverlay>());
-        graph.Provider(Port<MainThreadDispatcher>());
-        graph.Provider(Port<SystemTrayManager>());
-        graph.Provider(Port<HybridRenderer>());
-        graph.Provider(Port<PetMemory>());
-        if (review)
         {
-            foreach (var item in graph.Units)
-                if (item.Domain == FxDomain.Services && item.Id != "HybridRenderer" && item.Id != "PetMemory" &&
-                    item.Id != "DragHandler" && item.Id != "AttentionReactionAdapter")
-                    throw new System.InvalidOperationException("Review cannot load " + item.Id);
-            return;
+            if (review && !reviewUnits.Contains(unit.Id))
+                throw new InvalidOperationException("Review cannot load " + unit.Id);
+            foreach (var port in unit.Outputs)
+                if (port.Name.StartsWith("unity/", StringComparison.Ordinal))
+                    graph.RequireBoundary(port);
         }
-        graph.Provider(Port<RightPanel>());
-        graph.Provider(Port<ReminderManager>());
-        graph.Provider(Port<PreferencesManager>());
-        graph.Provider(Port<TaskTemplateManager>());
-        graph.Provider(Port<ToolCallInvoker>());
+        bool surfaces = graph.HasPort(Port<Live2DRenderer>()) || graph.HasPort(Port<Model3DRenderer>());
+        foreach (var slot in slots.Values)
+        {
+            if (!surfaces && (slot.Port.Type == typeof(Live2DRenderer) || slot.Port.Type == typeof(Model3DRenderer))) continue;
+            if (review && !reviewUnits.Contains(slot.Port.Type.Name)) continue;
+            if (!graph.HasPort(slot.Port) && !review && !Required(slot.Port.Type)) continue;
+            graph.RequireDomain(slot.Port, slot.Phase);
+        }
     }
+
+    static bool Required(Type t) =>
+        t == typeof(PerformanceMonitor) || t == typeof(MotionMemoryManager) ||
+        t == typeof(WindowOverlay) || t == typeof(MainThreadDispatcher) || t == typeof(SystemTrayManager) ||
+        t == typeof(HybridRenderer) || t == typeof(PetMemory) || t == typeof(RightPanel) ||
+        t == typeof(ReminderManager) || t == typeof(PreferencesManager) || t == typeof(TaskTemplateManager) ||
+        t == typeof(ToolCallInvoker) || t == typeof(Model3DRenderer) || t == typeof(Live2DRenderer);
 
     // The small standalone chat host never starts the desktop profile.
     public static void AttachChatServices(GameObject host)
@@ -143,28 +166,6 @@ public static class ProductComposition
         if (LocalLLMAgentService.Instance == null) EnsureChild<LocalLLMAgentService>(host);
     }
 
-    private static T Ensure<T>(GameObject host) where T : Component
-    {
-        var component = host.GetComponent<T>();
-        if (component != null) return component;
-        component = host.AddComponent<T>();
-        Debug.Log($"[DesktopPet] 自动添加了 {typeof(T).Name} 组件");
-        return component;
-    }
-
-    private static T EnsureChild<T>(GameObject host) where T : Component
-    {
-        var current = host.GetComponentInChildren<T>(true);
-        if (current != null) return current;
-        var child = new GameObject(typeof(T).Name);
-        // Preserve the old Awake-before-parenting behavior for persistent services.
-        // An inactive test host must also keep its children inactive before AddComponent.
-        if (!host.activeInHierarchy) child.SetActive(false);
-        var instance = child.AddComponent<T>();
-        child.transform.SetParent(host.transform);
-        // Parent is still inactive, so Awake remains deferred, but the service
-        // must become active when a caller later enables the host.
-        child.SetActive(true);
-        return instance;
-    }
+    private static T EnsureChild<T>(GameObject host) where T : Component =>
+        FxUnity.Install<T>(host, typeof(T), true);
 }

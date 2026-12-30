@@ -22,7 +22,7 @@ public class LocalLLMAgentService : MonoBehaviour
     // ==================================================================
     public static LocalLLMAgentService Instance { get; private set; }
 
-    void Awake()
+    protected void Awake()
     {
         if (Instance != null)
         {
@@ -35,12 +35,12 @@ public class LocalLLMAgentService : MonoBehaviour
         // PetConfig owns shared model settings. Creating a consumer must not reset them.
     }
 
-    void Start()
+    protected void Start()
     {
         StartCoroutine(LazyHealthCheck());
     }
 
-    void OnDestroy()
+    protected void OnDestroy()
     {
         if (Instance == this) Instance = null;
     }
@@ -117,7 +117,7 @@ public class LocalLLMAgentService : MonoBehaviour
     /// <summary>
     /// 对用户输入进行意图和情绪分类（异步，结果通过回调返回）
     /// </summary>
-    public void ClassifyIntent(string userMessage, Action<IntentResult> onResult)
+    public virtual void ClassifyIntent(string userMessage, Action<IntentResult> onResult)
     {
         if (string.IsNullOrEmpty(userMessage) || onResult == null) return;
 
@@ -182,7 +182,7 @@ JSON 格式：{""intent"": ""类型"", ""emotion"": ""情绪"", ""brief"": ""一
     /// 让本地规划模型从给定目录中选择一个工具，返回严格 JSON 计划。
     /// 该方法只负责规划，不直接执行任何工具；执行和危险确认由 ChatManager 完成。
     /// </summary>
-    public void PlanLocalTool(string userMessage, string compactCatalog, Action<LocalToolPlan> onResult)
+    public virtual void PlanLocalTool(string userMessage, string compactCatalog, Action<LocalToolPlan> onResult)
     {
         if (string.IsNullOrWhiteSpace(userMessage) || onResult == null) return;
 
@@ -319,7 +319,14 @@ JSON 格式：{""intent"": ""类型"", ""emotion"": ""情绪"", ""brief"": ""一
         string userMessage,
         Action<bool, string> onResult,
         string toolResultContext = null,
-        LocalRoleplayPromptBuilder.MeetingTurn historyOwner = null)
+        LocalRoleplayPromptBuilder.MeetingTurn historyOwner = null) =>
+        GenerateFallbackReply(characterDesc, recentHistory, userMessage, onResult, toolResultContext,
+            historyOwner, PetMemory.Instance, PreferencesManager.Instance, true, true);
+
+    internal virtual void GenerateFallbackReply(string characterDesc, string recentHistory,
+        string userMessage, Action<bool, string> onResult, string toolResultContext,
+        LocalRoleplayPromptBuilder.MeetingTurn historyOwner, PetMemory memory, PreferencesManager preferences,
+        bool includeMemory, bool includeAddress)
     {
         string model = LocalLLMClient.ChatModelName;
         LocalChatModelProfile profile = LocalChatModelProfiles.Get(model);
@@ -335,11 +342,11 @@ JSON 格式：{""intent"": ""类型"", ""emotion"": ""情绪"", ""brief"": ""一
         }
 
         string memoryContext = "";
-        if (PetMemory.Instance != null)
+        if (memory != null)
         {
             memoryContext = PromptContextBudget.TrimSection(
-                (PreferencesManager.Instance?.FormatRoleAddress() ?? "") +
-                PetMemory.Instance.GetFormattedMemories(userMessage),
+                (includeAddress ? preferences?.FormatRoleAddress() ?? "" : "") +
+                (includeMemory ? memory.GetFormattedMemories(userMessage) : ""),
                 PromptContextBudget.LocalMemoryChars,
                 "本地忆境");
         }
@@ -361,7 +368,7 @@ JSON 格式：{""intent"": ""类型"", ""emotion"": ""情绪"", ""brief"": ""一
             onResult?.Invoke(false, "本地聊天模型尚未就绪");
     }
 
-    internal void CompanionReply(R32Talk.Turn turn, Func<List<LocalLLMClient.ChatMessage>> prepare,
+    internal virtual void CompanionReply(R32Talk.Turn turn, Func<List<LocalLLMClient.ChatMessage>> prepare,
         Action<bool, string> completed)
     {
         if (!turn.Current() || !EnqueueTask(() => LocalLLMClient.CompanionAsync(turn, prepare, completed), turn.Model))
@@ -394,7 +401,7 @@ JSON 格式：{""intent"": ""类型"", ""emotion"": ""情绪"", ""brief"": ""一
     /// </summary>
     /// <param name="conversationText">需要压缩的对话文本</param>
     /// <param name="onResult">回调 (success, summaryText)</param>
-    public void SummarizeConversation(string conversationText, Action<bool, string> onResult)
+    public virtual void SummarizeConversation(string conversationText, Action<bool, string> onResult)
     {
         string prompt = $@"压缩以下对话为简洁的摘要（50字以内），保留重要信息和话题：
 
@@ -424,7 +431,7 @@ JSON 格式：{""intent"": ""类型"", ""emotion"": ""情绪"", ""brief"": ""一
     /// <summary>
     /// 从用户消息中提取重要信息，判断是否需要记入忆境
     /// </summary>
-    public void ExtractMemory(string userMessage, Action<MemoryExtractResult> onResult)
+    public virtual void ExtractMemory(string userMessage, Action<MemoryExtractResult> onResult)
     {
         string systemPrompt = @"你是桌宠的记忆筛选器，不是聊天助手。只从“用户原话”提取稳定、未来仍有用的信息。
 必须严格返回 JSON，不要解释：

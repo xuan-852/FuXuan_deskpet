@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using FuXuanPet.Core.M2;
 
 /// <summary>
@@ -656,7 +656,7 @@ public class ChatBubble : MonoBehaviour
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
     private void PresentDesktopBubble(Rect screenBubble, float tailX, string text, float alpha)
     {
-        if (_bubblePresenter == null) _bubblePresenter = gameObject.AddComponent<NativeLive2DOverlay>();
+        if (_bubblePresenter == null) _bubblePresenter = FxAvatar.Add<NativeLive2DOverlay>(gameObject);
         int x = Mathf.RoundToInt(screenBubble.x);
         int y = Mathf.RoundToInt(screenBubble.y);
         int width = Mathf.CeilToInt(_bubbleWidth + shadowOffset) + 2;

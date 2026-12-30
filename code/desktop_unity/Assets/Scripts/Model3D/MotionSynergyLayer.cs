@@ -12,7 +12,7 @@ using UnityEngine;
 /// - Blends five base hand shapes and adapts each palm to the current support surface;
 /// - Links autonomous Effort to subtle facial expressions (yielding immediately to Dialogue).
 /// </summary>
-public sealed class MotionSynergyLayer : MonoBehaviour, IPoseLayer
+public class MotionSynergyLayer : MonoBehaviour, IPoseLayer
 {
     public int Order => 10;
 

@@ -1,5 +1,9 @@
 # 记忆与人格系统 — PetMemory、人格演化与知识库
 
+## 2026-12-31 · R36 组件装配
+
+memory.rank 和 tasks.rank 分别对符合原检索条件的记忆与任务候选打分。可改用 memory.confirmed 和 tasks.success。评分委托只接收数值特征和状态，角色隔离、存储路径与 Bridge 写入权限不变。 组件入口和验证步骤见[整机装配说明](component-runtime.md)。
+
 > **文档作用**: 本模块文档描述桌宠「记忆与人格」子系统的**代码真相**——PetMemory 三层记忆、PersonalityManager 五维人格演化、KnowledgeBaseManager 本地 RAG 知识库，以及数据持久化文件地图。改记忆读写/人格演化/知识库相关代码前必读。
 > **基本架构**: `PetMemory`（entries + coreFacts + conversationSummary 三层存储；entries 按四层配额治理，按当前问题相关性收束注入）；`PersonalityManager`（五维人格 × 三维关系 × 情绪联动，`pet_personality.json`）；`KnowledgeBaseManager`（Ollama nomic-embed-text 嵌入 + 余弦 TopK 检索，`knowledge_base.json`）；反思链路（CheckReflection → DoReflection → CommitReflection）。数据根目录由 `DataPathConfig.cs` 统一解析：默认 `%LOCALAPPDATA%\FuXuan\DesktopPetData\`，可用 `FU_XUAN_DATA` 覆盖，失效配置会在已有旧目录时按代码规则回退，防止重装生成第二份活动目录。
 > **开发历史迭代**: N39 修复两大缺口——反思链路实际接线（死回调 OnReflectRequest 删除）、知识库上下文实际注入（GetFormattedContext 返回 LastFormattedContext 缓存）；测试模式 IsTestMode 防污染（.test_mode 标记文件）；2026-08-12 P4 新增 PreferencesManager 偏好结构化存储（`pet_preferences.json` + set/query/remove 三工具）。

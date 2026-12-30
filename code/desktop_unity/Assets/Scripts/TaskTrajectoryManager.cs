@@ -86,6 +86,7 @@ public class TaskTrajectoryManager : MonoBehaviour
     /// <summary>结果摘要存储截断长度</summary>
     private const int MAX_SUMMARY_LEN = 300;
 
+    internal FxServicePolicies.TaskScore TaskScore = FxServicePolicies.Similarity;
     private TaskTrajectoryData _data = new TaskTrajectoryData();
 
     public static TaskTrajectoryManager Instance { get; private set; }
@@ -96,7 +97,7 @@ public class TaskTrajectoryManager : MonoBehaviour
         ? Path.Combine(DataPathConfig.DataRoot, "task_trajectories.json")
         : Path.Combine(DataPathConfig.GetCharacterMemoryDir(_character), "task_trajectories.json");
 
-    private void OnDestroy()
+    protected void OnDestroy()
     {
         CharacterPackLoader.Shared.OnCharacterSwitched -= OnCharacterSwitched;
         if (Instance == this) Instance = null;
@@ -108,7 +109,7 @@ public class TaskTrajectoryManager : MonoBehaviour
         Load();
     }
 
-    private void Awake()
+    protected void Awake()
     {
         if (Instance != null && Instance != this)
         {
@@ -180,8 +181,16 @@ public class TaskTrajectoryManager : MonoBehaviour
         {
             if (string.IsNullOrEmpty(e.taskKey)) continue;
             float sim = Jaccard(target, e.taskKey);
-            if (sim >= similarityThreshold)
-                scored.Add(new KeyValuePair<TaskTrajectoryEntry, float>(e, sim));
+            if (!(sim >= similarityThreshold)) continue;
+            var candidate = new FxServicePolicies.TaskCandidate(
+                sim, e.success, e.stepCount, e.durationSeconds, e.referenceCount);
+            try
+            {
+                float? score = FxServicePolicies.Valid(TaskScore(candidate));
+                if (score.HasValue)
+                    scored.Add(new KeyValuePair<TaskTrajectoryEntry, float>(e, score.Value));
+            }
+            catch (Exception) { FxRuntime.Report("task-rank", "failed"); }
         }
 
         return scored

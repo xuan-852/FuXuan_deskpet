@@ -53,7 +53,7 @@ public partial class Model3DRenderer
         };
         _roomSeat.SetFrontFacingYaw(_frontFacingYaw);
         _roomSeat.BindHips(_bodyPoseCommit?.Rig?.GetBoneTransform(HumanBodyBones.Hips));
-        _bodyPoseCommit?.RegisterLayer(_roomSeat);
+        _bodyPoseCommit?.RegisterLayer(_roomSeat, FxPose.Role.Seat);
         if (LifeReview.SeatEnabled && IsSeatDemo(LifeReview.SeatMode))
         {
             _seatModeActive = true;

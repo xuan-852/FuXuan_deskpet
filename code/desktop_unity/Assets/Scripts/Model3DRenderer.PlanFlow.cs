@@ -9,13 +9,12 @@ using UnityEngine;
 using PlanFrame = FxRuntime.PlanFrame;
 using PlanDraft = FxRuntime.PlanDraft;
 
-public partial class Model3DRenderer
+public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
 {
     // Each adapter works on a copy. Updating a later plan never mutates the
     // proposal used for wrist credit or an earlier stage's graph output.
-    internal PlanDraft PlanAttention(PlanFrame f)
+    PlanDraft IFxPlanLegacy.Attention(PlanFrame f, PlanDraft d)
     {
-        var d = f.Initial;
         var s = f.Observation.Sense;
         if (_m19Attention != null && _observer == null)
             _m19Attention.Offer(ref d.Plan, f.Available && !_thought.Active && !_lifeQuiet && !s.Call && s.Strength <= .02f &&
@@ -26,31 +25,27 @@ public partial class Model3DRenderer
         return d;
     }
 
-    internal PlanDraft PlanReflection(PlanFrame f, PlanDraft d)
+    PlanDraft IFxPlanLegacy.Reflection(PlanFrame f, PlanDraft d)
     {
         ReflectLife(ref d.Plan, f.Available, f.Input, f.Yaw);
         return d;
     }
 
-    internal PlanDraft PlanInquiry(PlanFrame f, PlanDraft d)
+    PlanDraft IFxPlanLegacy.Inquiry(PlanFrame f, PlanDraft d)
     {
         if (_observer != null) AttendField(ref d.Plan, f.Input, f.Available, f.Now);
         else ProposeInquiry(ref d.Plan, f.Input, f.Available, f.Now);
         return d;
     }
 
-    internal PlanDraft PlanDesktop(PlanFrame f, PlanDraft d)
+    PlanDraft IFxPlanLegacy.Desktop(PlanFrame f, PlanDraft d)
     {
         ObserveDesktop(ref d.Plan, f.Observation, f.Available, f.Yaw, f.Now);
-        if (_desktopLook?.ConsumeAcquisition(f.Now) == true || f.Receipt != M18Focus.None)
-        {
-            _m17Drive.ObserveNovelty();
-            _continuity?.Attend();
-        }
+        d.Acquired = _desktopLook?.ConsumeAcquisition(f.Now) == true || f.Receipt != M18Focus.None;
         return d;
     }
 
-    internal PlanDraft PlanRoom(PlanFrame f, PlanDraft d)
+    PlanDraft IFxPlanLegacy.Room(PlanFrame f, PlanDraft d)
     {
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
         LookInRoom(ref d.Plan, f.Observation, f.Available, f.Now, f.Yaw, out d.RoomFacing, out d.Approach);
@@ -58,15 +53,24 @@ public partial class Model3DRenderer
         return d;
     }
 
-    internal PlanDraft PlanResident(PlanFrame f, PlanDraft d)
+    PlanDraft IFxPlanLegacy.Resident(PlanFrame f, PlanDraft d)
     {
         if (_residentDaily)
             ObserveDailyResident(ref d.Plan, f.Observation, f.Now, _screenAttention.CurrentControl.Epoch);
         return d;
     }
 
-    internal PlanDraft PlanLife(PlanFrame f, PlanDraft d)
+    void ConsumeAcquisition(ref PlanDraft d)
     {
+        if (!d.Acquired) return;
+        d.Acquired = false;
+        _m17Drive.ObserveNovelty();
+        _continuity?.Attend();
+    }
+
+    PlanDraft IFxPlanLegacy.Life(PlanFrame f, PlanDraft d)
+    {
+        ConsumeAcquisition(ref d);
         var p = d.Plan;
         if (f.Personal.Independent)
         {
@@ -79,13 +83,11 @@ public partial class Model3DRenderer
             {
                 d.Plan = default;
                 d.Travel = ContinueLife(ref d.Plan, f.Personal.Input, true, f.Room, f.Height, f.Yaw);
-                _personalDrive = true;
+                d.PersonalDrive = true;
             }
             else _continuity.Interrupt(false);
         }
         else d.Travel = ContinueLife(ref d.Plan, f.Observation, f.Available, f.Room, f.Height, f.Yaw);
-        FxRuntime.Report("life", _personalDrive ? "independent" : f.Observation.Revoked ? "revoked" :
-            f.Observation.Away ? "interrupted" : f.Available ? "available" : "occupied");
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
         var s = f.Observation.Sense;
         _court?.ObserveAir(ref d.Plan, f.Available && !_lifeQuiet && !f.Observation.Away && !s.Call &&
@@ -95,13 +97,12 @@ public partial class Model3DRenderer
         return d;
     }
 
-    internal FxRuntime.WorkspacePlan PlanWorkspace(PlanFrame f, PlanDraft d)
+    FxRuntime.WorkspacePlan IFxPlanBoundary.Admit(PlanFrame f, PlanDraft d)
     {
-        // A replacement may propose travel without running ContinueLife.
-        // Recheck its permission before either evaluating or issuing the trip.
-        if (!f.Room || (!f.Available || f.Observation.Away) && !_personalDrive ||
-            f.Observation.Revoked || f.Observation.Cancel || f.Observation.Sense.Call)
-            d.Travel = 0;
+        ConsumeAcquisition(ref d);
+        _personalDrive = d.PersonalDrive;
+        FxRuntime.Report("life", _personalDrive ? "independent" : f.Observation.Revoked ? "revoked" :
+            f.Observation.Away ? "interrupted" : f.Available ? "available" : "occupied");
         var decision = AssessWorkspace(f.Workspace, f.Observation, f.Now, f.Ppm, f.Height, ref d.Plan, ref d.Travel);
         _m18Cancel = false;
         if (_lifeEnabled && d.Plan.Look == M18Focus.Hand && d.Plan.Focus == M18Focus.Hand && d.Plan.Lift > 0)
@@ -112,7 +113,7 @@ public partial class Model3DRenderer
         return new FxRuntime.WorkspacePlan(d, decision);
     }
 
-    internal FxRuntime.LocomotionPlan PlanLocomotion(PlanFrame f, FxRuntime.WorkspacePlan admitted)
+    FxRuntime.LocomotionPlan IFxPlanBoundary.Move(PlanFrame f, FxRuntime.WorkspacePlan admitted)
     {
         var workspaceDecision = admitted.Decision;
         var p = admitted.Draft.Plan;
@@ -209,12 +210,17 @@ public partial class Model3DRenderer
         // approach requires the opposite evidence and an unobstructed step.
         bool soulStep = _companionRuntime.Expressing && f.Bid.Step == p.Step && p.Motive == "step" &&
             room && !workspaceDecision.Brake && !workspaceDecision.Clearing;
-        if (p.Step != 0 && available && !_lifeQuiet && !away && (s.Strength > .02f || soulStep) &&
+        bool ownStep = _companionRuntime.UsesPlanner && f.Bid.Step != 0;
+        bool enabled = ownStep
+            ? !attention.Busy && !attention.Observing &&
+                _companionRuntime.CanRelocate(f.Observation,f.Bid,p,room,workspaceDecision)
+            : s.Strength > .02f || soulStep;
+        if (p.Step != 0 && available && !_lifeQuiet && !away && enabled &&
             _m17.Operation == "hold" && f.Stable && !M17Walking && _m17Drive.Command == null)
         {
             int desired = StageCenter + Mathf.RoundToInt(p.Step * height);
             int bounded = stage.LimitWalk(StageCenter, desired, null, out _, false, M19Clearance);
-            if (_m17Drive.Approach((bounded - StageCenter) / ppm, x) && soulStep)
+            if (_m17Drive.Approach((bounded - StageCenter) / ppm, x, ownStep) && soulStep)
                 _companionRuntime.StepIssued();
         }
         if (p.Turn != 0 && (available || _personalDrive) && (!_lifeQuiet || p.Motive == "remind") &&
@@ -222,26 +228,8 @@ public partial class Model3DRenderer
             _m17Drive.Orient(yaw, p.Turn);
         if (_m17Drive.Command != null) _m17Facing = _m17Drive.Facing;
         bool holding = _m17.Operation == "hold" && !_m17Drive.Walking && !_m17Drive.Engaged;
-        return new FxRuntime.LocomotionPlan(p, false, holding);
-    }
-
-    internal FxRuntime.BodyPlan PlanBody(PlanFrame f, FxRuntime.LocomotionPlan motion)
-    {
-        if (motion.Seated) return new FxRuntime.BodyPlan(motion, default);
-        var s = f.Observation.Sense;
-        var p = motion.Plan;
-        bool free = f.Observation.Free, revoked = f.Observation.Revoked;
-        bool available = f.Available, away = f.Observation.Away;
-        // An undisturbed watch or an accepted workspace exit can continue
-        // across typing. No competing reach, light or cursor tracking.
-        // A suppression, call or control transfer always drops the goal.
-        bool vigil = QuietVigil && free && !revoked && !s.Call;
-        bool offering = _lifeEnabled && _lifeWing.Receiving && p.Look==M18Focus.Wing && !M17Walking;
-        bool portable = p.Carrying && p.Focus==M18Focus.Hand && p.Brace==0 &&
-            available && free && !away && !revoked && !s.Call && !s.Flow;
-        var goal = portable || motion.Holding && ((available || _personalDrive) && (f.Stable || offering) || vigil)
-            ? new M18Goal(p) : default;
-        return new FxRuntime.BodyPlan(motion, goal);
+        bool offering = _lifeEnabled && _lifeWing.Receiving && p.Look == M18Focus.Wing && !M17Walking;
+        return new FxRuntime.LocomotionPlan(p, false, holding, _personalDrive, QuietVigil, offering);
     }
 }
 #endif

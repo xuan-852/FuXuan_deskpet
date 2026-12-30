@@ -39,7 +39,7 @@ public partial class ChatManager : MonoBehaviour
     //  防止自动化测试消息污染符玄的忆境与人格演化。
     //  开启方式：在 DataPathConfig.DataRoot 下创建空文件 .test_mode
     // ==================================================================
-    private void OnDestroy()
+    protected void OnDestroy()
     {
         if (CharacterPackLoader.Shared != null)
             CharacterPackLoader.Shared.OnCharacterSwitched -= HandleCharacterSwitched;
@@ -47,7 +47,7 @@ public partial class ChatManager : MonoBehaviour
 
     public static bool IsTestMode => System.IO.File.Exists(DataPathConfig.TestModeFile);
 
-    void Awake()
+    protected void Awake()
     {
         // 官方平台账单无法由桌宠实时读取；记录本进程实际使用的 Key 身份，便于事后核对归属。
         UsageLogger.RecordRuntimeIdentity();
@@ -60,7 +60,8 @@ public partial class ChatManager : MonoBehaviour
         _systemPromptTemplate = _defaultFuXuanSystemPrompt;
 
         activityTracker = ActivityTracker.Instance;
-        BridgeRuntime.Attach(this);
+        if (FxRuntime.Current == null)
+            BridgeRuntime.Attach(this, typeof(BridgeRuntime));
         CharacterPackLoader.Shared.OnCharacterSwitched += HandleCharacterSwitched;
 
         // 反思机制已接线：SendRequestCoroutine 每次对话结束后调用
@@ -287,7 +288,7 @@ public partial class ChatManager : MonoBehaviour
         _sentenceIdx = 0;
         _lastReply = "";
         _lastError = "";
-        MotionAgent.Instance?.emotion?.ClearContactSignal();
+        ConversationMotion?.emotion?.ClearContactSignal();
         RefreshSystemPromptTemplateForActiveCharacter();
         SetRequestStatus("已切换角色: " + (string.IsNullOrWhiteSpace(newPackId) ? CharacterPackLoader.DefaultPackId : newPackId), RequestStage.Idle);
         _onUpdate?.Invoke();
@@ -451,10 +452,10 @@ public partial class ChatManager : MonoBehaviour
         _activeRequestCoroutine = null;
 
         // 失败请求不触发反思、人格演化和知识库后台检索，避免把失败状态写成有效交互。
-        if (replyPublished && _explicitToolTurn && !_sawPrivateToolData && PetMemory.Instance != null &&
+        if (replyPublished && _explicitToolTurn && !_sawPrivateToolData && ConversationMemory != null &&
             !IsTestMode && !ApiClient.ShouldBlockCloudPublic() && !LocalLLMClient.IsolatedArrival)
         {
-            var candidates = PetMemory.Instance.CheckReflection();
+            var candidates = ConversationMemory.CheckReflection();
             if (candidates != null && candidates.Count >= 2)
             {
                 StartCoroutine(DoReflection(candidates));
@@ -464,10 +465,10 @@ public partial class ChatManager : MonoBehaviour
         if (replyPublished && _explicitToolTurn && !_sawPrivateToolData && !LocalLLMClient.IsolatedArrival)
         {
             // 完成当前轮记录之后才能出队。下一条消息会覆盖用户、回复与授权状态。
-            if (!IsTestMode && !string.IsNullOrWhiteSpace(_lastReply) && MotionAgent.Instance != null &&
-                MotionAgent.Instance.emotion != null)
+            if (!IsTestMode && !string.IsNullOrWhiteSpace(_lastReply) && ConversationMotion != null &&
+                ConversationMotion.emotion != null)
             {
-                MotionAgent.Instance.emotion.NoteConversation();
+                ConversationMotion.emotion.NoteConversation();
                 FxRuntime.Report("emotion", "conversation");
             }
 
@@ -548,8 +549,8 @@ public partial class ChatManager : MonoBehaviour
         SetRequestStatus("检查本地模型…", RequestStage.Thinking);
         // 桌宠可能先于 Ollama 启动；启动阶段的一次健康检查失败不能永久锁死聊天。
         // 发送消息时主动重试，确保 Ollama 后启动或模型刚加载完成后仍能恢复对话。
-        bool chatReady = LocalLLMAgentService.Instance != null
-            && LocalLLMAgentService.Instance.CanProcessChat;
+        bool chatReady = ConversationModel != null
+            && ConversationModel.CanProcessChat;
         string healthDetail = LocalLLMClient.LastHealthMessage ?? "";
         float deadline = Time.realtimeSinceStartup + 20f;
         while (!chatReady && Time.realtimeSinceStartup < deadline)
@@ -559,7 +560,7 @@ public partial class ChatManager : MonoBehaviour
             {
                 checkedNow = true;
                 healthDetail = msg ?? "";
-                chatReady = ok && LocalLLMAgentService.Instance != null
+                chatReady = ok && ConversationModel != null
                     && !LocalLLMClient.Paused;
                 if (!string.IsNullOrEmpty(msg))
                     Debug.Log("[ChatManager] 本地聊天健康检查: " + msg);
@@ -583,15 +584,15 @@ public partial class ChatManager : MonoBehaviour
 
         // 本地模型不直接接收 65 个 Function Calling schema。
         // 先用轻量模型分类，再按意图注入小型术式目录，减少上下文和误调用。
-        if (ToolAccessGranted && mayPlan && toolInvoker != null && LocalLLMAgentService.Instance != null
-            && LocalLLMAgentService.Instance.CanProcess)
+        if (ToolAccessGranted && mayPlan && toolInvoker != null && ConversationModel != null
+            && ConversationModel.CanProcess)
         {
             LocalLLMAgentService.IntentResult intent = new LocalLLMAgentService.IntentResult
             {
                 intent = "chat", success = false
             };
             bool intentDone = false;
-            LocalLLMAgentService.Instance.ClassifyIntent(userMessage, result =>
+            ConversationModel.ClassifyIntent(userMessage, result =>
             {
                 intent = result;
                 intentDone = true;
@@ -618,7 +619,7 @@ public partial class ChatManager : MonoBehaviour
                 bool planDone = false;
                 float plannerStartedAt = Time.realtimeSinceStartup;
 
-                LocalLLMAgentService.Instance.PlanLocalTool(userMessage, catalog, result =>
+                ConversationModel.PlanLocalTool(userMessage, catalog, result =>
                 {
                     plan = result;
                     planDone = true;
@@ -722,7 +723,7 @@ public partial class ChatManager : MonoBehaviour
         if (newName != null) { args["value"] = newName; args["source"] = "user"; }
         _sawPrivateToolData = true;
         string result = null;
-        if (IsTestMode && owner.Pending() && PetMemory.Instance?.ArrivalMeetingReady == true &&
+        if (IsTestMode && owner.Pending() && ConversationMemory?.ArrivalMeetingReady == true &&
             LocalToolRouter.IsAllowed(tool, "operation") &&
             LocalToolRouter.TryHardenPlanArguments(tool, text, args.ToString(), out string hardened, out _))
         {
@@ -733,8 +734,8 @@ public partial class ChatManager : MonoBehaviour
         if (_abortRequested || generation != _requestGeneration || epoch != CharacterPackLoader.Shared.CharacterEpoch)
             yield break;
         bool applied = result != null && result.StartsWith("✅", StringComparison.Ordinal) &&
-            LocalLLMClient.AllowArrivalEndpoint() && PetMemory.Instance?.ArrivalMeetingReady == true &&
-            PreferencesManager.Instance != null && PreferencesManager.Instance.GetPreference("call_me") == newName;
+            LocalLLMClient.AllowArrivalEndpoint() && ConversationMemory?.ArrivalMeetingReady == true &&
+            ConversationPreferences != null && ConversationPreferences.GetPreference("call_me") == newName;
         // Do not echo the value into a log, shared transcript or another history.
         string reply = !applied ? "这次没有确认更改称呼。" :
             newName == null ? "好，之后就不用原来的称呼了。初见记录仍在。" : "好，往后就叫你「" + newName + "」。";
@@ -859,7 +860,7 @@ public partial class ChatManager : MonoBehaviour
         }
     }
 
-    void Update()
+    protected void Update()
     {
         // ——— 请求看门狗：如果 _isWaiting 超过总超时时间，强制释放 ———
         if (_isWaiting && _requestStartTime > 0f && Time.time - _requestStartTime > REQUEST_TIMEOUT)
@@ -1203,7 +1204,7 @@ public partial class ChatManager : MonoBehaviour
         string toolResultContext = null)
     {
         float localStartedAt = Time.realtimeSinceStartup;
-        if (LocalLLMAgentService.Instance == null || !LocalLLMAgentService.Instance.CanProcessChat)
+        if (ConversationModel == null || !ConversationModel.CanProcessChat)
         {
             QualityTelemetry.RecordChat(
                 "local", LocalRoleplayPromptBuilder.TelemetryModelName(LocalLLMClient.ChatModelName), false, false,
@@ -1289,11 +1290,15 @@ public partial class ChatManager : MonoBehaviour
                 fallbackReply = reply;
             };
             if (companion != null)
-                LocalLLMAgentService.Instance.CompanionReply(companion,
-                    () => companion.Build(_history, current), received);
+                ConversationModel.CompanionReply(companion,
+                    () => companion.Build(_history, current, ConversationMemory, ConversationPreferences,
+                        UsesContext(FxServicePolicies.Section.LocalMemory),
+                        UsesContext(FxServicePolicies.Section.LocalAddress)), received);
             else
-                LocalLLMAgentService.Instance.GenerateFallbackReply(characterDesc, recentHistory,
-                    userMessage, received, toolResultContext, meeting);
+                ConversationModel.GenerateFallbackReply(characterDesc, recentHistory,
+                    userMessage, received, toolResultContext, meeting, ConversationMemory, ConversationPreferences,
+                    UsesContext(FxServicePolicies.Section.LocalMemory),
+                    UsesContext(FxServicePolicies.Section.LocalAddress));
 
             // 等待结果或超时
             while (!gotResult)
@@ -1346,7 +1351,7 @@ public partial class ChatManager : MonoBehaviour
             var preset = R32Talk.ReplyPreset(companion.Owner.SafeExpression);
             if (preset != null && companion.Current())
             {
-                var actor = FindObjectOfType<HybridRenderer>();
+                var actor = ConversationRenderer;
                 if (actor != null && actor.IsUsing3D && actor.model3DRenderer != null)
                     actor.model3DRenderer.BeginR32Reply(preset);
             }
@@ -1484,12 +1489,12 @@ public partial class ChatManager : MonoBehaviour
         string text = string.Join(" | ", recent);
         if (text.Length > 600) text = text.Substring(text.Length - 600);
 
-        if (LocalLLMAgentService.Instance != null && LocalLLMAgentService.Instance.CanProcess)
+        if (ConversationModel != null && ConversationModel.CanProcess)
         {
             var owner = CompanionOwnership.Capture();
             int history = _historyRevision;
             int ticket = ++_summaryTicket;
-            LocalLLMAgentService.Instance.SummarizeConversation(text, (ok, summary) =>
+            ConversationModel.SummarizeConversation(text, (ok, summary) =>
             {
                 if (this == null || history != _historyRevision || ticket != _summaryTicket || !owner.Current) return;
                 if (ok && !string.IsNullOrEmpty(summary))

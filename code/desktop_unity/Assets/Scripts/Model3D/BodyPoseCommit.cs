@@ -12,28 +12,81 @@ public sealed class BodyPoseCommit : MonoBehaviour
     internal bool PresentingSeed { get; set; }
     private readonly List<IPoseLayer> _layers = new List<IPoseLayer>();
 
+    readonly Dictionary<IPoseLayer,System.Action<PoseFrame>> _writers =
+        new Dictionary<IPoseLayer,System.Action<PoseFrame>>();
+    readonly List<IPoseLayer> _extras = new List<IPoseLayer>();
+    FxGraph _routing;
+    FxPose.SourceWriter _sourceWriter;
+    System.Action _sourceUsed;
+
     public void Initialize(Animator rig)
     {
         Rig = rig;
         Frame.Bind(transform, rig);
         _base.Bind(transform, rig);
         Frame.SetBaseFrame(_base);
+        BindPoseGraph(FxRuntime.Current);
+    }
+
+    internal void BindPoseGraph(FxGraph graph)
+    {
+        if (_routing == graph) return;
+        ReleaseExtras();
+        _routing = graph;
+        bool routed = graph != null && graph.HasPort(FxPose.SourcePort);
+        _sourceWriter = routed ? graph.Read(FxPose.SourcePort) : null;
+        _sourceUsed = routed ? graph.Usage(FxPose.SourcePort) : null;
+        foreach (var layer in FxPose.Extras(graph))
+        {
+            _extras.Add(layer);
+            RegisterLayer(layer);
+        }
+    }
+
+    void ReleaseExtras()
+    {
+        foreach (var layer in _extras)
+        {
+            UnregisterLayer(layer);
+            (layer as System.IDisposable)?.Dispose();
+        }
+        _extras.Clear();
+    }
+
+    void OnDestroy() => ReleaseExtras();
+
+    void WriteSource(IPoseSource selected)
+    {
+        if (_sourceWriter == null) { selected?.WritePose(Frame); return; }
+        _sourceWriter(Frame, selected);
+        _sourceUsed();
     }
 
     public void PrepareFrame(IPoseSource source = null)
     {
         CaptureBaseFrame();
-        (source ?? Source)?.WritePose(Frame);
+        WriteSource(source ?? Source);
     }
 
-    public void RegisterLayer(IPoseLayer layer)
+    public void RegisterLayer(IPoseLayer layer) => Install(layer, null);
+    public void RegisterLayer(IPoseLayer layer, FxPose.Role role) => Install(layer, role);
+
+    void Install(IPoseLayer layer, FxPose.Role? role)
     {
         if (layer == null || _layers.Contains(layer)) return;
-        _layers.Add(layer);
-        _layers.Sort((a, b) => a.Order.CompareTo(b.Order));
+        System.Action<PoseFrame> apply = layer.ApplyPose;
+        if (role.HasValue) apply = FxPose.Bind(_routing,role.Value,apply);
+        _writers.Add(layer,apply);
+        int at = _layers.FindIndex(previous => previous.Order > layer.Order);
+        _layers.Insert(at < 0 ? _layers.Count : at, layer);
     }
 
-    public void UnregisterLayer(IPoseLayer layer) => _layers.Remove(layer);
+    public void UnregisterLayer(IPoseLayer layer)
+    {
+        if (layer == null) return;
+        _layers.Remove(layer);
+        _writers.Remove(layer);
+    }
 
     public void CaptureVisiblePose() => Frame.CaptureVisiblePose();
 
@@ -45,11 +98,11 @@ public sealed class BodyPoseCommit : MonoBehaviour
         if (presentingSeed) Frame.CaptureVisiblePose();
         else CaptureBaseFrame();
         if (rootPose.HasValue) Frame.SetRootPose(rootPose.Value.position, rootPose.Value.rotation);
-        (source ?? Source)?.WritePose(Frame);
+        WriteSource(source ?? Source);
         for (int i = 0; !presentingSeed && i < _layers.Count; i++)
         {
             if (_layers[i] is Behaviour behaviour && !behaviour.isActiveAndEnabled) continue;
-            _layers[i].ApplyPose(Frame);
+            _writers[_layers[i]](Frame);
         }
         if (Frame.HasRootPose) transform.SetPositionAndRotation(Frame.RootWorldPosition, Frame.RootWorldRotation);
         Frame.Commit();

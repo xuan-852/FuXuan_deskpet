@@ -54,7 +54,7 @@ public sealed class CompanionBody : MonoBehaviour
             body.Commit = model.GetComponent<BodyPoseCommit>() ?? model.AddComponent<BodyPoseCommit>();
             if (!body.Commit.Rig) body.Commit.Initialize(rig);
         }
-        body.Motion = model.GetComponent<FuXuanProceduralMotion>() ?? model.AddComponent<FuXuanProceduralMotion>();
+        body.Motion = model.GetComponent<FuXuanProceduralMotion>() ?? FxAvatar.Add<FuXuanProceduralMotion>(model);
         body.Motion.Initialize(model);
         if (rig && rig.isHuman)
         {

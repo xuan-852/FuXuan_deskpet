@@ -107,7 +107,7 @@ namespace FuXuanPet.Core.M4
 
     // Only committed pose segments can be parents. A prediction may be received
     // early, but cannot own the body until its exact branch point is reached.
-    internal sealed class M17Backend : IResidentMotor, IResidentGaitTrace
+    internal sealed class M17Backend : IResidentMotor, IResidentGaitTrace, IResidentMotorSetup
     {
         static M9Sample AllocateSample()
         {

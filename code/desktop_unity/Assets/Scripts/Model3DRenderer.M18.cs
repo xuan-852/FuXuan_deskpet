@@ -86,7 +86,7 @@ public partial class Model3DRenderer
         _m19 = new M19Affect();
         _m19Attention = new M19Attention();
         _residentDaily = CompanionBody.ResidentRequested || R32DailyActive || FxRuntime.Policy != ResidentPolicy.A;
-        _companionRuntime = new CompanionRuntime(seed, FxRuntime.Strategy, -1, shadow: FxRuntime.Shadow,
+        _companionRuntime = new CompanionRuntime(seed, FxRuntime.Strategy, -1, shadow: FxRuntime.SelectedObserver,
             continuity: FxRuntime.CreateContinuity());
         _companionRuntime.EnterSpace(0);
         _m18 = _companionRuntime.Mind;
@@ -184,6 +184,7 @@ public partial class Model3DRenderer
         _m22Attention = null;
         _m18Gaze = _m18Cancel = _m18Flow = false;
         _m18 = null;
+        _companionRuntime?.Dispose();
         _companionRuntime = null;
         _residentDaily = false;
         _m19 = null;
@@ -309,7 +310,8 @@ public partial class Model3DRenderer
         var plan = resident.DecideDesktop(input);
         if (resident.ShadowTicks > 0) FxRuntime.Report("observer","sampled");
         FxRuntime.Report("attention",input.Desktop.View.VisualId > 0 ? "tracked" : "no-target");
-        FxRuntime.Report("decision", resident.Policy == ResidentPolicy.B ? "Soul" :
+        FxRuntime.Report("decision", resident.UsesPlanner ? FxRuntime.Current.Provider(FxRuntime.Brain) :
+            resident.Policy == ResidentPolicy.B ? "Soul" :
             resident.Policy == ResidentPolicy.C ? "Soul+M18" :
             resident.ShadowTicks > 0 ? "M18+shadow" : "M18");
         return plan;
@@ -443,17 +445,17 @@ public partial class Model3DRenderer
             input.Desktop = observation.Desktop;
             initial.Plan = bid = FxRuntime.Plan(input, _companionRuntime, PlanDesktopInput);
         }
-        var resolved = FxRuntime.ResolvePlan(new FxRuntime.PlanFrame(this, initial, bid, input, observation,
+        var resolved = FxRuntime.ResolvePlan(this, new FxRuntime.PlanFrame(initial, bid, input, observation,
             receipt, personal, workspace, stage, available, room, feedback.Stable, minimal, x, ppm, height, yaw, now));
         var goal = resolved.Goal;
-        SubmitBodyGoal(goal);
+        bool submitted = SubmitBodyGoal(goal);
         if (resolved.Motion.Seated) return;
         var p = resolved.Motion.Plan;
         bool holding = resolved.Motion.Holding;
         // Credit only the resident's own admitted wrist bid, never a hand
         // reserved by the workspace, a shared activity or a later override.
-        _companionRuntime.Presented(goal.Reach > 0 && _companionRuntime.ArmPurpose == ResidentArmPurpose.Wrist &&
-            bid.Focus == M18Focus.Hand && bid.Side == p.Side && bid.Motive == p.Motive && bid.Reach == p.Reach &&
+        _companionRuntime.Presented(resolved.CreditsWrist(bid, submitted) &&
+            _companionRuntime.ArmPurpose == ResidentArmPurpose.Wrist &&
             !_m17.Declined && _m17.RequestedGeneration == _m17.PublishedGeneration, p.Side);
         if (LifeReview.Enabled) ReviewChoice(p, input, now, yaw, _continuity==null ? "" :
             FormattableString.Invariant($"{_continuity.Appraisal:F2}/{_continuity.Residue:F2}/{_continuity.Prior:F2}/{_continuity.Ease:F2}/{_continuity.Doubt:F2}"));

@@ -8,7 +8,7 @@ namespace FuXuanPet.Soul
     /// and Laban effort. Never writes transforms directly, never moves root, and
     /// never plays fixed keyframe timelines.
     /// </summary>
-    public sealed class SoulBodyLayer : MonoBehaviour, IPoseLayer
+    public class SoulBodyLayer : MonoBehaviour, IPoseLayer
     {
         public int Order => 14;
 

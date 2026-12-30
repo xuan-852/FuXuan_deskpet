@@ -228,12 +228,12 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     public bool IsReady => _loaded && _modelRoot != null;
     public float CurrentAlpha => _currentFadeAlpha;
 
-    private void Start()
+    protected void Start()
     {
         EnsureInitialized();
     }
 
-    public bool EnsureInitialized()
+    public virtual bool EnsureInitialized()
     {
         if (_initialized) return IsReady;
         _initialized = true;
@@ -354,12 +354,12 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         if (ChatManager.IsTestMode && FuXuanPet.Core.M0.M0GrabProbe.CanBind(_animator))
             _m12RestFeet = FuXuanPet.Core.M1.M1LocomotionDemo.CaptureRestFeet(_modelRoot.transform, _animator);
 
-        _expressionController = _modelRoot.AddComponent<FuXuanExpressionController>();
+        _expressionController = FxAvatar.Add<FuXuanExpressionController>(_modelRoot);
         _expressionController.Initialize(_modelRoot);
 
-            _lookAtController = _modelRoot.AddComponent<FuXuanLookAtController>();
+            _lookAtController = FxAvatar.Add<FuXuanLookAtController>(_modelRoot);
             _lookAtController.Initialize(_modelRoot, _proceduralMotion);
-            _bodyPoseCommit?.RegisterLayer(_lookAtController);
+            _bodyPoseCommit?.RegisterLayer(_lookAtController, FxPose.Role.Gaze);
         _expressionController.SetExternalLookAtActive(true);
         EnsureDialogue();
         var microProfile = microLifeProfile != null ? microLifeProfile :
@@ -368,13 +368,13 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             Resources.Load<CharacterRigProfile>("M1/CharacterRigProfile");
         if (microProfile != null && rigProfile != null)
         {
-            _microLife = _modelRoot.AddComponent<MicroLifeLayer>();
+            _microLife = FxAvatar.Add<MicroLifeLayer>(_modelRoot);
             _microLife.Initialize(microProfile, rigProfile, _animator, _meshRenderer,
                 _expressionController, _lookAtController, localFwd, _proceduralMotion.LocalCharacterUp);
-            _bodyPoseCommit?.RegisterLayer(_microLife);
+            _bodyPoseCommit?.RegisterLayer(_microLife, FxPose.Role.MicroLife);
         }
 
-        _motionDirector = _modelRoot.AddComponent<FuXuanMotionDirector>();
+        _motionDirector = FxAvatar.Add<FuXuanMotionDirector>(_modelRoot);
         _motionDirector.Initialize(_modelRoot, _animator, _expressionController);
         _proceduralMotion.SetMotionDirector(_motionDirector);
 
@@ -387,12 +387,12 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         InitializeDesktopActions();
         if (_bodyPoseCommit != null)
         {
-            _motion = new MotionCerebellum(_bodyPoseCommit, _proceduralMotion, _brain,
+            _motion = FxAvatar.Create(_bodyPoseCommit, _proceduralMotion, _brain,
                 _proceduralMotion.LocalCharacterForward, _frontFacingYaw, _lookAtController);
             _motion.BindDesktopChunks(_desktopActions);
-            _motionSynergy = _modelRoot.AddComponent<MotionSynergyLayer>();
+            _motionSynergy = FxAvatar.Add<MotionSynergyLayer>(_modelRoot);
             _motionSynergy.Initialize(_modelRoot.transform, _proceduralMotion.LocalCharacterForward, _motion, _lookBackBenchmark);
-            _bodyPoseCommit.RegisterLayer(_motionSynergy);
+            _bodyPoseCommit.RegisterLayer(_motionSynergy, FxPose.Role.Synergy);
             InitializeL2Realtime();
 #if UNITY_EDITOR || FX_DAILY
             BindR32Acting();
@@ -444,7 +444,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 #if !UNITY_EDITOR
         _nativeOverlay = gameObject.GetComponent<NativeLive2DOverlay>();
         if (_nativeOverlay == null)
-            _nativeOverlay = gameObject.AddComponent<NativeLive2DOverlay>();
+            _nativeOverlay = FxAvatar.Add<NativeLive2DOverlay>(gameObject);
         if (Environment.GetEnvironmentVariable("FU_XUAN_SOUL_SILENT") == "1")
             _nativeOverlay.enabled = false;
 #if UNITY_STANDALONE_WIN
@@ -454,7 +454,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 #endif
     }
 
-    public void SetOverlayActive(bool active)
+    public virtual void SetOverlayActive(bool active)
     {
         if (_overlayOwnerActive != active)
         {
@@ -495,13 +495,13 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         if (active && _overlayRT != null)
         {
             if (_nativeOverlay == null)
-                _nativeOverlay = gameObject.GetComponent<NativeLive2DOverlay>() ?? gameObject.AddComponent<NativeLive2DOverlay>();
+                _nativeOverlay = gameObject.GetComponent<NativeLive2DOverlay>() ?? FxAvatar.Add<NativeLive2DOverlay>(gameObject);
             _nativeOverlay.SetSource(_overlayRT, _overlayDrawRect, premultipliedAlpha: true);
         }
 #endif
     }
 
-    public void SetAlpha(float alpha)
+    public virtual void SetAlpha(float alpha)
     {
         _currentFadeAlpha = Mathf.Clamp01(alpha);
         for (int i = 0; i < _runtimeMaterials.Count; i++)
@@ -1052,19 +1052,19 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             RebuildOverlayRT(_overlayWidth, _overlayHeight);
     }
 
-    public void PlayExpression(string expressionName, float duration = 4.5f)
+    public virtual void PlayExpression(string expressionName, float duration = 4.5f)
     {
         if (!IsReady) return;
         _expressionController?.PlayExpression(expressionName, duration);
     }
 
-    public void PulseSpeaking(float duration = 1.2f)
+    public virtual void PulseSpeaking(float duration = 1.2f)
     {
         if (!IsReady) return;
         _expressionController?.PulseSpeaking(duration);
     }
 
-    public void SpeakText(string text, float durationOverride = -1f)
+    public virtual void SpeakText(string text, float durationOverride = -1f)
     {
         if (!IsReady) return;
 #if UNITY_EDITOR || FX_DAILY
@@ -1073,7 +1073,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _expressionController?.SpeakText(text, durationOverride);
     }
 
-    public bool PlayAction(string actionName, float durationOverride = -1f)
+    public virtual bool PlayAction(string actionName, float durationOverride = -1f)
     {
         if (!IsReady || _motionDirector == null || !_motionDirector.PlayAction(actionName, durationOverride))
             return false;
@@ -1087,7 +1087,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         return true;
     }
 
-    public void StopAction(bool immediate = false)
+    public virtual void StopAction(bool immediate = false)
     {
         _motionDirector?.StopAction(immediate);
         UpdateImportedMovementLock();
@@ -1121,7 +1121,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         return _motionDirector != null ? _motionDirector.GetDebugStatus() : "3dact: unavailable";
     }
 
-    public void OnPerformanceTierChanged(PerformanceTier tier)
+    public virtual void OnPerformanceTierChanged(PerformanceTier tier)
     {
         Debug.Log($"[Model3DRenderer] 性能档位同步: {tier}");
     }
@@ -1217,7 +1217,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
     }
 #endif
 
-    private void OnDestroy()
+    protected void OnDestroy()
     {
         StopSoulRecording();
 #if UNITY_EDITOR || FX_DAILY
@@ -1287,7 +1287,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
     #region IPetRenderer
 
-    public void ShowDragPose()
+    public virtual void ShowDragPose()
     {
         InterruptDialogue("grab took control");
         StopAction();
@@ -1295,29 +1295,29 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _expressionController?.PlayExpression("surprise", 1.8f);
     }
 
-    public void ShowClickPose(Vector2 screenPos)
+    public virtual void ShowClickPose(Vector2 screenPos)
     {
         _proceduralMotion?.TriggerClick();
         _expressionController?.PlayExpression("smile", 2.8f);
     }
 
-    public void ShowLandPose()
+    public virtual void ShowLandPose()
     {
         _proceduralMotion?.TriggerLand();
         _springBone?.AddExternalImpulse(Vector3.down * 0.18f);
     }
 
-    public void ShowWalkPose()
+    public virtual void ShowWalkPose()
     {
         _proceduralMotion?.UpdateState(true, true, false, 0f);
     }
 
-    public void ShowStopPose(float lockSeconds)
+    public virtual void ShowStopPose(float lockSeconds)
     {
         _proceduralMotion?.UpdateState(false, true, false, 0f);
     }
 
-    public void ShowWallHitPose(int direction)
+    public virtual void ShowWallHitPose(int direction)
     {
         _proceduralMotion?.TriggerWallHit(direction);
         _expressionController?.PlayExpression("confused", 1.8f);
@@ -1471,7 +1471,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         }
     }
 
-    public void SetEyeTarget(float? targetX, float? targetY)
+    public virtual void SetEyeTarget(float? targetX, float? targetY)
     {
         if (_m0AttentionProbe != null || _m0GrabProbe != null) return;
         if (_microLifeGaze || ScreenOwnsPose) return;
@@ -1484,7 +1484,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _proceduralMotion?.ApplyDragDelta(delta);
     }
 
-    public void OnPetUpdate(int petX, int petY, int petWidth, int petHeight,
+    public virtual void OnPetUpdate(int petX, int petY, int petWidth, int petHeight,
                             int petVx, int petVy, bool onGround, bool isDragging, bool isPaused)
     {
         if (!IsReady) return;

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace FuXuanPet.Core.M2
 {
     [DefaultExecutionOrder(7)]
-    internal sealed class ObservationFootSupport : MonoBehaviour, IPoseLayer
+    internal class ObservationFootSupport : MonoBehaviour, IPoseLayer
     {
         private sealed class Foot
         {

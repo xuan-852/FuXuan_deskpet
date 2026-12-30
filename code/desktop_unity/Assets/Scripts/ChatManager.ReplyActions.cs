@@ -68,14 +68,14 @@ public partial class ChatManager
     /// </summary>
     private void PlayExpressionUnified(string expName, bool pulseMouth = false)
     {
-        var hybrid = FindObjectOfType<HybridRenderer>();
+        var hybrid = ConversationRenderer;
         if (hybrid != null)
         {
             hybrid.PlayExpression(expName);
             if (pulseMouth) hybrid.PulseSpeaking(1.5f);
             return;
         }
-        var renderer = FindObjectOfType<Live2DRenderer>();
+        var renderer = ConversationLive;
         if (renderer != null)
             renderer.PlayExpression(expName);
     }
@@ -84,8 +84,8 @@ public partial class ChatManager
     {
         if (string.IsNullOrEmpty(text)) return text;
 
-        var hybrid = FindObjectOfType<HybridRenderer>();
-        var renderer = FindObjectOfType<Live2DRenderer>();
+        var hybrid = ConversationRenderer;
+        var renderer = ConversationLive;
         if (hybrid == null && renderer == null) return CleanDisplayText(text); // 无渲染器：仅做纯文本清理
 
         string result = text;
@@ -111,7 +111,7 @@ public partial class ChatManager
             string mapped = MapActionName(actName);
             Debug.Log($"[ChatManager] 🛡 已阻止未认证动作标记: {actName} → {mapped}");
 #if UNITY_EDITOR || FX_DAILY
-            var m3Soul = FindObjectOfType<Model3DRenderer>();
+            var m3Soul = ConversationActor;
             if (m3Soul != null && m3Soul.SoulBridgeEnabled) m3Soul.NotifySoulActionHint(actName);
 #endif
             return "";
@@ -134,7 +134,7 @@ public partial class ChatManager
                 {
                     Debug.Log($"[ChatManager] 🛡 已阻止未认证自然动作: {desc} → {mapped}");
 #if UNITY_EDITOR || FX_DAILY
-                    var m3Soul = FindObjectOfType<Model3DRenderer>();
+                    var m3Soul = ConversationActor;
                     if (m3Soul != null && m3Soul.SoulBridgeEnabled) m3Soul.NotifySoulActionHint(desc);
 #endif
                 }

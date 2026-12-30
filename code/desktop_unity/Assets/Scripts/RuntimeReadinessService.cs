@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 using UnityEngine;
 
 /// <summary>Runtime dependency status. Cloud readiness is configuration-only.</summary>
-public sealed class RuntimeReadinessService : MonoBehaviour
+public class RuntimeReadinessService : MonoBehaviour
 {
     public enum CheckState { Unknown, Checking, Ready, Warning, Offline }
     public static RuntimeReadinessService Instance { get; private set; }
@@ -24,16 +24,30 @@ public sealed class RuntimeReadinessService : MonoBehaviour
     private bool _refreshRequested;
     private bool _refreshRunning;
 
-    public static RuntimeReadinessService EnsureExists()
+    public static RuntimeReadinessService EnsureExists() =>
+        Instance != null ? Instance : EnsureExists(typeof(RuntimeReadinessService));
+
+    internal static RuntimeReadinessService EnsureExists(Type implementation)
     {
-        if (Instance != null) return Instance;
-        GameObject go = new GameObject("RuntimeReadinessService");
-        Instance = go.AddComponent<RuntimeReadinessService>();
-        DontDestroyOnLoad(go);
+        if (Instance != null)
+        {
+            if (Instance.GetType() != implementation)
+                throw new InvalidOperationException("Readiness service already installed with a different profile");
+            return Instance;
+        }
+        var go = new GameObject("RuntimeReadinessService");
+        Instance = (RuntimeReadinessService)go.AddComponent(implementation);
+        if (Instance == null) throw new InvalidOperationException("Cannot install readiness service");
+        FxRuntime.Report("runtime-readiness", "installed");
         return Instance;
     }
 
-    private void Awake()
+    protected void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
+    }
+
+    protected void Awake()
     {
         if (Instance != null && Instance != this)
         {
@@ -44,7 +58,8 @@ public sealed class RuntimeReadinessService : MonoBehaviour
         DontDestroyOnLoad(gameObject);
     }
 
-    private void Start() { StartCoroutine(RefreshLoop()); }
+    protected void Start() { StartCoroutine(RefreshLoop()); }
+    protected virtual float RefreshSeconds => 30f;
     public void RequestRefresh() { _refreshRequested = true; }
 
     private IEnumerator RefreshLoop()
@@ -54,7 +69,9 @@ public sealed class RuntimeReadinessService : MonoBehaviour
         {
             if (!_refreshRunning) yield return StartCoroutine(RefreshNow());
             float elapsed = 0f;
-            while (elapsed < 30f && !_refreshRequested)
+            float delay = RefreshSeconds;
+            delay = float.IsNaN(delay) ? 30f : Mathf.Clamp(delay, 5f, 120f);
+            while (elapsed < delay && !_refreshRequested)
             {
                 elapsed += Time.unscaledDeltaTime;
                 yield return null;

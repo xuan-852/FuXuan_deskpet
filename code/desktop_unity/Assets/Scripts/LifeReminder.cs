@@ -166,7 +166,7 @@ public sealed class LifeReminder : MonoBehaviour
             view.transform.SetParent(pet.transform, false);
             _live = view.AddComponent<LifeReminder>();
             _live._drag = FindObjectOfType<DragHandler>();
-            _live._presenter = view.AddComponent<NativeLive2DOverlay>();
+            _live._presenter = FxAvatar.Add<NativeLive2DOverlay>(view);
 #if !UNITY_EDITOR
             _live._presenter.G0SurfacePresented += _live.SurfacePresented;
 #endif

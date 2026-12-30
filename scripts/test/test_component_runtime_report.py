@@ -70,15 +70,124 @@ class ExecutionChecks(unittest.TestCase):
                 "runs": 1, "failed": False}
         self.assertEqual(runtime.validate({"components": [item]}, {"schema": 1, "components": ["status"]}), [])
 
-    def test_counter_activity_without_delivery_is_not_healthy_m17(self):
-        manifest = {"schema": 3, "components": ["motion.m17", "body.submit"]}
-        dispatch = node("body.submit", ["body/submitted"])
-        dispatch["runs"] = 0
+    def test_invalid_usage_and_forged_boundaries_are_rejected(self):
+        self.first.update(applied=-1, boundary="yes", implementation=10)
+        errors = runtime.validate(self.report, self.manifest)
+        self.assertIn("invalid applied counter on source", errors)
+        self.assertIn("invalid boundary on source", errors)
+        self.assertIn("invalid implementation on source", errors)
+        self.last.update(output="plan/goal", outputs=["plan/goal"], readers={"plan/goal": 1},
+                         boundary=False)
+        self.assertIn("missing trusted boundary on consumer", runtime.validate(self.report, self.manifest))
+
+
+class ActivityChecks(unittest.TestCase):
+    def setUp(self):
+        # No implementation ID matches a stock profile. The motion provider
+        # publishes a second output so the checker must follow port names.
+        motion = node("my.motor", ["settings", "motion/worker"])
+        motion["domain"] = "Startup"
+        body = node("new.pose", ["pose/source"])
+        body.update(domain="Startup", applied=140)
+        nodes = [motion, body]
+        for phase, ports, runs in (
+            ("Observe", ("desktop/sense",), 12),
+            ("Think", ("resident/observed", "body/measured", "world/observation", "intent/proposal"), 12),
+            ("Resolve", ("plan/snapshot", "plan/life", "plan/workspace", "plan/locomotion", "plan/goal"), 12),
+            ("Command", ("body/goal", "body/submitted", "body/dispatch"), 14),
+            ("Present", ("body/presented",), 140),
+        ):
+            for port in ports:
+                item = node("new." + port.replace("/", "."), [port])
+                item.update(domain=phase, runs=runs, ready=True, boundary=port in runtime.BOUNDARIES)
+                nodes.append(item)
+        self.nodes = {p: n for n in nodes for p in runtime.outputs(n)}
+        self.manifest = {"schema": 3, "components": [n["component"] for n in nodes]}
+        self.report = {"components": nodes, "signals": {}}
+        self.status(motor="provider-presented", owner="provider", state="presented",
+                    capability="execute", request="execute", provider="my.motor")
+
+    def status(self, **values):
+        for label, value in values.items():
+            key = "motor" if label == "motor" else "motor-" + label
+            self.report["signals"][key] = {"status": value, "count": 1}
+
+    def errors(self):
+        return runtime.activity_errors(self.report, self.manifest)
+
+    def test_custom_backend_and_renamed_terminals(self):
+        self.assertEqual(runtime.validate(self.report, self.manifest), [])
+        self.assertEqual(self.errors(), [])
+        self.status(motor="m17-presented", owner="m17")  # e.g. another M17 entry strategy
+        self.assertEqual(self.errors(), [])
+        self.status(provider="other")
+        self.assertIn("motor-provider does not match the configured motion/worker", self.errors())
+
+    def test_new_report_cannot_hide_its_requested_provider(self):
+        self.nodes["motion/worker"]["applied"] = 0
+        self.report["signals"].pop("motor-provider")
+        self.report["signals"].pop("motor-request")
+        errors = self.errors()
+        self.assertIn("motor-provider does not match the configured motion/worker", errors)
+        self.assertIn("selected execution backend is not presenting", errors)
+
+    def test_fallback_or_stale_presentation_cannot_pass_as_an_execution_backend(self):
+        self.status(motor="m4-fallback", owner="m4", state="unavailable", capability="observe-only")
+        self.assertIn("selected execution backend is not presenting", self.errors())
+        self.status(motor="provider-presented", owner="provider", state="suspended", capability="execute")
+        self.assertIn("selected execution backend is not presenting", self.errors())
+
+    def test_every_required_port_must_run_and_remain_valid(self):
+        for port in ("plan/workspace", "plan/goal", "body/submitted", "body/dispatch"):
+            with self.subTest(port=port):
+                item = self.nodes[port]
+                item["ready"] = False
+                self.assertIn(f"no observed activity on {port}", self.errors())
+                item["ready"] = True
+                runs = item["runs"]
+                item["runs"] = 0
+                self.assertIn(f"no observed activity on {port}", self.errors())
+                item["runs"] = runs
+        self.nodes["body/dispatch"]["runs"] -= 1
+        self.assertIn("motor command and receipt counts differ", self.errors())
+
+    def test_a_missing_goal_node_is_not_treated_as_optional(self):
+        self.report["components"].remove(self.nodes["plan/goal"])
+        self.assertIn("no observed activity on plan/goal", self.errors())
+
+    def test_mounting_the_pose_source_does_not_prove_it_ran(self):
+        self.nodes["pose/source"]["applied"] = 0
+        self.assertIn("pose/source was installed but never applied", self.errors())
+
+    def test_only_explicit_observation_mode_may_skip_commands(self):
+        self.status(motor="m4-selected", owner="m4", state="matching", capability="observe-only")
+        for item in self.report["components"]:
+            if item["domain"] in ("Resolve", "Command"):
+                item.update(runs=0, ready=False)
+        self.assertIn("selected execution backend is not presenting", self.errors())
+        self.status(request="observe-only")
+        self.assertEqual(self.errors(), [])
+        self.report["signals"].pop("motor-request")  # R35 compatibility
+        self.report["signals"].pop("motor-provider")
+        self.assertEqual(self.errors(), [])
+        self.nodes["body/submitted"]["runs"] = 1
+        self.assertIn("observation-only backend issued motor commands", self.errors())
+
+    def test_r35_execution_precedes_boundary_metadata_and_application_counters(self):
+        self.status(motor="m17-presented", owner="m17")
+        for key in ("motor-request", "motor-provider"):
+            self.report["signals"].pop(key)
+        for item in self.report["components"]:
+            item.pop("boundary", None)
+            item.pop("applied", None)
+        self.assertEqual(runtime.validate(self.report, self.manifest), [])
+        self.assertEqual(self.errors(), [])
+
+    def test_archived_json_keeps_legacy_m17_delivery_check(self):
+        manifest = {"schema": 2, "components": ["motion.m17"]}
         report = {"signals": {"motor": {"status": "m4-fallback"}},
-                  "components": [node("fake", ["desktop/sense", "intent/proposal", "body/presented"]), dispatch]}
-        self.assertEqual(runtime.activity_errors(report, manifest),
-                         ["M17 was selected but is not presenting", "no observed activity on body.submit"])
-        dispatch["runs"] = 5
+                  "components": [node("old", ["desktop/sense", "intent/proposal", "body/presented"])]}
+        self.assertEqual(runtime.activity_errors(report, manifest), ["M17 was selected but is not presenting"])
         report["signals"]["motor"]["status"] = "m17-presented"
         self.assertEqual(runtime.activity_errors(report, manifest), [])
 

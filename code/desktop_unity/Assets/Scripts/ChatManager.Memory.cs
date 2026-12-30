@@ -14,7 +14,7 @@ public partial class ChatManager
     /// <summary>根据工具调用自动生成长期记忆</summary>
     private void RecordMemoryForTool(string toolName, string args, string result)
     {
-        if (PetMemory.Instance == null) return;
+        if (ConversationMemory == null) return;
 
         // 只记录有意义的结果，跳过空/错误结果
         if (string.IsNullOrEmpty(result) || result.StartsWith("❌") || result == "法阵未就绪")
@@ -36,7 +36,7 @@ public partial class ChatManager
 
         if (!string.IsNullOrEmpty(summary) && !IsTestMode)
         {
-            PetMemory.Instance.AddMemoryWithMetadata(
+            ConversationMemory.AddMemoryWithMetadata(
                 summary, topic, "tool", 7, "tool", 0.90f, 14);
         }
     }
@@ -49,7 +49,7 @@ public partial class ChatManager
     private IEnumerator DoReflection(List<PetMemory.MemoryEntry> candidates)
     {
         var owner = CompanionOwnership.Capture();
-        var memory = PetMemory.Instance;
+        var memory = ConversationMemory;
         int history = _historyRevision;
         if (!owner.CanWrite(memory)) yield break;
         string prompt = memory.BuildReflectionPrompt(candidates);
@@ -113,7 +113,7 @@ public partial class ChatManager
     private void RecordPersonalityInteraction()
     {
         if (IsTestMode) return; // 测试模式：不写人格演化
-        if (PersonalityManager.Instance == null) return;
+        if (ConversationPersonality == null) return;
 
         // 取用户最后一条消息
         string userMsg = "";
@@ -154,7 +154,7 @@ public partial class ChatManager
                 break; // 越过本轮的 user → 本轮的最后一个 tool
         }
 
-        PersonalityManager.Instance.RecordInteraction(
+        ConversationPersonality.RecordInteraction(
             userMsg, _lastReply, activity, toolResults);
 
         // 提取关键词作为知识库搜索话题
@@ -170,7 +170,7 @@ public partial class ChatManager
     /// </summary>
     private IEnumerator BackgroundKnowledgeSearch()
     {
-        var kb = KnowledgeBaseManager.Instance;
+        var kb = ConversationKnowledge;
         if (kb == null || kb.DocumentCount == 0) yield break;
         if (string.IsNullOrEmpty(_lastConversationTopic)) yield break;
 

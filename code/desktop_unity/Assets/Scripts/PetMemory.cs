@@ -108,6 +108,7 @@ public class PetMemory : MonoBehaviour
         public string lastReflectionId = "";
     }
 
+    internal FxServicePolicies.MemoryScore MemoryScore = FxServicePolicies.Relevance;
     private MemoryData _data = new MemoryData();
     private BridgeMemorySync _bridgeMemory;
     private bool _arrivalOnly = false;
@@ -132,7 +133,7 @@ public class PetMemory : MonoBehaviour
     private string FilePath => DataPathConfig.ResolveCharacterDataFile("pet_memory.json", _activeCharacterId, forWrite: false);
     private string WriteFilePath => DataPathConfig.ResolveCharacterDataFile("pet_memory.json", _activeCharacterId, forWrite: true);
 
-    void Awake()
+    protected void Awake()
     {
         if (Instance != null && Instance != this)
         {
@@ -176,7 +177,7 @@ public class PetMemory : MonoBehaviour
         if (_bridgeMemory != null) StartCoroutine(_bridgeMemory.Run());
     }
 
-    private void OnDestroy()
+    protected void OnDestroy()
     {
         if (CharacterPackLoader.Shared != null)
             CharacterPackLoader.Shared.OnCharacterSwitched -= HandleCharacterSwitched;
@@ -726,6 +727,18 @@ public class PetMemory : MonoBehaviour
         return sb.ToString();
     }
 
+    private float? ScoreMemory(MemoryEntry e, float overlap, string query, DateTime now)
+    {
+        var candidate = new FxServicePolicies.MemoryCandidate(
+            MemoryGovernance.Relevance(e, query, now), overlap, e.confidence, e.importance, e.evidenceCount);
+        try { return FxServicePolicies.Valid(MemoryScore(candidate)); }
+        catch (Exception)
+        {
+            FxRuntime.Report("memory-rank", "failed");
+            return null;
+        }
+    }
+
     /// <summary>
     /// 返回与当前问题最相关的记忆，并在内存中记录访问，不在每次请求时落盘。
     /// 非空 query 必须有明确词元重叠；空 query 才允许返回少量稳定层记忆。
@@ -741,7 +754,6 @@ public class PetMemory : MonoBehaviour
             .Select(e => new
             {
                 Entry = e,
-                Score = MemoryGovernance.Relevance(e, query, now),
                 Overlap = hasQuery
                     ? MemoryGovernance.TermOverlap(query, (e.topic ?? "") + " " + (e.summary ?? ""))
                     : 0f
@@ -750,7 +762,9 @@ public class PetMemory : MonoBehaviour
                 ? x.Entry.tier == MemoryGovernance.DurableTier
                     || x.Entry.tier == MemoryGovernance.ReflectionTier
                 : x.Overlap >= 0.12f)
-            .OrderByDescending(x => x.Score)
+            .Select(x => new { x.Entry, Score = ScoreMemory(x.Entry, x.Overlap, query, now) })
+            .Where(x => x.Score.HasValue)
+            .OrderByDescending(x => x.Score.Value)
             .ThenByDescending(x => x.Entry.importance)
             .ThenByDescending(x => x.Entry.timestamp)
             .Take(maxCount)

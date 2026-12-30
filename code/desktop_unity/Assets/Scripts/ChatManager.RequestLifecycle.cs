@@ -130,10 +130,10 @@ public partial class ChatManager
 
         // 🧠 功能1：意图/情绪分类（异步，SendRequestCoroutine 首轮会等待其结果）
         if (ToolAccessGranted && !ChatConfig.UseOllamaMode && !ChatConfig.UseCloudBaseline
-            && LocalLLMAgentService.Instance != null && LocalLLMAgentService.Instance.CanProcess)
+            && ConversationModel != null && ConversationModel.CanProcess)
         {
             var owner = CompanionOwnership.Capture();
-            LocalLLMAgentService.Instance.ClassifyIntent(text.Trim(), intent =>
+            ConversationModel.ClassifyIntent(text.Trim(), intent =>
             {
                 if (this == null || !owner.Current || generation != _requestGeneration ||
                     !_isWaiting || _abortRequested || !ToolAccessGranted) return;

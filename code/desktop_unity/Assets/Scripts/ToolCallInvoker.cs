@@ -9,6 +9,23 @@ using UnityEngine;
 /// </summary>
 public class ToolCallInvoker : MonoBehaviour
 {
+    internal FxServicePolicies.ToolFilter ToolFilter = FxServicePolicies.Registered;
+
+    // The provider may narrow the schema and reject an already planned tool.
+    // It cannot create a tool, widen an intent, issue approval, or modify args.
+    private bool Selected(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return false;
+        try { return ToolFilter(name, ToolRegistry.GetRiskTier(name)); }
+        catch (Exception)
+        {
+            FxRuntime.Report("tool-selection", "failed");
+            return false;
+        }
+    }
+
+    private const string Excluded = "❌ 此配置未启用这项术式。";
+
     [Header("安全设置")]
     [Tooltip("危险操作需要人确认（已迁移到 ToolRegistry）")]
     public bool dangerousOpsNeedConfirm = true;
@@ -20,7 +37,7 @@ public class ToolCallInvoker : MonoBehaviour
     // 协程工具结果缓存（保留原接口）
     private string _coroutineResult;
 
-    void Awake()
+    protected void Awake()
     {
         // 初始化 ToolRegistry（自动发现所有 IPetTool）
         ToolRegistry.Initialize();
@@ -28,7 +45,8 @@ public class ToolCallInvoker : MonoBehaviour
     }
 
     /// <summary>保留旧版接口 — 判断工具是否需要协程执行</summary>
-    public bool IsCoroutineTool(string name) => ToolRegistry.IsAsync(name) || ToolRegistry.HasTool(name);
+    public bool IsCoroutineTool(string name) =>
+        Selected(name) && (ToolRegistry.IsAsync(name) || ToolRegistry.HasTool(name));
 
     /// <summary>保留旧版接口 — 协程执行工具，结果通过 GetCoroutineResult() 获取</summary>
     public IEnumerator ExecuteCoroutine(string name, string argsJson) => ExecuteForTurn(name, argsJson, null);
@@ -37,6 +55,11 @@ public class ToolCallInvoker : MonoBehaviour
     {
         _coroutineResult = null;
 
+        if (!Selected(name))
+        {
+            lastToolResult = lastToolError = _coroutineResult = Excluded;
+            yield break;
+        }
         if (ToolRegistry.IsAsync(name))
         {
             string result = null;
@@ -67,6 +90,11 @@ public class ToolCallInvoker : MonoBehaviour
         lastToolResult = "";
         lastToolError = "";
 
+        if (!Selected(name))
+        {
+            lastToolError = error = Excluded;
+            return error;
+        }
         if (!ToolRegistry.HasTool(name))
         {
             error = $"\u274C不识此术：「{name}」";
@@ -89,8 +117,9 @@ public class ToolCallInvoker : MonoBehaviour
     }
 
     /// <summary>保留旧版接口 — 获取所有工具的 JSON Schema</summary>
-    public string GetToolsJson() => ToolRegistry.GetToolsJson();
+    public string GetToolsJson() => ToolRegistry.SelectedToolsJson(null, Selected);
 
     /// <summary>获取指定工具列表的 JSON Schema（按意图过滤）</summary>
-    public string GetToolsJson(string[] allowedToolNames) => ToolRegistry.GetToolsJson(allowedToolNames);
+    public string GetToolsJson(string[] allowedToolNames) =>
+        ToolRegistry.SelectedToolsJson(allowedToolNames ?? Array.Empty<string>(), Selected);
 }

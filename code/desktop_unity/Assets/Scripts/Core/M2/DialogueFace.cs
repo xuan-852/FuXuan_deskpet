@@ -4,7 +4,7 @@ using UnityEngine;
 namespace FuXuanPet.Core.M2
 {
     [DefaultExecutionOrder(14)]
-    public sealed class DialogueFace : MonoBehaviour
+    public class DialogueFace : MonoBehaviour
     {
         private readonly int[] _indices = new int[(int)CanonicalExpression.Count];
         private readonly float[] _baseline = new float[(int)CanonicalExpression.Count];

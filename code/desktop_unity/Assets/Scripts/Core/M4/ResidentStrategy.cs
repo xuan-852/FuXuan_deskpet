@@ -12,6 +12,14 @@ namespace FuXuanPet.Core.M4
         public ResidentPolicy Services { get; }
         readonly Func<CompanionRuntime, Func<M18Input,M18Plan>> create;
 
+        internal readonly Func<MindSeed,IMindPlanner> CreatePlanner;
+
+        internal ResidentStrategy(Func<MindSeed,IMindPlanner> create)
+        {
+            CreatePlanner = create ?? throw new ArgumentNullException(nameof(create));
+            Services = ResidentPolicy.A;
+        }
+
         public ResidentStrategy(ResidentPolicy services, Func<CompanionRuntime,Func<M18Input,M18Plan>> create)
         {
             if (!Enum.IsDefined(typeof(ResidentPolicy),services)) throw new ArgumentOutOfRangeException(nameof(services));

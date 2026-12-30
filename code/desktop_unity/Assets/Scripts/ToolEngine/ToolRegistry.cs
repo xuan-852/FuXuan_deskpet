@@ -264,6 +264,16 @@ public static class ToolRegistry
         return BuildToolsJson(filtered);
     }
 
+    // Intersect the compiled policy with the existing role/intent selection.
+    // Schema objects remain registry-owned and never enter a replacement policy.
+    internal static string SelectedToolsJson(string[] allowedToolNames, Predicate<string> selected)
+    {
+        if (!_initialized) Initialize();
+        var allowed = allowedToolNames == null ? null : new HashSet<string>(allowedToolNames, StringComparer.Ordinal);
+        return BuildToolsJson(CollectAllTools().Where(t =>
+            (allowed == null || allowed.Contains(t.ToolName)) && selected(t.ToolName)).ToList());
+    }
+
     /// <summary>收集全部已注册工具</summary>
     private static List<IPetTool> CollectAllTools()
     {

@@ -122,7 +122,7 @@ public partial class Model3DRenderer
                     throw new InvalidOperationException("Missing marker");
                 }
             }
-            r._bodyPoseCommit.RegisterLayer(Look);
+            r._bodyPoseCommit.RegisterLayer(Look, FxPose.Role.Glance);
             r._bodyPoseCommit.PoseCommitted += Record;
             r._motionSynergy.WristProbe = Measure;
         }

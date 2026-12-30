@@ -49,7 +49,7 @@ public partial class Model3DRenderer
             log.WriteLine("wall,frame,turn,waiting,allowed,aim,m17,locomotion,authority,palm,weight,chestWeight," +
                 "eyeX,eyeY,baseHeadX,baseHeadY,headX,headY,baseChestX,baseChestY,chestX,chestY," +
                 "headDx,headDy,headDz,ik,armChange,layer,starPose,starFree,carry");
-            r._bodyPoseCommit.RegisterLayer(this);
+            r._bodyPoseCommit.RegisterLayer(this, FxPose.Role.Reply);
             r._bodyPoseCommit.PoseCommitted += Observe;
         }
 

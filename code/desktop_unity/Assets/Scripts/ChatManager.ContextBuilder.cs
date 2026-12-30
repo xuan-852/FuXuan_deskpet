@@ -1,4 +1,5 @@
 ﻿using System;
+using Section = FxServicePolicies.Section;
 
 /// <summary>
 /// ChatManager 的上下文构建层。
@@ -6,6 +7,20 @@
 /// </summary>
 public partial class ChatManager
 {
+    internal FxServicePolicies.ContextFilter ContextFilter = FxServicePolicies.Include;
+
+    // Evaluate before retrieval. An excluded section cannot change access counts
+    // or make a background lookup while preparing the prompt.
+    private bool UsesContext(Section section)
+    {
+        try { return ContextFilter(section); }
+        catch (Exception)
+        {
+            FxRuntime.Report("chat-context", "failed");
+            return false;
+        }
+    }
+
     /// <summary>构建最终 SystemPrompt（相关记忆 + 能力说明）</summary>
     private string BuildSystemPrompt()
     {
@@ -36,7 +51,7 @@ public partial class ChatManager
                 sb.AppendLine();
                 sb.AppendLine(examples);
             }
-            string lore = CharacterCardLoader.BuildTriggeredLore(userQueryForCard, _historySummary);
+            string lore = CharacterCardLoader.BuildTriggeredLore(userQueryForCard, UsesContext(Section.Summary) ? _historySummary : "");
             if (!string.IsNullOrEmpty(lore))
             {
                 sb.AppendLine();
@@ -63,34 +78,34 @@ public partial class ChatManager
         }
 
         // 注入长期记忆
-        if (PetMemory.Instance != null)
+        if (UsesContext(Section.Memory) && ConversationMemory != null)
         {
             string memories = PromptContextBudget.TrimSection(
-                PetMemory.Instance.GetFormattedMemories(memoryQuery), PromptContextBudget.MemoryChars, "长期记忆");
+                ConversationMemory.GetFormattedMemories(memoryQuery), PromptContextBudget.MemoryChars, "长期记忆");
             if (!string.IsNullOrEmpty(memories))
                 prompt += "\n" + memories;
         }
 
         // ★ 注入人格特质与关系
-        if (PersonalityManager.Instance != null)
+        if (UsesContext(Section.Personality) && ConversationPersonality != null)
         {
             string personality = PromptContextBudget.TrimSection(
-                PersonalityManager.Instance.FormatForPrompt(), PromptContextBudget.PersonalityChars, "人格关系");
+                ConversationPersonality.FormatForPrompt(), PromptContextBudget.PersonalityChars, "人格关系");
             if (!string.IsNullOrEmpty(personality))
                 prompt += "\n" + personality;
         }
 
         // ★ P4.2: 注入主人偏好摘要（心之所向）
-        if (PreferencesManager.Instance != null)
+        if (UsesContext(Section.Preferences) && ConversationPreferences != null)
         {
             string preferences = PromptContextBudget.TrimSection(
-                PreferencesManager.Instance.FormatForPrompt(), PromptContextBudget.PreferenceChars, "主人偏好");
+                ConversationPreferences.FormatForPrompt(), PromptContextBudget.PreferenceChars, "主人偏好");
             if (!string.IsNullOrEmpty(preferences))
                 prompt += "\n" + preferences;
         }
 
         // ★ 注入知识库上下文（藏书阁检索结果缓存）
-        if (KnowledgeBaseManager.Instance != null && !string.IsNullOrEmpty(_cachedKnowledgeContext))
+        if (UsesContext(Section.Knowledge) && ConversationKnowledge != null && !string.IsNullOrEmpty(_cachedKnowledgeContext))
         {
             prompt += "\n" + PromptContextBudget.TrimSection(
                 _cachedKnowledgeContext, PromptContextBudget.KnowledgeChars, "知识库");
@@ -109,10 +124,10 @@ public partial class ChatManager
         prompt += InjectMultiActionCapability();
 
         // ★ 注入演武心经经验（过往最佳动作参数参考）
-        if (MotionMemoryManager.Instance != null)
+        if (UsesContext(Section.Motion) && ConversationMotionMemory != null)
         {
             string motionMemories = PromptContextBudget.TrimSection(
-                MotionMemoryManager.Instance.GetFormattedMemories(), PromptContextBudget.MotionMemoryChars, "演武心经");
+                ConversationMotionMemory.GetFormattedMemories(), PromptContextBudget.MotionMemoryChars, "演武心经");
             if (!string.IsNullOrEmpty(motionMemories))
                 prompt += "\n" + motionMemories;
         }
@@ -120,10 +135,10 @@ public partial class ChatManager
         // 任务轨迹只用于本机检索。授权当前任务不代表允许向模型提供历史委托。
 
         // ★ P5.3: 注入太卜阵法图·任务模板清单（openclaw_task 的 template 参数可省 token）
-        if (TaskTemplateManager.Instance != null)
+        if (UsesContext(Section.Templates) && ConversationTemplates != null)
         {
             string templates = PromptContextBudget.TrimSection(
-                TaskTemplateManager.Instance.FormatForPrompt(), PromptContextBudget.TemplateChars, "任务模板");
+                ConversationTemplates.FormatForPrompt(), PromptContextBudget.TemplateChars, "任务模板");
             if (!string.IsNullOrEmpty(templates))
                 prompt += templates;
         }
@@ -133,7 +148,7 @@ public partial class ChatManager
                   "（主人电脑的本地时间。用法阵术式填入时辰时，务必以此刻为准推算。）";
 
 #if UNITY_EDITOR || FX_DAILY
-        var m3Soul = UnityEngine.Object.FindObjectOfType<Model3DRenderer>();
+        var m3Soul = ConversationActor;
         if (m3Soul != null && m3Soul.SoulBridgeEnabled) prompt += "\n" + m3Soul.SoulPromptContextBlock();
 #endif
         return prompt;

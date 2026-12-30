@@ -10,7 +10,8 @@ public partial class Model3DRenderer
     {
         // Skip controlled motion benchmarks and other installs.
         if (!R32DailyActive || _m17Recovery == null) return;
-        _m17.EaseLaunch = Environment.GetEnvironmentVariable("FX_R32_LAUNCH") != "0";
+        if (_m17 is IResidentMotorSetup setup)
+            setup.EaseLaunch = Environment.GetEnvironmentVariable("FX_R32_LAUNCH") != "0";
     }
 
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR

@@ -58,7 +58,7 @@ public partial class Model3DRenderer
         _soulLlmLogPath = Path.Combine(DataPathConfig.DataRoot, "soul_inner_voice.jsonl");
         InitSoulBrainObjects(seed);
 
-        _soulBodyLayer = gameObject.AddComponent<SoulBodyLayer>();
+        _soulBodyLayer = FxAvatar.Add<SoulBodyLayer>(gameObject);
         _soulBodyLayer.enabled = false;
 
         _soulLlmEnabled = Environment.GetEnvironmentVariable("FU_XUAN_SOUL_LLM") == "1";
@@ -114,7 +114,7 @@ public partial class Model3DRenderer
         {
             if (_soulBodyLayer != null && _bodyPoseCommit != null)
             {
-                _bodyPoseCommit.RegisterLayer(_soulBodyLayer);
+                _bodyPoseCommit.RegisterLayer(_soulBodyLayer, FxPose.Role.Soul);
                 _soulBodyLayer.enabled = true;
             }
             _motionSynergy?.GuideHands(false, default, Vector3.zero, false, 0f);

@@ -9,6 +9,8 @@ components:
   - SystemTrayManager
   - DragHandler
   - AttentionReactionAdapter
+  - Live2DRenderer
+  - Model3DRenderer
   - HybridRenderer
   - PetMemory
 

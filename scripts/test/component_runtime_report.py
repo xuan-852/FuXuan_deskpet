@@ -62,6 +62,17 @@ def outputs(node):
     return node.get("outputs", [node["output"]])
 
 
+# R36 stamps a boundary according to the contract, independent of its ID.
+BOUNDARIES = frozenset({
+    "desktop/sense", "resident/observed", "plan/snapshot", "plan/workspace",
+    "plan/locomotion", "plan/goal", "body/goal", "body/submitted", "body/dispatch",
+})
+
+
+def valid_count(value):
+    return type(value) is int and value >= 0
+
+
 def validate(report, manifest):
     nodes = report["components"]
     observed = Counter(node["component"] for node in nodes)
@@ -94,8 +105,20 @@ def validate(report, manifest):
         if "readers" in node:
             counts = node["readers"]
             if (not isinstance(counts, dict) or set(counts) != set(provided)
-                    or any(type(v) is not int or v < 0 for v in counts.values())):
+                    or any(not valid_count(v) for v in counts.values())):
                 errors.append(f"invalid port counters on {name}")
+        for counter in ("runs", "applied"):
+            if counter in node and not valid_count(node[counter]):
+                errors.append(f"invalid {counter} counter on {name}")
+        if "boundary" in node:
+            if type(node["boundary"]) is not bool:
+                errors.append(f"invalid boundary on {name}")
+            elif not node["boundary"] and any(
+                    p in BOUNDARIES or p.startswith("unity/") for p in provided):
+                errors.append(f"missing trusted boundary on {name}")
+        implementation = node.get("implementation")
+        if implementation is not None and (not isinstance(implementation, str) or not implementation.strip()):
+            errors.append(f"invalid implementation on {name}")
         if node["failed"]:
             errors.append(f"{name} failed")
         if node["domain"] in ("Startup", "Window", "Services") and node["runs"] != 1:
@@ -104,19 +127,64 @@ def validate(report, manifest):
 
 
 def activity_errors(report, manifest):
+    """Check observed contracts, including renamed providers and multi-output nodes."""
     errors = []
-    for port in ("desktop/sense", "intent/proposal", "body/presented"):
-        if not any(port in outputs(n) and n["runs"] > 0 for n in report["components"]):
+    writers = {port: node for node in report["components"] for port in outputs(node)}
+    signals = report.get("signals", {})
+
+    def status(key):
+        return signals.get(key, {}).get("status")
+
+    def check(port):
+        node = writers.get(port)
+        if (not node or not valid_count(node["runs"]) or not node["runs"]
+                or node.get("ready") is False or node["failed"]):
             errors.append(f"no observed activity on {port}")
-    if "motion.m17" in manifest["components"]:
-        if report["signals"].get("motor", {}).get("status") != "m17-presented":
+
+    for port in ("desktop/sense", "intent/proposal", "body/presented"):
+        check(port)
+    if manifest.get("schema") != 3:
+        # Archived JSON players predate Resolve, capability and receipt ports.
+        if "motion.m17" in manifest["components"] and status("motor") != "m17-presented":
             errors.append("M17 was selected but is not presenting")
-        if manifest.get("schema") == 3:
-            for component in ("plan.goal", "body.submit", "body.receipt"):
-                if component in manifest["components"] and not any(
-                    n["component"] == component and n["runs"] > 0 for n in report["components"]
-                ):
-                    errors.append(f"no observed activity on {component}")
+        return errors
+
+    for port in ("motion/worker", "resident/observed", "body/measured", "world/observation"):
+        check(port)
+    worker = writers.get("motion/worker")
+    routed = worker is not None and "applied" in worker  # R36 has per-component usage counts.
+    if worker and (routed or "motor-provider" in signals) and status("motor-provider") != worker["component"]:
+        errors.append("motor-provider does not match the configured motion/worker")
+    source = writers.get("pose/source")
+    if source and "applied" in source and not source["applied"]:
+        errors.append("pose/source was installed but never applied")
+
+    # R35 reports the explicit M4 selection, but has no motor-request signal.
+    # Falling back from an execution provider must never pass as this mode.
+    motor = status("motor")
+    requested = status("motor-request")
+    if not routed and "motor-request" not in signals:
+        requested = "observe-only" if motor == "m4-selected" else "execute"
+    capability = status("motor-capability")
+    state = status("motor-state")
+    owner = status("motor-owner")
+    commands = ("body/goal", "body/submitted", "body/dispatch")
+    if requested == "observe-only":
+        if (motor, owner, state, capability) != ("m4-selected", "m4", "matching", "observe-only"):
+            errors.append("selected observation backend is not active")
+        if any(writers.get(p, {}).get("runs", 0) for p in commands):
+            errors.append("observation-only backend issued motor commands")
+        return errors
+
+    presenting = (owner, motor) in {("m17", "m17-presented"), ("provider", "provider-presented")}
+    if requested != "execute" or capability != "execute" or state != "presented" or not presenting:
+        errors.append("selected execution backend is not presenting")
+    for port in ("plan/snapshot", "plan/life", "plan/workspace", "plan/locomotion", "plan/goal", *commands):
+        check(port)
+    # Commands can include out-of-cycle cancellations. Compare only the
+    # three synchronous command ports, never their count to the plan clock.
+    if all(p in writers for p in commands) and len({writers[p]["runs"] for p in commands}) != 1:
+        errors.append("motor command and receipt counts differ")
     return errors
 
 
@@ -144,7 +212,15 @@ def main():
         reads = n.get("readers", {})
         labels = [f"{p} (reads={reads[p]})" if p in reads else p for p in outputs(n)]
         status = "failed" if n["failed"] else "pending" if n.get("ready") is False else ""
-        print(f"{n['domain']:14} {n['component']:32} {n['runs']:8} {status:7} -> {', '.join(labels)}")
+        details = []
+        if "applied" in n:
+            details.append(f"applied={n['applied']}")
+        if n.get("boundary"):
+            details.append("boundary")
+        if n.get("implementation"):
+            details.append(n["implementation"])
+        extra = f" [{', '.join(details)}]" if details else ""
+        print(f"{n['domain']:14} {n['component']:32} {n['runs']:8} {status:7} -> {', '.join(labels)}{extra}")
     for key, item in sorted(report["signals"].items()):
         print(f"{key:20} {item['status']:34} {item['count']:8}")
     if args.require_activity:

@@ -12,7 +12,7 @@ public enum PoseSourceId
 
 // The body keeps one action source. This executor owns transitions between motion providers
 // and prioritizes the physical body over authored or generated motion while it has control.
-public sealed class MotionCerebellum : IPoseSource, IDisposable
+public class MotionCerebellum : IPoseSource, IDisposable
 {
     private const float PickupBlendSeconds = .24f;
     private readonly BodyPoseCommit _body;
@@ -223,7 +223,7 @@ public sealed class MotionCerebellum : IPoseSource, IDisposable
         return L2RealtimeWriter != null ? PoseSourceId.L2Realtime : LocalSource;
     }
 
-    public void WritePose(PoseFrame frame)
+    public virtual void WritePose(PoseFrame frame)
     {
         var source = SelectCandidate();
         switch (source)
@@ -294,7 +294,7 @@ public sealed class MotionCerebellum : IPoseSource, IDisposable
         HandoffCount++;
     }
 
-    public void Dispose()
+    public virtual void Dispose()
     {
         EndGrab(completed: false);
         SuspendLocomotion();

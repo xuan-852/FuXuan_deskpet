@@ -42,7 +42,7 @@ public partial class ChatManager
 
         // T5: 旧史摘要（被裁剪历史的本地摘要）作为独立 system 消息注入
         // 位置固定、内容缓存 → 不破坏前缀缓存命中
-        if (!string.IsNullOrEmpty(_historySummary))
+        if (!string.IsNullOrEmpty(_historySummary) && UsesContext(FxServicePolicies.Section.Summary))
         {
             msgs.Add(new JObject
             {

@@ -1,4 +1,8 @@
-﻿# 工具系统 ToolEngine — 63 工具插件架构与稳定性报告
+# 工具系统 ToolEngine — 63 工具插件架构与稳定性报告
+
+## 2026-12-31 · R36 组件装配
+
+对话中 ToolCallInvoker 使用 tools.selection，替换成 tools.readonly 会收窄对话可见的工具和实际执行范围。它不扩大原意图或审批许可，也不配置其他非对话调用。ToolRegistry 仍负责工具注册与实际权限判断。 组件入口和验证步骤见[整机装配说明](component-runtime.md)。
 
 > **文档作用**: 本模块文档描述桌宠「工具系统」的**代码真相**——IPetTool 插件架构、ToolRegistry 反射自动发现、AsyncToolBase 异步基类、危险工具审批、12 个工具文件 63 个已注册工具的分类清单，以及 2026-08-08 全量稳定性测试报告（57 用例 0 真实 bug）。新增/修改/删除任何 AI 工具前必读。
 > **基本架构**: `IPetTool`（接口）+ `ToolSchema`（参数 Schema）→ 实现类（12 个工具文件 + 7 个基础设施 .cs）→ `ToolRegistry`（AppDomain 反射自动发现 + 调度）→ `AsyncToolBase`（异步/协程基类）→ `ChatManager` 调用。云端通过 Function Calling 进入该链路；本地通过 `LocalToolRouter` 输出 JSON 计划后进入同一 `ToolCallInvoker`，不复制第二套工具实现。危险工具清单 `DangerousTools = {file_read, get_clipboard, take_screenshot, file_delete, power, lock_screen, run_command, set_volume, mute, openclaw_task}`，经 `ToolConfirmManager` 审批。关键文件：`Assets/Scripts/ToolEngine/`（20 个 .cs，含测试器 ToolBenchmarkRunner）。

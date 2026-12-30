@@ -236,9 +236,9 @@ public partial class Model3DRenderer
         if (_brainActive) return Mathf.Clamp(worldYaw * .92f, -screenPerceptionProfile.maxBodyYaw, screenPerceptionProfile.maxBodyYaw);
         if (_screenFeet == null)
         {
-            _screenFeet = _modelRoot.AddComponent<ObservationFootSupport>();
+            _screenFeet = FxAvatar.Add<ObservationFootSupport>(_modelRoot);
             _screenFeet.enabled = false;
-            _bodyPoseCommit?.RegisterLayer(_screenFeet);
+            _bodyPoseCommit?.RegisterLayer(_screenFeet, FxPose.Role.FootSupport);
             _screenLocomotion = locomotionProfile != null ? locomotionProfile :
                 Resources.Load<FuXuanPet.Core.M1.LocomotionProfile>("M1/LocomotionProfile");
         }

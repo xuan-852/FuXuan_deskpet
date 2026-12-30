@@ -76,7 +76,7 @@ public partial class Live2DRenderer
         UpdateOverlayFraming();
 #if !UNITY_EDITOR
         _nativeOverlay = gameObject.GetComponent<NativeLive2DOverlay>();
-        if (_nativeOverlay == null) _nativeOverlay = gameObject.AddComponent<NativeLive2DOverlay>();
+        if (_nativeOverlay == null) _nativeOverlay = FxAvatar.Add<NativeLive2DOverlay>(gameObject);
         _nativeOverlay.SetSource(_overlayRT, _overlayDrawRect);
 #endif
         Debug.Log($"[Live2DRenderer] 局部叠加相机就绪 RT=({_overlayScreenW}x{_overlayScreenH}), drawRect={_overlayDrawRect}");

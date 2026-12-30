@@ -70,7 +70,8 @@ public static class R32Talk
             Owner.Epoch == CharacterPackLoader.Shared.CharacterEpoch &&
             Owner.Pack == CharacterCardLoader.ActivePackId;
 
-        internal List<Message> Build(List<ChatManager.Entry> entries, int index)
+        internal List<Message> Build(List<ChatManager.Entry> entries, int index,
+            PetMemory memory, PreferencesManager preferences, bool includeMemory, bool includeAddress)
         {
             string question = entries[index].content;
             bool native = Model == VPet;
@@ -94,9 +95,9 @@ public static class R32Talk
             string voice = Owner.Pack == CharacterPackLoader.DefaultPackId
                 ? (native ? VPetVoice : DefaultVoice) : "你叫" + CharacterCardLoader.DisplayName + "。\n" +
                     PromptContextBudget.TrimSection(CharacterCardLoader.CorePrompt, 340, "角色");
-            string notes = PreferencesManager.Instance?.FormatRoleAddress() ?? "";
-            if (PetMemory.Instance != null)
-                notes += PetMemory.Instance.GetFormattedMemories(question);
+            string notes = includeAddress ? preferences?.FormatRoleAddress() ?? "" : "";
+            if (includeMemory && memory != null)
+                notes += memory.GetFormattedMemories(question);
             var full = Compose(voice, notes, pairs, question, native);
             Reading = native && Owner.Pack == CharacterPackLoader.DefaultPackId
                 ? ReadBack(full, question) : null;

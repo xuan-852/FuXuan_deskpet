@@ -119,7 +119,7 @@ public partial class Model3DRenderer
         _dailyUserBusy = false;
     }
 
-    private void SubmitBodyGoal(M18Goal goal) => FxRuntime.Submit(goal,_m17);
+    private bool SubmitBodyGoal(M18Goal goal) => FxRuntime.Submit(goal,_m17);
 
     private void InitializeM17(string root)
     {
@@ -132,21 +132,24 @@ public partial class Model3DRenderer
             _m17DirectorIdle = _motionDirector.enableAutonomousIdle;
             _bodyReview = FirstStarBody.Open(_bodyPoseCommit, _frontFacingYaw, _brain.Source.Current.Bones);
             _m17 = FxRuntime.CreateMotor(_bodyPoseCommit, _frontFacingYaw, _brain.Source.Current.Bones, root, _bodyReview);
-            _m17.ExtendedHold = _m17.MeasureChanges = _m17.ReserveResponse = true;
             _glance = GlanceReview.Open(this);
             _replyLook = ReplyLook.Open(this);
-            if (R32DailyActive && _bodyReview == null && _glance == null && _replyLook == null)
-                _m17.Recovery = _m17Recovery =
-                    new M17Recovery(() => MotionBodyState.Now, FxRuntime.RecoveryPolicy());
-            _m17.DirectFacingGate = _m17Recovery != null &&
-                Array.IndexOf(Environment.GetCommandLineArgs(),"-r32facing") >= 0;
-            _m17.EaseFirstArms = EnhancedReview;
+            if (_m17 is IResidentMotorSetup setup)
+            {
+                setup.ExtendedHold = setup.MeasureChanges = setup.ReserveResponse = true;
+                if (R32DailyActive && _bodyReview == null && _glance == null && _replyLook == null)
+                    setup.Recovery = _m17Recovery =
+                        new M17Recovery(() => MotionBodyState.Now, FxRuntime.RecoveryPolicy());
+                setup.DirectFacingGate = _m17Recovery != null &&
+                    Array.IndexOf(Environment.GetCommandLineArgs(),"-r32facing") >= 0;
+                if (EnhancedReview) setup.EaseFirstArms = true;
+            }
             if (_bodyReview != null) _bodyPoseCommit.PoseCommitted += RecordBodyReview;
             _m21Fit = M21Garment.Fit(_bodyPoseCommit.Rig);
             if (_m21Fit == null) throw new InvalidDataException("Missing garment binding");
             _m21Fit.IsActive = () => M17Active;
             ConfigureR32Stride();
-            _bodyPoseCommit.RegisterLayer(_m21Fit);
+            _bodyPoseCommit.RegisterLayer(_m21Fit, FxPose.Role.Garment);
             if (_m17Recovery != null && _meshRenderer &&
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-r32stance") >= 0)
             {
@@ -154,7 +157,7 @@ public partial class Model3DRenderer
                 {
                     _r32Stance = new R32Stance(_bodyPoseCommit,_meshRenderer,_m17,
                         _proceduralMotion.LocalCharacterForward,isolatedWorldOrigin.y,MayKeepR32Landing);
-                    _bodyPoseCommit.RegisterLayer(_r32Stance);
+                    _bodyPoseCommit.RegisterLayer(_r32Stance, FxPose.Role.Stance);
                 }
                 catch (Exception error) { Debug.LogWarning("[R32Stance] unavailable " + error.GetType().Name); }
             }
@@ -401,7 +404,7 @@ public partial class Model3DRenderer
         if (_m22Pinned) PresentSuspendedItem();
         if (!M17Active || source!=_motion || !_m17.BodyState.IsValid ||
             _motion.ActivePoseSourceId!=PoseSourceId.Locomotion) return;
-        FxRuntime.Report("motor","m17-presented");
+        FxRuntime.Report("motor",_m17 is M17Backend ? "m17-presented" : "provider-presented");
         bool restoring = M17Degraded;
         bool current = _screenAttention != null && _screenAttention.CurrentControl.Epoch == _m17.ControlEpoch;
         if (current && _m17Recovery?.Presented() == true && (restoring || M17RecoveredCount <= 3 || M17RecoveredCount % 100 == 0))

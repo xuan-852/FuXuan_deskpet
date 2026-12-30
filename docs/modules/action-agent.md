@@ -1,5 +1,8 @@
 # 具身动作系统 ActionAgent — 决策-执行-验证闭环
 
+## 2026-12-31 · R36 组件装配
+
+日用行为通过 FxMind、FxPlan、FxMotion 接收意图并提交运动。姿态来源、已注册姿态层、角色加载部件可通过 FxPose 与 FxAvatar 独立选用。BodyPoseCommit 仍持有最终骨骼提交权。动作到达、授权与成效须分别核验。 组件入口和验证步骤见[整机装配说明](component-runtime.md)。
 
 > **文档作用**: 本模块文档描述桌宠「具身智能」子系统的**代码真相**——ActionAgent 15 文件架构、MotionAgent 决策循环、MotionPlanner 模板 + MotionTranslator LLM 翻译、闭环验证体系（GLM-4V 评分 + MotionMemory 学习）、验证协议与历史成绩。改动作生成/验证/记忆相关代码前必读。
 > **基本架构**: `MotionAgent`（tick 驱动决策）→ `MotionPlanner`（10 模板）/ `MotionTranslator`（DeepSeek 自然语言→关键帧，10 规则 + 10 特殊模式）→ `MotionGenerator`（协程插值播放）→ 闭环：截图 → 2×2 拼图 → GLM-4V 评分 → `MotionMemoryManager`（30 条容量）→ VERIFIED FEEDBACK 反馈给下次生成。关键目录：`Assets/Scripts/Live2DFramework/ActionAgent/`（15 文件）。

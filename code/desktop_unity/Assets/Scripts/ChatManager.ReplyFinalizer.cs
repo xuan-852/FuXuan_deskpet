@@ -25,7 +25,7 @@ public partial class ChatManager
     private void RecordConversationMemory(string reply)
     {
         if (IsTestMode || !_explicitToolTurn || _sawPrivateToolData) return;
-        var memory = PetMemory.Instance;
+        var memory = ConversationMemory;
         var owner = CompanionOwnership.Capture();
         int history = _historyRevision;
         bool Writable() => this != null && history == _historyRevision && owner.CanWrite(memory);
@@ -39,9 +39,9 @@ public partial class ChatManager
         if (!string.IsNullOrEmpty(lastUserMsg)
             && MemoryGovernance.HasExplicitMemorySignal(lastUserMsg))
         {
-            if (LocalLLMAgentService.Instance != null && LocalLLMAgentService.Instance.CanProcess)
+            if (ConversationModel != null && ConversationModel.CanProcess)
             {
-                LocalLLMAgentService.Instance.ExtractMemory(lastUserMsg, extract =>
+                ConversationModel.ExtractMemory(lastUserMsg, extract =>
                 {
                     if (!Writable()) return;
                     if (extract.shouldRemember && MemoryGovernance.AcceptExtractedMemory(
@@ -102,11 +102,11 @@ public partial class ChatManager
                 }
             };
 
-            if (LocalLLMAgentService.Instance != null && LocalLLMAgentService.Instance.CanProcess
+            if (ConversationModel != null && ConversationModel.CanProcess
                 && !string.IsNullOrEmpty(summaryInput)
                 && MemoryGovernance.HasExplicitMemorySignal(summaryInput))
             {
-                LocalLLMAgentService.Instance.SummarizeConversation(summaryInput, (ok, summary) =>
+                ConversationModel.SummarizeConversation(summaryInput, (ok, summary) =>
                 {
                     if (!Writable()) return;
                     if (ok && !string.IsNullOrEmpty(summary) && summary.Length > 5)

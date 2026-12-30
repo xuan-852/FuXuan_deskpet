@@ -31,7 +31,7 @@ public partial class Model3DRenderer
                 if ((d.Attributes & FileAttributes.ReparsePoint) != 0) return;
             if (_starArray != null) return;
             _starArray = new StarArrayHost(this, full);
-            _bodyPoseCommit.RegisterLayer(_starArray);
+            _bodyPoseCommit.RegisterLayer(_starArray, FxPose.Role.StarArray);
         }
         catch (Exception err)
         {

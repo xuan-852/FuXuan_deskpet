@@ -1,4 +1,4 @@
-# R35 组件装配与运行核验
+# R36 组件装配、替换与运行核验
 
 ## 作用
 
@@ -23,6 +23,53 @@
 从 [daily.yaml](../../code/desktop_unity/Assets/StreamingAssets/Profiles/daily.yaml) 另存一份 `trial.yaml`，例如只将 `motion.recovery` 换成 `motion.legacy-recovery`，在隔离数据目录用 `-fx-profile trial` 启动。保留旧版实现与清单。配置文件不包含编辑指令、程序集路径、工具参数或访问令牌。
 
 `FxProfile` 支持一个严格的 YAML 子集。前两行有效内容依次为 `schema: 3` 与 `components:`，列表每项以两个空格、短横和空格开头。ID 最长 64 字符，使用英文字母或下划线起头，后续允许数字、点和短横。支持空行与空格分隔的 # 注释。拒绝其他键、重复 ID、锚点、脚本、隐式布尔、超过 64 KiB 或 256 个组件的清单。只在同名 YAML 缺失时读取历史 JSON。损坏的 YAML 不能悄悄退回 JSON。
+
+## R36 的替换范围
+
+日用清单选择 98 个组件。33 个是 Unity 服务和渲染器，6 个提供服务策略与延迟安装的基础设施，13 个负责模型加载后的角色部件，16 个负责姿态来源和姿态层，另有 30 个负责感知、决策、运动、回执及呈现。窗口、拖拽、二维与三维渲染由装配器安装。场景保留桌宠入口和原二维角色资源引用。旧清单同时缺少两种渲染器端口时走兼容装配，只提供其中一个会拒绝启动。旧清单可以整体省略服务策略、角色部件或姿态组，启用任一组后须提供该组的完整契约。
+
+### 新增一个实现
+
+在随 Player 编译的 Scripts 目录中新建文件。下面的决策器只在看得见且可以行动时关注有身份的视觉目标。它不需要引用渲染器、旧决策器或动作后端。
+
+```csharp
+#if UNITY_EDITOR || FX_DAILY
+public sealed class NewComponent : IMindPlanner
+{
+    [FxExport("planner.new_component")]
+    static FxUnit Export() =>
+        FxMind.Planner("planner.new_component", _ => new NewComponent());
+
+    public MindProposal Decide(MindObservation view)
+    {
+        if (!view.CanAct || !view.View.Desktop || view.View.VisualId <= 0)
+            return default;
+        return new MindProposal { Look = MindTarget.Desktop,
+            VisualId = view.View.VisualId, FollowWithHead = true };
+    }
+}
+#endif
+```
+
+编译一次。用副本 `trial.yaml` 把 `planner.m18` 换成 `planner.new_component`，保留其他组件，用 `-fx-profile trial` 重启。要直接试随包示例，可选 [planner.attentive](../../code/desktop_unity/Assets/Scripts/FxMind.Attentive.cs)。新实现能保留原输入输出时无需修改宿主注册表。同一端口的新旧提供者不能同时选择。需要多个上游时用一个显式节点读取它们，发布汇总结果。
+
+| 负责范围 | 新代码入口 | 如何验证 |
+|---|---|---|
+| Unity 组件 | `FxUnity.Replace<T,TNew>` 按原契约挂载派生类，继承依赖、位置和必要绑定。新增独立服务用 `FxUnity.Add<T>` | 用 `chat.quiet-click` 代替 `AutoChat`，核对实现类、依赖和唯一实例 |
+| 服务和工具 | `FxServicePolicies.Provide`、`Component`。聊天读取已挂载的记忆、人格、模型、动作和渲染服务 | 可换 `chat.minimal`、`memory.confirmed`、`tasks.success`、`tools.readonly`。工具筛选仅缩小对话可用范围，审批与其他调用路径仍各自生效 |
+| 角色加载 | `FxAvatar.Part<T,TNew>` 或 `FxAvatar.Cerebellum` 端口 | 检查 `implementation` 和 `applied`。角色未加载、功能未触发时可为零 |
+| 姿态 | `FxPose.Source`、`FxPose.Layer`、`FxPose.Extra`。每个实例绑定自己的写入函数，附加层按 Order 执行 | 用 `pose.quiet` 替代 `pose.microlife` 可省略该层的微动修正。最终骨骼提交仍只经 BodyPoseCommit |
+| 感知与世界 | `FxPerception.Sensor/Sense` 和 `FxRuntime.SampleNode/FeedbackNode/WorldNode` | 过滤可缩小心智输入。整体撤权由感知层执行，工作区保留独立的输入与避让检查 |
+| 决策与旁观 | `FxMind.Planner/Observer`、`FxRuntime.DecisionNode` | `IMindPlanner` 返回提案，`IMindObserver` 只能观察。角色间不共享实例，核对 `decision`、`observer-provider` 与实际采样 |
+| 计划 | `FxPlan.Snapshot/Stage/Workspace/Locomotion/Goal` | 11 个阶段均可换 ID。工作区实际让位和移动仍由有权的执行端处理。可用 `plan.goal.conservative` 缩小未支撑的伸手请求 |
+| 运动 | `FxMotion.Motor/Command/Submit/Receipt` | 自定义 `IBodyMotor` 接收布局、命令与控制代次。主机检查运动采样新鲜度和姿态有效性。`motion.soft-entry` 仍用 M17，自定义后端需自行实现恢复和步态能力 |
+| 回执 | `FxRuntime.Presentation/ServiceInput` 与 `ServiceEvent` 输出 | 允许观察真实结果，受控入口保留单一提交者。房间、生活连续性、手型、工作区和运动恢复沿用下表所列策略接口 |
+
+### 如何判断替换已经生效
+
+1. 核对报告时间、构建 MVID、配置名及实际提供者。确认替换后旧 ID 已退出。挂载次数 `runs`、端口读取次数 `readers` 和角色部件、姿态层的执行次数 `applied` 分开记录。模型载入一次和每帧运行是不同的计数。
+2. 确认 `motor-provider` 与 `motor-request`，再确认 `motor-owner`、`motor-capability` 和 `motor-state`。更换实现名后，核验脚本仍通过 `plan/goal`、`body/submitted`、`body/dispatch` 和 `body/presented` 追踪结果。提交数相符只证明请求得到回执。
+3. [整机替换测试](../../code/desktop_unity/Assets/Editor/Tests/R36AssemblyTests.cs) 为每个日用条目分别构造替代节点，再全部替换、倒序构图并在不活动宿主上核对依赖和挂载。部分测试复用同一类并改变其初始化。独立的决策、运动、计划、服务和渲染测试验证具体行为。真实场景效果需要另做原速观察。
 
 ## 架构
 
@@ -91,7 +138,7 @@ public static class ExampleHands
 
 `FxUnit.Define` 用于多输出和带清理回调的实现。用 `new FxPort<T>(name, optional: true)` 声明可选输入，读取时用 `TryRead`。可选只允许提供者缺席，同名类型不匹配或引入循环仍然报错。旧的 `FxRuntime.RegisterComponents` 扩展点保留。参见 [执行器测试](../../code/desktop_unity/Assets/Editor/Tests/R35ExecutorTests.cs) 和 [替换子图测试](../../code/desktop_unity/Assets/Editor/Tests/R35PlanFlowTests.cs)。
 
-现有决策策略通过 `self/strategy` 和 `self/shadow` 组装。Soul 主控配置使用 `observer.none`，防止同一策略同时主控和旁观。当前公共数据仍借用 M18Input、M18Plan 和 M18Goal。运动执行器专有的校准、接触与恢复仍由 M17 适配层处理。M4 能保持感知、观察和基础身体更新，不提供与 M17 等价的全身技能。新增运动后端仍需实现对应的能力适配。
+现有决策策略通过 `self/strategy` 和 `self/shadow` 组装。Soul 主控配置使用 `observer.none`，防止同一策略同时主控和旁观。原有算法及兼容适配器仍使用 M18Input、M18Plan 和 M18Goal。独立心智实现使用 MindObservation 和 MindProposal。运动执行器专有的校准、接触与恢复仍由 M17 适配层处理。M4 能保持感知、观察和基础身体更新，不提供与 M17 等价的全身技能。新增运动后端仍需实现对应的能力适配。
 
 ## 核验
 
@@ -117,6 +164,6 @@ python scripts/test/component_runtime_report.py --live --require-activity
 
 ## 迭代和边界
 
-R35 管理整机选件、Unity 服务挂载、日用决策与动作阶段。部分节点仍通过适配器调用已有的渲染器和心智对象。Unity 组件内部的帧更新、聊天和工具实际执行线程仍由原实现负责，服务事件只读。跨时钟的物理呈现和工作区真实成效需分开核验。
+R36 的替换范围覆盖日用清单中的组件。部分旧算法通过 IFxPlanLegacy 和心智适配器继续运行。旧组件内部的方法、第三方库、原生窗口循环及远端服务实现未逐个抽成端口。Unity 组件替换仍须满足已有类型契约。Unity 组件内部的帧更新、聊天和工具实际执行线程仍由原实现负责，服务事件只读。跨时钟的物理呈现和工作区真实成效需分开核验。
 
 新策略保留旧版及其配置入口。保留独立研究分支和旧实现。当前没有运行中 DLL 热替换，也没有将所有历史分支直接并入日用版。桌面连续体验、真人输入、跨端服务版本和跨日记忆要分别核验。配置不能授权屏幕采集、开启云端、解除工具审批或自动安装版本。

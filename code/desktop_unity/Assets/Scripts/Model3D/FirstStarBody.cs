@@ -83,7 +83,7 @@ internal sealed class FirstStarBody : IDisposable, IPoseLayer
             "midHandMm,endHandMm,footX,footZ," + string.Join(",",Array.ConvertAll(Points,h=>"r"+h+"X,r"+h+"Y")) + "," +
             string.Join(",",Array.ConvertAll(Points,h=>"m"+h+"X,m"+h+"Y")) + "," +
             string.Join(",",Array.ConvertAll(Points,h=>"e"+h+"X,e"+h+"Y")));
-        body.RegisterLayer(this);
+        body.RegisterLayer(this, FxPose.Role.FirstStar);
         Debug.Log("[BodyReview] " + variant + " channels=" + channels.Length);
     }
 

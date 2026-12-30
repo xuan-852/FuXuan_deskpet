@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 /// <summary>
 /// Bridges direct desktop-pet interaction into the local attention/life state.
@@ -6,7 +6,7 @@ using UnityEngine;
 /// only publishes interaction events and never fabricates a running behavior.
 /// </summary>
 [DisallowMultipleComponent]
-public sealed class AttentionReactionAdapter : MonoBehaviour
+public class AttentionReactionAdapter : MonoBehaviour
 {
     private DragHandler _dragHandler;
     private Live2DRenderer _renderer;

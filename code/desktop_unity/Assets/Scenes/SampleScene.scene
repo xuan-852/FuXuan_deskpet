@@ -229,9 +229,6 @@ GameObject:
   m_Component:
   - component: {fileID: 1054705959}
   - component: {fileID: 1054705960}
-  - component: {fileID: 1054705963}
-  - component: {fileID: 1054705962}
-  - component: {fileID: 1054705964}
   m_Layer: 0
   m_HasEditorInfo: 1
   m_Name: pet
@@ -279,54 +276,9 @@ MonoBehaviour:
   taskWeightStopTime: 10
   taskMoveTimeMs: 5000
   taskStopTimeMs: 1500
---- !u!114 &1054705962
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1054705958}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ceaffd7ce4e44a10881d8cf86bbd302d, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  dragThreshold: 5
-  throwScale: 0.5
-  maxThrowSpeed: 12
-  clickPauseDuration: 1
---- !u!114 &1054705963
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1054705958}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c284ffd81b2f413496a0793065c9aa08, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  modelPrefab: {fileID: 4937681999931895933, guid: 5700a3b6b0fb41888d248c7e42e07d21, type: 3}
-  modelScale: 1
-  verticalOffset: 128
---- !u!114 &1054705964
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1054705958}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2d2fbf7e2d1b40b8bb9594eae926b96e, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  width: 0
-  height: 0
-  clickThrough: 0
-  maxRetries: 5
-  debugLog: 1
+  fallbackModelPrefab: {fileID: 4937681999931895933, guid: 5700a3b6b0fb41888d248c7e42e07d21, type: 3}
+  fallbackModelScale: 1
+  fallbackVerticalOffset: 128
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

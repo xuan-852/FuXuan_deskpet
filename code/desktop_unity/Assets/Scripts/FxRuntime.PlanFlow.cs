@@ -1,12 +1,11 @@
 ﻿#if UNITY_EDITOR || FX_DAILY
 using System;
 using System.Collections.Generic;
-using System.IO;
 using FuXuanPet.Core.M3;
 using FuXuanPet.Core.M4;
 
 // Think -> Resolve is a one-shot snapshot. Proposal stages exchange value copies.
-// Only the shipping adapters need access to resident-local Unity state.
+// Neither the snapshot nor downstream values can invoke or retain a Unity object.
 public static partial class FxRuntime
 {
     public struct PlanDraft
@@ -15,9 +14,11 @@ public static partial class FxRuntime
         public float Travel;
         public float? RoomFacing;
         public float Approach;
+        public bool PersonalDrive;
+        public bool Acquired;
     }
 
-    public sealed class PlanFrame
+    public readonly struct PlanFrame
     {
         public readonly M18Input Input, Observation;
         public readonly M18Focus Receipt;
@@ -26,20 +27,14 @@ public static partial class FxRuntime
         public readonly float X, Ppm, Height, Yaw;
         public readonly double Now;
         public readonly M18Plan Bid;
-        internal readonly PlanDraft Initial;
-        internal readonly R32Workspace.Sample Workspace;
-        internal readonly DesktopStageSpace Stage;
-        Model3DRenderer owner;
-
-        internal Model3DRenderer Resident => owner != null ? owner :
-            throw new InvalidOperationException("Plan snapshot has expired");
-
-        internal PlanFrame(Model3DRenderer owner, PlanDraft initial, M18Plan bid,
+        public readonly PlanDraft Initial;
+        public readonly R32Workspace.Sample Workspace;
+        public readonly DesktopStageSpace Stage;
+        public PlanFrame(PlanDraft initial, M18Plan bid,
             M18Input input, M18Input observation, M18Focus receipt, PersonalActivity personal,
             R32Workspace.Sample workspace, DesktopStageSpace stage, bool available,
             bool room, bool stable, bool minimal, float x, float ppm, float height, float yaw, double now)
         {
-            this.owner = owner;
             Initial = initial;
             Bid = bid;
             Input = input;
@@ -59,11 +54,12 @@ public static partial class FxRuntime
             Now = now;
         }
 
-        // A retained port must not keep a retired renderer alive or callable.
-        internal void Detach() => owner = null;
+        internal PlanFrame WithInitial(PlanDraft draft) => new PlanFrame(draft, Bid, Input,
+            Observation, Receipt, Personal, Workspace, Stage, Available, Room, Stable, Minimal,
+            X, Ppm, Height, Yaw, Now);
     }
 
-    internal readonly struct WorkspacePlan
+    public readonly struct WorkspacePlan
     {
         public readonly PlanDraft Draft;
         public readonly R32Workspace.Decision Decision;
@@ -71,20 +67,34 @@ public static partial class FxRuntime
         { Draft = draft; Decision = decision; }
     }
 
-    internal readonly struct LocomotionPlan
+    public readonly struct LocomotionPlan
     {
         public readonly M18Plan Plan;
-        public readonly bool Seated, Holding;
-        public LocomotionPlan(M18Plan plan, bool seated, bool holding)
-        { Plan = plan; Seated = seated; Holding = holding; }
+        public readonly bool Seated, Holding, PersonalDrive, Vigil, Offering;
+        public LocomotionPlan(M18Plan plan, bool seated, bool holding, bool personalDrive = false,
+            bool vigil = false, bool offering = false)
+        {
+            Plan = plan; Seated = seated; Holding = holding;
+            PersonalDrive = personalDrive; Vigil = vigil; Offering = offering;
+        }
     }
 
-    internal readonly struct BodyPlan
+    public readonly struct BodyPlan
     {
         public readonly LocomotionPlan Motion;
         public readonly M18Goal Goal;
         public BodyPlan(LocomotionPlan motion, M18Goal goal)
         { Motion = motion; Goal = goal; }
+
+        // A substitutable goal or motor policy may damp or decline the bid.
+        // Only the unchanged, admitted wrist proposal can earn feedback.
+        public bool CreditsWrist(M18Plan bid, bool submitted)
+        {
+            var p = Motion.Plan;
+            return submitted && !Motion.Seated && Goal.Reach > 0 && Goal.Side == p.Side &&
+                Goal.Reach == p.Reach && bid.Focus == M18Focus.Hand && p.Focus == bid.Focus &&
+                bid.Side == p.Side && bid.Motive == p.Motive && bid.Reach == p.Reach;
+        }
     }
 
     public static readonly FxPort<PlanFrame> PlanSnapshot = new FxPort<PlanFrame>("plan/snapshot");
@@ -95,53 +105,23 @@ public static partial class FxRuntime
     public static readonly FxPort<PlanDraft> RoomPlan = new FxPort<PlanDraft>("plan/room");
     public static readonly FxPort<PlanDraft> ResidentPlan = new FxPort<PlanDraft>("plan/resident");
     public static readonly FxPort<PlanDraft> LifePlan = new FxPort<PlanDraft>("plan/life");
-    static readonly FxPort<WorkspacePlan> CheckedPlan = new FxPort<WorkspacePlan>("plan/workspace");
-    static readonly FxPort<LocomotionPlan> MovedPlan = new FxPort<LocomotionPlan>("plan/locomotion");
-    static readonly FxPort<BodyPlan> ResolvedPlan = new FxPort<BodyPlan>("plan/goal");
-
-    static FxUnit Transform(string id, FxPort<PlanDraft> input, FxPort<PlanDraft> output,
-        Func<PlanFrame, PlanDraft, PlanDraft> apply)
-    {
-        return FxUnit.Provide(id, FxDomain.Resolve, output, x =>
-        {
-            var frame = x.Read(PlanSnapshot);
-            var draft = x.Read(input);
-            return frame.Minimal ? draft : apply(frame, draft);
-        }, PlanSnapshot, input);
-    }
+    public static readonly FxPort<WorkspacePlan> CheckedPlan = new FxPort<WorkspacePlan>("plan/workspace");
+    public static readonly FxPort<LocomotionPlan> MovedPlan = new FxPort<LocomotionPlan>("plan/locomotion");
+    public static readonly FxPort<BodyPlan> ResolvedPlan = new FxPort<BodyPlan>("plan/goal");
 
     static IEnumerable<FxUnit> PlanFlow()
     {
-        const FxDomain clock = FxDomain.Resolve;
-        yield return FxUnit.Ingress("plan.snapshot", clock, PlanSnapshot, x => x.Source<PlanFrame>());
-        yield return FxUnit.Provide("plan.attention", clock, AttentionPlan, x =>
-        {
-            var sample = x.Read(PlanSnapshot);
-            return sample.Minimal ? sample.Initial : sample.Resident.PlanAttention(sample);
-        }, PlanSnapshot);
-        yield return Transform("plan.reflect", AttentionPlan, ReflectedPlan, (s,d) => s.Resident.PlanReflection(s,d));
-        yield return Transform("plan.inquiry", ReflectedPlan, InquiryPlan, (s,d) => s.Resident.PlanInquiry(s,d));
-        yield return Transform("plan.desktop", InquiryPlan, DesktopPlan, (s,d) => s.Resident.PlanDesktop(s,d));
-        yield return Transform("plan.room", DesktopPlan, RoomPlan, (s,d) => s.Resident.PlanRoom(s,d));
-        yield return Transform("plan.resident", RoomPlan, ResidentPlan, (s,d) => s.Resident.PlanResident(s,d));
-        yield return Transform("plan.life", ResidentPlan, LifePlan, (s,d) => s.Resident.PlanLife(s,d));
-        yield return FxUnit.Provide("plan.workspace", clock, CheckedPlan, x =>
-        {
-            var frame = x.Read(PlanSnapshot);
-            // The isolated balance review owns its input unconditionally.
-            var draft = frame.Minimal ? frame.Initial : x.Read(LifePlan);
-            return frame.Resident.PlanWorkspace(frame, draft);
-        }, PlanSnapshot, LifePlan);
-        yield return FxUnit.Provide("plan.locomotion", clock, MovedPlan, x =>
-        {
-            var frame = x.Read(PlanSnapshot);
-            return frame.Resident.PlanLocomotion(frame, x.Read(CheckedPlan));
-        }, PlanSnapshot, CheckedPlan);
-        yield return FxUnit.Provide("plan.goal", clock, ResolvedPlan, x =>
-        {
-            var frame = x.Read(PlanSnapshot);
-            return frame.Resident.PlanBody(frame, x.Read(MovedPlan));
-        }, PlanSnapshot, MovedPlan);
+        yield return FxPlan.Snapshot("plan.snapshot", f => f.Initial);
+        yield return FxPlan.Legacy("plan.attention", null, AttentionPlan, (a,f,d) => a.Attention(f,d));
+        yield return FxPlan.Legacy("plan.reflect", AttentionPlan, ReflectedPlan, (a,f,d) => a.Reflection(f,d));
+        yield return FxPlan.Legacy("plan.inquiry", ReflectedPlan, InquiryPlan, (a,f,d) => a.Inquiry(f,d));
+        yield return FxPlan.Legacy("plan.desktop", InquiryPlan, DesktopPlan, (a,f,d) => a.Desktop(f,d));
+        yield return FxPlan.Legacy("plan.room", DesktopPlan, RoomPlan, (a,f,d) => a.Room(f,d));
+        yield return FxPlan.Legacy("plan.resident", RoomPlan, ResidentPlan, (a,f,d) => a.Resident(f,d));
+        yield return FxPlan.Legacy("plan.life", ResidentPlan, LifePlan, (a,f,d) => a.Life(f,d));
+        yield return FxPlan.Workspace("plan.workspace", (f,d) => d);
+        yield return FxPlan.Locomotion("plan.locomotion", (f,w) => FxPlan.Steering.Full);
+        yield return FxPlan.Goal("plan.goal", (f,p) => new M18Goal(p.Plan));
     }
 
     internal static void RegisterPlanFlow(FxCatalog cat)
@@ -151,46 +131,36 @@ public static partial class FxRuntime
 
     internal static void ValidatePlanFlow(FxGraph compiled)
     {
-        // Reserve the actuation boundary. The proposal chain leading to it may
-        // be replaced by any acyclic subgraph from PlanSnapshot to LifePlan.
-        void Trusted(FxPort port, string id)
+        // IDs are user choices. Authority belongs to a boundary factory, never a string.
+        foreach (var port in new FxPort[] { PlanSnapshot, CheckedPlan, MovedPlan, ResolvedPlan })
         {
             compiled.RequireDomain(port, FxDomain.Resolve);
-            if (compiled.Provider(port) != id)
-                throw new InvalidDataException("Expected " + id + " for " + port.Name);
+            compiled.RequireBoundary(port);
         }
-        Trusted(PlanSnapshot, "plan.snapshot");
-        Trusted(CheckedPlan, "plan.workspace");
-        Trusted(MovedPlan, "plan.locomotion");
-        Trusted(ResolvedPlan, "plan.goal");
         compiled.RequireDomain(LifePlan, FxDomain.Resolve);
         compiled.RequirePath(PlanSnapshot, LifePlan);
-        // The original adapters also update local attention/continuity state.
-        // A shorter profile must remove them instead of silently running a
-        // second branch with no route to the workspace guard.
+        // Reject orphans even if their port was re-declared by name or is the
+        // second output of a multi-output replacement.
+        var proposals = new HashSet<string>(StringComparer.Ordinal) {
+            AttentionPlan.Name, ReflectedPlan.Name, InquiryPlan.Name, DesktopPlan.Name,
+            RoomPlan.Name, ResidentPlan.Name
+        };
         foreach (var unit in compiled.Units)
-            if (unit.Domain == FxDomain.Resolve && (unit.Output == AttentionPlan ||
-                unit.Output == ReflectedPlan || unit.Output == InquiryPlan || unit.Output == DesktopPlan ||
-                unit.Output == RoomPlan || unit.Output == ResidentPlan))
-                compiled.RequirePath(unit.Output, LifePlan);
+            foreach (var output in unit.Outputs)
+                if (proposals.Contains(output.Name))
+                {
+                    compiled.RequireDomain(output, FxDomain.Resolve);
+                    compiled.RequirePath(output, LifePlan);
+                }
         compiled.RequirePath(LifePlan, CheckedPlan);
         compiled.RequirePath(CheckedPlan, MovedPlan);
         compiled.RequirePath(MovedPlan, ResolvedPlan);
     }
 
-    // Archived JSON configurations have no Resolve list. They use the same
-    // adapters and topology while keeping their historical manifest intact.
+    // Archived JSON configurations have no Resolve list.
     static readonly Lazy<FxGraph> legacyPlan = new Lazy<FxGraph>(() => new FxGraph(PlanFlow()));
 
-    internal static BodyPlan ResolvePlan(PlanFrame frame)
-    {
-        try
-        {
-            var instance = ResolveGraph ? graph : legacyPlan.Value;
-            instance.Run(FxDomain.Resolve, frame);
-            return instance.Read(ResolvedPlan);
-        }
-        finally { frame.Detach(); }
-    }
+    internal static BodyPlan ResolvePlan(IFxPlanBoundary host, PlanFrame frame) =>
+        FxPlan.Resolve(ResolveGraph ? graph : legacyPlan.Value, host, frame);
 }
 #endif

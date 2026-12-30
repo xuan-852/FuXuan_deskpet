@@ -11,7 +11,7 @@ public static class H34Cloth
         if (!body) throw new System.ArgumentNullException(nameof(body));
         if (body.TryGetComponent<FuXuanSpringBone>(out var existing)) return existing;
 
-        var cloth = body.AddComponent<FuXuanSpringBone>();
+        var cloth = FxAvatar.Add<FuXuanSpringBone>(body);
         if (calibrate) cloth.InitializeCalibrated(body);
         else cloth.Initialize(body);
         return cloth;

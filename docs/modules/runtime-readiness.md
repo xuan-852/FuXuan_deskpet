@@ -1,8 +1,8 @@
 # 运行时状态与请求恢复
 
-## 2026-12-30 · 运行图与回执
+## 2026-12-31 · R36 组件装配
 
-[组件装配](component-runtime.md)列出了可选配置和就绪检查。追查运动失效时分别看配置中的 `motion.m17`、信号中的 `motor`、`body.submit` 的请求次数和 `body.commit` 的呈现次数。查看屏幕避让时，只有实际净空核验产生的 `cleared` 才代表让位成功。Bridge 不支持提醒回执时会报告 `synced-no-reminder-receipt`。
+更换组件后按输出端口查找实际提供者。先核对 motor-provider 和 motor-request，再核对 motor-owner、motor-state 与 motor-capability。核验脚本按端口比对提交和回执，姿态层的 applied 表示已调用，目标是否达成另看实测。审批、同步回执与显示成功分开判定。 组件入口和验证步骤见[整机装配说明](component-runtime.md)。
 
 ## 2026-12-21 日用 R29 · 连续的手部动作与神态
 

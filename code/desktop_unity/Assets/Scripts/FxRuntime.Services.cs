@@ -18,8 +18,24 @@ public static partial class FxRuntime
     static long serviceSequence, serviceDrops;
 
     [FxExport("services.feed")]
-    static FxUnit Feed() => FxUnit.Ingress("services.feed",FxDomain.ServiceResult,ServiceFeed,
-        input => input.Source<ServiceReceipt>());
+    static FxUnit Feed() => ServiceInput("services.feed");
+
+    // Observers can change without granting permission to manufacture a receipt.
+    public static FxUnit ServiceInput(string id, Action<ServiceReceipt> inspect = null) =>
+        FxUnit.Ingress(id,FxDomain.ServiceResult,ServiceFeed,input =>
+        {
+            var receipt=input.Source<ServiceReceipt>();
+            inspect?.Invoke(receipt);
+            return receipt;
+        }).WithBoundary(ServiceFeed);
+
+    public static FxUnit Presentation(string id, Action<string> inspect = null) =>
+        FxUnit.Ingress(id,FxDomain.Present,Pose,input =>
+        {
+            var source=input.Source<string>();
+            inspect?.Invoke(source);
+            return source;
+        }).WithBoundary(Pose);
 
     // Only bounded service outcomes enter this feed. No desktop content, user
     // messages, model output, task parameters, or motor telemetry.

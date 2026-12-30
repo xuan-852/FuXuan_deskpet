@@ -35,34 +35,15 @@ public class HybridRenderer : MonoBehaviour, IPetRenderer
 
     internal bool R32StartingIn3D => R32Daily.Enabled && !_initialized && prefer3D && isActiveAndEnabled;
 
-    private void Awake()
+    internal bool SurfacesBound { get; set; }
+
+    protected void Start()
     {
-        // ProductComposition can add this component from DesktopPet.Start.
-        // The serialized 2D component would otherwise run its own Start before
-        // we have picked a surface. Enable it normally if 3D cannot load, or
-        // when the user chooses 2D. Unity defers that first Start until then.
-        if (!R32StartingIn3D) return;
-        var two = live2DRenderer != null ? live2DRenderer : GetComponent<Live2DRenderer>();
-        if (two != null) two.enabled = false;
-    }
-
-    private void Start()
-    {
-        if (live2DRenderer == null) live2DRenderer = GetComponent<Live2DRenderer>();
-        if (live2DRenderer == null)
-        {
-            live2DRenderer = gameObject.AddComponent<Live2DRenderer>();
-            Debug.Log("[HybridRenderer] 自动添加了 Live2DRenderer");
-        }
-
-        if (model3DRenderer == null) model3DRenderer = GetComponent<Model3DRenderer>();
-        if (model3DRenderer == null)
-        {
-            model3DRenderer = gameObject.AddComponent<Model3DRenderer>();
-            Debug.Log("[HybridRenderer] 自动添加了 Model3DRenderer");
-        }
-
-        bool canUse3D = prefer3D && model3DRenderer.EnsureInitialized();
+        if (!SurfacesBound) FxSurface.BindLegacy(this);
+        if (prefer3D && model3DRenderer != null) model3DRenderer.enabled = true;
+        bool canUse3D = prefer3D && model3DRenderer != null && model3DRenderer.EnsureInitialized();
+        if (!canUse3D && live2DRenderer == null)
+            throw new System.InvalidOperationException("No usable renderer installed");
         if (canUse3D)
         {
             ApplyImmediateMode(use3D: true);
@@ -74,6 +55,7 @@ public class HybridRenderer : MonoBehaviour, IPetRenderer
             Debug.Log("[HybridRenderer] 初始化完成，初始模式: Live2D");
         }
         _initialized = true;
+        FxRuntime.Report("surface", canUse3D ? "model3d" : "live2d");
     }
 
     private void ApplyImmediateMode(bool use3D)
@@ -117,7 +99,7 @@ public class HybridRenderer : MonoBehaviour, IPetRenderer
         }
     }
 
-    public bool SwitchMode(bool use3D)
+    public virtual bool SwitchMode(bool use3D)
     {
         if (use3D && (model3DRenderer == null || !model3DRenderer.EnsureInitialized()))
             return false;
@@ -127,7 +109,7 @@ public class HybridRenderer : MonoBehaviour, IPetRenderer
         return true;
     }
 
-    private void Update()
+    protected void Update()
     {
         if (!_initialized) return;
 
@@ -187,7 +169,7 @@ public class HybridRenderer : MonoBehaviour, IPetRenderer
         _transitionTimer = 0f;
     }
 
-    public void PlayExpression(string expName)
+    public virtual void PlayExpression(string expName)
     {
         if (IsUsing3D && model3DRenderer != null)
             model3DRenderer.PlayExpression(expName);
@@ -195,19 +177,19 @@ public class HybridRenderer : MonoBehaviour, IPetRenderer
             live2DRenderer.PlayExpression(expName);
     }
 
-    public void PulseSpeaking(float duration = 1.2f)
+    public virtual void PulseSpeaking(float duration = 1.2f)
     {
         if (IsUsing3D && model3DRenderer != null)
             model3DRenderer.PulseSpeaking(duration);
     }
 
-    public void SpeakText(string text, float durationOverride = -1f)
+    public virtual void SpeakText(string text, float durationOverride = -1f)
     {
         if (IsUsing3D && model3DRenderer != null)
             model3DRenderer.SpeakText(text, durationOverride);
     }
 
-    public bool PlayAction(string actionName, float durationOverride = -1f)
+    public virtual bool PlayAction(string actionName, float durationOverride = -1f)
     {
         if (string.IsNullOrWhiteSpace(actionName)) return false;
         if (IsUsing3D && model3DRenderer != null)
@@ -220,7 +202,7 @@ public class HybridRenderer : MonoBehaviour, IPetRenderer
         return false;
     }
 
-    public void StopAllActions()
+    public virtual void StopAllActions()
     {
         if (IsUsing3D && model3DRenderer != null)
             model3DRenderer.StopAction();
@@ -228,7 +210,7 @@ public class HybridRenderer : MonoBehaviour, IPetRenderer
             live2DRenderer.StopAllActionsAndExpressions();
     }
 
-    public void ForceAction(string actionKey)
+    public virtual void ForceAction(string actionKey)
     {
         if (string.IsNullOrEmpty(actionKey)) return;
         if (IsUsing3D && model3DRenderer != null)
@@ -243,20 +225,20 @@ public class HybridRenderer : MonoBehaviour, IPetRenderer
             live2DRenderer.ForceAction(actionKey);
     }
 
-    public byte[] CaptureModelSnapshot(bool cropToModelArea = true)
+    public virtual byte[] CaptureModelSnapshot(bool cropToModelArea = true)
     {
         if (IsUsing3D && model3DRenderer != null)
             return model3DRenderer.CaptureModelSnapshot(cropToModelArea);
         return live2DRenderer != null ? live2DRenderer.CaptureModelSnapshot(cropToModelArea) : null;
     }
 
-    public void PrepareForTestExit()
+    public virtual void PrepareForTestExit()
     {
         if (live2DRenderer != null)
             live2DRenderer.PrepareForTestExit();
     }
 
-    public void OnPerformanceTierChanged(PerformanceTier tier)
+    public virtual void OnPerformanceTierChanged(PerformanceTier tier)
     {
         if (IsUsing3D && model3DRenderer != null)
             model3DRenderer.OnPerformanceTierChanged(tier);
@@ -266,49 +248,49 @@ public class HybridRenderer : MonoBehaviour, IPetRenderer
 
     #region IPetRenderer
 
-    public void ShowDragPose()
+    public virtual void ShowDragPose()
     {
         if (IsUsing3D && model3DRenderer != null) model3DRenderer.ShowDragPose();
         else if (live2DRenderer != null) live2DRenderer.ShowDragPose();
     }
 
-    public void ShowClickPose(Vector2 screenPos)
+    public virtual void ShowClickPose(Vector2 screenPos)
     {
         if (IsUsing3D && model3DRenderer != null) model3DRenderer.ShowClickPose(screenPos);
         else if (live2DRenderer != null) live2DRenderer.ShowClickPose(screenPos);
     }
 
-    public void ShowLandPose()
+    public virtual void ShowLandPose()
     {
         if (IsUsing3D && model3DRenderer != null) model3DRenderer.ShowLandPose();
         else if (live2DRenderer != null) live2DRenderer.ShowLandPose();
     }
 
-    public void ShowWalkPose()
+    public virtual void ShowWalkPose()
     {
         if (IsUsing3D && model3DRenderer != null) model3DRenderer.ShowWalkPose();
         else if (live2DRenderer != null) live2DRenderer.ShowWalkPose();
     }
 
-    public void ShowStopPose(float lockSeconds)
+    public virtual void ShowStopPose(float lockSeconds)
     {
         if (IsUsing3D && model3DRenderer != null) model3DRenderer.ShowStopPose(lockSeconds);
         else if (live2DRenderer != null) live2DRenderer.ShowStopPose(lockSeconds);
     }
 
-    public void ShowWallHitPose(int direction)
+    public virtual void ShowWallHitPose(int direction)
     {
         if (IsUsing3D && model3DRenderer != null) model3DRenderer.ShowWallHitPose(direction);
         else if (live2DRenderer != null) live2DRenderer.ShowWallHitPose(direction);
     }
 
-    public void SetEyeTarget(float? targetX, float? targetY)
+    public virtual void SetEyeTarget(float? targetX, float? targetY)
     {
         if (IsUsing3D && model3DRenderer != null) model3DRenderer.SetEyeTarget(targetX, targetY);
         else if (live2DRenderer != null) live2DRenderer.SetEyeTarget(targetX, targetY);
     }
 
-    public void OnPetUpdate(int petX, int petY, int petWidth, int petHeight,
+    public virtual void OnPetUpdate(int petX, int petY, int petWidth, int petHeight,
                             int petVx, int petVy, bool onGround, bool isDragging, bool isPaused)
     {
         if (!_initialized) return;
@@ -322,7 +304,7 @@ public class HybridRenderer : MonoBehaviour, IPetRenderer
             model3DRenderer.OnPetUpdate(petX, petY, petWidth, petHeight, petVx, petVy, onGround, isDragging, isPaused);
     }
 
-    public void OnDragPointer(Vector2 screenPosition, Vector2 delta)
+    public virtual void OnDragPointer(Vector2 screenPosition, Vector2 delta)
     {
         if (live2DRenderer != null && live2DRenderer.enabled)
             live2DRenderer.OnDragPointer(screenPosition, delta);

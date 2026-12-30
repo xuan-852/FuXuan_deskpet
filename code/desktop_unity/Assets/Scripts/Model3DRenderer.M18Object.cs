@@ -49,7 +49,7 @@ public partial class Model3DRenderer
                 !_m17Call && !DailyUserActive && !ScreenOwnsPose &&
                 _screenAttention.CurrentControl.Authority == FuXuanPet.Core.M0.ControlAuthority.Autonomous
         };
-        _bodyPoseCommit.RegisterLayer(_m21Touch);
+        _bodyPoseCommit.RegisterLayer(_m21Touch, FxPose.Role.Proximity);
         _astralView = new AstralView();
         if (!_astralView.Ready) throw new InvalidOperationException("Missing astrolabe shader");
     }

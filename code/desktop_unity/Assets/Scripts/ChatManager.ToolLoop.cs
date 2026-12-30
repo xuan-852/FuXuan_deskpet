@@ -102,7 +102,7 @@ public partial class ChatManager
 
                 // 🔄 功能2：离线回退 — DeepSeek 不可用时尝试本地模型
                 if (!ChatConfig.UseCloudBaseline
-                    && LocalLLMAgentService.Instance != null && LocalLLMAgentService.Instance.CanProcess)
+                    && ConversationModel != null && ConversationModel.CanProcess)
                 {
                     bool fallbackHandled = false;
                     yield return StartCoroutine(OfflineFallbackCoroutine((handled) => fallbackHandled = handled, "cloud_error_fallback"));
@@ -355,7 +355,7 @@ public partial class ChatManager
     {
         bool confirmed = false;
         string description = ToolRegistry.GetDangerDescription(toolName);
-        var confirmBubble = FindObjectOfType<ChatBubble>();
+        var confirmBubble = ConversationBubble;
 
         if (confirmBubble != null && !ToolConfirmManager.HasPending)
             confirmBubble.ShowMessage(ReminderApprovalPrompt(toolName, argsJson, prompt), 60f, ChatBubble.MsgPriority.High);

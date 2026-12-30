@@ -21,6 +21,21 @@ using UnityEngine;
 /// </summary>
 public class DesktopPet : MonoBehaviour
 {
+    // Keep the scene's direct asset reference even with no preinstalled renderer.
+    // Unity includes this prefab in the Player. The renderer still owns runtime
+    // scale calibration and the Resources/StreamingAssets fallback.
+    [SerializeField] private GameObject fallbackModelPrefab;
+    [SerializeField] private float fallbackModelScale = 1f;
+    [SerializeField] private float fallbackVerticalOffset = 128f;
+
+    internal void SupplyFallbackModel(Live2DRenderer target)
+    {
+        if (fallbackModelPrefab == null || target.modelPrefab != null) return;
+        target.modelPrefab = fallbackModelPrefab;
+        target.modelScale = fallbackModelScale;
+        target.verticalOffset = fallbackVerticalOffset;
+    }
+
     // 单例互斥锁：防止多个实例同时运行
     private static Mutex _instanceMutex = null;
     private const string MutexNamePrefix = "DesktopPet_Unity_SingleInstance_";
@@ -645,28 +660,9 @@ public class DesktopPet : MonoBehaviour
         // 产品功能的创建顺序与注入集中在一处；窗口、物理和退出仍由本组件管理。
         ProductComposition.AttachFeatures(gameObject);
 
-        // 获取渲染器引用：优先使用 HybridRenderer
-        var hybrid = GetComponent<HybridRenderer>();
-        if (hybrid != null)
-        {
-            _renderer = hybrid;
-            Debug.Log("[DesktopPet] 使用 HybridRenderer（Live2D + 3D 混合）");
-        }
-        else
-        {
-            // 降级：单独使用 Live2DRenderer
-            var live2d = GetComponent<Live2DRenderer>();
-            if (live2d != null)
-            {
-                _renderer = live2d;
-                Debug.Log("[DesktopPet] 使用 Live2DRenderer（降级模式）");
-            }
-            else
-            {
-                Debug.LogError("[DesktopPet] 未找到任何渲染器组件 (HybridRenderer/Live2DRenderer)");
-                enabled = false;
-            }
-        }
+        // Asset fallback is decided by the assembled HybridRenderer. Never pick
+        // an arbitrary scene component in place of the selected service.
+        _renderer = FxRuntime.Current.Read(FxUnity.Port<HybridRenderer>());
 
         // ——— 应用持久化配置（覆盖 Inspector 默认值）———
         if (PetConfig.Instance != null)

@@ -495,9 +495,11 @@ public partial class RightPanel : MonoBehaviour
 
     // ==================== 生命周期 ====================
 
+    internal Type ReadinessType = typeof(RuntimeReadinessService);
+
     void Start()
     {
-        RuntimeReadinessService.EnsureExists();
+        RuntimeReadinessService.EnsureExists(ReadinessType);
         RefreshRefs();
         DisableLegacyBallPanels();
         _userExperience = UserExperienceState.Load();

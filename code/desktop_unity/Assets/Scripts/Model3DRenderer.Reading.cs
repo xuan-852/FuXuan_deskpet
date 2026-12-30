@@ -23,7 +23,7 @@ public partial class Model3DRenderer
             dir.StartsWith(@"E:\FuXuanLab\scratch\", StringComparison.OrdinalIgnoreCase))
         {
             _reader = new ReadingGuide(this, dir);
-            _bodyPoseCommit.RegisterLayer(_reader);
+            _bodyPoseCommit.RegisterLayer(_reader, FxPose.Role.Reading);
         }
 #endif
     }

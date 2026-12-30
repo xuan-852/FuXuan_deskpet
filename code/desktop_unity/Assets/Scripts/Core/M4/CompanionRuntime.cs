@@ -8,10 +8,27 @@ namespace FuXuanPet.Core.M4
 {
     // Per resident. The host owns the clock, the space and the only motor
     // writer. The controls offered here are proposals in projected body units.
-    public sealed partial class CompanionRuntime
+    public sealed partial class CompanionRuntime : IDisposable
     {
         internal ResidentStrategy Strategy { get; }
-        internal bool ObservingSoul { get; }
+        internal MindObserverBinding Observer { get; }
+        readonly IMindPlanner planner;
+        readonly IMindObserver observer;
+        bool disposed;
+        public bool ObserverFailed { get; private set; }
+        public bool UsesPlanner => planner != null;
+
+        // A self-initiated step is a relocation, never a request to chase
+        // a cursor. The shared stage still determines the final safe point.
+        public bool CanRelocate(M18Input input, M18Plan bid, M18Plan current,
+            bool room, R32Workspace.Decision workspace)
+        {
+            return !disposed && planner != null && bid.Step != 0 && bid.Step == current.Step &&
+                input.Free && !input.Away && !input.Cancel && !input.Revoked && input.Desktop.Valid &&
+                input.Desktop.OnGround && input.Stable && !input.Walking && !input.GoalPending &&
+                !input.Sense.Call && !input.Sense.Flow && input.Sense.Strength <= .02f &&
+                !workspace.Brake && !workspace.Clearing && room;
+        }
         public M18Mind Mind { get; }
         public ILifeContinuity Continuity { get; }
         public M22AttentionReceipt Attention { get; } = new M22AttentionReceipt();
@@ -29,7 +46,7 @@ namespace FuXuanPet.Core.M4
         public M18Focus Receipt { get; private set; }
         public float Curiosity => soul == null ? float.NaN : soul.Drives.Curiosity;
         public float Energy => soul == null ? float.NaN : soul.Drives.Energy;
-        public string ShadowIntent => Policy == ResidentPolicy.A ? SoulIntent : "off";
+        public string ShadowIntent => observer != null ? "external" : Policy == ResidentPolicy.A ? SoulIntent : "off";
         public string SoulIntent => soul == null ? "off" :
             soul.HasActiveOption ? soul.ActiveOption.Family.ToString() : "none";
         public string Summary => FormattableString.Invariant(
@@ -45,19 +62,64 @@ namespace FuXuanPet.Core.M4
 
         public CompanionRuntime(int seed, ResidentStrategy strategy, int hour, bool shadow = true,
             ILifeContinuity continuity = null)
+            : this(seed,strategy,hour,shadow && strategy?.Services == ResidentPolicy.A
+                ? MindObserverBinding.Soul : MindObserverBinding.None,continuity) { }
+
+        public CompanionRuntime(int seed, ResidentStrategy strategy, int hour, MindObserverBinding shadow,
+            ILifeContinuity continuity = null)
         {
             if (strategy == null) throw new ArgumentNullException(nameof(strategy));
+            if (shadow == null) throw new ArgumentNullException(nameof(shadow));
             var policy = strategy.Services;
+            if (shadow == MindObserverBinding.Soul && policy != ResidentPolicy.A)
+                throw new InvalidOperationException("Soul cannot be both controller and observer");
             if (hour < -1 || hour > 23)
                 throw new ArgumentOutOfRangeException();
             Continuity = continuity ?? ContinuityProviders.Original();
             Policy = policy;
             worldHour = hour;
             Strategy = strategy;
-            ObservingSoul = shadow && policy == ResidentPolicy.A;
-            strategy.CreateState(seed,shadow,out var mind,out soul);
+            Observer = shadow;
+            strategy.CreateState(seed,shadow == MindObserverBinding.Soul,out var mind,out soul);
             Mind = mind;
-            desktopPlan = strategy.Bind(this);
+            var initial = new MindSeed(seed,hour);
+            try
+            {
+                if (strategy.CreatePlanner == null) desktopPlan = strategy.Bind(this);
+                else planner = strategy.CreatePlanner(initial) ??
+                    throw new InvalidOperationException("Missing resident planner");
+                if (shadow.Create != null)
+                    observer = shadow.Create(initial) ?? throw new InvalidOperationException("Missing resident observer");
+            }
+            catch { Dispose(); throw; }
+        }
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            try { (observer as IDisposable)?.Dispose(); }
+            finally { (planner as IDisposable)?.Dispose(); }
+        }
+
+        M18Plan AskPlanner(MindObservation sample)
+        {
+            var proposal = FxMind.Translate(sample,planner.Decide(sample));
+            Ticks++;
+            return proposal;
+        }
+
+        void Watch(MindObservation sample)
+        {
+            // An optional observer must never interrupt a valid decision.
+            // Suspend it after a fault instead of retrying on every tick.
+            if (ObserverFailed) return;
+            try
+            {
+                observer.Observe(sample);
+                ShadowTicks++;
+            }
+            catch (Exception) { ObserverFailed = true; }
         }
 
         public void EnterSpace(long epoch)
@@ -218,13 +280,24 @@ namespace FuXuanPet.Core.M4
         public M18Plan DecideDesktop(M18Input input)
         {
             BeginDesktopDecision(input);
-            return desktopPlan(input);
+            return ProposeDesktop(input);
         }
 
-        internal M18Plan ProposeDesktop(M18Input input) => desktopPlan(input);
+        internal M18Plan ProposeDesktop(M18Input input)
+        {
+            var d = input.Desktop;
+            var sample = planner != null || observer != null ? new MindObservation(Epoch,input,d.View) : default;
+            var plan = planner == null ? desktopPlan(input) : AskPlanner(sample);
+            if (observer != null) Watch(sample);
+            else if (Observer == MindObserverBinding.Soul)
+                ObserveShadow(input,d.Now,d.Control,d.LeftRoom,d.RightRoom,d.Offset,
+                    d.GazeX,d.GazeY,d.Stature,d.OnGround,d.Valid,d.Declined,d.Operation,d.View);
+            return plan;
+        }
 
         internal void BeginDesktopDecision(M18Input input)
         {
+            if (disposed) throw new ObjectDisposedException(nameof(CompanionRuntime));
             var d = input.Desktop;
             if (Epoch < 0 || !d.View.Desktop || d.Control < lastDesktopControl ||
                 d.Now <= lastDesktopDecision)
@@ -237,14 +310,7 @@ namespace FuXuanPet.Core.M4
                 ObservedVisualId = d.Valid && !input.Revoked && !input.Away ? d.View.VisualId : 0;
         }
 
-        internal M18Plan PlanM18(M18Input input)
-        {
-            var d = input.Desktop;
-            var plan = Decide(input);
-            ObserveShadow(input,d.Now,d.Control,d.LeftRoom,d.RightRoom,d.Offset,
-                d.GazeX,d.GazeY,d.Stature,d.OnGround,d.Valid,d.Declined,d.Operation,d.View);
-            return plan;
-        }
+        internal M18Plan PlanM18(M18Input input) => Decide(input);
 
         internal M18Plan PlanSoul(M18Input input)
         {
@@ -278,6 +344,7 @@ namespace FuXuanPet.Core.M4
             float stageOffset, float gazeX, float gazeY, float load = 0f, ResidentView view = default,
             Vector2? ground = null)
         {
+            if (disposed) throw new ObjectDisposedException(nameof(CompanionRuntime));
             if (Epoch < 0 || epoch != Epoch) throw new InvalidOperationException("Inactive resident space.");
             if (!(now >= 0 && now > lastTime && now < double.PositiveInfinity))
                 throw new ArgumentOutOfRangeException(nameof(now));
@@ -288,8 +355,19 @@ namespace FuXuanPet.Core.M4
                 Mathf.Abs(stageOffset) < float.PositiveInfinity && leftRoom + rightRoom < float.PositiveInfinity))
                 throw new ArgumentException("Invalid resident body measurement.");
             ReceivePose(input, epoch, now, view);
+            MindObservation sample = default;
+            if (planner != null || observer != null)
+            {
+                var localSample = input;
+                localSample.Desktop = new DesktopDecisionSample(now,epoch,ResidentView.DesktopEmpty) {
+                    LeftRoom=leftRoom, RightRoom=rightRoom, Offset=stageOffset,
+                    GazeX=gazeX, GazeY=gazeY, Stature=1.47f, OnGround=true, Valid=true
+                };
+                sample = new MindObservation(epoch,localSample,view);
+            }
             M18Plan plan;
-            if (Policy == ResidentPolicy.A) plan = Decide(input);
+            if (planner != null) plan = AskPlanner(sample);
+            else if (Policy == ResidentPolicy.A) plan = Decide(input);
             else
             {
                 SampleSoul(input,now,epoch,leftRoom,rightRoom,stageOffset,gazeX,gazeY,
@@ -306,7 +384,8 @@ namespace FuXuanPet.Core.M4
             var local = Continuity.LocalInput(input);
             bool quiet = local.Sense.Strength <= .02f && plan.Look == M18Focus.None;
             Continuity.Observe(local, leftRoom, load, quiet, rightRoom, ground, contiguous);
-            if (Policy == ResidentPolicy.A)
+            if (observer != null) Watch(sample);
+            else if (Policy == ResidentPolicy.A)
                 ObserveShadow(input,now,epoch,leftRoom,rightRoom,stageOffset,gazeX,gazeY,
                     1.47f,true,true,false,input.Walking ? "walk" : input.Stable ? "hold" : "unknown",view);
             return plan;

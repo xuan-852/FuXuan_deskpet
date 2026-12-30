@@ -4,7 +4,7 @@ using FuXuanPet.Core.Perception;
 using UnityEngine;
 
 /// <summary>Win32 layered, click-through presentation. Daily 3D follows the player clock.</summary>
-public sealed class NativeLive2DOverlay : MonoBehaviour
+public class NativeLive2DOverlay : MonoBehaviour
 {
     // Little-endian Windows: RGBA32 bytes are 0xAABBGGRR. The character RT
     // already has premultiplied alpha. Flip rows and exchange R/B in one pass,

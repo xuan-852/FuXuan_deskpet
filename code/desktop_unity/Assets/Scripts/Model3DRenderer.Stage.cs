@@ -43,9 +43,9 @@ public partial class Model3DRenderer
         if (stageBoundaryProfile == null)
             stageBoundaryProfile = Resources.Load<StageBoundaryProfile>("M3/StageBoundaryProfile");
         if (stageBoundaryProfile == null) return;
-        _boundaryLean = _modelRoot.AddComponent<BoundaryLean>();
+        _boundaryLean = FxAvatar.Add<BoundaryLean>(_modelRoot);
         _boundaryLean.Initialize(_animator);
-        _bodyPoseCommit?.RegisterLayer(_boundaryLean);
+        _bodyPoseCommit?.RegisterLayer(_boundaryLean, FxPose.Role.BoundaryLean);
     }
 
     internal bool TryConstrainStageWalk(int oldX, ref int newX, ref int velocity, DesktopPet.GroundTask task,

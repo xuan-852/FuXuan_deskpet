@@ -46,7 +46,7 @@ namespace FuXuanPet.Core.M4
         float SampleYawRad { get; }
     }
 
-    internal interface IResidentMotor : IMotionBackend, IDisposable, IResidentMotorState, IResidentMotorSetup
+    internal interface IResidentMotor : IMotionBackend, IDisposable, IResidentMotorState
     {
         M14Feedback Feedback { get; }
         bool SuppressFootLock { get; set; }

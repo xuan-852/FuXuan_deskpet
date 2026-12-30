@@ -97,7 +97,7 @@ namespace FuXuanPet.Core.M4
             wristPresented = active && Expressing && side == soul.ActiveOption.Body.Side;
         }
         public ResidentPolicy Policy { get; }
-        public int M18Ticks => Policy == ResidentPolicy.B ? 0 : Ticks;
+        public int M18Ticks => planner != null || Policy == ResidentPolicy.B ? 0 : Ticks;
         public int SoulTicks { get; private set; }
         public int SoulReceipts => soul?.AuditReceipts.Count ?? 0;
         public int SoulGoal => soul != null && soul.HasActiveOption ? soul.TotalGoalsStarted : 0;
@@ -191,7 +191,7 @@ namespace FuXuanPet.Core.M4
         internal string TracePolicy(M18Plan p, bool pending)
         {
             var opt = SoulGoal == 0 ? default : soul.ActiveOption;
-            string owner = Policy == ResidentPolicy.A ? "M18" : Policy == ResidentPolicy.B ? "Soul" : "SoulM18";
+            string owner = planner != null ? "provider" : Policy == ResidentPolicy.A ? "M18" : Policy == ResidentPolicy.B ? "Soul" : "SoulM18";
             return FormattableString.Invariant($",{Policy},{SoulTicks},{M18Ticks},{SoulIntent},{opt.ReasonTag ?? "none"},{SoulGoal},{soul?.LastOutcomeLabel ?? "off"},{opt.Body.Reach:F4},{opt.Body.Side},{(CueGoal?1:0)},{opt.Affect.ExpressionKey ?? "none"},{owner},{p.Motive},{p.Result},{p.Reach:F4},{p.Side},{(pending?1:0)},{(SoulGoal == 0 ? "none" : opt.SuccessKind.ToString())},{ArmPurpose}");
         }
     }

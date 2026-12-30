@@ -3,7 +3,7 @@
 namespace FuXuanPet.Core.M1
 {
     [DefaultExecutionOrder(8)]
-    public sealed class MicroLifeLayer : MonoBehaviour, IPoseLayer
+    public class MicroLifeLayer : MonoBehaviour, IPoseLayer
     {
         private MicroLifeProfile _profile;
         private MicroLifeSignals _signals;

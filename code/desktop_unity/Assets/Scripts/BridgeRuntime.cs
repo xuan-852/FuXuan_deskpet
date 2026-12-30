@@ -10,10 +10,18 @@ using UnityEngine.Networking;
 
 // The desktop process still owns the immediate gaze, pose and physics response.
 // This component transfers only versioned intent and the latest consented snapshot.
-public sealed class BridgeRuntime : MonoBehaviour
+public class BridgeRuntime : MonoBehaviour
 {
     private const float OnlineTimeout = 2f;
-    private const float PollInterval = .18f;
+    protected virtual float PollSeconds => .18f;
+    private float PollInterval
+    {
+        get
+        {
+            float delay = PollSeconds;
+            return float.IsNaN(delay) ? .18f : Mathf.Clamp(delay, .12f, .3f);
+        }
+    }
     private OpenClawBridge.Phase2Connection _connection;
     private ChatManager _chat;
     private readonly Queue<string> _controls = new Queue<string>();
@@ -60,7 +68,7 @@ public sealed class BridgeRuntime : MonoBehaviour
         Environment.GetEnvironmentVariable("FX_STAR_NAME") == "1";
     internal bool OfferStar(LocalRoleplayPromptBuilder.MeetingTurn meeting, string address, string question) =>
         WatchingStar && Online && _turnId != null && _chat.IsWaiting &&
-        FindObjectOfType<Model3DRenderer>()?.OfferStar(_turnId, meeting, address, question) == true;
+        _chat.ConversationActor?.OfferStar(_turnId, meeting, address, question) == true;
 #endif
 
     internal bool Online => Time.realtimeSinceStartup < _onlineUntil;
@@ -79,7 +87,7 @@ public sealed class BridgeRuntime : MonoBehaviour
     {
         if (_savedReminder == null) return;
         _savedReminder = null;
-        var renderer = FindObjectOfType<Model3DRenderer>();
+        var renderer = _chat.ConversationActor;
         if (renderer != null && renderer.CurrentTaskWorldState == "recorded")
             renderer.ApplyTaskWorldSignal(FuXuanPet.Core.Continuum.TaskWorldSignal.Idle);
     }
@@ -93,19 +101,30 @@ public sealed class BridgeRuntime : MonoBehaviour
             (code, response) => callback(code == 201 ? response?["approval"]?.Value<string>("id") : null)));
     }
 
-    internal static void Attach(ChatManager chat)
+    internal static void Attach(ChatManager chat, Type implementation)
     {
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        if (Instance != null || !OpenClawBridge.TryGetPhase2Connection(out var connection)) return;
-        var runtime = chat.gameObject.AddComponent<BridgeRuntime>();
+        if (Instance != null)
+        {
+            if (Instance._chat != chat || Instance.GetType() != implementation)
+                throw new InvalidOperationException("Bridge already attached to another owner or implementation");
+            return;
+        }
+        if (!OpenClawBridge.TryGetPhase2Connection(out var connection))
+        {
+            FxRuntime.Report("bridge-transport", "unavailable");
+            return;
+        }
+        var runtime = FxUnity.Install<BridgeRuntime>(chat.gameObject, implementation, false);
         Instance = runtime;
         runtime._chat = chat;
         runtime._connection = connection;
         runtime.StartCoroutine(runtime.Sync());
+        FxRuntime.Report("bridge-transport", "installed");
 #endif
     }
 
-    private void OnDestroy()
+    protected void OnDestroy()
     {
         if (Instance == this) Instance = null;
     }
@@ -123,7 +142,7 @@ public sealed class BridgeRuntime : MonoBehaviour
             InterruptTurn();
         }
         if (reason != "grab_released" && reason != "recall")
-            FindObjectOfType<Model3DRenderer>()?.ApplyBridgeInterruption(reason);
+            _chat.ConversationActor?.ApplyBridgeInterruption(reason);
         _controls.Enqueue(reason);
     }
 
@@ -184,7 +203,7 @@ public sealed class BridgeRuntime : MonoBehaviour
                 ToolConfirmManager.CancelPending();
                 loader.SyncFromBridge(bridgeCharId, bridgeCharEpoch);
                 // ChatManager handles the loader event once, including same-role epoch changes.
-                FindObjectOfType<Model3DRenderer>()?.ApplyCharacterAdaptation(loader.ActiveEntry, loader.CharacterEpoch);
+                _chat.ConversationActor?.ApplyCharacterAdaptation(loader.ActiveEntry, loader.CharacterEpoch);
                 charSwitched = true;
             }
         }
@@ -203,12 +222,12 @@ public sealed class BridgeRuntime : MonoBehaviour
 
         string reason = control.Value<string>("reason");
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        if (WatchingStar) FindObjectOfType<Model3DRenderer>()?.StarControl(nextControl && !charSwitched &&
+        if (WatchingStar) _chat.ConversationActor?.StarControl(nextControl && !charSwitched &&
             reason == "user_message" && control.Value<string>("origin") == "webview");
 #endif
         if (reason == "character_switch" || (control.Value<string>("origin") != "unity" || reason == "user_message"))
         {
-            var renderer = FindObjectOfType<Model3DRenderer>();
+            var renderer = _chat.ConversationActor;
             if (reason != "character_switch" || !charSwitched)
                 renderer?.ApplyBridgeInterruption(reason);
         }
@@ -293,7 +312,7 @@ public sealed class BridgeRuntime : MonoBehaviour
                         signal.origin != "native" || !signal.success || signal.failed || signal.stale ||
                         signal.taskId != null || CurrentSavedApproval() != saved))
                         signal = FuXuanPet.Core.Continuum.TaskWorldSignal.Idle;
-                    var renderer = FindObjectOfType<Model3DRenderer>();
+                    var renderer = _chat.ConversationActor;
                     if (renderer != null) renderer.ApplyTaskWorldSignal(signal);
                 }
 
@@ -307,7 +326,7 @@ public sealed class BridgeRuntime : MonoBehaviour
                     if (id != null)
                     {
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
-                        if (WatchingStar) FindObjectOfType<Model3DRenderer>()?.StarTurn(id,
+                        if (WatchingStar) _chat.ConversationActor?.StarTurn(id,
                             turn.Value<string>("origin") == "webview" && turn.Value<long?>("epoch") == _epoch
                                 ? turn.Value<string>("text") : null, turn.Value<long?>("createdAt") ?? 0);
 #endif
@@ -340,7 +359,7 @@ public sealed class BridgeRuntime : MonoBehaviour
                                 {
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
                                     if (WatchingStar && finished && _startedTurn && _turnId == id && _chat.History.Count > 0)
-                                        FindObjectOfType<Model3DRenderer>()?.StarAccepted(id,
+                                        _chat.ConversationActor?.StarAccepted(id,
                                             _chat.History[_chat.History.Count - 1], reply);
 #endif
                                     _lastSentReply = reply;
