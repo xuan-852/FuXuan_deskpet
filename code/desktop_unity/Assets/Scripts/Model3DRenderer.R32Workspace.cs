@@ -19,6 +19,7 @@ public partial class Model3DRenderer
     R32Workspace.Decision AssessWorkspace(R32Workspace.Sample sample, M18Input input,
         double now, float ppm, float height, ref M18Plan plan, ref float travel)
     {
+        _reserved37=false;
         if (!R32WorkspaceActive)
         {
             _workspace?.Reset();
@@ -35,6 +36,7 @@ public partial class Model3DRenderer
             _stageSide==StageSide.Inside && !_pet.isDragging && !_pet.isPaused && _pet.onGround &&
             !_pet.IsActionMovementLocked && !RuleTravel && !_motion.HasPhysicalControl &&
             !_motionDirector.IsPlayingAction && !StageReturnInProgress && !_stageGoalX.HasValue;
+        YieldWorkspace37(now,sample,body,allowed,ref plan,ref travel);
         bool settled=input.Stable && _m17.Settled && !M17Walking;
         bool ready=settled && !input.GoalPending &&
             !_m17Drive.Engaged && !_m17Drive.HasSuspendedTravel && !_m17Drive.Recall &&

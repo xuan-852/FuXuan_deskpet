@@ -1,0 +1,116 @@
+# The executor connects declared ports and sorts dependencies.
+schema: 3
+components:
+  # Unity host and services
+  - PerformanceMonitor
+  - MotionMemoryManager
+  - WindowOverlay
+  - MainThreadDispatcher
+  - SystemTrayManager
+  - DragHandler
+  - AttentionReactionAdapter
+  - Live2DRenderer
+  - Model3DRenderer
+  - HybridRenderer
+  - RightPanel
+  - TimeWeatherController
+  - ReminderManager
+  - PreferencesManager
+  - TaskTemplateManager
+  - ServerPollService
+  - ChatBubble
+  - IdleChatGenerator
+  - ActivityTracker
+  - PetConfig
+  - PetMemory
+  - PersonalityManager
+  - KnowledgeBaseManager
+  - LocalLLMAgentService
+  - TaskTrajectoryManager
+  - ChatManager
+  - ToolCallInvoker
+  - MotionAgent
+  - GpuLoadMonitor
+  - DualModelValidator
+  - AutoChat
+  - ProactiveMessageScheduler
+  - VisualHeartbeat
+
+  # Policies used by the actual service instances
+  - chat.context
+  - memory.rank
+  - tools.selection
+  - tasks.rank
+  - bridge.transport
+  - runtime.readiness
+
+  # Per-avatar providers
+  - avatar.expression
+  - avatar.look
+  - avatar.procedural
+  - avatar.director
+  - avatar.cloth
+  - avatar.micro
+  - avatar.synergy
+  - avatar.dialogue
+  - avatar.support
+  - avatar.boundary
+  - avatar.soul
+  - avatar.overlay
+  - avatar.cerebellum
+
+  # Per-body pose source and registered layer writers
+  - pose.source
+  - pose.gaze
+  - pose.microlife
+  - pose.synergy
+  - pose.garment
+  - pose.stance
+  - pose.proximity
+  - pose.footsupport
+  - pose.boundarylean
+  - pose.soul
+  - pose.seat
+  - pose.reply
+  - pose.reading
+  - pose.stararray
+  - pose.glance
+  - pose.firststar
+
+  # Presentation and service results
+  - body.commit
+  - services.feed
+  - services.results
+
+  # Resident sensing and decision
+  - sensor.m15
+  - continuity.r33
+  - hands.r33
+  - sense.desktop
+  - resident.sample
+  - body.feedback
+  - world.local
+  - workspace.verify
+  - resident.decide
+
+  # Plan execution
+  - plan.snapshot
+  - plan.attention
+  - plan.reflect
+  - plan.inquiry
+  - plan.desktop
+  - plan.room
+  - plan.resident
+  - plan.life
+  - plan.workspace
+  - plan.locomotion
+  - plan.goal
+
+  # Motion and feedback
+  - control.goal
+  - planner.m18
+  - observer.soul
+  - motion.m17
+  - motion.recovery
+  - body.submit
+  - body.receipt

@@ -132,7 +132,8 @@ public static partial class FxRuntime
         {
             foreach (var unit in compiled.Units)
                 foreach (var port in unit.Outputs)
-                    if (port.Name == Brain.Name || port.Name == Observer.Name || port.Name == Worker.Name ||
+                    if (port.Name == Extension37.Name || port.Name == BearingPort.Name ||
+                        port.Name == R37AttentionPort.Name || port.Name == Brain.Name || port.Name == Observer.Name || port.Name == Worker.Name ||
                         port.Name == Clearance.Name || port.Name == SensorFactory.Name ||
                         port.Name == ContinuityFactory.Name || port.Name == MotorRecovery.Name ||
                         port.Name == Hands.Name || unit.Domain == FxDomain.Command ||
@@ -140,6 +141,8 @@ public static partial class FxRuntime
                         throw new InvalidDataException("Daily profile requires the daily shell");
             return;
         }
+        foreach (var optional in new FxPort[] { Extension37, BearingPort, R37AttentionPort })
+            if (compiled.HasPort(optional)) compiled.RequireDomain(optional,FxDomain.Startup);
         compiled.RequireDomain(Sense,FxDomain.Observe);
         compiled.RequireBoundary(Sense);
         compiled.RequirePath(SensorFactory,Sense);

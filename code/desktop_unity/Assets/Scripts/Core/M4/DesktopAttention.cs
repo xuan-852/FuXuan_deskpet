@@ -92,6 +92,13 @@ namespace FuXuanPet.Core.M4
         public float Relief { get; private set; }
         public float? RequestedFacing { get; private set; }
 
+        internal void SuspendActuation()
+        {
+            var previous=tracked;
+            Clear();
+            tracked=previous;
+        }
+
         public void Clear()
         {
             tracked=default;

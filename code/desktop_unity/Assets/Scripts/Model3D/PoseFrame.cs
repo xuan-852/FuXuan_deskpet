@@ -4,6 +4,11 @@ using UnityEngine;
 /// <summary>One humanoid body pose and its stage-motion request for a rendered frame.</summary>
 public sealed class PoseFrame
 {
+    // Per-presentation context. Never copied with the base/rest pose.
+    internal int PoiseTick37 = -1;
+    internal bool PoiseFree37, PoiseRest37, PoiseHandsFree37;
+    internal float PoiseWeight37;
+
     public const int BoneCount = (int)HumanBodyBones.LastBone;
 
     public readonly struct HandSupport

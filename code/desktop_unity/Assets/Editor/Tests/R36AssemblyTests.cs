@@ -32,6 +32,12 @@ public sealed class R36AssemblyTests
         public void Observe(MindObservation input) { }
     }
 
+    sealed class ReplacementLayer : IPoseLayer
+    {
+        public int Order => 4;
+        public void ApplyPose(PoseFrame frame) { }
+    }
+
     static FxUnit Replacement(FxUnit original,string id)
     {
         var output=original.Output;
@@ -42,6 +48,11 @@ public sealed class R36AssemblyTests
         foreach (FxPose.Role role in Enum.GetValues(typeof(FxPose.Role)))
             if (FxPose.Port(role).Name == output.Name)
                 return FxPose.Layer(id,role,_ => frame => { });
+        if (output.Name.StartsWith("pose/extra/",StringComparison.Ordinal))
+            return FxPose.Extra(id,output.Name.Substring("pose/extra/".Length),() => new ReplacementLayer());
+        if (output == R37AttentionPort) return FxUnit.Provide(id,FxDomain.Startup,R37AttentionPort,_ => () => new R37Attention());
+        if (output == Extension37) return FxUnit.Provide(id,FxDomain.Startup,Extension37,_ => () => new R37Extension());
+        if (output == BearingPort) return FxUnit.Provide(id,FxDomain.Startup,BearingPort,_ => () => new R37Bearing());
         if (output == FxAvatar.Cerebellum)
             return FxUnit.Provide(id,FxDomain.Startup,FxAvatar.Cerebellum,_ =>
                 (body,idle,motion,forward,yaw,gaze) => new MotionCerebellum(body,idle,motion,forward,yaw,gaze));

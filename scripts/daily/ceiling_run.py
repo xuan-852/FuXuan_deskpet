@@ -1,4 +1,4 @@
-"""R36 ceiling test. python ceiling_run.py ROOT A|B|C|D seconds label quiet|work|far|window|fallback|cross [seed]. Private Win32 desktop. No desktop switching or screenshot access."""
+"""R36 ceiling test. python ceiling_run.py ROOT A|B|C|D seconds label quiet|work|far|window|fallback|cross [seed] [profile]. Private Win32 desktop. No desktop switching or screenshot access."""
 import os, sys, time, json, subprocess, uuid, socket
 from pathlib import Path
 import ctypes as C
@@ -24,7 +24,9 @@ if shutil.disk_usage(root).free < 40*2**30: raise OSError('insufficient disk spa
 build=root/('xpack' if os.environ.get('CEILING_XPACK')=='1' else 'checkpack' if os.environ.get('CEILING_CHECKPACK')=='1' else 'player')
 exe=build/'DesktopPet.exe'
 if not exe.is_file() or exe.resolve()!=exe: raise ValueError('isolated player required')
-p='daily'
+p=sys.argv[7] if len(sys.argv)>7 else 'daily'
+if p not in ('daily','r36','r37focus','r37space','r37pose'):
+    raise ValueError('unknown comparison profile')
 mode=sys.argv[2]
 duration=int(sys.argv[3])
 label=sys.argv[4]
@@ -37,7 +39,7 @@ data=root/label;data.mkdir()
 (data/'.test_mode').touch()
 (data/'MANIFEST.json').write_bytes((root/'MANIFEST.json').read_bytes())
 (data/'.ceiling-opt-in').touch()
-(data/'case.json').write_text(json.dumps(dict(mode=mode,seconds=duration,scenario=scenario,seed=seed)))
+(data/'case.json').write_text(json.dumps(dict(mode=mode,seconds=duration,scenario=scenario,seed=seed,profile=p)))
 sockets=[]
 def local():
     s=socket.socket()
@@ -56,7 +58,7 @@ env.update(FU_XUAN_DATA=str(data), FU_XUAN_NO_CLOUD='1', FU_XUAN_PHASE2_TEST_URL
     LOCALAPPDATA=str(data),APPDATA=str(data),USERPROFILE=str(data),PYTHONDONTWRITEBYTECODE='1',NO_PROXY='localhost,127.0.0.1')
 env.update(FX_R26_SECONDS=str(duration),FX_R26_SEED=str(seed),FX_CEILING=mode,FX_CEILING_INPUT=scenario,FX_R32_GAIT='1')
 envblock=C.create_unicode_buffer('\0'.join(k+'='+v for k,v in sorted(env.items()))+'\0\0')
-cmd=[exe,'-r32stance','-r32facing','-r32talk','-r32vpet','--no-cloud','--ollama','-fx-profile',p,'-logFile',data/'player.log']
+cmd=[exe,'-h42resident','-r32daily','-r32stance','-r32facing','-r32talk','-r32vpet','--no-cloud','--ollama','-fx-profile',p,'-logFile',data/'player.log']
 name='R36Verify'+uuid.uuid4().hex
 desktop=U.CreateDesktopW(name,None,None,0,0xc3,None); require(desktop)
 job=K.CreateJobObjectW(None,None);require(job)

@@ -33,6 +33,7 @@ namespace FuXuanPet.Core.M4
         public float Breath => breath;
         public float Relief => ease;
         public int Recovered { get; private set; }
+        internal IExtensionPolicy Extension { get; set; }
 
         public LifeRepose(int seed)
         {
@@ -55,6 +56,7 @@ namespace FuXuanPet.Core.M4
                 refractory = Mathf.Max(refractory, 17);
                 peace = 0;
             }
+            Extension?.Reset();
             arm = 0;
             breath = since = cost = reached = 0;
             if (revoke) imbalance = ease = 0;
@@ -143,10 +145,20 @@ namespace FuXuanPet.Core.M4
             approaching = raised - previousLift > .075f;
             previousLift = raised;
             float actual = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.46f,.91f,raised));
-            reached = actual;
+            bool assisted = !cover && Extension != null;
+            if (assisted)
+            {
+                Extension.Advance(Dt,s.GoalPending,strainBias);
+                reached = Extension.Progress;
+                cost = Extension.Credit;
+            }
+            else
+            {
+                reached = actual;
+                if (!s.GoalPending) cost += Dt*actual;
+            }
             breath = cover ? actual * Mathf.Clamp01(tired+.21f) : 0;
-            if (!s.GoalPending) cost += Dt*actual;
-            if (cost >= (cover ? 1.36f : 1.65f))
+            if (assisted ? Extension.Fulfilled : cost >= (cover ? 1.36f : 1.65f))
             {
                 ++Recovered;
                 if (cover)
@@ -164,7 +176,7 @@ namespace FuXuanPet.Core.M4
                 refractory = 14 + Mathf.Min(6,Recovered)*8;
                 Release();
             }
-            else if (since > 4.75f)
+            else if (assisted ? Extension.Finished : since > 4.75f)
             {
                 // No successful response. Don't keep aiming for the same point.
                 resistance = 1;
@@ -380,6 +392,7 @@ namespace FuXuanPet.Core.M4
                 Depth = cover ? -.98f : -.90f, Bend = cover ? .12f : 0,
                 Incline = cover ? .26f : .14f + .09f*extent
             };
+            if (!cover && Extension != null) Extension.Shape(ref p,space,strainBias);
             return true;
         }
     }

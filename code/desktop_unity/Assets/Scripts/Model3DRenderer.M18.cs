@@ -173,6 +173,8 @@ public partial class Model3DRenderer
         _lifeEnabled = _lifeLit = _lifeQuiet = false;
         _continuity = null;
         _life = null;
+        UnbindR37Extension();
+        UnbindR37Bearing();
         _repose = null;
         _lifeLight = 0;
         ClearHandGuide();
@@ -284,6 +286,7 @@ public partial class Model3DRenderer
             if (_m22Focus==M18Focus.Horizon)
                 _observer?.Witness(Time.realtimeSinceStartupAsDouble, control.Epoch, _m22Aim,
                     _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, _m18Plan.FollowWithHead);
+            WitnessR37Glance();
             if (_m18Plan.Desktop)
                 _desktopLook?.Witness(Time.realtimeSinceStartupAsDouble, _desktopResidual, _m22Aim,
                     _lookAtController.CurrentEyeAnglesDeg, _lookAtController.CurrentHeadAnglesDeg, _m18Plan.FollowWithHead);
@@ -325,7 +328,7 @@ public partial class Model3DRenderer
         bool eyes = _lookAtController != null && _lookAtController.isActiveAndEnabled;
         bool valid = eyes && BoundaryProfile != null && _stageSide == StageSide.Inside &&
             !StageReturnInProgress && !_stageGoalX.HasValue && !_pet.isDragging && !_pet.isPaused;
-        var view = ReadDesktopView(input, available && valid, epoch, now);
+        var view = ReadDesktopView(input, valid && (available || R37CanObserve(input)), epoch, now);
         return new DesktopDecisionSample(now, epoch, view) {
             LeftRoom = Mathf.Max(0, StageCenter - bounds.Left)/pixels,
             RightRoom = Mathf.Max(0, bounds.Right - StageCenter)/pixels,
@@ -496,7 +499,7 @@ public partial class Model3DRenderer
             return;
         }
         if (SoulBridgeEnabled && TrySoulGaze()) return;
-        bool allowedLook = _personalDrive ? PersonalActivity.CanLook(_m18Plan) : !_m18Flow || QuietAttention;
+        bool allowedLook = _personalDrive ? PersonalActivity.CanLook(_m18Plan) : !_m18Flow || QuietAttention && (_r37Attention==null || !_m18Plan.Desktop) || R37Glancing;
         bool permitted = available && allowedLook && !DailyUserActive && !ScreenOwnsPose &&
             _screenAttention.CurrentControl.Authority == ControlAuthority.Autonomous;
         bool lingering = !_personalDrive && permitted && (!_lifeEnabled || _life.Active) && _m19 != null && !M17Walking &&
@@ -572,7 +575,7 @@ public partial class Model3DRenderer
         var gaze = new Vector2(Mathf.Clamp(Mathf.DeltaAngle(yaw, bearing) / 25f, -1, 1),
             Mathf.Clamp(pitch / 29f, -1, 1));
         if (_m18Plan.Desktop && !LifeReview.Threshold && _desktopLook!=null && Mathf.Abs(_desktopResidual)>32)
-            gaze*=_desktopLook.Glance;
+            gaze*=R37Glancing ? R37GlanceWeight : _desktopLook.Glance;
         _m22Aim = ClampBoundaryGaze(gaze);
         _m22AimFrame = _bodyPoseCommit.PresentingSeed ? -1 : Time.frameCount;
         _m22AimEpoch = _screenAttention.CurrentControl.Epoch;

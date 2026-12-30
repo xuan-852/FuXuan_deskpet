@@ -238,6 +238,7 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
         if (p.Turn != 0 && (available || _personalDrive) && (!_lifeQuiet || p.Motive == "remind") &&
             _m17.Operation == "hold" && f.Stable && !M17Walking)
             _m17Drive.Orient(yaw, p.Turn);
+        RestBearing37(f,p,workspaceDecision);
         if (_m17Drive.Command != null) _m17Facing = _m17Drive.Facing;
         bool holding = _m17.Operation == "hold" && !_m17Drive.Walking && !_m17Drive.Engaged;
         bool offering = _lifeEnabled && _lifeWing.Receiving && p.Look == M18Focus.Wing && !M17Walking;

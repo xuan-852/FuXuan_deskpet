@@ -90,6 +90,8 @@ public sealed class BodyPoseCommit : MonoBehaviour
 
     public void CaptureVisiblePose() => Frame.CaptureVisiblePose();
 
+    internal event System.Action<PoseFrame> BeforeLayers37;
+
     public void CommitPreparedFrame(IPoseSource source = null, Pose? rootPose = null)
     {
         if (Rig == null) return;
@@ -99,6 +101,7 @@ public sealed class BodyPoseCommit : MonoBehaviour
         else CaptureBaseFrame();
         if (rootPose.HasValue) Frame.SetRootPose(rootPose.Value.position, rootPose.Value.rotation);
         WriteSource(source ?? Source);
+        if (!presentingSeed) BeforeLayers37?.Invoke(Frame);
         for (int i = 0; !presentingSeed && i < _layers.Count; i++)
         {
             if (_layers[i] is Behaviour behaviour && !behaviour.isActiveAndEnabled) continue;

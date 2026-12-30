@@ -21,6 +21,7 @@ public partial class Model3DRenderer
             ResetM22Attention();
         }
         _desktopLook?.Clear();
+        _r37Attention?.Reset();
         _desktopSample=default;
         _repose?.ReleaseGather();
         _desktopHit=null;
@@ -51,17 +52,27 @@ public partial class Model3DRenderer
         var look=_desktopLook;
         if (look==null || LifeReview.Threshold) return ResidentView.DesktopEmpty;
         bool windows=LifeReminder.CanObserveWindows && _m17Sense.ObserveWindows;
-        bool visual=_desktopAmbient ? _ambientOptIn : ScreenRegionAuthorized;
+        bool flow=R37CanObserve(s);
+        if (!flow) _r37Attention?.Reset();
+        bool visual=!flow && (_desktopAmbient ? _ambientOptIn : ScreenRegionAuthorized);
         if (!available || _lifeQuiet || _observer!=null || _life.Responding ||
             _screenAttention.Observing || _screenAttention.Busy || DialogueActive ||
             (_expressionController?.IsSpeaking ?? false) || s.Cancel || s.Away || s.Revoked ||
-            s.Sense.Flow || s.Sense.Call || !s.Free)
+            (s.Sense.Flow && !flow) || s.Sense.Call || !s.Free)
         {
             ClearDesktopLook();
             return ResidentView.DesktopEmpty;
         }
         if ((look.HasPoint && (look.Visual ? !visual : !windows)) ||
             (look.Tracked.Track != 0 && (look.Tracked.Visual ? !visual : !windows))) look.Clear();
+        if (flow && (look.HasPoint || look.Engaged || look.OwnsTurn || look.RequestedFacing.HasValue))
+        {
+            // Retire any previous body request without discarding a matched
+            // geometry token. A flow glance never occupies the work area.
+            look.SuspendActuation();
+            look.YieldFacing();
+            _repose.ReleaseGather();
+        }
         if (!visual || _desktopHit?.ExpiresAt<=now) _desktopHit=null;
         var previous=look.Tracked;
         var w=_m17Sense.Window;
@@ -77,7 +88,7 @@ public partial class Model3DRenderer
                 Continuation=!_desktopFresh && previous.Visual
             };
         }
-        else if (windows && w.Strength>0 && !w.Gone)
+        else if (windows && w.Strength>0 && !w.Gone && (!flow || (!w.Appeared && (w.DX!=0 || w.DY!=0))))
         {
             _desktopSample=new DesktopAttention.Sample {
                 Position=new Vector2(w.X,w.Y), Size=new Vector2(w.Width,w.Height),
@@ -98,7 +109,23 @@ public partial class Model3DRenderer
     void ObserveDesktop(ref M18Plan p, M18Input s, bool available, float yaw, double now)
     {
         var look=_desktopLook;
-        if (look==null || LifeReview.Threshold || !available) return;
+        if (look==null || LifeReview.Threshold) return;
+        if (_r37Attention != null && s.Sense.Flow)
+        {
+            bool geometry = R37CanObserve(s) && _desktopSample.Track > 0 && !_desktopSample.Visual &&
+                _desktopSample.Track == s.Desktop.View.VisualId;
+            bool freeToLook = !_life.Responding && !_life.Pending && !_life.Active && !_lifeWing.Flying &&
+                !_repose.Active && !_m17Drive.Walking && !_m17Drive.HasSuspendedTravel &&
+                !_m17Drive.Engaged && !M17Walking;
+            // A missing track is ordinary loss of salience, not a new budget.
+            bool safe = R37CanObserve(s) && !_lifeQuiet && _observer==null && !DialogueActive &&
+                !_screenAttention.Observing && !_screenAttention.Busy &&
+                !(_expressionController?.IsSpeaking ?? false);
+            if (_r37Attention.Offer(ref p,s,safe,geometry && freeToLook))
+                FxRuntime.Report("shared-look","offered");
+            return;
+        }
+        if (!available) return;
         bool free=!_life.Pending && !_life.Active && !_lifeWing.Flying && !_repose.Active && !_vigil.Active &&
             !_m17Drive.Walking && !_m17Drive.HasSuspendedTravel && (p.Reach<=0 || p.Carrying) &&
             (p.Desktop || p.Look==M18Focus.None || p.Motive=="notice-sleeve") && p.Step==0;

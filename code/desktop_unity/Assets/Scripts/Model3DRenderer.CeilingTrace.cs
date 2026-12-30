@@ -117,6 +117,10 @@ public partial class Model3DRenderer
         row.Add("sensor",_m17Sense.Status);
         row.Add("window",_m17Sense.Window.Strength);
         row.Add("gone",_m17Sense.Window.Gone);
+        row.Add("priorShared37",R37Glancing);
+        row.Add("priorExtend37",_repose?.Extension?.Status);
+        row.Add("priorCredit37",_repose?.Extension?.Credit ?? 0);
+        row.Add("priorPoise37",_bodyPoseCommit.Frame.PoiseWeight37);
         row.Add("wsActive",R32WorkspaceActive);
         row.Add("wsValid",workspace.Valid);
         row.Add("wsCaret",workspace.HasCaret);
@@ -144,6 +148,8 @@ public partial class Model3DRenderer
         var row = _ceilingRecord;
         if (row == null) return;
         row.Evaluated = true;
+        row.Add("wsPriority37",_reserved37);
+        row.Add("wsRenewed37",(_workspace as IWorkspacePriority37)?.Fallback==true);
         row.Add("wsAllowed",allowed);
         row.Add("wsReady",ready);
         row.Add("wsSettled",settled);
@@ -186,7 +192,7 @@ public partial class Model3DRenderer
         if (row == null) return;
         if (!row.Evaluated)
         {
-            foreach (string name in new[] { "wsAllowed","wsReady","wsSettled","wsBody","wsCovered","wsBrake",
+            foreach (string name in new[] { "wsPriority37","wsRenewed37","wsAllowed","wsReady","wsSettled","wsBody","wsCovered","wsBrake",
                                             "wsClearing","wsRequest","wsAtEvaluation","wsBlockers" })
                 row.Add(name,null);
         }

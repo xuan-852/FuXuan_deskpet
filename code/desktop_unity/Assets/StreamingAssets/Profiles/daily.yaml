@@ -66,6 +66,8 @@ components:
   - pose.synergy
   - pose.garment
   - pose.stance
+  - pose.poise37
+  - body.bearing37
   - pose.proximity
   - pose.footsupport
   - pose.boundarylean
@@ -87,16 +89,18 @@ components:
   - continuity.r33
   - hands.r33
   - sense.desktop
+  - attention.shared37
   - resident.sample
   - body.feedback
   - world.local
-  - workspace.verify
+  - workspace.priority37
   - resident.decide
 
   # Plan execution
   - plan.snapshot
   - plan.attention
   - plan.reflect
+  - life.extension37
   - plan.inquiry
   - plan.desktop
   - plan.room

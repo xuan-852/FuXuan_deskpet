@@ -142,6 +142,10 @@ namespace FuXuanPet.Core.M4
 
         public Decision Evaluate(double now, long epoch, Sample sample, Layout body, bool allowed,
             bool ready, int walkingDirection, int proposedPixels, bool? settled = null)
+            => EvaluateSample(now,epoch,sample,body,allowed,ready,walkingDirection,proposedPixels,settled,false);
+
+        internal Decision EvaluateSample(double now, long epoch, Sample sample, Layout body, bool allowed,
+            bool ready, int walkingDirection, int proposedPixels, bool? settled, bool renewed)
         {
             var stop=new Decision(true);
             if (!allowed || !sample.Valid || !body.Valid || !(now>=0 && now<double.MaxValue))
@@ -166,7 +170,7 @@ namespace FuXuanPet.Core.M4
             if (quiet>=2 && State!=ExitState.Moving && State!=ExitState.Settling) ResetBurst();
             // A rolling rate can outlive a placement. Count only newly
             // observed input in the current lease, never the same tick twice.
-            if (!sample.Typing || !covered) blocked=0;
+            if (!(sample.Typing || renewed) || !covered) blocked=0;
             else if (sample.FreshInput) blocked=Math.Min(2,blocked+1);
 
             bool sameSource=native==sample.HasCaret && (native || sample.StillMs>=500);

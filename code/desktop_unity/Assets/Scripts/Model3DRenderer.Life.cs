@@ -27,7 +27,10 @@ public partial class Model3DRenderer
         if (!LifeReview.Baseline) _continuity = _companionRuntime.Continuity;
         _inquiry = new LifeInquiry();
         if (!LifeReview.Control) _desktopLook = new DesktopAttention();
+        _r37Attention = FxRuntime.CreateR37Attention();
         _repose = new LifeRepose(seed);
+        BindR37Extension();
+        BindR37Bearing();
         _vigil = new LifeVigil(seed);
         if (_m18.Reading == null) _m18.Reading = new AstralField();
         BeginLifeScene();
@@ -77,6 +80,7 @@ public partial class Model3DRenderer
                 _vigil.Observe((M0AnchorScreenPoint(finger.position)-cheek)/safe,sample.GoalPending);
             }
         }
+        SampleR37Extension();
         _repose.Sense(sample,_life.Weariness,(_lifeQuiet && !sharing) || _life.Responding || _lifeWing.Flying || _vigil.Active,
             !busy && !ViewingDesktop && !(_continuity?.Occupied ?? false) && !_life.Pending && !_life.HasMemory && !_life.Active && _m18Plan.Focus != M18Focus.Cue,
             leftRoom,rightRoom,sharing);
@@ -151,6 +155,8 @@ public partial class Model3DRenderer
         // Let an existing support keep paying the actual arm load. A
         // successful observation need not force both arms back to neutral.
         bool support = _continuity == null || _continuity.CanSupport(_repose.Composed,p);
+        if (_bearing37 != null)
+            support &= _bearing37.HandSupport(sample,sharing,_repose.Composed,_m17.Balance.Measured);
         _repose.Compose(ref p,sample, support && !_thought.Active && _observer==null && available &&
             !_inquiry.Handling && !_vigil.Active && (_lifeQuiet ? sharing : !_life.WantsRoom) &&
             !_life.Pending && !_life.Active && !_life.Responding && !_lifeWing.Flying,sharing,_m17.Balance.Measured,
