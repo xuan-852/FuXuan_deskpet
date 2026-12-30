@@ -193,7 +193,7 @@ public static class FxPlan
         }, PlanSnapshot, MovedPlan).WithBoundary(ResolvedPlan);
     }
 
-    static bool AllowsGoal(PlanFrame f, LocomotionPlan motion)
+    internal static bool AllowsGoal(PlanFrame f, LocomotionPlan motion)
     {
         var s = f.Observation;
         if (motion.Seated || !s.Free || s.Revoked || s.Cancel || s.Sense.Call ||

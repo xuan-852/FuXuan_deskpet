@@ -129,6 +129,7 @@ public partial class Model3DRenderer
             if (Seen == 0)
             {
                 _start = now;
+                if (CeilingProbe.Mode.Length>0) CeilingProbe.Origin=now;
                 End = now + _seconds;
                 Debug.Log($"[LifeCapture] first at={now:F3} seconds={_seconds}");
             }

@@ -1,0 +1,99 @@
+"""R36 ceiling test. python ceiling_run.py ROOT A|B|C|D seconds label quiet|work|far|window|fallback|cross [seed]. Private Win32 desktop. No desktop switching or screenshot access."""
+import os, sys, time, json, subprocess, uuid, socket
+from pathlib import Path
+import ctypes as C
+from ctypes import wintypes as W
+K=C.WinDLL('kernel32',use_last_error=True); U=C.WinDLL('user32',use_last_error=True)
+H=W.HANDLE
+U.CreateDesktopW.restype=K.CreateJobObjectW.restype=H
+class Startup(C.Structure):
+    _fields_=[("cb",W.DWORD),("reserved",W.LPWSTR),("desktop",W.LPWSTR),("title",W.LPWSTR),("opts",W.DWORD*8),("show",W.WORD),("res2",W.WORD),("res3",C.c_void_p),("handles",H*3)]
+class Process(C.Structure):
+    _fields_=[('process',H),('thread',H),('pid',W.DWORD),('tid',W.DWORD)]
+class Limits(C.Structure):
+    _fields_=[("times", C.c_int64 * 2), ("flags", W.DWORD), ("workingSet", C.c_size_t * 2),
+                ("active", W.DWORD), ("affinity", C.c_size_t), ("priority", W.DWORD),
+                ("scheduling", W.DWORD), ("io", C.c_uint64 * 6), ("memory", C.c_size_t * 4)]
+def require(v):
+    if not v: raise C.WinError(C.get_last_error())
+import shutil
+root=Path(sys.argv[1]).resolve(strict=True)
+if root.parent!=Path('E:/FuXuanLab/scratch') or not (root/'MANIFEST.json').is_file():
+    raise ValueError('require isolated task root and manifest')
+if shutil.disk_usage(root).free < 40*2**30: raise OSError('insufficient disk space')
+build=root/('xpack' if os.environ.get('CEILING_XPACK')=='1' else 'checkpack' if os.environ.get('CEILING_CHECKPACK')=='1' else 'player')
+exe=build/'DesktopPet.exe'
+if not exe.is_file() or exe.resolve()!=exe: raise ValueError('isolated player required')
+p='daily'
+mode=sys.argv[2]
+duration=int(sys.argv[3])
+label=sys.argv[4]
+scenario=sys.argv[5]
+seed=int(sys.argv[6]) if len(sys.argv)>6 else 247
+if not (mode in ('A','B','C','D','base') and 10<=duration<=165 and label.isalnum() and seed>0
+        and scenario in ('work','quiet','window','fallback','far','cross') and (mode=='C' or scenario=='quiet')):
+    raise ValueError('invalid experiment')
+data=root/label;data.mkdir()
+(data/'.test_mode').touch()
+(data/'MANIFEST.json').write_bytes((root/'MANIFEST.json').read_bytes())
+(data/'.ceiling-opt-in').touch()
+(data/'case.json').write_text(json.dumps(dict(mode=mode,seconds=duration,scenario=scenario,seed=seed)))
+sockets=[]
+def local():
+    s=socket.socket()
+    s.bind(('127.0.0.1',0))
+    sockets.append(s)
+    return 'http://127.0.0.1:'+str(s.getsockname()[1])
+addr=local()
+prefs=dict(weatherUpdateInterval=0, debugHourOverride=-1, cityCode='Nanjing', motionAgentEnabled=True,
+           activityCategoryTrackingEnabled=False,apiUrl=addr, model='offline',localApiUrl=addr+'/v1',
+           localModel='qwen2.5:3b',chatLocalModel='qwen3:8b',weightLeftEdge=1,weightRightEdge=1,
+           weightLeftTime=1,weightRightTime=1,weightStop=6,startX=50,startY=-1)
+(data/'pet_config.json').write_text(json.dumps(prefs))
+env={k:v for k,v in os.environ.items() if k.upper() in {'SYSTEMROOT','SYSTEMDRIVE','WINDIR','COMSPEC','PROGRAMFILES','PROGRAMFILES(X86)','PROGRAMDATA','PROGRAMW6432','NUMBER_OF_PROCESSORS','PROCESSOR_ARCHITECTURE','PATH'}}
+env.update(FU_XUAN_DATA=str(data), FU_XUAN_NO_CLOUD='1', FU_XUAN_PHASE2_TEST_URL=local(),FX_R26_REVIEW='1',
+    FX_R26_SEED='247',FX_R26_EMPTY='1', FX_R32_PROBE='1', FU_XUAN_VISUAL_CAPTURE='0',TEMP=str(data),TMP=str(data),
+    LOCALAPPDATA=str(data),APPDATA=str(data),USERPROFILE=str(data),PYTHONDONTWRITEBYTECODE='1',NO_PROXY='localhost,127.0.0.1')
+env.update(FX_R26_SECONDS=str(duration),FX_R26_SEED=str(seed),FX_CEILING=mode,FX_CEILING_INPUT=scenario,FX_R32_GAIT='1')
+envblock=C.create_unicode_buffer('\0'.join(k+'='+v for k,v in sorted(env.items()))+'\0\0')
+cmd=[exe,'-r32stance','-r32facing','-r32talk','-r32vpet','--no-cloud','--ollama','-fx-profile',p,'-logFile',data/'player.log']
+name='R36Verify'+uuid.uuid4().hex
+desktop=U.CreateDesktopW(name,None,None,0,0xc3,None); require(desktop)
+job=K.CreateJobObjectW(None,None);require(job)
+proc=Process();info=Startup(cb=C.sizeof(Startup),desktop=name);limits=Limits(flags=0x2000)
+try:
+    require(K.SetInformationJobObject(H(job),9,C.byref(limits),C.sizeof(limits)))
+    args=C.create_unicode_buffer(subprocess.list2cmdline(cmd))
+    require(K.CreateProcessW(str(exe),args,None,None,False,0x404,envblock,str(build),C.byref(info),C.byref(proc)))
+    if not K.AssignProcessToJobObject(H(job),H(proc.process)):
+        K.TerminateProcess(H(proc.process),1)
+        raise RuntimeError('could not isolate player')
+    require(K.ResumeThread(H(proc.thread))!=-1)
+    print('private desktop',label,p,proc.pid,flush=True)
+    start=time.monotonic()
+    live=None
+    sent=set()
+    report=data/'runtime-assembly.json'
+    while K.WaitForSingleObject(H(proc.process),500)==258:
+        now=time.monotonic()
+        if live is None and report.is_file():
+            state=json.loads(report.read_text(encoding='utf-8-sig'))
+            if state['signals'].get('motor',{}).get('status')=='m17-presented':
+                live=now
+                print('decision active',round(live-start,2),flush=True)
+        if now-start > duration+70 or (live is None and now-start>55):raise TimeoutError('no complete isolated run')
+    code=W.DWORD()
+    require(K.GetExitCodeProcess(H(proc.process),C.byref(code)))
+    print('player exit',code.value,'time',round(time.monotonic()-start,2))
+    assert code.value==0
+    state=json.loads(report.read_text(encoding='utf-8-sig'))
+    print(state['profile'],state['signals'].get('motor'),state['signals'].get('decision'))
+    assert state['profile']==p and live is not None
+    if mode in ('A','B','C','D'):
+        assert (data/('trace.csv' if mode=='C' else 'control.csv')).stat().st_size>100
+    assert (data/'r32-gait.csv').stat().st_size>4000
+    assert not any(n['failed'] for n in state['components'])
+finally:
+    for h in (proc.thread,proc.process,job):
+        if h:K.CloseHandle(H(h))
+    U.CloseDesktop(H(desktop))

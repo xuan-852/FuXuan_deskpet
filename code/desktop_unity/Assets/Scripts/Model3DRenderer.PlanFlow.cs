@@ -22,12 +22,14 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
                 !(_expressionController?.IsSpeaking ?? false),
                 _springBone?.LeftSleeveMotion ?? 0f, _springBone?.RightSleeveMotion ?? 0f,
                 _m18Left, _m18Right, f.Input.Item, M17Walking);
+        CeilingStage(CeilingStep.Attention, d);
         return d;
     }
 
     PlanDraft IFxPlanLegacy.Reflection(PlanFrame f, PlanDraft d)
     {
         ReflectLife(ref d.Plan, f.Available, f.Input, f.Yaw);
+        CeilingStage(CeilingStep.Reflect, d);
         return d;
     }
 
@@ -35,6 +37,7 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
     {
         if (_observer != null) AttendField(ref d.Plan, f.Input, f.Available, f.Now);
         else ProposeInquiry(ref d.Plan, f.Input, f.Available, f.Now);
+        CeilingStage(CeilingStep.Inquiry, d);
         return d;
     }
 
@@ -42,6 +45,7 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
     {
         ObserveDesktop(ref d.Plan, f.Observation, f.Available, f.Yaw, f.Now);
         d.Acquired = _desktopLook?.ConsumeAcquisition(f.Now) == true || f.Receipt != M18Focus.None;
+        CeilingStage(CeilingStep.Desktop, d);
         return d;
     }
 
@@ -50,6 +54,7 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
         LookInRoom(ref d.Plan, f.Observation, f.Available, f.Now, f.Yaw, out d.RoomFacing, out d.Approach);
 #endif
+        CeilingStage(CeilingStep.Room, d);
         return d;
     }
 
@@ -57,6 +62,7 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
     {
         if (_residentDaily)
             ObserveDailyResident(ref d.Plan, f.Observation, f.Now, _screenAttention.CurrentControl.Epoch);
+        CeilingStage(CeilingStep.Resident, d);
         return d;
     }
 
@@ -94,6 +100,7 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
             s.Strength <= .02f && !_screenAttention.Observing && !_screenAttention.Busy && !ViewingDesktop &&
             !_life.Responding && !M17Walking && d.Travel == 0, f.Now);
 #endif
+        CeilingStage(CeilingStep.Life, d);
         return d;
     }
 
@@ -103,13 +110,16 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
         _personalDrive = d.PersonalDrive;
         FxRuntime.Report("life", _personalDrive ? "independent" : f.Observation.Revoked ? "revoked" :
             f.Observation.Away ? "interrupted" : f.Available ? "available" : "occupied");
+        CeilingStage(CeilingStep.Gate, d);
         var decision = AssessWorkspace(f.Workspace, f.Observation, f.Now, f.Ppm, f.Height, ref d.Plan, ref d.Travel);
+        CeilingStage(CeilingStep.Workspace, d);
         _m18Cancel = false;
         if (_lifeEnabled && d.Plan.Look == M18Focus.Hand && d.Plan.Focus == M18Focus.Hand && d.Plan.Lift > 0)
             ReserveSightline(ref d.Plan);
         _m18Plan = d.Plan;
         _m19?.Assess(d.Plan, f.Available);
         AppraiseM18(d.Plan);
+        CeilingStage(CeilingStep.Admit, d);
         return new FxRuntime.WorkspacePlan(d, decision);
     }
 
@@ -153,7 +163,9 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
         {
             TraceArrival(now, _visitTravelStep + 1, "seated");
             // No background standing task may move the root or claim the occupied hands.
-            return new FxRuntime.LocomotionPlan(p, true, false);
+            var seated = new FxRuntime.LocomotionPlan(p, true, false);
+            CeilingMove(f, seated);
+            return seated;
         }
         int visitSequence = _visitTravelStep + 1;
         string travelOutcome = "gated";
@@ -229,7 +241,9 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
         if (_m17Drive.Command != null) _m17Facing = _m17Drive.Facing;
         bool holding = _m17.Operation == "hold" && !_m17Drive.Walking && !_m17Drive.Engaged;
         bool offering = _lifeEnabled && _lifeWing.Receiving && p.Look == M18Focus.Wing && !M17Walking;
-        return new FxRuntime.LocomotionPlan(p, false, holding, _personalDrive, QuietVigil, offering);
+        var motion = new FxRuntime.LocomotionPlan(p, false, holding, _personalDrive, QuietVigil, offering);
+        CeilingMove(f, motion);
+        return motion;
     }
 }
 #endif

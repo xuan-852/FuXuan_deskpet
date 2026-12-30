@@ -116,6 +116,7 @@ namespace FuXuanPet.Core.M4
         }
 #endif
 
+        uint fixtureTick;
         public M14Sense Read()
         {
             workspace=default;
@@ -123,6 +124,17 @@ namespace FuXuanPet.Core.M4
             if (disposed || observationRevoked) return NoAccess();
             Samples++;
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if (CeilingProbe.Mode=="C")
+            {
+                float t=CeilingProbe.TimeSec;
+                CeilingProbe.Input(t,ref fixtureTick,out int fx,out int fy,out float caret,
+                    out var windows,out var stage);
+                var sense=Observe(t,fixtureTick,fx,fy,stage,windows);
+                if (workspace.Valid && caret>=0)
+                    workspace=new R32Workspace.Sample(workspace.X,workspace.Y,workspace.StillMs,
+                        workspace.Keys,workspace.Moves,workspace.Flow,caret,33.5f/36f,workspace.FreshInput);
+                return sense;
+            }
             if (travelDesk != null)
             {
                 if (!TravelFixture()) return Suppress("invalid-travel-fixture");

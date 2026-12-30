@@ -360,9 +360,14 @@ public partial class Model3DRenderer
             CancelM18(controlLost:false);
             _life.Pause(true);
         }
+#if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (TryCeilingTarget()) return;
+        if (CeilingMode=="C") CeilingProbe.Prepare(StageCenter, Screen.width);
+#endif
         _m17Sense.WorkspaceEnabled = R32CanSample;
         var raw = NextM17Observation();
         var workspace = _m17Sense.TakeWorkspace();
+        CeilingBegin(raw,workspace,now);
         bool mutePointer = R32WorkspaceActive && workspace.MutePointer;
         var s = new M14Sense(raw.Flow, mutePointer ? 0 : raw.Cue, mutePointer ? 0 : raw.Strength, _m17Call);
         _m18Flow = s.Flow;
@@ -449,6 +454,7 @@ public partial class Model3DRenderer
             receipt, personal, workspace, stage, available, room, feedback.Stable, minimal, x, ppm, height, yaw, now));
         var goal = resolved.Goal;
         bool submitted = SubmitBodyGoal(goal);
+        CeilingEnd(goal,submitted);
         if (resolved.Motion.Seated) return;
         var p = resolved.Motion.Plan;
         bool holding = resolved.Motion.Holding;

@@ -9,7 +9,7 @@ public partial class Model3DRenderer
 {
     IWorkspacePolicy _workspace;
 
-    bool R32WorkspaceActive => _workspace != null && R32DailyActive && !LifeReview.Empty &&
+    bool R32WorkspaceActive => _workspace != null && R32DailyActive && (!LifeReview.Empty || CeilingMode=="C") &&
         _lifeEnabled && _m17!=null && _reader==null && _observer==null;
 
     bool R32CanSample => R32WorkspaceActive && M17Active && !_m17Call && !_m18Cancel &&
@@ -45,6 +45,7 @@ public partial class Model3DRenderer
             null,out _,false,M19Clearance);
         var decision=_workspace.Evaluate(now,_screenAttention.CurrentControl.Epoch,sample,body,
             allowed,ready,walk,target-body.Center,settled);
+        CeilingWorkspace(allowed,ready,settled,decision,body);
         ReportWorkspace(allowed && sample.Valid && body.Valid);
         // A pointer can win a short look, never a sequence of approach steps.
         if (plan.Focus==M18Focus.Cue) plan.Step=0;
