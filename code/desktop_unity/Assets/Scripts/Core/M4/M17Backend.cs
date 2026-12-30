@@ -92,7 +92,7 @@ namespace FuXuanPet.Core.M4
 
     // Only committed pose segments can be parents. A prediction may be received
     // early, but cannot own the body until its exact branch point is reached.
-    internal sealed class M17Backend : IMotionBackend, IDisposable
+    internal sealed class M17Backend : IResidentMotor, IResidentGaitTrace
     {
         static M9Sample AllocateSample()
         {
@@ -133,7 +133,7 @@ namespace FuXuanPet.Core.M4
         const double Rate = 30;
         bool preparedRig;
         float toWorker = 1f;
-        internal float RigScale => map.Scale;
+        public float RigScale => map.Scale;
         internal float ToWorker => toWorker;
 
         // The signed worker uses one reference stage (scripts/motion/runtime.py).
@@ -177,9 +177,11 @@ namespace FuXuanPet.Core.M4
         bool dirty;
         ControlToken control;
         long published;
-        public readonly M15Balance Balance = new M15Balance();
+        public M15Balance Balance { get; } = new M15Balance();
+        long IResidentMotorState.ControlEpoch => Current.ControlEpoch;
+        IResidentGaitTrace IResidentMotor.GaitTrace => this;
         M15Balance.FacingGate facingGate;
-        internal bool DirectFacingGate { get; set; }
+        public bool DirectFacingGate { get; set; }
         public M14Feedback Feedback { get; private set; } = new M14Feedback();
         public bool Suspended { get; private set; }
         // Prediction offsets include preroll. Diagnostics and the slow drive
@@ -188,7 +190,7 @@ namespace FuXuanPet.Core.M4
         public int Tick => tick - skipped;
         public bool ExtendedHold { get; set; }
         public bool ReserveResponse { get; set; }
-        internal M17Recovery Recovery { get; set; }
+        public M17Recovery Recovery { get; set; }
         // Only raised by RoomSeat while feet are genuinely lifted off the floor.
         public bool SuppressFootLock { get; set; }
         public int PlanId => active?.seq ?? 0;
@@ -280,11 +282,11 @@ namespace FuXuanPet.Core.M4
             busy = () => replay.Pending;
         }
 
-        internal double SourceSeconds => cursor / Rate;
+        public double SourceSeconds => cursor / Rate;
 
         // Opt-in for a quiet first acquisition only. Keep root, feet and all
         // subsequent handoffs on the existing clock, including a direct call.
-        internal bool EaseFirstArms { get; set; }
+        public bool EaseFirstArms { get; set; }
         float firstArmDuration;
         static bool IsArm(HumanBodyBones h) =>
             h == HumanBodyBones.LeftShoulder || h == HumanBodyBones.RightShoulder ||
@@ -446,7 +448,7 @@ namespace FuXuanPet.Core.M4
         // transfer. Never retain a moving command, prop target or autonomous goal.
         long listeningEpoch = -1;
         float listeningYaw;
-        internal void Listen(long epoch,float visibleYaw)
+        public void Listen(long epoch,float visibleYaw)
         {
             ListenAtHeading(epoch, Mathf.Clamp(visibleYaw,-36,36));
         }
@@ -702,24 +704,24 @@ namespace FuXuanPet.Core.M4
 
         // Optional, read-only comparison tap. It does not request a second
         // prediction or change the live balance and feedback history.
-        internal PoseFrame BeforeSupport { get; private set; }
+        public PoseFrame BeforeSupport { get; private set; }
         // Read the same interpolated worker sample that M9 consumed. Its
         // positions include model travel and have not been through support IK.
-        internal Vector3 ObservedJoint(int index) => Quaternion.Euler(0,front,0) *
+        public Vector3 ObservedJoint(int index) => Quaternion.Euler(0,front,0) *
             M9Retarget.Point(sample.pos[index]) * map.Scale;
-        internal bool ObservedPlant { get; private set; }
-        internal float RequestedSpeed => speed;
-        internal float RequestedHeading => -angle;
+        public bool ObservedPlant { get; private set; }
+        public float RequestedSpeed => speed;
+        public float RequestedHeading => -angle;
         // Raw consecutive 30 Hz packet angles and the interpolated input to
         // Publish, before the seed blend and conversion to Unity degrees.
-        internal float PacketYaw0Rad => left.yaw;
-        internal float PacketYaw1Rad => right.yaw;
-        internal float SampleYawRad => sample.yaw;
-        internal bool Carrying => goal.Portable;
-        internal bool EaseLaunch { get; set; }
-        internal int LastRequestId => sequence;
-        internal float LastRequestSpeed { get; private set; }
-        internal void ObserveRetarget(BodyPoseCommit metric)
+        public float PacketYaw0Rad => left.yaw;
+        public float PacketYaw1Rad => right.yaw;
+        public float SampleYawRad => sample.yaw;
+        public bool Carrying => goal.Portable;
+        public bool EaseLaunch { get; set; }
+        public int LastRequestId => sequence;
+        public float LastRequestSpeed { get; private set; }
+        public void ObserveRetarget(BodyPoseCommit metric)
         {
             BeforeSupport = new PoseFrame();
             BeforeSupport.Bind(metric.transform, metric.Rig);

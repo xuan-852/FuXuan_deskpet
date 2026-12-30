@@ -21,9 +21,10 @@ public sealed class FxCatalog
     {
         if (string.IsNullOrEmpty(json) || json.Length > 65536) throw new InvalidDataException("Invalid profile size");
         var obj = JObject.Parse(json, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
-        if (obj.Count != 2 || obj["schema"]?.Type != JTokenType.Integer || (int)obj["schema"] != 1 ||
+        if (obj.Count != 2 || obj["schema"]?.Type != JTokenType.Integer ||
+            ((int)obj["schema"] != 1 && (int)obj["schema"] != 2) ||
             !(obj["components"] is JArray list) || list.Count == 0 || list.Count > 256)
-            throw new InvalidDataException("Expected schema 1 and a component list");
+            throw new InvalidDataException("Expected schema 1 or 2 and a component list");
         var selected = new List<FxUnit>();
         foreach (var token in list)
         {
@@ -33,6 +34,13 @@ public sealed class FxCatalog
                 throw new InvalidDataException("Component not in this build: " + (string)token);
             selected.Add(unit);
         }
+#if UNITY_EDITOR || FX_DAILY
+        // Archived R33 profiles predate explicit factories. The compatibility
+        // bindings appear by name in the live graph. Schema 2 never fills gaps.
+        if ((int)obj["schema"] == 1 && selected.Exists(u => u.Id == "sense.desktop"))
+            foreach (string id in new[] { "sensor.m15", "continuity.r33", "hands.r33" })
+                selected.Add(units[id]);
+#endif
         return new FxGraph(selected);
     }
 }

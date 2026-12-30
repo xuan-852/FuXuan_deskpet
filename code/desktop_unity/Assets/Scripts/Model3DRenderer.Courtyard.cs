@@ -209,7 +209,7 @@ public partial class Model3DRenderer
             if (LifeReview.Threshold && Mind!=null) Mind.Retire(Patch);
         }
 
-        internal void Refresh(M15DesktopSense sense, bool canSee)
+        internal void Refresh(IDesktopSense sense, bool canSee)
         {
             if (!LifeReview.Threshold) return;
             if (!canSee || !sense.ObserveWindows) { LoseView(); return; }

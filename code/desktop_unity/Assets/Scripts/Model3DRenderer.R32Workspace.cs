@@ -7,9 +7,9 @@ using UnityEngine;
 
 public partial class Model3DRenderer
 {
-    readonly R32Workspace _workspace = new R32Workspace();
+    IWorkspacePolicy _workspace;
 
-    bool R32WorkspaceActive => FxRuntime.Workspace && R32DailyActive && !LifeReview.Empty &&
+    bool R32WorkspaceActive => _workspace != null && R32DailyActive && !LifeReview.Empty &&
         _lifeEnabled && _m17!=null && _reader==null && _observer==null;
 
     bool R32CanSample => R32WorkspaceActive && M17Active && !_m17Call && !_m18Cancel &&
@@ -21,7 +21,7 @@ public partial class Model3DRenderer
     {
         if (!R32WorkspaceActive)
         {
-            _workspace.Reset();
+            _workspace?.Reset();
             return default;
         }
         var stage=StageSpace;

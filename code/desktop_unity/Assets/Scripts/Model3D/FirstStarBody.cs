@@ -173,7 +173,7 @@ internal sealed class FirstStarBody : IDisposable, IPoseLayer
 
     // A complete head track owns the torso and head. Use the remaining angle for the eyes.
     // Partial/unknown sources and direct attention never opt in.
-    internal void Aim(MotionCerebellum motion, M17Backend source)
+    internal void Aim(MotionCerebellum motion, IResidentMotorState source)
     {
         float bearing = Cue((float)source.SourceSeconds);
         bool ownsHead = variant != "base" && layerFrame >= 0 && !source.Suspended;
@@ -184,7 +184,7 @@ internal sealed class FirstStarBody : IDisposable, IPoseLayer
 
     void Value(double value) => line.Append(',').Append(value.ToString("0.#####",CultureInfo.InvariantCulture));
 
-    internal void Record(M17Backend source, bool active, PoseSourceId owner, Camera camera,
+    internal void Record(IResidentMotorState source, bool active, PoseSourceId owner, Camera camera,
         FuXuanLookAtController look, float sleeve)
     {
         if (layerFrame != Time.frameCount) return;

@@ -27,8 +27,8 @@ public partial class Model3DRenderer
     {
         if (!_r32Travel.Pending) return;
         bool owns=R32TravelActive && control.Authority==ControlAuthority.Autonomous &&
-            _m17Drive.Walking && _m17Drive.ForPurpose && !_m17Call && !_m18Cancel && !_m18Flow &&
-            !_m17Sense.IsSuppressed && !_m17Sense.IsAway && !ScreenOwnsPose && !_screenAttention.Observing &&
+            _m17Drive.Walking && _m17Drive.ForPurpose && !_m17Call && !_m18Cancel &&
+            !_m17Sense.IsSuppressed && ((!_m18Flow && !_m17Sense.IsAway) || (_personalDrive && _personalTrip)) && !ScreenOwnsPose && !_screenAttention.Observing &&
             !_pet.isDragging && !_desktopGrab && !_pet.isPaused && _pet.onGround &&
             !_pet.IsActionMovementLocked && !_motionDirector.IsPlayingAction && !RuleTravel &&
             !DailyUserActive && !LifeReminder.StayNearby && !_lifeQuiet &&

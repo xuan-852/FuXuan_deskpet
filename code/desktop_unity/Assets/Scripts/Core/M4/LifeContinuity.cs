@@ -7,8 +7,10 @@ namespace FuXuanPet.Core.M4
 {
     // Per-session account of what she actually tried. No observations of the desktop
     // or control leases survive here. Keep pressure, handedness and familiarity only.
-    public sealed class LifeContinuity
+    public class LifeContinuity : ILifeContinuity
     {
+        public virtual M18Input LocalInput(M18Input input) => input;
+
         const float Dt = .25f;
         readonly LifeSpace space = new LifeSpace();
         float leftUse, rightUse, accumulated, comfort, uncertainty, fatigue, stillness, reserve;
@@ -55,7 +57,7 @@ namespace FuXuanPet.Core.M4
             ",ground45,groundX45,groundZ45,roomLeft45,roomRight45,roomFree45,roomWalk45,roomStable45,roomLimbs45" +
             ",roomLinked45,roomMoved45,roomVisit45,roomKnown45,roomFamiliar45,roomTravel45,roomEval45,roomGain45,roomBid45" +
             ",roomPreference45,roomDemand45,roomRest45,roomCuriosity45,roomOpen45";
-        internal string SpaceTrace()
+        public string SpaceTrace()
         {
             var m = groundSample;
             return FormattableString.Invariant($",{(planar ? 1 : 0)},{location.x:F7},{location.y:F7},{m.Left:F7},{m.Right:F7},{(m.Free ? 1 : 0)},{(m.Walking ? 1 : 0)},{(m.Stable ? 1 : 0)},{(m.Limbs ? 1 : 0)}") +
@@ -93,7 +95,7 @@ namespace FuXuanPet.Core.M4
 
         // The geometry belongs to the outgoing space. Physical effort and
         // preferences are embodied, so don't use a full identity reset here.
-        internal void LeaveSpace()
+        public void LeaveSpace()
         {
             Interrupt(false);
             space.Reset();
@@ -124,7 +126,7 @@ namespace FuXuanPet.Core.M4
         public void Observe(M18Input s, float x, float shoulder, bool quiet, float rightRoom=float.PositiveInfinity)
             => Observe(s,x,shoulder,quiet,rightRoom,null,true);
 
-        internal void Observe(M18Input s, float x, float shoulder, bool quiet, float rightRoom,
+        public virtual void Observe(M18Input s, float x, float shoulder, bool quiet, float rightRoom,
             Vector2? ground, bool contiguous)
         {
             // Never compare a stage margin to a world coordinate or carry the
@@ -232,7 +234,7 @@ namespace FuXuanPet.Core.M4
 
         // Only a visible change after the worker has presented its generation is evidence.
         // The same evaluation is used for quiet study, a stretch and external experiments.
-        public void Measure(M18Plan p, M18Input s)
+        public virtual void Measure(M18Plan p, M18Input s)
         {
             if (!s.Free || s.Revoked || s.Away || s.Sense.Flow || s.Sense.Call || s.Cancel || s.GoalPending || !s.Stable || s.Walking || s.LeftProgress < 0 || s.RightProgress < 0) return;
             if (p.Reach > .1f && p.Side != 0 && !p.Carrying && p.Brace<=0)
@@ -338,9 +340,9 @@ namespace FuXuanPet.Core.M4
         public bool NeedAttention => stillness > 1.5f && residue < .26f && Appraisal > .55f;
         public int MeasuringSide => arm;
         public float Direction => bid;
-        internal float StillSeconds => stillness;
-        internal float Strain => strain;
-        internal float Exploration => accumulated;
+        public float StillSeconds => stillness;
+        public float Strain => strain;
+        public float Exploration => accumulated;
         public void Yield()
         {
             if (Occupied)
@@ -357,7 +359,7 @@ namespace FuXuanPet.Core.M4
         // When a hand feels overworked or an outcome was inconclusive, give
         // proprioception a vote. Only the destination is chosen here. The
         // observation cost is paid by time with a visible, raised wrist.
-        public bool Explore(ref M18Plan p, M18Input s, float left, float right, float load)
+        public virtual bool Explore(ref M18Plan p, M18Input s, float left, float right, float load)
         {
             if (!s.Stable || s.Walking || !s.Free || s.Revoked || s.Cancel || s.Sense.Flow ||
                 s.Sense.Call || s.Away || s.Sense.Strength > .02f || Mathf.Abs(s.Facing) > .77f)

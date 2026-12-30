@@ -9,7 +9,7 @@ using UnityEngine;
 
 public partial class Model3DRenderer
 {
-    private M17Backend _m17;
+    private IResidentMotor _m17;
     private R32Stance _r32Stance;
     private bool MayKeepR32Landing() =>
         M17Active && !M17Degraded && !_m17.SuppressFootLock && !_seatModeActive &&
@@ -26,7 +26,7 @@ public partial class Model3DRenderer
     private FirstStarBody _bodyReview;
     private M21Garment _m21Fit;
     private M14Initiative _m17Drive;
-    private M15DesktopSense _m17Sense;
+    private IDesktopSense _m17Sense;
     private ChatManager _dailyChat;
     private bool _dailyUserBusy;
     private ChatBubble _dailyBubble;
@@ -51,7 +51,9 @@ public partial class Model3DRenderer
         {
             int seed = LifeReview.Seed(new System.Random().Next(1, int.MaxValue));
             _m17Drive = new M14Initiative(seed, BuildRtosDriveBias());
-            _m17Sense = new M15DesktopSense { ActivityOutsideStage = true };
+            _m17Sense = FxRuntime.CreateSensor();
+            _workspace = FxRuntime.CreateWorkspace();
+            _handGuidance = FxRuntime.SelectHands();
             if (_desktopObservationRevoked) _m17Sense.RevokeObservation();
             InitializeM18(root, seed);
             AttachReadingStage();
@@ -75,6 +77,8 @@ public partial class Model3DRenderer
         DisposeM18();
         _m17Sense?.Dispose();
         _m17Sense = null;
+        _workspace = null;
+        _handGuidance = null;
         _m17Drive = null;
         _dailyChat = null;
         _dailyBubble = null;
@@ -91,14 +95,11 @@ public partial class Model3DRenderer
         try
         {
             if (_brain==null || _brain.Source!=_matchingSource || _watchMotionModel ||
-                _l2Realtime!=null || _pet==null || !File.Exists(Path.Combine(root,"stance.json")) ||
-                !File.Exists(Path.Combine(root,".m17_sample_free")))
+                _l2Realtime!=null || _pet==null)
                 throw new InvalidOperationException("Unavailable or incompatible worker");
             _m17DirectorIdle = _motionDirector.enableAutonomousIdle;
             _bodyReview = FirstStarBody.Open(_bodyPoseCommit, _frontFacingYaw, _brain.Source.Current.Bones);
-            _m17 = _bodyReview == null
-                ? new M17Backend(_bodyPoseCommit, _frontFacingYaw, _brain.Source.Current.Bones, root)
-                : new M17Backend(_bodyPoseCommit, _frontFacingYaw, _brain.Source.Current.Bones, _bodyReview);
+            _m17 = FxRuntime.CreateMotor(_bodyPoseCommit, _frontFacingYaw, _brain.Source.Current.Bones, root, _bodyReview);
             _m17.ExtendedHold = _m17.MeasureChanges = _m17.ReserveResponse = true;
             _glance = GlanceReview.Open(this);
             _replyLook = ReplyLook.Open(this);
@@ -415,7 +416,7 @@ public partial class Model3DRenderer
         if (error != null)
         {
             FxRuntime.Report("motor","m4-fallback");
-            _workspace.Reset();
+            _workspace?.Reset();
             ClearDesktopLook();
             _m17NextSense = Time.realtimeSinceStartupAsDouble + .25;
         }

@@ -13,6 +13,11 @@ def validate(report, manifest):
     nodes = report["components"]
     observed = Counter(node["component"] for node in nodes)
     planned = Counter(manifest["components"])
+    # R33 players ran schema 1 directly. New players report the three
+    # compatibility providers explicitly, without changing archived profiles.
+    bindings = ("sensor.m15", "continuity.r33", "hands.r33")
+    if manifest.get("schema") == 1 and "sense.desktop" in planned and any(n in observed for n in bindings):
+        planned.update(bindings)
     errors = []
     if observed != planned or any(n != 1 for n in observed.values()):
         errors.append(f"profile mismatch: missing {list(planned-observed)}, extra {list(observed-planned)}")

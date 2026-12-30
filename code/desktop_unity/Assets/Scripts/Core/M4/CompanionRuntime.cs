@@ -11,7 +11,7 @@ namespace FuXuanPet.Core.M4
     public sealed partial class CompanionRuntime
     {
         public M18Mind Mind { get; }
-        public LifeContinuity Continuity { get; } = new LifeContinuity();
+        public ILifeContinuity Continuity { get; }
         public M22AttentionReceipt Attention { get; } = new M22AttentionReceipt();
         public ResidentAttention Focus { get; } = new ResidentAttention();
 
@@ -33,13 +33,22 @@ namespace FuXuanPet.Core.M4
         public string Summary => FormattableString.Invariant(
             $"M18={M18Ticks} space={Epoch} changes={SpaceChanges} receipt={Receipt} shadow={ShadowTicks}/{ShadowIntent} curiosity={Curiosity:F4} energy={Energy:F4} policy={Policy} soulTicks={SoulTicks} visual={(ObservedVisualId>0?1:0)}");
 
-        public CompanionRuntime(int seed, bool shadow = true)
-            : this(seed, ResidentPolicy.A, -1, shadow) { }
+        public CompanionRuntime(int seed, bool shadow = true, ILifeContinuity continuity = null)
+            : this(seed, ResidentPolicy.A, -1, shadow, continuity) { }
 
-        public CompanionRuntime(int seed, ResidentPolicy policy, int hour, bool shadow = true)
+        readonly Func<M18Input,M18Plan> desktopPlan;
+        public CompanionRuntime(int seed, ResidentPolicy policy, int hour, bool shadow = true,
+            ILifeContinuity continuity = null)
+            : this(seed, ResidentStrategy.Legacy(policy), hour, shadow, continuity) { }
+
+        public CompanionRuntime(int seed, ResidentStrategy strategy, int hour, bool shadow = true,
+            ILifeContinuity continuity = null)
         {
-            if (!Enum.IsDefined(typeof(ResidentPolicy), policy) || hour < -1 || hour > 23)
+            if (strategy == null) throw new ArgumentNullException(nameof(strategy));
+            var policy = strategy.Services;
+            if (hour < -1 || hour > 23)
                 throw new ArgumentOutOfRangeException();
+            Continuity = continuity ?? ContinuityProviders.Original();
             Policy = policy;
             worldHour = hour;
             Mind = new M18Mind(seed, true) { Reading = new AstralField() };
@@ -51,6 +60,7 @@ namespace FuXuanPet.Core.M4
                     FreezeLearning = true, ObserverOnly = policy == ResidentPolicy.A,
                     RequireVisibleCue = true
                 };
+            desktopPlan = strategy.Bind(this);
         }
 
         public void EnterSpace(long epoch)
@@ -220,13 +230,21 @@ namespace FuXuanPet.Core.M4
             // records what actually reached it, rather than the host offer.
             if (soul == null)
                 ObservedVisualId = d.Valid && !input.Revoked && !input.Away ? d.View.VisualId : 0;
-            if (Policy == ResidentPolicy.A)
-            {
-                var plan = Decide(input);
-                ObserveShadow(input,d.Now,d.Control,d.LeftRoom,d.RightRoom,d.Offset,
-                    d.GazeX,d.GazeY,d.Stature,d.OnGround,d.Valid,d.Declined,d.Operation,d.View);
-                return plan;
-            }
+            return desktopPlan(input);
+        }
+
+        internal M18Plan PlanM18(M18Input input)
+        {
+            var d = input.Desktop;
+            var plan = Decide(input);
+            ObserveShadow(input,d.Now,d.Control,d.LeftRoom,d.RightRoom,d.Offset,
+                d.GazeX,d.GazeY,d.Stature,d.OnGround,d.Valid,d.Declined,d.Operation,d.View);
+            return plan;
+        }
+
+        internal M18Plan PlanSoul(M18Input input)
+        {
+            var d = input.Desktop;
             SampleSoul(input,d.Now,d.Control,d.LeftRoom,d.RightRoom,d.Offset,
                 d.GazeX,d.GazeY,d.Stature,d.OnGround,d.Valid,d.Declined,d.Operation,d.View);
             Ticks++;
@@ -281,8 +299,9 @@ namespace FuXuanPet.Core.M4
             bool contiguous = lastTime >= 0 && now-lastTime <= .25 + .12;
             lastTime = now;
             if (Receipt != M18Focus.None) Continuity.Attend();
-            bool quiet = input.Sense.Strength <= .02f && plan.Look == M18Focus.None;
-            Continuity.Observe(input, leftRoom, load, quiet, rightRoom, ground, contiguous);
+            var local = Continuity.LocalInput(input);
+            bool quiet = local.Sense.Strength <= .02f && plan.Look == M18Focus.None;
+            Continuity.Observe(local, leftRoom, load, quiet, rightRoom, ground, contiguous);
             if (Policy == ResidentPolicy.A)
                 ObserveShadow(input,now,epoch,leftRoom,rightRoom,stageOffset,gazeX,gazeY,
                     1.47f,true,true,false,input.Walking ? "walk" : input.Stable ? "hold" : "unknown",view);

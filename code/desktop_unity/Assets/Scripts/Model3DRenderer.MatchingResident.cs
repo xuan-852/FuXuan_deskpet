@@ -22,7 +22,7 @@ public partial class Model3DRenderer
             ActorX = StageCenter / (float)Mathf.Max(1, Screen.width), ActorY = .5f,
             Height = Mathf.Max(.01f, FuXuan3DDefaults.BasePixelHeight * modelScale / Mathf.Max(1, Screen.height)),
             Aspect = Screen.width / (float)Mathf.Max(1, Screen.height), CueY = _m17Sense.CueY,
-            CellX = M15DesktopSense.CellX, CellY = M15DesktopSense.CellY,
+            CellX = _m17Sense.CellX, CellY = _m17Sense.CellY,
             LeftProgress = -1, RightProgress = -1, GoalPending = true, Free = false,
             Away = _m17Sense.IsAway, Revoked = _m17Sense.IsSuppressed, Cancel = DailyUserActive
         };

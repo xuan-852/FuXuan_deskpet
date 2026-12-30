@@ -38,7 +38,7 @@ public partial class Model3DRenderer
 
     private void AppraiseM18(M18Plan p)
     {
-        if (p.Result == "cancelled" || p.Result == "interrupted" || _m18Flow) return;
+        if (p.Result == "cancelled" || p.Result == "interrupted" || (_m18Flow && !_personalDrive)) return;
         // Cue renewal is weak evidence of a temporal association. It must
         // not be treated as a confirmed impact or a claim of user intent.
         float confirmation = Mathf.Clamp01(p.Surprise);
@@ -55,7 +55,7 @@ public partial class Model3DRenderer
     private void PresentM18Face(bool user, CompanionActivity activity, float dt)
     {
         if (SoulBridgeEnabled) { SoulPresentFace(); return; }
-        if (_expressionController == null || user || (_m18Flow && !QuietAttention) || ScreenOwnsPose ||
+        if (_expressionController == null || user || (_m18Flow && !_personalDrive && !QuietAttention) || ScreenOwnsPose ||
             (_motionDirector?.IsPlayingAction ?? false))
         {
             ReleaseM18Face();

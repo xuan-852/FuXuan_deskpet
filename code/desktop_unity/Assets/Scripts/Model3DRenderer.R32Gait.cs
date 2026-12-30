@@ -72,7 +72,8 @@ public partial class Model3DRenderer
         int beforeFrame = -1, afterFrame = -1, written;
         Model3DRenderer r;
         StreamWriter writer;
-        M17Backend model;
+        IResidentMotor model;
+        IResidentGaitTrace trace;
         M21Garment fit;
         M21Garment.ContactTrace contact;
         H45SoleReadback shoe;
@@ -161,10 +162,14 @@ public partial class Model3DRenderer
             {
                 if (fit != null) Detach();
                 model = r._m17;
+                fit = null;
+                trace = model?.GaitTrace;
+                if (model != null && trace == null)
+                    throw new NotSupportedException("This motor does not support gait capture");
                 fit = r._m21Fit;
                 if (model != null && fit != null)
                 {
-                    if (model.BeforeSupport == null) model.ObserveRetarget(r._bodyPoseCommit);
+                    if (trace.BeforeSupport == null) trace.ObserveRetarget(r._bodyPoseCommit);
                     contact = new M21Garment.ContactTrace(fit,r._proceduralMotion.LocalCharacterForward);
                     fit.ObserveProjection += Projection;
                     fit.InspectHand += Inspect;
@@ -175,7 +180,7 @@ public partial class Model3DRenderer
             int frame = Time.frameCount;
             if (model == null || source != r._motion || !r.M17Active || !model.BodyState.IsValid ||
                 r._motion.ActivePoseSourceId != PoseSourceId.Locomotion ||
-                beforeFrame != frame || afterFrame != frame || model.BeforeSupport?.HasRootPose != true) return;
+                beforeFrame != frame || afterFrame != frame || trace.BeforeSupport?.HasRootPose != true) return;
             beforeFrame = afterFrame = -1;
             var state = model.BodyState;
             double wall = Time.realtimeSinceStartupAsDouble;
@@ -184,23 +189,23 @@ public partial class Model3DRenderer
             row.Append(',').Append(frame);
             Value(Time.deltaTime);
             row.Append(',').Append(state.Sequence).Append(',').Append(model.Current.ControlEpoch)
-                .Append(',').Append(model.PlanId).Append(',').Append(model.Tick)
+                .Append(',').Append(model.PlanId).Append(',').Append(trace.Tick)
                 .Append(',').Append(model.RequestedGeneration).Append(',').Append(model.PublishedGeneration)
                 .Append(',').Append(model.Operation).Append(',').Append(r.M17Walking ? 1 : 0)
                 .Append(',').Append(model.Carrying ? 1 : 0);
             Value(model.Current.Yaw);
             Value(model.RequestedHeading);
-            Value(model.RequestedSpeed);
-            row.Append(',').Append(model.LastRequestId);
-            Value(model.LastRequestSpeed);
-            row.Append(',').Append(model.ObservedPlant ? 1 : 0).Append(',').Append(model.SuppressFootLock ? 1 : 0)
+            Value(trace.RequestedSpeed);
+            row.Append(',').Append(trace.LastRequestId);
+            Value(trace.LastRequestSpeed);
+            row.Append(',').Append(trace.ObservedPlant ? 1 : 0).Append(',').Append(model.SuppressFootLock ? 1 : 0)
                 .Append(',').Append(model.Balance.Eligible ? 1 : 0);
             Value(model.Balance.Lean);
             Value(model.Balance.GoalMetres);
             Value(FuXuan3DDefaults.BasePixelHeight * r.modelScale / r._modelHeightMeters);
             Value(r.StageCenter);
             Value(r.isolatedWorldOrigin.y - r._motion.SeatProjection);
-            Value(model.RigScale);
+            Value(trace.RigScale);
             Value(model.SourceSeconds);
             Value(MotionBodyState.Now - state.Timestamp);
             Vector(model.Position);
@@ -210,8 +215,8 @@ public partial class Model3DRenderer
             row.Append(',').Append((int)fit.LeftTrial).Append(',').Append((int)fit.RightTrial);
             // raw includes source travel. map is local to the zero-origin
             // stage. fit/drape/final and final sole samples are in world space.
-            foreach (int index in Indices) Vector(model.ObservedJoint(index));
-            var map = model.BeforeSupport;
+            foreach (int index in Indices) Vector(trace.ObservedJoint(index));
+            var map = trace.BeforeSupport;
             for (int i = 0; i < Bones.Length; ++i)
                 if (joints[i]) Vector(map.WorldMatrix(Bones[i]).GetColumn(3)); else row.Append(",,,");
             for (int i = 0; i < Bones.Length; ++i)
@@ -225,9 +230,9 @@ public partial class Model3DRenderer
             // Current request, not necessarily the intent behind an older
             // packet. Compare requested/published before claiming alignment.
             Value(-model.RequestedHeading);
-            Value(model.PacketYaw0Rad);
-            Value(model.PacketYaw1Rad);
-            Value(model.SampleYawRad);
+            Value(trace.PacketYaw0Rad);
+            Value(trace.PacketYaw1Rad);
+            Value(trace.SampleYawRad);
             Value(fit.LeftWristChange.x);
             Value(fit.LeftWristChange.y);
             Value(fit.RightWristChange.x);

@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "components": [
     "PerformanceMonitor",
     "MotionMemoryManager",
@@ -34,6 +34,9 @@
     "VisualHeartbeat",
     "body.commit",
     "services.results",
+    "sensor.m15",
+    "continuity.r33",
+    "hands.r33",
     "sense.desktop",
     "world.local",
     "workspace.verify",

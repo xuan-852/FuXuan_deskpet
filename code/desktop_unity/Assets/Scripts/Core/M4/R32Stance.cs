@@ -128,7 +128,7 @@ namespace FuXuanPet.Core.M4
         static readonly H[] Legs = { H.LeftUpperLeg,H.LeftLowerLeg,H.LeftFoot,
             H.RightUpperLeg,H.RightLowerLeg,H.RightFoot };
         readonly PoseFrame trial = new PoseFrame();
-        readonly M17Backend source;
+        readonly IResidentMotorState source;
         readonly H45SoleReadback sole;
         readonly Transform root, hips, left, right;
         readonly Vector3 localForward;
@@ -140,7 +140,7 @@ namespace FuXuanPet.Core.M4
         long sequence, epoch;
         public int Order => 16;
 
-        internal R32Stance(BodyPoseCommit body, SkinnedMeshRenderer skin, M17Backend model,
+        internal R32Stance(BodyPoseCommit body, SkinnedMeshRenderer skin, IResidentMotorState model,
             Vector3 forward, float floor, Func<bool> active)
         {
             source = model;
@@ -197,7 +197,7 @@ namespace FuXuanPet.Core.M4
             elapsed += dt;
             if (state.Sequence == sequence) return;
             sequence = state.Sequence;
-            epoch = source.Current.ControlEpoch;
+            epoch = source.ControlEpoch;
             float yaw = Yaw;
             bool retained = landing.Retained;
             landing.Observe(sequence,epoch,elapsed,source.Position,yaw,source.Operation=="hold",
@@ -234,7 +234,7 @@ namespace FuXuanPet.Core.M4
         {
             appliedSpan = Vector3.zero;
             float dt = Time.unscaledDeltaTime;
-            if (!available() || !(dt > 0 && dt <= .12f) || epoch != source.Current.ControlEpoch ||
+            if (!available() || !(dt > 0 && dt <= .12f) || epoch != source.ControlEpoch ||
                 !source.BodyState.IsFresh(MotionBodyState.Now,.12))
             { Reset(); return; }
             bool retain = landing.Retained && source.Operation=="hold";

@@ -7,8 +7,15 @@ using FuXuanPet.Core.Perception;
 namespace FuXuanPet.Core.M4
 {
     // Read only at M14's 4 Hz decision boundary. No hooks, button state or clipboard.
-    public sealed class M15DesktopSense : IDisposable
+    public sealed class M15DesktopSense : IDesktopSense
     {
+        float IDesktopSense.CellX => CellX;
+        float IDesktopSense.CellY => CellY;
+        string IDesktopSense.Gate => DiagnosticGate(Status,PauseCause);
+        bool IDesktopSense.WorkspaceEnabled { set => WorkspaceEnabled = value; }
+        R32Workspace.Sample IDesktopSense.TakeWorkspace() => TakeWorkspace();
+        void IDesktopSense.ClearObservation() => ClearObservation();
+
         const int Columns = 64, Rows = 36;
         public const float CellX = 1f / (Columns - 1), CellY = 1f / (Rows - 1);
         readonly Stopwatch clock = Stopwatch.StartNew();

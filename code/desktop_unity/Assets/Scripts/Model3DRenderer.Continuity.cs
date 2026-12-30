@@ -4,7 +4,7 @@ using UnityEngine;
 
 public partial class Model3DRenderer
 {
-    LifeContinuity _continuity;
+    ILifeContinuity _continuity;
     Vector2 _lastAttention;
     float _priorEase, _priorDoubt, _verified, _setback;
 

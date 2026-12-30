@@ -6,7 +6,7 @@ namespace FuXuanPet.Core.M4
 {
     // A short-lived exclusion area on the existing walking line. No point,
     // window identity or planned destination survives a decision.
-    public sealed class R32Workspace
+    public sealed partial class R32Workspace : IWorkspacePolicy
     {
         public readonly struct Sample
         {

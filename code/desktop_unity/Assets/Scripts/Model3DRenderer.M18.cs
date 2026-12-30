@@ -21,7 +21,7 @@ public partial class Model3DRenderer
     {
         if (!traceArrival || sequence > 2 || !DailyMotion.ArrivalReview || !LifeReview.Enabled ||
             !ChatManager.IsTestMode || Environment.GetEnvironmentVariable("FU_XUAN_NO_CLOUD") != "1") return;
-        string gate = M15DesktopSense.DiagnosticGate(_m17Sense.Status, _m17Sense.PauseCause);
+        string gate = _m17Sense.Gate;
         Debug.Log(FormattableString.Invariant($"[H30Arrival] {now:F3} {sequence} {gate} {outcome}"));
     }
 
@@ -59,6 +59,9 @@ public partial class Model3DRenderer
     private bool _residentDaily;
     private M18Mind _m18;
     private bool _guideHands;
+    HandPolicy _handGuidance;
+    string _lastHandStatus;
+    bool _personalTrip, _personalDrive;
 
     private void ClearHandGuide()
     {
@@ -83,7 +86,8 @@ public partial class Model3DRenderer
         _m19 = new M19Affect();
         _m19Attention = new M19Attention();
         _residentDaily = CompanionBody.ResidentRequested || R32DailyActive || FxRuntime.Policy != ResidentPolicy.A;
-        _companionRuntime = new CompanionRuntime(seed, FxRuntime.Policy, -1, shadow: FxRuntime.Shadow);
+        _companionRuntime = new CompanionRuntime(seed, FxRuntime.Strategy, -1, shadow: FxRuntime.Shadow,
+            continuity: FxRuntime.CreateContinuity());
         _companionRuntime.EnterSpace(0);
         _m18 = _companionRuntime.Mind;
         _guideHands = true;
@@ -154,7 +158,9 @@ public partial class Model3DRenderer
 
     private void DisposeM18()
     {
-        _workspace.Reset();
+        _workspace?.Reset();
+        _personalTrip = _personalDrive = false;
+        _lastHandStatus = null;
         _r32Travel.Retire();
         _thought.Clear();
         ClearDesktopLook();
@@ -187,7 +193,8 @@ public partial class Model3DRenderer
 
     private void CancelM18(bool controlLost = true)
     {
-        _workspace.Interrupt(_companionRuntime?.Focus,controlLost && R32DesktopPlacement);
+        _personalTrip = _personalDrive = false;
+        _workspace?.Interrupt(_companionRuntime?.Focus,controlLost && R32DesktopPlacement);
         _r32Travel.Retire();
         if (_m18 == null) return;
         if (_lifeEnabled)
@@ -383,7 +390,7 @@ public partial class Model3DRenderer
         {
             Sense = s, Item = sensedItem, ActorX = actor.x / Screen.width, ActorY = actor.y / Screen.height,
             Aspect = (float)Screen.width / Screen.height, Height = height / Screen.height, CueY = y,
-            CellX = M15DesktopSense.CellX, CellY = M15DesktopSense.CellY,
+            CellX = _m17Sense.CellX, CellY = _m17Sense.CellY,
             Facing = -Mathf.Sin(Mathf.Clamp(yaw,-90,90) * Mathf.Deg2Rad), Speed = feedback.Speed,
             LeftProgress = _m18Left, RightProgress = _m18Right,
             GoalPending = _m17.RequestedGeneration != _m17.PublishedGeneration,
@@ -415,7 +422,12 @@ public partial class Model3DRenderer
         // activity owns the hands. Preserve the original control and sense.
         var observation = input;
         bool available = free && !s.Flow && !revoked;
-        bool room = support.RoomToMove(s) && available;
+        // Never change the desktop sample or grant a local activity control
+        // of a previous window, workspace exit, reach or user command.
+        var personal = PersonalActivity.Resolve(input, _continuity);
+        bool separate = personal.Independent;
+        bool room = support.RoomToMove(personal.Input.Sense) && (available || separate);
+        _personalDrive = false;
         bool minimal = false;
         M18Plan p = default;
         float travel=0;
@@ -454,7 +466,25 @@ public partial class Model3DRenderer
 #endif
             if (_residentDaily)
                 ObserveDailyResident(ref p, observation, now, attention.CurrentControl.Epoch);
-            travel = ContinueLife(ref p,observation,available,room,height,yaw);
+            if (separate)
+            {
+                // A new bid must come from her own body and space. No stale
+                // desktop proposal may acquire the new authority.
+                if (p.Look == M18Focus.None && p.Focus == M18Focus.None &&
+                    p.Reach <= 0 && !p.Carrying && p.Brace <= 0 && p.Step == 0 && p.Turn == 0 &&
+                    !_lifeQuiet && !_life.Responding && !attention.Observing && !attention.Busy &&
+                    !(_expressionController?.IsSpeaking ?? false))
+                {
+                    var localPlan = default(M18Plan);
+                    travel = ContinueLife(ref localPlan,personal.Input,true,room,height,yaw);
+                    p = localPlan;
+                    _personalDrive = true;
+                }
+                else _continuity.Interrupt(false);
+            }
+            else travel = ContinueLife(ref p,observation,available,room,height,yaw);
+            FxRuntime.Report("life", _personalDrive ? "independent" : revoked ? "revoked" :
+                away ? "interrupted" : available ? "available" : "occupied");
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
             _court?.ObserveAir(ref p,available && !_lifeQuiet && !away && !s.Call &&
                 s.Strength <= .02f && !attention.Observing && !attention.Busy && !ViewingDesktop &&
@@ -468,14 +498,19 @@ public partial class Model3DRenderer
         _m18Plan = p;
         _m19?.Assess(p, available);
         AppraiseM18(p);
-        _m17Drive.Tick(s, x, feedback.Speed, feedback.Stable, minimal || workspaceDecision.Brake || attention.Observing ||
+        bool localTrip = _personalDrive && _personalTrip && _m17Drive.ForPurpose;
+        var driveSense = localTrip ? personal.Input.Sense : s;
+        _m17Drive.Tick(driveSense, x, feedback.Speed, feedback.Stable, minimal || workspaceDecision.Brake || attention.Observing ||
             p.Look != M18Focus.None || ViewingDesktop || !free, free, false, attention.Busy,
-            !minimal && room && !p.HoldTravel && _continuity == null, !available || away ||
+            !minimal && room && !p.HoldTravel && _continuity == null, (!available || away) && !localTrip ||
             (_m17Drive.ForPurpose ? s.Strength > .02f || _lifeQuiet || LifeReminder.StayNearby || _observer!=null : s.Strength <= .02f),
             brakeTravel: workspaceDecision.Brake, clearingWorkspace: workspaceDecision.Clearing);
         // Retire a previous unobserved trip before a new owner can take the same direction.
         if (!_m17Drive.Walking || !_m17Drive.ForPurpose || workspaceDecision.Brake)
+        {
+            _personalTrip = false;
             _r32Travel.Retire();
+        }
         OfferWorkspaceExit(workspaceDecision,workspace.HasCaret,ppm,x);
         // Losing access erases the target immediately. Only return a
         // previously borrowed heading when no other activity has taken it.
@@ -536,6 +571,7 @@ public partial class Model3DRenderer
             int bounded = stage.LimitWalk(StageCenter, desired, null, out _, false, M19Clearance);
             if (_m17Drive.Approach(Mathf.Clamp((bounded-StageCenter)/ppm,-1.55f,1.55f),x,true))
             {
+                _personalTrip = _personalDrive;
                 if (R32TravelActive)
                     _r32Travel.Issue(attention.CurrentControl.Epoch,_m17.PublishedGeneration,StageCenter,
                         Screen.width,height,Math.Sign(bounded-StageCenter));
@@ -554,7 +590,7 @@ public partial class Model3DRenderer
             if (_m17Drive.Approach((bounded - StageCenter) / ppm, x) && soulStep)
                 _companionRuntime.StepIssued();
         }
-        if (p.Turn != 0 && available && (!_lifeQuiet || p.Motive == "remind") &&
+        if (p.Turn != 0 && (available || _personalDrive) && (!_lifeQuiet || p.Motive == "remind") &&
             _m17.Operation == "hold" && feedback.Stable && !M17Walking)
             _m17Drive.Orient(yaw, p.Turn);
         if (_m17Drive.Command != null) _m17Facing = _m17Drive.Facing;
@@ -566,7 +602,7 @@ public partial class Model3DRenderer
         bool offering = _lifeEnabled && _lifeWing.Receiving && p.Look==M18Focus.Wing && !M17Walking;
         bool portable = p.Carrying && p.Focus==M18Focus.Hand && p.Brace==0 &&
             available && free && !away && !revoked && !s.Call && !s.Flow;
-        var goal = portable || holding && (available && (feedback.Stable || offering) || vigil)
+        var goal = portable || holding && ((available || _personalDrive) && (feedback.Stable || offering) || vigil)
             ? new M18Goal(p) : default;
         SubmitBodyGoal(goal);
         // Credit only the resident's own admitted wrist bid, never a hand
@@ -607,9 +643,10 @@ public partial class Model3DRenderer
             return;
         }
         if (SoulBridgeEnabled && TrySoulGaze()) return;
-        bool permitted = available && (!_m18Flow || QuietAttention) && !DailyUserActive && !ScreenOwnsPose &&
+        bool allowedLook = _personalDrive ? PersonalActivity.CanLook(_m18Plan) : !_m18Flow || QuietAttention;
+        bool permitted = available && allowedLook && !DailyUserActive && !ScreenOwnsPose &&
             _screenAttention.CurrentControl.Authority == ControlAuthority.Autonomous;
-        bool lingering = permitted && (!_lifeEnabled || _life.Active) && _m19 != null && !M17Walking &&
+        bool lingering = !_personalDrive && permitted && (!_lifeEnabled || _life.Active) && _m19 != null && !M17Walking &&
             _m19.CanLookAgain(_m18Plan, _m18Item.InSight);
         bool item = _m18Plan.Look == M18Focus.Object || lingering;
         if (!permitted || !lingering && _m18Plan.Look == M18Focus.None || item && !_m18Item.InSight)
@@ -705,17 +742,30 @@ public partial class Model3DRenderer
         _lookAtController?.SetTravelLook(M17Walking && !user ?
             new Vector2(.26f * Mathf.Sin(_m17Facing * Mathf.Deg2Rad), .06f) : Vector2.zero);
         if (_motionSynergy == null) return;
-        if (_guideHands)
-        {
-            bool owned = M17Active && !user && (!_m18Flow || QuietVigil) && !_m18Cancel && !_m17Call &&
-                !ScreenOwnsPose && !_motion.HasPhysicalControl && !_bodyPoseCommit.PresentingSeed &&
-                _screenAttention.CurrentControl.Authority == ControlAuthority.Autonomous;
-            _motionSynergy.GuideHands(owned, _m18Plan, _m18StarWorld,
-                _m18Visible && _m18Item.InSight, Time.deltaTime, _lifeEnabled, ReviewWrist);
-        }
         var finger = LabanEffort.SelectFingerSynergy(activity, _motion.HasPhysicalControl,
             user || _motion.ResponseWeight > .25f);
-        _motionSynergy.UpdateAutonomousState(activity, LabanEffort.Evaluate(activity, _m17Drive.Drives, _m18Flow),
+        if (_guideHands)
+        {
+            bool owned = M17Active && !user && !_m18Cancel && !_m17Call &&
+                !ScreenOwnsPose && !_motion.HasPhysicalControl && !_bodyPoseCommit.PresentingSeed &&
+                _screenAttention.CurrentControl.Authority == ControlAuthority.Autonomous;
+            bool visible = _m18Visible && _m18Item.InSight;
+            bool flow = _m18Flow && !_personalDrive;
+            var hand = _handGuidance(owned, flow, QuietVigil, _m18Plan, visible, finger);
+            bool guided = owned && (!flow || QuietVigil) && hand.Guided;
+            if (owned) finger = hand.Finger;
+            _motionSynergy.GuideHands(guided, _m18Plan, _m18StarWorld,
+                visible, Time.deltaTime, _lifeEnabled, ReviewWrist);
+            string status = !owned ? "released" : guided ? "guided" : "base";
+            if (_lastHandStatus != status)
+            {
+                _lastHandStatus = status;
+                FxRuntime.Report("hands", status);
+                FxRuntime.Report("hand-context", flow ? "flow" : _m18Plan.Reach > 0 ? "reach" :
+                    _m18Plan.Brace > 0 ? "support" : "rest");
+            }
+        }
+        _motionSynergy.UpdateAutonomousState(activity, LabanEffort.Evaluate(activity, _m17Drive.Drives, _m18Flow && !_personalDrive),
             finger, _motion.HasPhysicalControl, _motion.UsesLocomotion, _motion.SeatSupport,
             _motion.MaintainsPosture, _motion.ResponseWeight, Mathf.Min(.1f, Time.deltaTime));
         // Only one owner of external facial tracks, including on handoff.
