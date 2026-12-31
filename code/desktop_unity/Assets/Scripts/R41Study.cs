@@ -84,6 +84,7 @@ internal struct R41Intent
     public bool Ready, Cast, Free, Contact;
     public Vector3 Local,Goal;
     public R42Look Look;
+    public R44Pad Moving;
     public float Before,After;
     public bool Applied;
     public float Engagement,Yaw;
@@ -122,7 +123,7 @@ internal sealed class R41Pose : IPoseLayer
         if(side==0 && want!=0)
         {
             side=want;
-            cursor=Pad(f,side>0);
+            cursor=v.Moving.Live?v.Moving.Last:Pad(f,side>0);
         }
         bool live=side!=0 && want==side;
         hand=MoveTowards(hand,live?1:0,dt*(live?1.5f:1.85f));
@@ -134,7 +135,7 @@ internal sealed class R41Pose : IPoseLayer
         H pinky=l?H.LeftLittleProximal:H.RightLittleProximal;
         if(!f.HasBone(h) || !f.HasBone(pinky) || !f.HasBone(index)) return;
         var body=Quaternion.Euler(0,v.Yaw,0);
-        if(live) cursor=Vector3.MoveTowards(cursor,v.Goal,dt*(v.Contact?.195f:.60f));
+        if(live) cursor=Vector3.MoveTowards(cursor,v.Goal,dt*v.Moving.Speed(cursor,v.Goal,v.Contact));
         var aim=cursor+Vector3.up*(.084f*Sin(hand*PI));
         var shoulder=P(f,a);
         var pole=body*new Vector3(side*.54f,-.79f,.36f);

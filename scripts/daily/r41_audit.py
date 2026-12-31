@@ -29,10 +29,11 @@ def audit(root):
     # the raw CSV, but compare both profiles inside the same observation window.
     rows = [r for r in rows if 0 <= r['t'] < movie['seconds']]
     assert assembly['serviceDrops'] == 0
-    components = [a['component'] for a in assembly['components'] if a['component'].endswith(("41", "42", "43"))]
-    ink = {"r42pearl": "ink.pearl42", "r42night": "ink.night42", "r42mist": "ink.mist42", "r43fireflies": "ink.fireflies43", "r43dew": "ink.dew43"}.get(assembly['profile'], "ink.lotus41")
-    assert {"plan.study41", ink} <= set(components)
-    if assembly['profile'] in ('r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew'):
+    components = [a['component'] for a in assembly['components'] if a['component'].endswith(("41", "42", "43", "44"))]
+    ink = {"r42pearl": "ink.pearl42", "r42night": "ink.night42", "r42mist": "ink.mist42", "r43fireflies": "ink.fireflies43", "r43dew": "ink.dew43", "r44follow": "ink.dew43", "r44float": "ink.float44"}.get(assembly['profile'], "ink.lotus41")
+    plan = 'plan.follow44' if assembly['profile'] in ('r44follow','r44float') else 'plan.study41'
+    assert {plan, ink} <= set(components)
+    if assembly['profile'] in ('r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew','r44follow','r44float'):
         sight = 'pose.near42' if assembly['profile']!='r42focus' else 'pose.sight42'
         assert {"pose.study42", "notice.reach42", sight} <= set(components)
         assert not set(components).intersection({"pose.study41", "notice.study41"})
@@ -132,7 +133,7 @@ def audit(root):
           'median_look','shift','facing','impulses','corrections','shape_error','issues')})
     print('attempts', [(round(s['t'],1),s['feature'],s['side'],s['impulses'],s['travel']) for s in strokes])
     if 'question' in data[0]:
-        if assembly['profile'] in ('r41study', 'r42focus', 'r42near', 'r42pearl', 'r42night', 'r42mist', 'r43fireflies', 'r43dew'):
+        if assembly['profile'] in ('r41study', 'r42focus', 'r42near', 'r42pearl', 'r42night', 'r42mist', 'r43fireflies', 'r43dew', 'r44follow', 'r44float'):
             assert strokes and gaps and len(confirmed)>=2 and visited, 'no observed interaction or movement'
             assert out['shift'][1]-out['shift'][0]>.25, 'insufficient actual travel'
             if out['missing']['samples']:

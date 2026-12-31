@@ -26,7 +26,7 @@ exe=build/'DesktopPet.exe'
 if not exe.is_file() or exe.resolve()!=exe: raise ValueError('isolated player required')
 p=sys.argv[7] if len(sys.argv)>7 else 'daily'
 if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff',
-             'r38a','r38fork','r38empty','r38b','r38rest','r38c','r39wing','r39moon','r40orbit','r41study','r41still','r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew'):
+             'r38a','r38fork','r38empty','r38b','r38rest','r38c','r39wing','r39moon','r40orbit','r41study','r41still','r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew','r44follow','r44float'):
     raise ValueError('unknown comparison profile')
 mode=sys.argv[2]
 duration=int(sys.argv[3])
@@ -36,8 +36,8 @@ seed=int(sys.argv[6]) if len(sys.argv)>6 else 247
 if not (mode in ('A','B','C','D','base') and 10<=duration<=165 and label.isalnum() and seed>0
         and scenario in ('work','quiet','window','fallback','far','cross','fixedwork','transfer','events','disjoint','visualonly','pixchange','pixheld','pixsep','dirprobe') and (mode=='C' or scenario=='quiet')):
     raise ValueError('invalid experiment')
-if p.startswith(('r38','r39','r40','r41','r42','r43')) and (mode != 'C' or scenario != 'quiet'):
-    raise ValueError('R38/R39/R40/R41/R42/R43 requires the private empty stage')
+if p.startswith(('r38','r39','r40','r41','r42','r43','r44')) and (mode != 'C' or scenario != 'quiet'):
+    raise ValueError('R38/R39/R40/R41/R42/R43/R44 requires the private empty stage')
 data=root/label;data.mkdir()
 (data/'.test_mode').touch()
 (data/'MANIFEST.json').write_bytes((root/'MANIFEST.json').read_bytes())
@@ -65,17 +65,33 @@ env.update(FX_R26_SECONDS=str(duration),FX_R26_SEED=str(seed),FX_CEILING=mode,FX
 if p.startswith('r39') and os.environ.get('FX_TOUCH39_CONTROL')=='1':
     env['FX_TOUCH39_CONTROL']='1'
     (data/'touch39-control.txt').write_text('index restriction 7..15s, suspend 23..29s')
-if p in ('r41study','r41still','r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew'):
+if p in ('r41study','r41still','r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew','r44follow','r44float'):
     trial = os.environ.get('FX_STUDY41','explore')
     if trial not in ('explore','change','interrupt'):
         raise ValueError('Invalid private R41 condition')
     env['FX_STUDY41'] = trial
     (data/'study41-control.txt').write_text(trial)
-if p in ('r43fireflies','r43dew'):
+if p in ('r44follow','r44float'):
+    probe = os.environ.get('FX_PROBE44','none')
+    if probe not in ('none','lift','touch'):
+        raise ValueError('Invalid private R44 intervention')
+    env['FX_PROBE44'] = probe
+    (data/'probe44.txt').write_text(probe)
+if p in ('r43fireflies','r43dew','r44follow','r44float'):
     air = os.environ.get('FX_AIR43','still')
     if air not in ('still','east','west'):
         raise ValueError('Invalid private air input')
     env['FX_AIR43'] = air
+    when = float(os.environ.get('FX_AIR44_AT', '21.75'))
+    if not 15 <= when <= 155:
+        raise ValueError('Invalid private wind time')
+    depth = float(os.environ.get('FX_AIR44_Z', '-0.08'))
+    if not -.8 <= depth <= .8:
+        raise ValueError('Invalid private wind depth')
+    env['FX_AIR44_Z'] = str(depth)
+    (data/'depth44.txt').write_text(str(depth))
+    env['FX_AIR44_AT'] = str(when)
+    (data/'front44.txt').write_text(str(when))
     (data/'air43.txt').write_text(air)
 if p == 'r40orbit':
     trial = os.environ.get('FX_ORBIT40','share')

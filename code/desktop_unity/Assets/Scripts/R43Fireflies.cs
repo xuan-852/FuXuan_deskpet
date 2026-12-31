@@ -22,6 +22,7 @@ internal sealed partial class R41Bloom
         public Color32 Ink, Core;
         public float Size, Light, Phase, Pitch, Looseness, Patience, Wave;
         public bool Fixed, Rim;
+        public float Float;
     }
 
     // Stable per-mote attributes. No changes of identity on redraw.
@@ -171,12 +172,15 @@ internal sealed partial class R41Bloom
     {
         public readonly Spark[] Seeds;
         public readonly bool Dew;
+        internal int Solitary=-1;
+        internal float Bloom;
         public readonly R43Flight.Light[] Lights;
         public Vector3 Centre;
         public float Age;
         public bool Initialized;
         readonly StreamWriter log;
         readonly float windSign;
+        readonly float frontTime=21.75f,windDepth=-.08f;
         R43Flight.Contact touch;
         int last=-1;
 
@@ -190,6 +194,13 @@ internal sealed partial class R41Bloom
             if(CeilingProbe.Mode!="C") return;
             var air=Environment.GetEnvironmentVariable("FX_AIR43");
             windSign=air=="east"?1:air=="west"?-1:0;
+            // Vary only the external disturbance, never when to look or reach.
+            if(float.TryParse(Environment.GetEnvironmentVariable("FX_AIR44_AT"),
+                System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,
+                out var when) && when>=15 && when<=155) frontTime=when;
+            if(float.TryParse(Environment.GetEnvironmentVariable("FX_AIR44_Z"),
+                System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,
+                out var depth) && depth>=-.8f && depth<=.8f) windDepth=depth;
             log=new StreamWriter(Path.Combine(DataPathConfig.DataRoot,"fire43.csv"));
             log.WriteLine("frame,t,enabled,lights,handSpeed,pushed,windX,windY,windHits,free,far,above,dx,dy,maxDistance,peakTouchDistance,anchorError");
         }
@@ -213,9 +224,9 @@ internal sealed partial class R41Bloom
             // whether a hand reached, missed, or was never requested.
             if(ready && windSign!=0)
             {
-                var direction=new Vector3(windSign,.36f,-.08f).normalized;
+                var direction=new Vector3(windSign,.36f,windDepth).normalized;
                 input.Wind=direction*1.18f;
-                input.Front=Vector3.Dot(centre,direction)+(t-21.75f)*2.17f;
+                input.Front=Vector3.Dot(centre,direction)+(t-frontTime)*2.17f;
             }
             int litCount=0,pushed=0,windCount=0,free=0,far=0,above=0;
             float maximum=0,dx=0,dy=0,span=0,anchor=0;
@@ -231,7 +242,9 @@ internal sealed partial class R41Bloom
                 float wander=s.Fixed?0:.0042f+.091f*s.Looseness*s.Looseness*s.Looseness;
                 if(s.Rim) wander*=.44f+.36f*s.Pitch;
                 var home=centre+radius*(rotation*s.Rest+air*wander);
-                if(R43Flight.Advance(ref l,home,air,s.Looseness,s.Patience,s.Fixed,in input,out float wind))
+                bool touched=R43Flight.Advance(ref l,home,air,s.Looseness,s.Patience,s.Fixed,in input,out float wind);
+                if(s.Float>0) R44Float.Coast(ref l,s.Float,touched,wind,input.Dt);
+                if(touched)
                 {
                     pushed++;
                     span=Max(span,l.TouchDistance);
@@ -312,6 +325,22 @@ internal sealed partial class R41Bloom
                 core=Color32.Lerp(core,RGB(0xfffee1),Clamp01(1.5f*fire));
                 size*=1+.19f*fire;
                 value=Max(value,opacity43*fire*(.27f+.73f*pulse));
+            }
+            if(s.Float>0)
+            {
+                float energy=R44Float.Intensity(s.Float,in l);
+                size+=pixel*energy*.57f;
+                value=Max(value,energy*opacity43*(.53f+.57f*pulse));
+            }
+            if(i==field.Solitary && field.Bloom>0)
+            {
+                float flare=SmoothStep(0,1,field.Bloom);
+                size=Lerp(size,pixel*(2.40f+.83f*pulse),flare);
+                value=Max(value,opacity43*flare*(.92f+.29f*pulse));
+                aura=Color32.Lerp(aura,RGB(0xffbd49),flare);
+                core=Color32.Lerp(core,RGB(0xfffee2),flare);
+                Glow(p,size*5.3f,aura,value*.58f*flare);
+                Glow(p,size*1.7f,core,value*.48f*flare,Brush.Pearl);
             }
             if(s.Fixed || fire>.005f || s.Size>1.35f || lamp>.4f || s.Rim)
                 Glow(p,size*8,aura,value*(s.Fixed?.39f:s.Rim?.115f+.21f*lamp:.17f+.28f*lamp));
