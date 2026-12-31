@@ -24,6 +24,7 @@ public partial class Model3DRenderer
     public bool ScreenRegionAuthorized => _screenChanges?.Region.HasValue ?? false;
     public bool SelectingScreenRegion => _screenInput?.Selecting ?? false;
     private bool ScreenOwnsPose => _screenAttention?.Busy ?? false;
+    private int _pixFormalDrained;
 
     private void PollScreenPerception()
     {
@@ -37,25 +38,70 @@ public partial class Model3DRenderer
             _screenAttention = new ScreenAttention(screenPerceptionProfile, WriteScreenTrace);
         }
 
-        if (LifeReview.Empty) return;
-        _screenInput.PollShortcuts(AuthorizeScreenRegion, RevokeScreenRegion, () => TryScreenRecall("local shortcut"),
-            ToggleAmbientPerception, RevokeAmbientPerception, RequestFocusRoi);
-        PollDesktopPerception();
+        bool probePixels = false;
+#if UNITY_EDITOR || FX_DAILY
+        probePixels = CeilingProbe.Mode == "C" && CeilingProbe.IsPixelScenario;
+        if (probePixels) PollCeilingPixelAuthorization();
+#endif
+        if (!probePixels)
+        {
+            _screenInput.PollShortcuts(AuthorizeScreenRegion, RevokeScreenRegion, () => TryScreenRecall("local shortcut"),
+                ToggleAmbientPerception, RevokeAmbientPerception, RequestFocusRoi);
+            PollDesktopPerception();
+            if (LifeReview.Empty) return;
+        }
         double now = Time.realtimeSinceStartupAsDouble;
-        if (!ScreenRegionAuthorized) return;
-        _screenInput.PollActivity(now, screenPerceptionProfile);
+        if (!ScreenRegionAuthorized)
+        {
+            _pixelCapturePaused = false;
+            return;
+        }
+        if (probePixels)
+        {
+#if UNITY_EDITOR || FX_DAILY
+            // Test source supplies only a stationary mouse fact into the real
+            // MouseQuiet formula; formal consumption stays in UpdateScreenObservation.
+            _screenInput.PollFixedCursorForIsolatedTest(now, screenPerceptionProfile, new Vector2Int(4, 4));
+#endif
+        }
+        else _screenInput.PollActivity(now, screenPerceptionProfile);
         if (_authorizedDisplaySize != WindowsScreenInput.Size)
         {
             RevokeScreenRegion();
             return;
         }
+        // Pre-capture privacy fuse: never capture or diff pixels while privacy
+        // blacklist/host pause/suppression/revoke is active. Drop pending hotspots
+        // and force fresh baseline so recovery never compares across the veto.
+        _pixelCapturePaused = _desktopObservationRevoked || _m17Sense == null || _m17Sense.IsSuppressed;
+        if (_pixelCapturePaused)
+        {
+            _screenChanges.ResetBaseline();
+            _desktopHit = null;
+            _desktopFresh = false;
+            return;
+        }
         if (now < _nextScreenSample || !_screenChanges.TryBegin(out var ticket)) return;
         _nextScreenSample = now + 1d / Mathf.Clamp(screenPerceptionProfile.sampleHz, 0.1f, 2f);
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-        if (WindowOverlay.TryCaptureScreenRegion(ticket.Region.x, ticket.Region.y, ticket.Region.width, ticket.Region.height, out byte[] pixels))
-            _screenChanges.Submit(ticket, pixels, Time.realtimeSinceStartupAsDouble);
-        else if (pixels != null)
-            Array.Clear(pixels, 0, pixels.Length);
+        byte[] pixels;
+        bool captured;
+#if UNITY_EDITOR || FX_DAILY
+        if (probePixels)
+        {
+            // Synthetic test-pattern frames only (never GDI screen capture on
+            // private desktop). Sent through the same ScreenChanges.Submit.
+            pixels = CeilingProbe.RenderPixelPattern(CeilingElapsed, ticket.Region.width, ticket.Region.height);
+            captured = pixels != null;
+            if (captured) _ceilingPixelSamples++;
+        }
+        else
+#endif
+        {
+            captured = WindowOverlay.TryCaptureScreenRegion(ticket.Region.x, ticket.Region.y, ticket.Region.width, ticket.Region.height, out pixels);
+        }
+        if (captured) _screenChanges.Submit(ticket, pixels, Time.realtimeSinceStartupAsDouble);
+        else if (pixels != null) Array.Clear(pixels, 0, pixels.Length);
 #endif
     }
 
@@ -166,7 +212,10 @@ public partial class Model3DRenderer
 #if UNITY_EDITOR || FX_DAILY
         if (_m18 != null && DailyUserActive) canObserve = false;
 #endif
-        if (owned || ScreenOwnsPose || !canObserve) _screenChanges.TryConsume(now, out _);
+        if (owned || ScreenOwnsPose || !canObserve)
+        {
+            if (_screenChanges.TryConsume(now, out _)) _pixFormalDrained++;
+        }
         ScreenHotspot hit;
         bool ambient = TryConsumeAmbientHotspot(canObserve, now, out hit);
         if (ambient || (canObserve && _screenInput.MouseQuiet && _screenChanges.TryConsume(now, out hit)))

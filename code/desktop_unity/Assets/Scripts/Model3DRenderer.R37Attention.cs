@@ -167,7 +167,11 @@ public partial class Model3DRenderer
 
     void WitnessR37Glance()
     {
-        if (R37Glancing && _r37Attention.Witness(_m22AimEpoch,Time.realtimeSinceStartupAsDouble,
+        // DynamicGlanceActive equals R37Glancing for legacy policies, so baseline
+        // witness behavior is unchanged; context37 non-Flow glances also earn a
+        // receipt from the same bounded GazeDwell check. Witness has no feedback
+        // into ContextAttention37 planning or budget.
+        if (DynamicGlanceActive && _r37Attention.Witness(_m22AimEpoch,Time.realtimeSinceStartupAsDouble,
             _m22Aim,_lookAtController.CurrentEyeAnglesDeg,_lookAtController.CurrentHeadAnglesDeg,
             _m18Plan.FollowWithHead))
             FxRuntime.Report("shared-glance","witnessed");

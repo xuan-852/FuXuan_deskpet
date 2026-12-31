@@ -29,6 +29,9 @@ namespace FuXuanPet.Core.M4
         // Use only a change in last-input time, never a bearing off stage.
         internal bool ActivityOutsideStage { get; set; }
         internal bool WorkspaceEnabled { get; set; }
+        // Opt-in for context37 only. Default false keeps baseline window pulses
+        // identical; true retains coarse appear/resize/Gone geometry events.
+        public bool RetainWindowTransitions { get; set; }
         R32Workspace.Sample workspace;
         internal R32Workspace.Sample TakeWorkspace()
         {
@@ -285,7 +288,8 @@ namespace FuXuanPet.Core.M4
                     freshInput: changed && distance==0);
                 // Opening or resizing alone isn't a moving subject. Keep the
                 // matched box so a later trajectory can still earn a look.
-                if (Window.Appeared || !Window.Gone && Window.DX==0 && Window.DY==0) Window=default;
+                if (!RetainWindowTransitions &&
+                    (Window.Appeared || !Window.Gone && Window.DX==0 && Window.DY==0)) Window=default;
             }
             previousX = x; previousY = y; previousTick = tick; previousTime = now;
             if (rhythm.InFlow)

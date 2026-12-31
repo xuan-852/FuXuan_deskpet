@@ -25,7 +25,7 @@ build=root/('xpack' if os.environ.get('CEILING_XPACK')=='1' else 'checkpack' if 
 exe=build/'DesktopPet.exe'
 if not exe.is_file() or exe.resolve()!=exe: raise ValueError('isolated player required')
 p=sys.argv[7] if len(sys.argv)>7 else 'daily'
-if p not in ('daily','r36','r37focus','r37space','r37pose'):
+if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff'):
     raise ValueError('unknown comparison profile')
 mode=sys.argv[2]
 duration=int(sys.argv[3])
@@ -33,13 +33,15 @@ label=sys.argv[4]
 scenario=sys.argv[5]
 seed=int(sys.argv[6]) if len(sys.argv)>6 else 247
 if not (mode in ('A','B','C','D','base') and 10<=duration<=165 and label.isalnum() and seed>0
-        and scenario in ('work','quiet','window','fallback','far','cross') and (mode=='C' or scenario=='quiet')):
+        and scenario in ('work','quiet','window','fallback','far','cross','fixedwork','transfer','events','disjoint','visualonly','pixchange','pixheld','dirprobe') and (mode=='C' or scenario=='quiet')):
     raise ValueError('invalid experiment')
 data=root/label;data.mkdir()
 (data/'.test_mode').touch()
 (data/'MANIFEST.json').write_bytes((root/'MANIFEST.json').read_bytes())
 (data/'.ceiling-opt-in').touch()
 (data/'case.json').write_text(json.dumps(dict(mode=mode,seconds=duration,scenario=scenario,seed=seed,profile=p)))
+if os.environ.get('FX_TEST_MUTE_WINDOWS')=='1':
+    (data/'life-focus.json').write_text(json.dumps(dict(startUtc=0,dueUtc=0,hideLight=False,stayNearby=False,muteWindows=True,dismissed=False,localDay=0,minutes=0)))
 sockets=[]
 def local():
     s=socket.socket()

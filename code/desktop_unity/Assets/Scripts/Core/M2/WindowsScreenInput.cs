@@ -41,6 +41,22 @@ namespace FuXuanPet.Core.M2
             MouseQuiet = _cursorKnown && now - _lastMotion >= profile.mouseQuietSeconds;
         }
 
+        // Isolated test only: feeds a fixed cursor fact into the identical
+        // MouseQuiet formula without reading the OS cursor on a private desktop.
+        internal void PollFixedCursorForIsolatedTest(double now, ScreenPerceptionProfile profile, Vector2Int cursor)
+        {
+            if (!IsWindows || now < _nextPoll) return;
+            _nextPoll = now + Mathf.Max(0.03f, profile.activityPollSeconds);
+            ForegroundChanged = false;
+            if (!_cursorKnown || (cursor - _cursor).sqrMagnitude > profile.mouseMovementPixels * profile.mouseMovementPixels)
+            {
+                _cursorKnown = true;
+                _cursor = cursor;
+                _lastMotion = now;
+            }
+            MouseQuiet = _cursorKnown && now - _lastMotion >= profile.mouseQuietSeconds;
+        }
+
         public void PollShortcuts(Action<RectInt> authorize, Action revoke, Action call, Action toggleAmbient,
             Action revokeAmbient, Action requestFocus)
         {

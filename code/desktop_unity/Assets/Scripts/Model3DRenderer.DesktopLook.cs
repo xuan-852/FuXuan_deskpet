@@ -8,9 +8,23 @@ public partial class Model3DRenderer
     DesktopAttention _desktopLook;
     ScreenHotspot? _desktopHit;
     bool _desktopAmbient, _desktopFresh, _reviewPlaced;
+    bool _pixelCapturePaused;
+    int _pixelHitAccepted;
     float _desktopResidual;
     bool ViewingDesktop => _desktopLook != null && (_desktopLook.Engaged || _desktopLook.OwnsTurn);
     float DesktopDepth => screenPerceptionProfile != null ? screenPerceptionProfile.screenDepthMeters : .33f;
+    R32Workspace.Sample _contextWorkspaceSample;
+
+    // Baseline policies keep exact R37Glancing behavior; context37 additionally
+    // presents short bounded non-Flow geometry glances through the same gaze layer.
+    bool DynamicGlanceActive => R37Glancing ||
+        (_r37Attention is IContextAttention37 context && context.IsPresenting &&
+         _m18Plan.Desktop && _m18Plan.Motive == "glimpse" && _m18Plan.Look == M18Focus.Horizon &&
+         !M17Walking && !_m18Cancel && !_m17Call && !_lifeQuiet && !_screenAttention.Observing &&
+         !_screenAttention.Busy && !DialogueActive && !(_expressionController?.IsSpeaking ?? false) &&
+         LifeReminder.CanObserveWindows && _m17Sense != null && _m17Sense.ObserveWindows &&
+         !_m17Sense.IsSuppressed && !_m17Sense.IsAway &&
+         _r37Attention.Live(_screenAttention.CurrentControl.Epoch, Time.realtimeSinceStartupAsDouble));
 
     void ClearDesktopLook()
     {
@@ -37,6 +51,7 @@ public partial class Model3DRenderer
             if (_desktopAmbient!=ambient && _desktopLook.Visual) ClearDesktopLook();
             _desktopHit=hit;
             _desktopFresh=true;
+            if (!ambient) _pixelHitAccepted++;
             _desktopAmbient=ambient;
         }
         return true;
@@ -53,8 +68,8 @@ public partial class Model3DRenderer
         if (look==null || LifeReview.Threshold) return ResidentView.DesktopEmpty;
         bool windows=LifeReminder.CanObserveWindows && _m17Sense.ObserveWindows;
         bool flow=R37CanObserve(s);
-        if (!flow) _r37Attention?.Reset();
-        bool visual=!flow && (_desktopAmbient ? _ambientOptIn : ScreenRegionAuthorized);
+        if (!flow && !(_r37Attention is IContextAttention37)) _r37Attention?.Reset();
+        bool visual=(!flow || _r37Attention is IContextAttention37) && !_pixelCapturePaused && (_desktopAmbient ? _ambientOptIn : ScreenRegionAuthorized);
         if (!available || _lifeQuiet || _observer!=null || _life.Responding ||
             _screenAttention.Observing || _screenAttention.Busy || DialogueActive ||
             (_expressionController?.IsSpeaking ?? false) || s.Cancel || s.Away || s.Revoked ||
@@ -110,6 +125,32 @@ public partial class Model3DRenderer
     {
         var look=_desktopLook;
         if (look==null || LifeReview.Threshold) return;
+        if (_r37Attention is IContextAttention37 contextPolicy)
+        {
+            bool windowsAllowed = LifeReminder.CanObserveWindows && _m17Sense != null && _m17Sense.ObserveWindows;
+            bool authorized = windowsAllowed && !_m17Sense.IsSuppressed && !_m17Sense.IsAway &&
+                !s.Revoked && !s.Away && !s.Cancel && !s.Sense.Call && s.Desktop.Valid;
+            bool workspaceBusy = _workspace != null &&
+                (_workspace.State == R32Workspace.ExitState.Moving || _workspace.State == R32Workspace.ExitState.Settling);
+            bool expressReady = authorized && s.Free && s.Stable && !s.Walking &&
+                !_life.Responding && !_life.Pending && !_life.Active && !_lifeWing.Flying &&
+                !_repose.Active && !_vigil.Active && !_m17Drive.Walking && !_m17Drive.HasSuspendedTravel &&
+                !_m17Drive.Engaged && _m17Drive.Command == null && !M17Walking && !ViewingDesktop &&
+                !workspaceBusy && (s.Sense.Flow || s.Sense.Strength <= .02f);
+            bool visAuth = ScreenRegionAuthorized && !_pixelCapturePaused;
+            bool visualFresh = visAuth && _desktopSample.Visual && _desktopSample.Fresh;
+            var ctx = ContextObservation.Capture(s, _contextWorkspaceSample, _m17Sense.Window,
+                yaw, authorized, expressReady, visualFresh, _desktopSample.Position,
+                _desktopSample.Change, visAuth);
+            if (contextPolicy.OfferContext(ref p, ctx))
+            {
+                FxRuntime.Report("context-look","offered");
+                return;
+            }
+            // Flow keeps R37's suppression of pointer-driven DesktopAttention;
+            // outside Flow an unclaimed context tick falls back to it unchanged.
+            if (s.Sense.Flow) return;
+        }
         if (_r37Attention != null && s.Sense.Flow)
         {
             bool geometry = R37CanObserve(s) && _desktopSample.Track > 0 && !_desktopSample.Visual &&

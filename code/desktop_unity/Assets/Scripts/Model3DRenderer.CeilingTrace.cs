@@ -136,6 +136,30 @@ public partial class Model3DRenderer
         row.Add("priorRequested",_m17.RequestedGeneration);
         row.Add("priorPublished",_m17.PublishedGeneration);
         row.Add("priorCommand",_m17Drive.Command != null);
+        row.Add("eyeYaw",_lookAtController != null ? _lookAtController.CurrentEyeAnglesDeg.x : 0f);
+        row.Add("eyePitch",_lookAtController != null ? _lookAtController.CurrentEyeAnglesDeg.y : 0f);
+        row.Add("headYaw",_lookAtController != null ? _lookAtController.CurrentHeadAnglesDeg.x : 0f);
+        row.Add("headPitch",_lookAtController != null ? _lookAtController.CurrentHeadAnglesDeg.y : 0f);
+        row.Add("chestYaw",_lookAtController != null ? _lookAtController.CurrentChestAnglesDeg.x : 0f);
+        row.Add("aimX",_m22Aim.x);
+        row.Add("aimY",_m22Aim.y);
+        row.Add("residual",_desktopResidual);
+        var headBone = _animator != null ? _animator.GetBoneTransform(HumanBodyBones.Head) : null;
+        Vector2 headScreen = headBone != null ? M0AnchorScreenPoint(headBone.position) : Vector2.zero;
+        row.Add("headX",Screen.width>0 ? headScreen.x/Screen.width : .5f);
+        row.Add("headY",Screen.height>0 ? headScreen.y/Screen.height : .5f);
+        row.Add("wsX",workspace.X);
+        row.Add("wsY",workspace.Y);
+        row.Add("wsCaretX",workspace.CaretX);
+        row.Add("wsCaretY",workspace.CaretY);
+        var wp = _m17Sense.Window;
+        row.Add("winX",wp.X);
+        row.Add("winY",wp.Y);
+        row.Add("winW",wp.Width);
+        row.Add("winH",wp.Height);
+        row.Add("winDX",wp.DX);
+        row.Add("winDY",wp.DY);
+        row.Add("winKind",ContextObservation.ClassifyWindow(wp).ToString());
     }
 
     partial void CeilingStage(CeilingStep step, PlanDraft draft)
@@ -264,6 +288,57 @@ public partial class Model3DRenderer
         row.Add("requested",_m17.RequestedGeneration);
         row.Add("published",_m17.PublishedGeneration);
         row.Add("planId",_m17.PlanId);
+        row.Add("finalX",_m18Plan.X);
+        row.Add("finalY",_m18Plan.Y);
+        row.Add("finalLook",_m18Plan.Look.ToString());
+        row.Add("finalDesktop",_m18Plan.Desktop);
+        if (_r37Attention is IContextAttention37 cp)
+        {
+            row.Add("ctxActive",cp.IsPresenting);
+            row.Add("ctxKind",cp.ActiveKind.ToString());
+            row.Add("ctxReason",cp.Reason ?? "none");
+            row.Add("ctxWeight",_r37Attention.Weight);
+            row.Add("ctxWitnessed",cp.WitnessCount);
+            row.Add("ctxUnc",cp.AimUncertainty);
+        }
+        else
+        {
+            row.Add("ctxActive",false);
+            row.Add("ctxKind","None");
+            row.Add("ctxReason","na");
+            row.Add("ctxWeight",0f);
+            row.Add("ctxWitnessed",0);
+            row.Add("ctxUnc",0f);
+        }
+        row.Add("pixAuth",ScreenRegionAuthorized);
+        row.Add("pixPaused",_pixelCapturePaused);
+        row.Add("pixProduced",_screenChanges != null ? _screenChanges.ProducedCount : 0);
+        row.Add("pixHits",_pixelHitAccepted);
+        row.Add("pixDrained",_pixFormalDrained);
+        row.Add("pixSamples",_ceilingPixelSamples);
+        row.Add("mouseQuiet",_screenInput != null && _screenInput.MouseQuiet);
+        row.Add("visSample",_desktopSample.Visual);
+        row.Add("visFresh",_desktopSample.Fresh);
+        float faceFwdX = 0, eyeMidDx = 0;
+        var hbTrace = _animator != null ? _animator.GetBoneTransform(HumanBodyBones.Head) : null;
+        if (hbTrace != null && _overlayCamera != null)
+        {
+            Vector2 hs = M0AnchorScreenPoint(hbTrace.position);
+            var el = _animator.GetBoneTransform(HumanBodyBones.LeftEye);
+            var er = _animator.GetBoneTransform(HumanBodyBones.RightEye);
+            if (el != null && er != null)
+            {
+                // Anatomical left-handed frame: up x (leftEye - rightEye) = outward face normal.
+                // No camera flip: continuous through side-on angles, never sign-flips.
+                Vector3 n = Vector3.Cross(hbTrace.up, el.position - er.position).normalized;
+                Vector2 pf = M0AnchorScreenPoint(hbTrace.position + n * .2f);
+                faceFwdX = pf.x - hs.x; // pixels of nose direction to screen-right (+right, -left)
+                Vector2 em = M0AnchorScreenPoint((el.position + er.position) * .5f);
+                eyeMidDx = Screen.width > 0 ? (em.x - hs.x) / Screen.width : 0;
+            }
+        }
+        row.Add("faceFwdX",faceFwdX);
+        row.Add("eyeMidX",eyeMidDx);
         for (int i=0;i<row.Steps.Length;i++) row.Plan((CeilingStep)i);
         try { row.Write(Path.Combine(DailyMotion.Profile,"trace.csv")); }
         catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)

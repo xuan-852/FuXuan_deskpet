@@ -38,6 +38,7 @@ namespace FuXuanPet.Core.M2
         private uint _generation;
         private bool _baseline;
         private ScreenHotspot? _pending;
+        public int ProducedCount { get; private set; }
 
         public RectInt? Region { get; private set; }
 
@@ -52,6 +53,18 @@ namespace FuXuanPet.Core.M2
             Revoke();
             Region = region;
             return true;
+        }
+
+        // Temporary privacy pause without user revoke: invalidate tickets,
+        // drop pending hotspot and rebuild baseline on next capture.
+        public void ResetBaseline()
+        {
+            _generation++;
+            _pending = null;
+            _baseline = false;
+            Array.Clear(_previous, 0, _previous.Length);
+            Array.Clear(_current, 0, _current.Length);
+            Array.Clear(_changes, 0, _changes.Length);
         }
 
         public void Revoke()
@@ -84,7 +97,10 @@ namespace FuXuanPet.Core.M2
 
                 SampleBlocks(ticket.Region, bgra);
                 if (_baseline && TryHotspot(ticket.Region, out Vector2 pixel, out float strength))
+                {
                     _pending = new ScreenHotspot(pixel, strength, now, now + _profile.targetTtlSeconds);
+                    ProducedCount++;
+                }
                 Buffer.BlockCopy(_current, 0, _previous, 0, _current.Length);
                 _baseline = true;
                 return true;

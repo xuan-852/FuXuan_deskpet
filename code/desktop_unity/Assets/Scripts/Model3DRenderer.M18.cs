@@ -370,6 +370,7 @@ public partial class Model3DRenderer
         _m17Sense.WorkspaceEnabled = R32CanSample;
         var raw = NextM17Observation();
         var workspace = _m17Sense.TakeWorkspace();
+        _contextWorkspaceSample = workspace;
         CeilingBegin(raw,workspace,now);
         bool mutePointer = R32WorkspaceActive && workspace.MutePointer;
         var s = new M14Sense(raw.Flow, mutePointer ? 0 : raw.Cue, mutePointer ? 0 : raw.Strength, _m17Call);
@@ -499,7 +500,7 @@ public partial class Model3DRenderer
             return;
         }
         if (SoulBridgeEnabled && TrySoulGaze()) return;
-        bool allowedLook = _personalDrive ? PersonalActivity.CanLook(_m18Plan) : !_m18Flow || QuietAttention && (_r37Attention==null || !_m18Plan.Desktop) || R37Glancing;
+        bool allowedLook = _personalDrive ? PersonalActivity.CanLook(_m18Plan) : !_m18Flow || QuietAttention && (_r37Attention==null || !_m18Plan.Desktop) || DynamicGlanceActive;
         bool permitted = available && allowedLook && !DailyUserActive && !ScreenOwnsPose &&
             _screenAttention.CurrentControl.Authority == ControlAuthority.Autonomous;
         bool lingering = !_personalDrive && permitted && (!_lifeEnabled || _life.Active) && _m19 != null && !M17Walking &&
@@ -574,8 +575,24 @@ public partial class Model3DRenderer
         // world up. The rig consumes a yaw, not a screen-space x offset.
         var gaze = new Vector2(Mathf.Clamp(Mathf.DeltaAngle(yaw, bearing) / 25f, -1, 1),
             Mathf.Clamp(pitch / 29f, -1, 1));
-        if (_m18Plan.Desktop && !LifeReview.Threshold && _desktopLook!=null && Mathf.Abs(_desktopResidual)>32)
-            gaze*=R37Glancing ? R37GlanceWeight : _desktopLook.Glance;
+        if (_m18Plan.Desktop && _r37Attention is IContextAttention37 && _m18Plan.Motive == "glimpse")
+        {
+            // Pointer-gaze convention (Perception.cs): nx > 0 looks screen-right,
+            // Y from top with ny > 0 looking down. Scoped to context37 plans only;
+            // legacy R37Attention presentation is left untouched for baseline parity.
+            Vector2 headScreen = M0AnchorScreenPoint(head.position);
+            float spanX = Mathf.Max(80f, .16f * Screen.width);
+            float dxPx = target.x - headScreen.x;
+            float relDeg = Mathf.Atan2(dxPx, spanX) * Mathf.Rad2Deg;
+            // Rig convention verified by nose projection: AngleAxis(+yaw, charUp)
+            // turns a -Z-facing head toward screen-LEFT (eyeYaw > 0 -> nose moves -X on screen).
+            // Therefore screen-right target (relDeg > 0) needs NEGATIVE gaze.x.
+            gaze = new Vector2(Mathf.Clamp(-relDeg / 32f, -1f, 1f) * Mathf.Clamp01(R37GlanceWeight), gaze.y);
+            _desktopResidual = relDeg;
+        }
+        if (_m18Plan.Desktop && !LifeReview.Threshold && _desktopLook!=null && Mathf.Abs(_desktopResidual)>32 &&
+            !(_r37Attention is IContextAttention37 && _m18Plan.Motive == "glimpse"))
+            gaze*=DynamicGlanceActive ? R37GlanceWeight : _desktopLook.Glance;
         _m22Aim = ClampBoundaryGaze(gaze);
         _m22AimFrame = _bodyPoseCommit.PresentingSeed ? -1 : Time.frameCount;
         _m22AimEpoch = _screenAttention.CurrentControl.Epoch;
