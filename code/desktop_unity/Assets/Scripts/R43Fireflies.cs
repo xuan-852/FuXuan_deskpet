@@ -37,7 +37,7 @@ internal sealed partial class R41Bloom
         }
     }
 
-    R41Bloom WithFireflies(bool dew=false)
+    R41Bloom WithFireflies(bool dew=false,bool integrated=false)
     {
         var cloud=new List<Spark>(2300);
         void Seed(int i,Vector3 p,Color32 hue,float value,float size,bool pin=false)
@@ -155,7 +155,7 @@ internal sealed partial class R41Bloom
                 Seed(i,p,RGB(j%4==0?0xdeebbe:0xffc150),.21f+.36f*Noise43(n,27),1.21f);
             }
         }
-        field=new FireflyField(cloud.ToArray(),dew);
+        field=new FireflyField(cloud.ToArray(),dew,integrated);
         paint=Fireflies;
         return this;
     }
@@ -184,14 +184,14 @@ internal sealed partial class R41Bloom
         R43Flight.Contact touch;
         int last=-1;
 
-        public FireflyField(Spark[] seeds,bool dew)
+        public FireflyField(Spark[] seeds,bool dew,bool integrated)
         {
             Dew=dew;
             Seeds=seeds;
             Lights=new R43Flight.Light[seeds.Length];
             // Wind is an external input for the private stage only.
             // Nothing in this component selects gestures or writes bones.
-            if(CeilingProbe.Mode!="C") return;
+            if(integrated || CeilingProbe.Mode!="C") return;
             var air=Environment.GetEnvironmentVariable("FX_AIR43");
             windSign=air=="east"?1:air=="west"?-1:0;
             // Vary only the external disturbance, never when to look or reach.
@@ -235,7 +235,6 @@ internal sealed partial class R41Bloom
                 ref var s=ref Seeds[i];
                 ref var l=ref Lights[i];
                 if(!lit[s.Site]) { l=default;continue; }
-                litCount++;
                 float a=s.Phase+Age*(.91f+.86f*s.Pitch);
                 var air=new Vector3(Sin(a),Cos(a*1.76f+s.Phase),Sin(.74f*a+.81f));
                 // Tight groups breathe. The lightest members wander farther.
@@ -244,6 +243,8 @@ internal sealed partial class R41Bloom
                 var home=centre+radius*(rotation*s.Rest+air*wander);
                 bool touched=R43Flight.Advance(ref l,home,air,s.Looseness,s.Patience,s.Fixed,in input,out float wind);
                 if(s.Float>0) R44Float.Coast(ref l,s.Float,touched,wind,input.Dt);
+                if(log==null) continue;
+                litCount++;
                 if(touched)
                 {
                     pushed++;

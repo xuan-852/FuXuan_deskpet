@@ -53,6 +53,9 @@ public static class WebChatLaunch
         }
         env["PATH"] = Environment.SystemDirectory;
         env["FU_XUAN_DATA"] = profile;
+        // The bundled host still requires a capable Bridge and native confirmation.
+        if (Environment.GetEnvironmentVariable("FX_R45_PROJECTS") == "1")
+            env["FX_R45_PROJECTS"] = "1";
         env["BRIDGE_TOKEN"] = token;
         using (var player = Process.GetCurrentProcess())
             env["FU_XUAN_PLAYER_PID"] = player.Id.ToString(CultureInfo.InvariantCulture);
@@ -144,6 +147,9 @@ public partial class RightPanel
                 return;
             }
             var info = WebChatLaunch.Settings(GetRunDirectory(), port, profile, token, welcome);
+#if UNITY_EDITOR || FX_DAILY
+            if (FxRuntime.ProjectPanel46) info.EnvironmentVariables["FX_R45_PROJECTS"] = "1";
+#endif
             _webChatStart = Task.Run(() =>
             {
                 foreach (string file in new[] { "FuXuan.WebView.exe", "Microsoft.Web.WebView2.Core.dll",

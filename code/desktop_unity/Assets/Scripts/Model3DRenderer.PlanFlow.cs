@@ -135,11 +135,13 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
         bool available = f.Available, away = f.Observation.Away;
         double now = f.Now;
         bool localTrip = _personalDrive && _personalTrip && _m17Drive.ForPurpose;
+        bool stopExhibit=_brake46;
+        _brake46=false;
         var driveSense = localTrip ? f.Personal.Input.Sense : s;
         _m17Drive.Tick(driveSense, x, f.Observation.Speed, f.Stable, minimal || workspaceDecision.Brake || attention.Observing ||
             p.Look != M18Focus.None || ViewingDesktop || !free, free, false, attention.Busy,
             !minimal && room && !p.HoldTravel && _continuity == null, (!available || away) && !localTrip ||
-            (_m17Drive.ForPurpose ? (_study41 != null && _study41.StopTrip) || s.Strength > .02f || _lifeQuiet || LifeReminder.StayNearby || _observer!=null : s.Strength <= .02f),
+            (_m17Drive.ForPurpose ? stopExhibit || (_study41 != null && _study41.StopTrip) || s.Strength > .02f || _lifeQuiet || LifeReminder.StayNearby || _observer!=null : s.Strength <= .02f),
             brakeTravel: workspaceDecision.Brake, clearingWorkspace: workspaceDecision.Clearing);
         // Retire a previous unobserved trip before a new owner can take the same direction.
         if (!_m17Drive.Walking || !_m17Drive.ForPurpose || workspaceDecision.Brake)
@@ -196,8 +198,11 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
             {
                 int desired=StageCenter+Mathf.RoundToInt(approach*height);
                 int bounded=stage.LimitWalk(StageCenter,desired,null,out _,false,M19Clearance);
-                if (_m17Drive.Approach(Mathf.Clamp((bounded-StageCenter)/ppm,-1.55f,1.55f),x,true) &&
-                    _court?.Mind!=null && _court.Subject<0) _court.LeftPosition();
+                if (_m17Drive.Approach(Mathf.Clamp((bounded-StageCenter)/ppm,-1.55f,1.55f),x,true))
+                {
+                    if (_stage46!=null && _study41!=null && p.Motive=="study41") _study41.Request=true;
+                    if (_court?.Mind!=null && _court.Subject<0) _court.LeftPosition();
+                }
             }
             _m17Drive.FacePoint(yaw,roomFacing.Value);
         }

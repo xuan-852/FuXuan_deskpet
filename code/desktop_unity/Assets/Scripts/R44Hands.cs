@@ -11,14 +11,16 @@ public partial class Model3DRenderer
     sealed class R44Hands : IDisposable
     {
         readonly StreamWriter output;
-        internal R44Hands()
+        internal R44Hands(bool integrated)
         {
+            if(integrated || CeilingProbe.Mode!="C") return;
             output=new StreamWriter(Path.Combine(DataPathConfig.DataRoot,"hands44.csv"));
             output.WriteLine("frame,t,side,sx,sy,sz,ex,ey,ez,wx,wy,wz,tx,ty,tz,dx,dy,dz,nx,ny,nz,bend,index,middle,ring,pinky");
         }
-        public void Dispose()=>output.Dispose();
+        public void Dispose()=>output?.Dispose();
         internal void Record(Model3DRenderer host,int frame,float t,Vector3 offset)
         {
+            if(output==null) return;
             for(int side=-1;side<=1;side+=2)
             {
                 bool left=side>0;

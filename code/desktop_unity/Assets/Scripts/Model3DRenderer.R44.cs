@@ -13,24 +13,26 @@ public static partial class FxRuntime
 
 public partial class Model3DRenderer
 {
-    // Optional subject arbitration for the private player. Retains the
+    // Optional subject arbitration for a light field. Retains the
     // R41/R42 posture writer and its single BodyPoseCommit boundary.
     sealed class Pursuit44:IDisposable
     {
         internal readonly R44Follow State=new R44Follow();
         internal readonly StreamWriter Report;
-        internal readonly R44Hands Hands=new R44Hands();
+        internal readonly R44Hands Hands;
         readonly string probe;
         float pauseAt=-1;
-        internal Pursuit44(R41Bloom ink)
+        internal Pursuit44(R41Bloom ink,bool integrated=false)
         {
-            if(!ink.HasField44 || CeilingProbe.Mode!="C")
-                throw new InvalidOperationException("Need a private light field");
+            if(ink==null || !ink.HasField44 || (!integrated && CeilingProbe.Mode!="C"))
+                throw new InvalidOperationException("Need a permitted light field");
+            Hands=new R44Hands(integrated);
+            if(integrated) return;
             probe=Environment.GetEnvironmentVariable("FX_PROBE44");
             Report=new StreamWriter(Path.Combine(DataPathConfig.DataRoot,"track44.csv"));
             Report.WriteLine("frame,t,owns,still,available,eyes,seenId,used,hand,applied,selected,side,dwell,seen,angle,gap,margin,landed,launch,departed,hold,px,py,pz,vx,vy,vz,ox,oy,oz,tx,ty,tz,separation,count,landings,dim,roomL,roomR,observing,rejoined,returning,progress,subject,handle,saved,reviewed,bids");
         }
-        public void Dispose() { Report.Dispose(); Hands.Dispose(); }
+        public void Dispose() { Report?.Dispose(); Hands.Dispose(); }
         internal bool Pause(float t)=>pauseAt>=0 && t>=pauseAt && t<pauseAt+2.4f;
 
         internal void Read(Studio41 studio,Camera cam,Vector3 offset,int frame,float time,float dt,
@@ -46,6 +48,7 @@ public partial class Model3DRenderer
             var point=studio.Ink.Choose44(used,in o,studio.Art.Lit,cam,offset,out var quiet);
             State.Update(frame,dt,in o,in point,quiet);
             studio.Ink.Receive44(State,Clamp(dt,0,.06f));
+            if(Report==null) return;
             // Isolated availability changes are external to the planner.
             // They occur after a proposal or a geometric receipt, never
             // direct the observer to a point, and cannot request contact.

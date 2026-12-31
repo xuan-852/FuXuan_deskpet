@@ -359,7 +359,11 @@ internal static class CeilingProbe
         bool cross=Scenario=="cross";
         bool transfer=cross && Round(t)==0;
         bool stale=cross && Round(t)==1;
-        bool occupied=cross || Scenario=="work" || Scenario=="fallback" || Scenario=="far";
+        // r46work reuses just the first 32 s of work, shifted to round 1.
+        // Prepare snapshots the anchor once at 32 s. Before 32 s and from 64 s
+        // onward the input is identical to quiet, independent of actor choices.
+        bool delayedWork=Scenario=="r46work" && Burst(t,32f,64f);
+        bool occupied=cross || delayedWork || Scenario=="work" || Scenario=="fallback" || Scenario=="far";
         bool window=occupied || Scenario=="window";
         bool keys=occupied && (stale ? phase>=18 && phase<36 : phase>=6 && phase<24);
         bool drag=window && phase>=2 && phase<11;

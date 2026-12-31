@@ -9,7 +9,18 @@ public sealed class R45Poise : IPoseLayer
     [FxExport("pose.poise45")]
     static FxUnit Create() => FxPose.Extra("pose.poise45", "poise", () => new R45Poise());
 
-    readonly R37Poise stance = new R37Poise { PrecisePlant = true };
+    readonly R37Poise stance;
+    readonly System.Action<PoseFrame> alternateArms;
+
+    public R45Poise() : this(new R37Poise { PrecisePlant = true }, null) { }
+
+    // A replacement can borrow the same entry, glance and handoff rules.
+    // It receives the accepted lower body with neither legacy sleeve pass.
+    internal R45Poise(R37Poise stance, System.Action<PoseFrame> alternateArms)
+    {
+        this.stance = stance;
+        this.alternateArms = alternateArms;
+    }
     public int Order => stance.Order;
     int lastTick = -1;
     bool resting, releasing;
@@ -24,7 +35,7 @@ public sealed class R45Poise : IPoseLayer
         lead = 0;
     }
 
-    void Step(PoseFrame f, int tick, float dt)
+    internal void Step(PoseFrame f, int tick, float dt)
     {
         if (f == null) { Release(); return; }
         f.PoiseWeight37 = 0;
@@ -40,13 +51,16 @@ public sealed class R45Poise : IPoseLayer
         // A pending interest owns no joints yet. Unwind both arm corrections
         // with the hip transfer. Never reacquire hands after a hard handoff.
         releasing = f.PoiseRelease45 && f.PoiseFree37 && (resting || releasing);
-        bool hands = f.PoiseHandsFree37 || keep || releasing;
+        // The current study owns both sleeves through the return, even without a reach.
+        bool study = tick > 0 && f.Study41.Frame == tick;
+        bool hands = !study && (f.PoiseHandsFree37 || keep || releasing);
         bool settle = f.PoiseRest37 || keep;
-        stance.Shape(f, dt, settle, hands);
+        stance.Shape(f, dt, settle, hands && alternateArms == null);
         if (!(f.PoiseWeight37 > 0)) { Release(); return; }
         resting = settle;
         if (!hands) { lead = 0; return; }
-        SettleArms(f, dt);
+        if (alternateArms != null) alternateArms(f);
+        else SettleArms(f, dt);
     }
 
     static Vector3 At(PoseFrame f, H bone) => f.WorldMatrix(bone).GetColumn(3);

@@ -109,6 +109,7 @@ public sealed class R37Poise : IPoseLayer
     }
 
     internal bool PrecisePlant { get; set; }
+    internal bool FollowStance { get; set; }
 
     bool Plant(PoseFrame f, Leg l, Leg r, Vector3 right, Vector3 back, float amount)
     {
@@ -194,8 +195,26 @@ public sealed class R37Poise : IPoseLayer
         if (!admitted)
         {
             float bias = Vector3.Dot(l.Hip+r.Hip-l.Target-r.Target,right)*.5f;
-            support = Support(span,back,leg,bias);
-            twist = Opening(back,support);
+            if (FollowStance)
+            {
+                // Take up only the load that is missing on this side of the
+                // footprint. A planted step can already supply the asymmetry.
+                float depth = Vector3.Dot(span, back);
+                float force = f.LeftFootContact - f.RightFootContact;
+                float side = Mathf.Abs(bias) > .014f * leg ? Mathf.Sign(bias) :
+                    Mathf.Abs(force) > .06f ? Mathf.Sign(force) :
+                    Mathf.Abs(depth) > .025f * leg ? Mathf.Sign(depth) : 1f;
+                support = side * Mathf.Clamp01((.24f * width - side * bias) / (.051f * leg));
+                var shoulders = Vector3.ProjectOnPlane(P(f,H.LeftUpperArm)-P(f,H.RightUpperArm),Vector3.up);
+                float turn = Vector3.SignedAngle(right, shoulders, Vector3.up);
+                float stagger = Mathf.Atan2(depth, width) * Mathf.Rad2Deg;
+                twist = Mathf.Clamp(.32f * stagger + 4f * support - .45f * turn, -8f, 8f);
+            }
+            else
+            {
+                support = Support(span,back,leg,bias);
+                twist = Opening(back,support);
+            }
             admitted = true;
         }
         // A rapid hip return used to exceed M14Feedback's quiet-speed bound
@@ -213,7 +232,14 @@ public sealed class R37Poise : IPoseLayer
         f.AddWorldRotation(H.Chest,Vector3.up,twist*w*.55f);
         f.AddWorldRotation(H.Spine,axis,-3.3f*weight);
         f.AddWorldRotation(H.Chest,axis,-2.4f*weight);
-        f.AddWorldRotation(H.Chest,yaw*right,2.9f*w);
+        float pitch = 2.9f;
+        if (FollowStance)
+        {
+            // Avoid adding a backward arch to a chest already behind its base.
+            float reach = Vector3.Dot(P(f,H.Chest)-(l.Target+r.Target)*.5f,-back) / leg;
+            pitch = Mathf.Clamp((reach-.05f)*45f,-3.5f,2f);
+        }
+        f.AddWorldRotation(H.Chest,yaw*right,pitch*w);
         // Preserve the direction of attention. Gaze has final authority.
         f.AddWorldRotation(H.Neck,Vector3.up,-twist*w*.57f);
         f.AddWorldRotation(H.Head,Vector3.up,-twist*w*.43f);

@@ -93,6 +93,7 @@ public partial class Model3DRenderer
         _guideHands = true;
         OpenLife(seed);
         Bind38();
+        Bind46();
         OpenField(root,seed);
         _m22Attention = _companionRuntime.Attention;
     }
@@ -175,6 +176,7 @@ public partial class Model3DRenderer
         _continuity = null;
         _life = null;
         UnbindR37Extension();
+        Close46();
         Close38();
         UnbindR37Bearing();
         _repose = null;
@@ -524,7 +526,9 @@ public partial class Model3DRenderer
         bool hand = _m18Plan.Look == M18Focus.Hand;
         float yaw = Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw);
         Vector3 toward;
-        if (_trial38 != null && _m18Plan.Look == M18Focus.Horizon)
+        if (_stage46 != null && _study41?.Permit == true && _m18Plan.Motive=="study41" && _m18Plan.Look==M18Focus.Horizon)
+            toward = Focus41()-head.position;
+        else if (_trial38 != null && _m18Plan.Look == M18Focus.Horizon)
         {
             if (!Aim38(out var worldPoint)) { ResetM22Attention(); return; }
             toward = worldPoint-head.position;

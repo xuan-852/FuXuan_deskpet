@@ -37,7 +37,7 @@ public partial class Model3DRenderer
         internal readonly R40Spill Light;
         internal readonly Vector3 Origin;
         internal readonly StreamWriter Log;
-        internal readonly bool Change,Interruption;
+        internal readonly bool Change,Interruption,Integrated;
         internal float LostAt=-1;
         internal R41Swivel Rotation;
         internal bool Permit,Stable,StopTrip,Hidden,Pause,Request;
@@ -51,17 +51,19 @@ public partial class Model3DRenderer
         internal Quaternion Q=>Rotation?.Rotation??Quaternion.identity;
         internal Vector3 At(int id)=>Mind.Position(id,Art.Centre,Art.Radius,Q);
         internal bool Offer=>Open && ShowTime<3.1f;
-        internal Studio41(Animator rig,Camera cam,Vector3 origin,R41Bloom ink,Func<Vector3[],R41Notice> brain)
+        internal Studio41(Animator rig,Camera cam,Vector3 origin,R41Bloom ink,Func<Vector3[],R41Notice> brain,bool integrated=false)
         {
             Origin=origin;
             Ink=ink;
             Mind=brain(ink.Details);
             Light=new R40Spill(rig,cam);
             Brush=new R39Brush(rig);
-            var condition=Environment.GetEnvironmentVariable("FX_STUDY41");
+            Integrated=integrated;
+            var condition=integrated?null:Environment.GetEnvironmentVariable("FX_STUDY41");
             Interruption=condition=="interrupt";
             Change=Interruption || condition=="change";
             Art=new R40Orbit(ink.Points,origin+new Vector3(.173f,.021f,-.212f),false);
+            if(integrated) return;
             var dir=DataPathConfig.DataRoot;
             using (var table=new StreamWriter(Path.Combine(dir,"features41.csv")))
             {
@@ -88,7 +90,7 @@ public partial class Model3DRenderer
             if(Change && t>=101) place=new Vector3(.73f,-.066f,-.38f);
             Exhibit=Origin+place;
         }
-        public void Dispose() { Pursuit?.Dispose();Log.Dispose();Light.Dispose();Ink.Dispose(); }
+        public void Dispose() { Pursuit?.Dispose();Log?.Dispose();Light.Dispose();Ink.Dispose(); }
     }
 
     Func<R41Bloom> _ink41;
@@ -104,7 +106,10 @@ public partial class Model3DRenderer
         _ink41=CeilingMode=="C" && graph!=null && graph.HasPort(FxRuntime.Ink41)?graph.Read(FxRuntime.Ink41):null;
         _think41=_ink41!=null && graph.HasPort(FxRuntime.Think41)?graph.Read(FxRuntime.Think41):null;
     }
-    Vector3 Offset41=>Shift38*Vector3.right;
+    Vector3 Offset41=>_stage46!=null ?
+        (StageCenter-_stage46.RootX)*_modelHeightMeters/Max(1,FuXuan3DDefaults.BasePixelHeight*modelScale)*Vector3.right
+        : Shift38*Vector3.right;
+    float Clock41=>_stage46!=null ? Time.realtimeSinceStartup-_began46 : CeilingElapsed;
     Vector3 Focus41()
     {
         var l=_study41;
@@ -128,7 +133,7 @@ public partial class Model3DRenderer
         if(note==null) return;
         if(invalidate || !l.Engaged || l.Hidden || l.Epoch!=epoch)
         { note.Forget();return; }
-        float time=CeilingElapsed;
+        float time=Clock41;
         note.Check(true,l.At(note.Handle),time,epoch);
         var turn=l.Rotation;
         if(allowed || turn==null || m.Reaching<0 || m.Reaching!=turn.Handle || m.Question<0) return;
@@ -137,21 +142,25 @@ public partial class Model3DRenderer
     internal Draft41 Study41(Frame41 f,bool follow=false)
     {
         var r=Review38();
+        return RunStudy41(f,r,follow,false);
+    }
+    Draft41 RunStudy41(Frame41 f,Trial38 r,bool follow,bool integrated)
+    {
         if(_ink41==null || _think41==null) throw new InvalidOperationException("Missing study provider");
         if(_study41==null)
         {
-            _study41=new Studio41(_animator,r.Camera,r.Origin,_ink41(),_think41);
-            if(follow) _study41.Pursuit=new Pursuit44(_study41.Ink);
+            _study41=new Studio41(_animator,r.Camera,r.Origin,_ink41(),_think41,integrated);
+            if(follow) _study41.Pursuit=new Pursuit44(_study41.Ink,integrated);
             _bodyPoseCommit.BeforeLayers37+=Prepare41;
             _bodyPoseCommit.PoseCommitted+=Measure41;
             Camera.onPreCull+=Draw41;
         }
         var l=_study41;
         var m=l.Mind;
-        l.World(CeilingElapsed);
+        l.World(Clock41);
         var o=f.Observation;
-        float dt=CeilingElapsed-l.LastDecision;
-        l.LastDecision=CeilingElapsed;
+        float dt=Clock41-l.LastDecision;
+        l.LastDecision=Clock41;
         long epoch=_screenAttention.CurrentControl.Epoch;
         if(epoch!=l.Epoch) {m.Interrupted?.Forget();m.Yield();l.Pursuit?.State.Cancel();l.Rotation?.ResetContact();}
         l.Epoch=epoch;
@@ -191,7 +200,8 @@ public partial class Model3DRenderer
                 if(m.Move!=0 && l.Stable)
                 {
                     d.Approach=m.Move*f.Ppm/Max(1,f.Height);
-                    l.Request=true;l.Step=m.Move;
+                    // The daily plan only owns a trip once its locomotor accepts it.
+                    l.Request=!integrated;l.Step=m.Move;
                 }
             }
         }
@@ -207,7 +217,22 @@ public partial class Model3DRenderer
     void Prepare41(PoseFrame f)
     {
         var l=_study41;
-        l.World(CeilingElapsed);
+        if(l.Integrated && !MayPose46(l,f))
+        {
+            // Walking to a better viewpoint keeps the world-space object visible.
+            // The gait owns the hands and no reach is credited while travelling.
+            if(l.Open && l.Permit && _m18Plan.Motive=="study41" &&
+                l.Epoch==_screenAttention.CurrentControl.Epoch && !DailyUserActive &&
+                !_pet.isDragging && !ScreenOwnsPose && !_m17Call && !_m18Cancel &&
+                (Reposition46 || M17Walking || !_m17.Settled))
+                return;
+            l.Permit=false;
+            l.Mind.Yield();
+            l.Rotation?.ResetContact();
+            l.Pursuit?.State.Cancel();
+            return;
+        }
+        l.World(Clock41);
         var g=l.Art;
         var m=l.Mind;
         bool ok=l.Permit && !l.Hidden && !l.Pause && l.Epoch==_screenAttention.CurrentControl.Epoch;
@@ -298,20 +323,20 @@ public partial class Model3DRenderer
             else active.ResetContact();
             // Test fixture takes control on the frame after the first actual
             // contact. No pose, hand, movement or gaze is specified here.
-            if(l.Interruption && l.LostAt<0 && active.Contact) l.LostAt=CeilingElapsed;
+            if(l.Interruption && l.LostAt<0 && active.Contact) l.LostAt=Clock41;
             m.Witness(ray,l.At(m.Id)-eye,eyes && ok && _m22AimFrame==frame &&
                 l.Pursuit?.State.Following!=true && (id<0 || id==m.Id),gap);
         }
         l.Tip=tip-shift;
         bool shine=open?active.Contact && active.Gap<.092f:solved && (g.Contact || before==R40Orbit.Task.Open);
         l.Ink.Trace(l.Tip,ok && shine,dt);
-        l.Ink.AfterPose(frame,CeilingElapsed,gap,ok,open,fresh && shine,
+        l.Ink.AfterPose(frame,Clock41,gap,ok,open,fresh && shine,
             active!=null && active.Push.sqrMagnitude>0,id,side,tip,g.Centre,g.Radius,l.Q,g.Lit);
-        l.Pursuit?.Hands.Record(this,frame,CeilingElapsed,shift-l.Origin);
+        l.Pursuit?.Hands.Record(this,frame,Clock41,shift-l.Origin);
         if(l.Pursuit!=null && open)
         {
             bool owns=ok && free && f.Study41.Ready && !DailyUserActive && !ScreenOwnsPose;
-            l.Pursuit.Read(l,_trial38.Camera,shift,frame,CeilingElapsed,gap,owns,f.Study41.Free,
+            l.Pursuit.Read(l,(_stage46??_trial38).Camera,shift,frame,Clock41,gap,owns,f.Study41.Free,
                 eyes && f.Study41.Look.Owns && _m22AimFrame==frame,eye,ray,
                 f.Study41.Free?f.Study41.Side:0,owns && f.Touched41==frame && f.Study41.Free,
                 SampleArm42(true,shift),SampleArm42(false,shift),f.Study41);
@@ -319,6 +344,8 @@ public partial class Model3DRenderer
         l.Opacity=MoveTowards(l.Opacity,ok && g.State!=R40Orbit.Task.Rest && (open || g.Count>0)?1:0,dt*3.2f);
         l.Heat=Max(l.Heat*Exp(-dt*2.9f),shine?1:0);
         l.Intensity=l.Opacity*Clamp01(.82f*g.Energy+.30f*l.Heat);
+        if(id>=0 && active!=null && active.Sweep>.058f) m.EndReach(true);
+        if(l.Integrated) { Receipt46(l,frame); return; }
         var delta=active?.Push??Vector3.zero;
         var originEye=eye-l.Origin;
         var c=g.Centre-l.Origin;
@@ -331,15 +358,14 @@ public partial class Model3DRenderer
         var fl=Joint38(H.LeftFoot)-l.Origin+shift;
         var fr=Joint38(H.RightFoot)-l.Origin+shift;
         float yaw=DeltaAngle(_frontFacingYaw,_smoothYaw);
-        l.Log.WriteLine(FormattableString.Invariant($"{frame},{CeilingElapsed:F4},{g.State},{g.Count},{g.Total},{(ok?1:0)},{(l.Pause?1:0)},{(l.Hidden?1:0)},{(l.Stable?1:0)},{(M17Walking?1:0)},{shift.x:R},{yaw:F3},{l.Step:R},{m.Facing:F2},{m.Id},{m.Confirmed},{m.Ticket},{m.Error:F2},{id},{side},{(fresh?1:0)},{active?.Gap??9:R},{(active?.Contact==true?1:0)},{active?.Sweep??0:R},{m.Corrections},{delta.x:R},{delta.y:R},{delta.z:R},{t.x:R},{t.y:R},{t.z:R},{a.x:R},{a.y:R},{a.z:R},{target.x:R},{target.y:R},{target.z:R},{c.x:R},{c.y:R},{c.z:R},{g.Radius:R},{q.x:R},{q.y:R},{q.z:R},{q.w:R},{active?.Spin.magnitude??0:R},{l.Intensity:F3},{l.Opacity:F3},{fl.x:R},{fr.x:R},{fl.y:R},{fr.y:R},{wl.x:R},{wl.y:R},{wl.z:R},{wr.x:R},{wr.y:R},{wr.z:R},{l.Heat:F3},{m.Evidence:F3},{m.Benefit:F3},{m.Crossings},{(eyes?1:0)},{originEye.x:R},{originEye.y:R},{originEye.z:R},{ray.x:R},{ray.y:R},{ray.z:R},{(_m22AimFrame==frame?1:0)},{dt:R},{m.Question},{m.Revisited},{active?.Angles.x??0:R},{active?.Angles.y??0:R},{active?.Angles.z??0:R},{active?.Spin.x??0:R},{active?.Spin.y??0:R},{active?.Spin.z??0:R},{fixation.x:R},{fixation.y:R},{fixation.z:R},{(f.Study41.Applied?1:0)},{f.Study41.Before:F3},{f.Study41.After:F3},{m.Body?.Left.Span??0:F4},{m.Body?.Right.Span??0:F4},{m.Body?.BestMargin??-1:F4},{m.Body?.Candidate??-1},{m.Body?.Interest??0:F3}"));
+        l.Log.WriteLine(FormattableString.Invariant($"{frame},{Clock41:F4},{g.State},{g.Count},{g.Total},{(ok?1:0)},{(l.Pause?1:0)},{(l.Hidden?1:0)},{(l.Stable?1:0)},{(M17Walking?1:0)},{shift.x:R},{yaw:F3},{l.Step:R},{m.Facing:F2},{m.Id},{m.Confirmed},{m.Ticket},{m.Error:F2},{id},{side},{(fresh?1:0)},{active?.Gap??9:R},{(active?.Contact==true?1:0)},{active?.Sweep??0:R},{m.Corrections},{delta.x:R},{delta.y:R},{delta.z:R},{t.x:R},{t.y:R},{t.z:R},{a.x:R},{a.y:R},{a.z:R},{target.x:R},{target.y:R},{target.z:R},{c.x:R},{c.y:R},{c.z:R},{g.Radius:R},{q.x:R},{q.y:R},{q.z:R},{q.w:R},{active?.Spin.magnitude??0:R},{l.Intensity:F3},{l.Opacity:F3},{fl.x:R},{fr.x:R},{fl.y:R},{fr.y:R},{wl.x:R},{wl.y:R},{wl.z:R},{wr.x:R},{wr.y:R},{wr.z:R},{l.Heat:F3},{m.Evidence:F3},{m.Benefit:F3},{m.Crossings},{(eyes?1:0)},{originEye.x:R},{originEye.y:R},{originEye.z:R},{ray.x:R},{ray.y:R},{ray.z:R},{(_m22AimFrame==frame?1:0)},{dt:R},{m.Question},{m.Revisited},{active?.Angles.x??0:R},{active?.Angles.y??0:R},{active?.Angles.z??0:R},{active?.Spin.x??0:R},{active?.Spin.y??0:R},{active?.Spin.z??0:R},{fixation.x:R},{fixation.y:R},{fixation.z:R},{(f.Study41.Applied?1:0)},{f.Study41.Before:F3},{f.Study41.After:F3},{m.Body?.Left.Span??0:F4},{m.Body?.Right.Span??0:F4},{m.Body?.BestMargin??-1:F4},{m.Body?.Candidate??-1},{m.Body?.Interest??0:F3}"));
         if(frame%24==0 || delta.sqrMagnitude>0) l.Log.Flush();
-        if(id>=0 && active!=null && active.Sweep>.058f) m.EndReach(true);
     }
     void Draw41(Camera camera)
     {
-        if(camera!=_trial38.Camera) return;
+        if(camera!=(_stage46??_trial38)?.Camera) return;
         var l=_study41;
-        if(l.Last!=Time.frameCount || l.Opacity<=0)
+        if(l.Last!=Time.frameCount || l.Opacity<=0 || (l.Integrated && !l.Permit))
         {l.Light.Hide();l.Ink.Hide();return;}
         var g=l.Art;
         var centre=g.Centre-Offset41;
@@ -350,7 +376,7 @@ public partial class Model3DRenderer
     }
     void Close41()
     {
-        _ink41=null;_think41=null;
+        if (_stage46==null) { _ink41=null;_think41=null; }
         if(_study41==null) return;
         if(_bodyPoseCommit)
         {

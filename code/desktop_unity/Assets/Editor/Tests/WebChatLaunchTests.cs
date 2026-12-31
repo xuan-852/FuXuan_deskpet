@@ -43,6 +43,29 @@ public class WebChatLaunchTests
         Assert.Zero(WebChatLaunch.ResolvePort(true, true, true, Isolated, target));
     }
 
+    [TestCase(null, false)]
+    [TestCase("0", false)]
+    [TestCase("true", false)]
+    [TestCase("1 ", false)]
+    [TestCase("1", true)]
+    public void ProjectPanelRequiresExplicitOptIn(string value, bool enabled)
+    {
+        const string key = "FX_R45_PROJECTS";
+        string previous = System.Environment.GetEnvironmentVariable(key);
+        try
+        {
+            System.Environment.SetEnvironmentVariable(key, value);
+            var info = WebChatLaunch.Settings(@"C:\test root", 32768, Isolated, "synthetic");
+            Assert.AreEqual(enabled, info.EnvironmentVariables.ContainsKey(key));
+            if (enabled) Assert.AreEqual("1", info.EnvironmentVariables[key]);
+            Assert.AreEqual("32768 940 660 auto chat", info.Arguments);
+        }
+        finally
+        {
+            System.Environment.SetEnvironmentVariable(key, previous);
+        }
+    }
+
     [Test]
     public void HostUsesPrivateChildEnvironmentAndFixedArguments()
     {

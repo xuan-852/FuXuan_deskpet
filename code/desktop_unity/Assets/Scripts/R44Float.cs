@@ -10,6 +10,9 @@ internal sealed partial class R41Bloom
     static FxUnit Float44()=>FxUnit.Provide("ink.float44",FxDomain.Startup,FxRuntime.Ink41,
         _=>()=>new R41Bloom().WithFireflies(true).WithFloat44());
 
+    // Suppress the private wind and telemetry even when testing the daily graph in C.
+    internal static R41Bloom DailyFloat46()=>new R41Bloom().WithFireflies(dew:true,integrated:true).WithFloat44();
+
     R41Bloom WithFloat44()
     {
         for(int i=0;i<field.Seeds.Length;i++)
