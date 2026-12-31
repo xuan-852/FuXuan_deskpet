@@ -14,6 +14,7 @@ def assemble(root, suffix="", pairing="centre"):
         raise ValueError("Optional numeric take suffix expected")
     modes = {"centre": (("Quiet", "Explore"), ("r41still", "r41study"), "explore"),
              "focus": (("Base", "Focus"), ("r41study", "r42focus"), "explore"),
+             "near": (("Focus", "Near"), ("r42focus", "r42near"), "explore"),
              "change": (("Old", "Change"), ("r41study", "r42focus"), "change")}
     labels, profiles, fixture = modes[pairing]
     names = [name+suffix for name in labels]
@@ -36,7 +37,7 @@ def assemble(root, suffix="", pairing="centre"):
         raise ValueError("Take mismatch")
     n = info["frames"]
     w, h = info["canvas"][2:]
-    outputs = root / (("ChangeCompare" if pairing=="change" else "Compare")+suffix+".mp4")
+    outputs = root / (dict(change="ChangeCompare", near="NearCompare").get(pairing,"Compare")+suffix+".mp4")
     command = [imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-nostdin", "-n"]
     for f in folders:
         command.extend(["-threads", "2", "-i", str(f/"film.mp4")])

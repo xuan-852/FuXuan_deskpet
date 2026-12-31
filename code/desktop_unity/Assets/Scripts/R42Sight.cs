@@ -15,6 +15,11 @@ public sealed class R42Sight : IPoseLayer
 {
     [FxExport("pose.sight42")]
     static FxUnit Create()=>FxPose.Extra("pose.sight42","fixation",()=>new R42Sight());
+    [FxExport("pose.near42")]
+    static FxUnit Near()=>FxPose.Extra("pose.near42","fixation",()=>new R42Sight(true));
+    readonly bool near;
+    public R42Sight() : this(false) { }
+    R42Sight(bool near) => this.near=near;
     public int Order=>110;
     Vector3 neck, eyes;
     int last=-1;
@@ -32,6 +37,24 @@ public sealed class R42Sight : IPoseLayer
         // Let locomotion turn first. Do not chase a target behind the head.
         if(angle>=88 || axis.sqrMagnitude<1e-9f) return Vector3.zero;
         return axis.normalized*(Min(limit,angle)*(1-InverseLerp(63,88,angle)));
+    }
+    static float Down(Vector3 direction)=>
+        Atan2(-direction.y,new Vector2(direction.x,direction.z).magnitude)*Rad2Deg;
+
+    // Share downward work with the neck only for a close point below the
+    // eye line. Keep the horizontal turn budget and eye limits unchanged.
+    public static Vector3 Incline(Vector3 facing,Vector3 toward)
+    {
+        var turn=Correction(facing,toward,25)*.84f;
+        if(!(toward.sqrMagnitude>.0121f && toward.sqrMagnitude<1.44f &&
+             facing.sqrMagnitude>.001f && Vector3.Dot(facing,toward)>0)) return turn;
+        var axis=Vector3.Cross(facing,Vector3.down).normalized;
+        float close=1-InverseLerp(.65f,1.2f,toward.magnitude);
+        float steep=SmoothStep(0,1,InverseLerp(28,53,Down(toward)));
+        float current=Down(facing)+Vector3.Dot(turn,axis);
+        float available=Max(0,Min(43,Down(toward)-8)-current);
+        float front=1-InverseLerp(62,84,Vector3.Angle(facing,toward));
+        return Vector3.ClampMagnitude(turn+axis*(Min(14,available)*steep*close*front),35);
     }
     public static Vector3 Follow(Vector3 old,Vector3 wanted,float tau,float speed,float dt)
     {
@@ -63,7 +86,8 @@ public sealed class R42Sight : IPoseLayer
         f.Study41.Before=Vector3.Angle(Ray(f,v),toward);
         // Offload sustained ocular deviation to the neck. Apply to the proposed
         // pose, never to the previous committed eye transform.
-        neck=Follow(neck,Correction(facing,toward,25f)*.84f,.145f,86f,dt);
+        var demand=near?Incline(facing,toward):Correction(facing,toward,25f)*.84f;
+        neck=Follow(neck,demand,.145f,86f,dt);
         Rotate(f,H.Neck,neck,.38f);
         Rotate(f,H.Head,neck,.62f);
         facing=f.WorldRotation(H.Head)*v.Head;

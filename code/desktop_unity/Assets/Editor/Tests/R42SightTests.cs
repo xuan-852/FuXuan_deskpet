@@ -15,6 +15,22 @@ public class R42SightTests
         Assert.LessOrEqual(delta.magnitude,25.001f);
         Assert.Less(Vector3.Angle(moved,target),Vector3.Angle(Vector3.back,target));
     }
+    [Test] public void CloseLowTargetRecruitsPitchWithoutAdditionalYaw()
+    {
+        var d=new Vector3(.06f,-.44f,-.25f);
+        var old=R42Sight.Correction(Vector3.back,d,25)*.84f;
+        var low=R42Sight.Incline(Vector3.back,d);
+        Assert.Greater(low.magnitude,old.magnitude+9);
+        Assert.LessOrEqual(low.magnitude,35.01f);
+        Assert.AreEqual(old.y,low.y,.001f);
+        Assert.Less(Vector3.Angle(Quaternion.AngleAxis(low.magnitude,low.normalized)*Vector3.back,d),
+            Vector3.Angle(Quaternion.AngleAxis(old.magnitude,old.normalized)*Vector3.back,d));
+    }
+    [Test] public void LevelOrFarTargetsLeaveOrdinaryNeckBudgetIntact()
+    {
+        foreach(var d in new[]{new Vector3(.3f,0,-.5f),new Vector3(0,-1.6f,-1),Vector3.forward})
+            Assert.Less((R42Sight.Incline(Vector3.back,d)-R42Sight.Correction(Vector3.back,d,25)*.84f).magnitude,.0001f);
+    }
     [Test] public void NoTwistOnLossOrBehind()
     {
         foreach(var bad in new[]{Vector3.zero,Vector3.forward,new Vector3(float.NaN,1,0)})

@@ -234,7 +234,14 @@ def main():
     parser.add_argument('directories', type=Path, nargs='+')
     for root in parser.parse_args().directories:
         try:
-            report = measure(view.read(root/'study41.csv'), view.read(root/'features41.csv'))
+            data = view.read(root/'study41.csv')
+            # Exclude ticks after recording. A final incomplete reach can have
+            # a real touch but must never count as a completed stroke.
+            if (root/'decode.json').is_file():
+                end = json.loads((root/'decode.json').read_text(encoding="utf-8-sig"))['seconds']
+                within = (data['t'] >= 0) & (data['t'] < end)
+                data = {k:v[within] for k,v in data.items()}
+            report = measure(data, view.read(root/'features41.csv'))
             data = json.dumps(report, indent=2, allow_nan=False)
             (root/'r42_measure.json').write_text(data+'\n', encoding='utf-8')
         except (ValueError, KeyError, OSError) as err:
