@@ -13,6 +13,7 @@ public sealed class PoseFrame
     internal bool StudioHold38, StudioEdit38;
     internal float StudioTurn38;
     internal R39Request Brush39;
+    internal R40Intent Cast40;
     internal int BrushSolved39 = -1;
     internal Vector3 BrushCoarse39;
     internal bool BrushFine39;

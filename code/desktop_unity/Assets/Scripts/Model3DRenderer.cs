@@ -774,7 +774,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 #if UNITY_EDITOR || FX_DAILY
         // Reserve a side stage for projected geometry without changing the input
         // region or moving the figure when the subject changes.
-        bool projection = _reader?.Projects == true;
+        bool projection = _reader?.Projects == true || _ink40 != null;
         if (projection)
         {
             cropWidthPx = Mathf.Max(cropWidthPx, targetHeightPx * 2.32f);
