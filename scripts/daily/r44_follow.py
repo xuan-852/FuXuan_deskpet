@@ -25,12 +25,14 @@ def audit(folder):
     movie = load("decode.json")
     graph = load("runtime-assembly.json")
     assert movie["complete"] and movie["fully_decoded"]
-    assert graph["profile"] in ("r44follow", "r44float") and graph["signals"]["motor"]["status"] == "m17-presented"
+    assert graph["profile"] in ("r44follow", "r44float", "r44silk") and graph["signals"]["motor"]["status"] == "m17-presented"
     assert graph["serviceDrops"] == 0 and not any(c['failed'] for c in graph['components'])
     components = {c["component"] for c in graph["components"]}
-    material = "ink.float44" if graph["profile"] == "r44float" else "ink.dew43"
+    material = "ink.float44" if graph["profile"] in ("r44float", "r44silk") else "ink.dew43"
     assert {"plan.follow44", "notice.reach42", "pose.near42", material} <= components
     assert "plan.study41" not in components
+    expected = "pose.gather44" if graph["profile"] == "r44silk" else "pose.study42"
+    assert components & {"pose.gather44", "pose.study42", "pose.study41"} == {expected}
     poses = {int(r["frame"]): r for r in read(folder / "study41.csv")}
     lights = {int(r["frame"]): r for r in read(folder / "fire43.csv")}
     video = {int(r["unity"]) for r in read(folder / "timeline.csv")}

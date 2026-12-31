@@ -13,7 +13,7 @@ def audit(folder):
     version = load("runtime-assembly.json")
     receipts = load("audit41.json")
     assert film["fully_decoded"] and film["complete"] and not receipts["issues"]
-    ink = {'r43fireflies':'ink.fireflies43', 'r43dew':'ink.dew43', 'r44follow':'ink.dew43', 'r44float':'ink.float44'}[version["profile"]]
+    ink = {'r43fireflies':'ink.fireflies43', 'r43dew':'ink.dew43', 'r44follow':'ink.dew43', 'r44float':'ink.float44', 'r44silk':'ink.float44'}[version["profile"]]
     assert not version["serviceDrops"]
     assert version["build"] == receipts["build"] and ink in receipts["installed"]
     air = (folder / "air43.txt").read_text().strip()
