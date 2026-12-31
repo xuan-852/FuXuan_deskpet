@@ -106,7 +106,7 @@ public static class FxMind
 
     // Both active Soul and shadow Soul claim this one resource at startup.
     // Duplicate ownership is rejected by the same rule as a second writer.
-    static readonly FxPort<bool> SoulOwner = new FxPort<bool>("self/soul-owner");
+    internal static readonly FxPort<bool> SoulOwner = new FxPort<bool>("self/soul-owner");
     internal static FxUnit SoulRole<T>(string id, FxPort<T> port, T role) =>
         FxUnit.Define(id, FxDomain.Startup, Array.Empty<FxPort>(), new FxPort[] {port,SoulOwner},
             (_,output) => { output.Write(port,role); output.Write(SoulOwner,true); });

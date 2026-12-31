@@ -203,7 +203,10 @@ public partial class Model3DRenderer
                 owner.DailyUserActive || owner.ScreenOwnsPose || owner._m17Call || owner._m18Cancel ||
                 !owner._lifeEnabled || owner._m18Flow || owner._desktopGrab ||
                 owner._repose==null || owner._repose.Extension!=control ||
-                owner._m18Plan.Motive!="stretch" || !owner._repose.Active ||
+                owner._m18Plan.Motive!="stretch" ||
+                (owner._actor47 == null ? !owner._repose.Active :
+                    !owner._actor47.Grant || owner._actor47.Last.Id != FuXuanPet.Soul.Activity47Ids.Stretch ||
+                    owner._actor47.Skill.Extension != control) ||
                 f.LeftHandSupport.Weight>0 || f.RightHandSupport.Weight>0)
             { reach=gather=0; return; }
             if (!f.HasBone(H.LeftUpperArm) || !f.HasBone(H.RightUpperArm)) return;

@@ -4,9 +4,18 @@ using UnityEngine;
 
 namespace FuXuanPet.Core.M4
 {
+    // Optional port for a planner that owns admission. Other profiles keep
+    // using OfferContext directly, including its original same-tick semantics.
+    public interface IActivityAttention47 : IContextAttention37
+    {
+        bool Preview47(in ContextObservation observation, long target, bool pixel, bool caret);
+        bool Commit47(ref M18Plan plan, long target, double now);
+        void Release47();
+    }
+
     // R37 owns admission, salience, cooldown, the detector and the pose receipt.
     // Only correct the destination of a glance that R37 has already admitted.
-    public sealed class R45Attention : IContextAttention37
+    public sealed class R45Attention : IActivityAttention47
     {
         [FxExport("attention.context45")]
         public static FxUnit Export() => FxUnit.Provide("attention.context45", FxDomain.Startup,
@@ -17,6 +26,9 @@ namespace FuXuanPet.Core.M4
         double tick = -1, until = -1, lastMatch = -1, lastVisual = -1;
         Vector2 aim, source, windowSize, visual;
         bool visualAllowed;
+        long target47;
+        bool prepared47;
+        ContextObservation frame47;
 
         public bool IsPresenting => policy.IsPresenting;
         public ContextEventKind ActiveKind => policy.ActiveKind;
@@ -35,6 +47,9 @@ namespace FuXuanPet.Core.M4
             tick = until = lastMatch = lastVisual = -1;
             aim = source = windowSize = visual = default;
             visualAllowed = false;
+            target47 = 0;
+            prepared47 = false;
+            frame47 = default;
         }
 
         public bool Live(long epoch, double now) => now < until && policy.Live(epoch, now);
@@ -55,7 +70,51 @@ namespace FuXuanPet.Core.M4
             return OfferContext(ref plan, in c);
         }
 
-        public bool OfferContext(ref M18Plan plan, in ContextObservation c)
+        public void Release47()
+        {
+            // A lost target invalidates the actuation and its witness only.
+            // The permission epoch still owns warmup, budget and familiarity.
+            policy.Release47();
+            target47 = 0;
+            prepared47 = false;
+            frame47 = default;
+            aim = source = windowSize = visual = default;
+            until = lastMatch = lastVisual = -1;
+        }
+
+        public bool Preview47(in ContextObservation c, long target, bool pixel, bool caret)
+        {
+            if (!Authorized(in c, true)) return false;
+            if (tick == c.Now)
+            {
+                if (target != target47 || !ContextGate.Open(in c)) Release47();
+                return false;
+            }
+            if (target47 != target) Release47();
+            target47 = target;
+            Remember(in c);
+            frame47 = c;
+            prepared47 = policy.Preview47(in c, target > 0, pixel, caret);
+            if (!prepared47) until = -1;
+            return prepared47;
+        }
+
+        public bool Commit47(ref M18Plan plan, long target, double now)
+        {
+            if (!prepared47) return false;
+            if (target != target47 || now != tick ||
+                plan.Carrying || plan.Reach > 0 || plan.Brace > 0 || plan.Step != 0 ||
+                plan.Turn != 0 || plan.Focus != M18Focus.None || plan.Look != M18Focus.None || plan.Desktop)
+            {
+                Release47();
+                return false;
+            }
+            prepared47 = false;
+            var previous = ActiveKind;
+            return policy.Commit47(ref plan) && Present(ref plan, in frame47, previous);
+        }
+
+        bool Authorized(in ContextObservation c, bool activity47 = false)
         {
             // Revocation must win even if the renderer revisits the same decision tick.
             if (!c.Authorized || c.Epoch < 0 || !(c.Now >= 0 && c.Now < double.PositiveInfinity) ||
@@ -65,11 +124,23 @@ namespace FuXuanPet.Core.M4
                 return false;
             }
             if (owner != c.Epoch || c.Now < tick || c.Now - tick > 1) Reset();
-            if ((visualAllowed && !c.VisualAuthorized) || Vanished(in c))
+            if (visualAllowed && !c.VisualAuthorized)
             {
                 Reset();
                 return false;
             }
+            if (Vanished(in c))
+            {
+                if (activity47) Release47();
+                else Reset();
+                return false;
+            }
+            return true;
+        }
+
+        public bool OfferContext(ref M18Plan plan, in ContextObservation c)
+        {
+            if (!Authorized(in c)) return false;
             if (tick == c.Now)
             {
                 if (!ContextGate.Open(in c) || plan.Carrying || plan.Reach > 0 || plan.Brace > 0 ||
@@ -77,6 +148,18 @@ namespace FuXuanPet.Core.M4
                     plan.Look != M18Focus.None || plan.Desktop) Reset();
                 return false;
             }
+            Remember(in c);
+            var previous = ActiveKind;
+            if (!policy.OfferContext(ref plan, in c))
+            {
+                until = -1;
+                return false;
+            }
+            return Present(ref plan, in c, previous);
+        }
+
+        void Remember(in ContextObservation c)
+        {
             owner = c.Epoch;
             tick = c.Now;
             visualAllowed = c.VisualAuthorized;
@@ -85,13 +168,10 @@ namespace FuXuanPet.Core.M4
                 visual = new Vector2(c.VisualX, c.VisualY);
                 lastVisual = c.Now;
             }
-            var previous = ActiveKind;
-            if (!policy.OfferContext(ref plan, in c))
-            {
-                until = -1;
-                return false;
-            }
+        }
 
+        bool Present(ref M18Plan plan, in ContextObservation c, ContextEventKind previous)
+        {
             if (previous != ActiveKind || c.Now >= until)
             {
                 aim = source = new Vector2(plan.X, plan.Y);

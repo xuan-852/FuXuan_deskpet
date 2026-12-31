@@ -94,6 +94,8 @@ public partial class Model3DRenderer
         OpenLife(seed);
         Bind38();
         Bind46();
+        BindStudio47();
+        BindActivity47(seed);
         OpenField(root,seed);
         _m22Attention = _companionRuntime.Attention;
     }
@@ -176,6 +178,8 @@ public partial class Model3DRenderer
         _continuity = null;
         _life = null;
         UnbindR37Extension();
+        CloseActivity47();
+        CloseStudio47();
         Close46();
         Close38();
         UnbindR37Bearing();
@@ -203,6 +207,7 @@ public partial class Model3DRenderer
         _personalTrip = _personalDrive = false;
         _workspace?.Interrupt(_companionRuntime?.Focus,controlLost && R32DesktopPlacement);
         _r32Travel.Retire();
+        CancelActivity47();
         if (_m18 == null) return;
         if (_lifeEnabled)
         {
@@ -453,15 +458,20 @@ public partial class Model3DRenderer
         else
 #endif
         {
-            if (_trial38 == null) PrepareLife(ref input, height);
+            if (_actor47 != null) PrepareActivity47(ref input);
+            else if (_trial38 == null) PrepareLife(ref input, height);
             observation.Desktop = SenseDesktopDecision(observation, available, height, now, attention.CurrentControl.Epoch);
             input.Desktop = observation.Desktop;
+            if (_actor47 != null)
+                input.Context47 = SenseActivity47(new FxRuntime.PlanFrame(initial, bid, input, observation,
+                    receipt, personal, workspace, stage, available, room, feedback.Stable, minimal, x, ppm, height, yaw, now));
             initial.Plan = bid = FxRuntime.Plan(input, _companionRuntime, PlanDesktopInput);
         }
         var resolved = FxRuntime.ResolvePlan(this, new FxRuntime.PlanFrame(initial, bid, input, observation,
             receipt, personal, workspace, stage, available, room, feedback.Stable, minimal, x, ppm, height, yaw, now));
         var goal = resolved.Goal;
         bool submitted = SubmitBodyGoal(goal);
+        FinishActivity47(input,bid,resolved,submitted);
         CeilingEnd(goal,submitted);
         if (resolved.Motion.Seated) return;
         var p = resolved.Motion.Plan;

@@ -225,6 +225,10 @@ namespace FuXuanPet.Core.M4
         Vector2 pendingVisualAim;
         double pendingVisualUntil;
         float pendingVisualStrength;
+        // Activity47 separates candidate evaluation from acquisition. A preview
+        // must never spend the glance cooldown or write a motor proposal.
+        ContextEventKind proposed47;
+        Vector2 proposedAim47;
 
         public string Reason { get; private set; } = "none";
         public ContextEventKind ActiveKind => looking ? activeKind : ContextEventKind.None;
@@ -244,6 +248,8 @@ namespace FuXuanPet.Core.M4
 
         public void Reset()
         {
+            proposed47 = ContextEventKind.None;
+            proposedAim47 = default;
             ownerStart = lastCore = clusterSince = -1;
             lastLocusTypingAt = -100; locusAbsentSince = -1;
             owner = -1;
@@ -308,6 +314,12 @@ namespace FuXuanPet.Core.M4
             bool canBorrow = plan.Look == M18Focus.None && !plan.Desktop && plan.Focus == M18Focus.None &&
                 plan.Reach <= 0 && !plan.Carrying && plan.Brace <= 0 && plan.Step == 0 && plan.Turn == 0;
             if (!TickCore(in context, canBorrow)) return false;
+            WriteGlance(ref plan);
+            return true;
+        }
+
+        void WriteGlance(ref M18Plan plan)
+        {
             plan.Motive = "glimpse";
             plan.Desktop = true;
             plan.Look = M18Focus.Horizon;
@@ -315,10 +327,42 @@ namespace FuXuanPet.Core.M4
             plan.Y = currentAim.y;
             plan.FollowWithHead = followHead;
             Weight = ContextExpression.Weight(activeKind, 1f);
+        }
+
+        internal void Release47()
+        {
+            if (looking) EndEpisode("released");
+            witness = default;
+            currentAim = pendingAim = pendingVisualAim = proposedAim47 = default;
+            pendingVisual = pendingDiscrete = false;
+            proposed47 = ContextEventKind.None;
+        }
+
+        internal bool Preview47(in ContextObservation c, bool eligible, bool pixel, bool caret)
+        {
+            proposed47 = ContextEventKind.None;
+            bool ready = TickCore(in c, eligible, true, pixel, caret);
+            if (!ready) return false;
+            var kind = looking ? activeKind : proposed47;
+            // A window or caret event must not borrow a pixel's activity ticket.
+            if ((kind == ContextEventKind.VisualChange) == pixel &&
+                (kind == ContextEventKind.WorkLocus) == caret) return true;
+            Release47();
+            Reason = "other-source";
+            return false;
+        }
+
+        internal bool Commit47(ref M18Plan plan)
+        {
+            if (!looking && proposed47 == ContextEventKind.None) return false;
+            if (!looking) BeginEpisode(proposed47, proposedAim47, lastCore);
+            proposed47 = ContextEventKind.None;
+            WriteGlance(ref plan);
             return true;
         }
 
-        bool TickCore(in ContextObservation c, bool canBorrow)
+        bool TickCore(in ContextObservation c, bool canBorrow, bool preview47 = false,
+            bool pixel = false, bool caret = false)
         {
             if (!IsFiniteContext(in c) || c.Epoch < 0 ||
                 (lastCore > 0 && (c.Now < lastCore || c.Now - lastCore > 1)))
@@ -436,7 +480,7 @@ namespace FuXuanPet.Core.M4
                 if (!ContextGate.Open(in c)) pendingDiscrete = false;
                 else if (looking && activeKind == ContextEventKind.WindowMove) lastMoveEnd = c.Now;
                 StopLooking();
-                Reason = canBorrow ? "not-ready" : "occupied";
+                Reason = canBorrow ? "not-ready" : preview47 ? "no-target" : "occupied";
                 return false;
             }
 
@@ -468,7 +512,8 @@ namespace FuXuanPet.Core.M4
             float bestScore = 0f;
             bool rejectedArc = false;
 
-            if (pendingDiscrete && c.Now <= pendingUntil)
+            bool allowWindow = !preview47 || !pixel && !caret;
+            if (allowWindow && pendingDiscrete && c.Now <= pendingUntil)
             {
                 bool duplicate = hasLastDiscrete && lastDiscreteKind == pendingKind &&
                     Vector2.Distance(lastDiscreteAim, pendingAim) < ContextWorth.DiscreteMemoryRadius &&
@@ -484,7 +529,7 @@ namespace FuXuanPet.Core.M4
                 }
             }
 
-            if (c.HasWindowTarget && c.WindowKind == ContextEventKind.WindowMove &&
+            if (allowWindow && c.HasWindowTarget && c.WindowKind == ContextEventKind.WindowMove &&
                 c.Now - lastMovePulse <= .45 && c.Now >= lastMoveEnd + 1.5f && !moveSpent && moveBudget >= .5f)
             {
                 if (!Reachable(in c, c.WindowCentre)) rejectedArc = true;
@@ -495,7 +540,7 @@ namespace FuXuanPet.Core.M4
                 }
             }
 
-            if (clusterValid && c.Flow && c.Typing && c.HasCaret &&
+            if ((!preview47 || caret) && clusterValid && c.Flow && c.Typing && c.HasCaret &&
                 c.Now - clusterSince >= ContextWorth.LocusStableSeconds)
             {
                 float dist = hasLastLocusLook ? Vector2.Distance(clusterPoint, lastLocusAim) : float.MaxValue;
@@ -520,13 +565,18 @@ namespace FuXuanPet.Core.M4
                 }
             }
 
-            if (pendingVisual && c.VisualAuthorized)
+            if ((!preview47 || pixel) && pendingVisual && c.VisualAuthorized)
             {
                 Vector2 vp = pendingVisualAim;
                 float vdist = hasLastVisualLook ? Vector2.Distance(vp, lastVisualAim) : float.MaxValue;
                 bool vok = !hasLastVisualLook || (vdist < ContextWorth.VisualSameSpotRadius
                     ? c.Now - lastVisualAt >= ContextWorth.VisualSameSpotCooldown
                     : c.Now - lastVisualAt >= ContextWorth.VisualNewSpotCooldown);
+                if (!vok && preview47)
+                {
+                    Reason = "visual-cooldown";
+                    return false;
+                }
                 if (vok)
                 {
                     if (!Reachable(in c, vp)) rejectedArc = true;
@@ -544,6 +594,13 @@ namespace FuXuanPet.Core.M4
                 return false;
             }
 
+            if (preview47)
+            {
+                proposed47 = bestKind;
+                proposedAim47 = ContextExpression.Aim(bestAim);
+                Reason = "candidate";
+                return true;
+            }
             BeginEpisode(bestKind, ContextExpression.Aim(bestAim), c.Now);
             return true;
         }

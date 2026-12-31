@@ -174,7 +174,12 @@ public partial class Model3DRenderer
         if (DynamicGlanceActive && _r37Attention.Witness(_m22AimEpoch,Time.realtimeSinceStartupAsDouble,
             _m22Aim,_lookAtController.CurrentEyeAnglesDeg,_lookAtController.CurrentHeadAnglesDeg,
             _m18Plan.FollowWithHead))
+        {
             FxRuntime.Report("shared-glance","witnessed");
+            if (_actor47 != null && _actor47.Gaze && _actor47.Grant &&
+                _actor47.Last.Active && _m18Plan.Motive=="glimpse")
+                _actor47.GlanceTicket=_actor47.Last.Ticket;
+        }
     }
 }
 #endif

@@ -69,6 +69,30 @@ public sealed class FxUnit
         Shutdown = shutdown;
     }
 
+    // Expand a typed fan-in at compile time. The resulting graph has ordinary,
+    // named dependencies and the same uniqueness, cycle and clock checks.
+    // A catalog factory can safely be reused across profiles.
+    Func<FxPort[],FxUnit> bind;
+    internal FxUnit Bind(FxPort[] ports) => bind == null ? this : bind(ports);
+    public static FxUnit Collect<T>(string id, FxDomain domain, string prefix, FxPort<T[]> output)
+    {
+        if (string.IsNullOrEmpty(prefix)) throw new ArgumentException(nameof(prefix));
+        var template = Provide(id,domain,output,_ => throw new InvalidOperationException("Unbound collector"));
+        template.bind = ports =>
+        {
+            var sources = ports.Where(p => p.Name.StartsWith(prefix,StringComparison.Ordinal))
+                .OrderBy(p => p.Name,StringComparer.Ordinal).Select(p => p as FxPort<T> ??
+                    throw new InvalidOperationException("Unexpected type in " + prefix + p.Name)).ToArray();
+            return Provide(id,domain,output,data =>
+            {
+                var values = new T[sources.Length];
+                for (int i = 0; i < sources.Length; ++i) values[i] = data.Read(sources[i]);
+                return values;
+            },sources);
+        };
+        return template;
+    }
+
     public static FxUnit Define(string id, FxDomain domain, FxPort[] inputs, FxPort[] outputs,
         Action<FxInputs,FxOutputs> update, Action shutdown = null) =>
         new FxUnit(id, domain, outputs, update, inputs, false, shutdown);
@@ -193,8 +217,11 @@ public sealed class FxGraph : IDisposable
     {
         Schema = schema;
         var nodes = new List<Binding>();
-        foreach (var unit in units)
+        var templates = units.ToArray();
+        var ports = templates.SelectMany(t => t.Outputs).ToArray();
+        foreach (var template in templates)
         {
+            var unit = template.Bind(ports);
             if (ids.ContainsKey(unit.Id)) throw new InvalidOperationException("Duplicate component " + unit.Id);
             var binding = new Binding(unit);
             nodes.Add(binding);

@@ -160,6 +160,7 @@ public static partial class FxRuntime
         compiled.RequirePath(Goal,Sent);
         compiled.RequirePath(Worker,Sent);
         compiled.RequireBoundary(Sent);
+        FxActivity47.Validate(compiled);
         if (compiled.Schema == 3) ValidateMachine(compiled);
     }
 

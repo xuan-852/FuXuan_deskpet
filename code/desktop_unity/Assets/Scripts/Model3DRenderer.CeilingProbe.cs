@@ -362,7 +362,10 @@ internal static class CeilingProbe
         // r46work reuses just the first 32 s of work, shifted to round 1.
         // Prepare snapshots the anchor once at 32 s. Before 32 s and from 64 s
         // onward the input is identical to quiet, independent of actor choices.
-        bool delayedWork=Scenario=="r46work" && Burst(t,32f,64f);
+        // The later probe uses the same sampled window and input at the third
+        // fixed epoch. No reference to the resident, chosen goal or artwork.
+        bool delayedWork=Scenario=="r46work" && Burst(t,32f,64f) ||
+            Scenario=="r47work" && Burst(t,82f,114f);
         bool occupied=cross || delayedWork || Scenario=="work" || Scenario=="fallback" || Scenario=="far";
         bool window=occupied || Scenario=="window";
         bool keys=occupied && (stale ? phase>=18 && phase<36 : phase>=6 && phase<24);

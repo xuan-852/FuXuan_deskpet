@@ -124,42 +124,51 @@ public partial class Model3DRenderer
         return look.Track(ref _desktopSample,control,now);
     }
 
-    void ObserveDesktop(ref M18Plan p, M18Input s, bool available, float yaw, double now)
+    ContextObservation CaptureDesktopContext(M18Input s, float yaw)
+    {
+        bool windowsAllowed = LifeReminder.CanObserveWindows && _m17Sense != null && _m17Sense.ObserveWindows;
+        bool authorized = windowsAllowed && !_m17Sense.IsSuppressed && !_m17Sense.IsAway &&
+            !s.Revoked && !s.Away && !s.Cancel && !s.Sense.Call && s.Desktop.Valid;
+        bool workspaceBusy = _workspace != null &&
+            (_workspace.State == R32Workspace.ExitState.Moving || _workspace.State == R32Workspace.ExitState.Settling);
+        bool expressReady = authorized && s.Free && s.Stable && !s.Walking &&
+            !_life.Responding && !_life.Pending && !_life.Active && !_lifeWing.Flying &&
+            !_repose.Active && !_vigil.Active && !_m17Drive.Walking && !_m17Drive.HasSuspendedTravel &&
+            !_m17Drive.Engaged && _m17Drive.Command == null && !M17Walking && !ViewingDesktop &&
+            !workspaceBusy && (s.Sense.Flow || s.Sense.Strength <= .02f);
+        bool visAuth = ScreenRegionAuthorized && !_pixelCapturePaused;
+        bool visualFresh = visAuth && _desktopSample.Visual && _desktopSample.Fresh;
+        float noseBearing = 0f, headXFrac = s.ActorX;
+        var hbLook = _animator != null ? _animator.GetBoneTransform(HumanBodyBones.Head) : null;
+        if (hbLook != null && _overlayCamera != null)
+        {
+            headXFrac = M0AnchorScreenPoint(hbLook.position).x / Mathf.Max(1, Screen.width);
+            var elB = _animator.GetBoneTransform(HumanBodyBones.LeftEye);
+            var erB = _animator.GetBoneTransform(HumanBodyBones.RightEye);
+            if (elB != null && erB != null)
+            {
+                Vector3 n = Vector3.Cross(hbLook.up, elB.position - erB.position).normalized;
+                var camT = _overlayCamera.transform;
+                noseBearing = Mathf.Atan2(Vector3.Dot(n, camT.right), Vector3.Dot(n, -camT.forward)) * Mathf.Rad2Deg;
+            }
+        }
+        return ContextObservation.Capture(s, _contextWorkspaceSample, _m17Sense != null ? _m17Sense.Window : default,
+            yaw, authorized, expressReady, visualFresh, _desktopSample.Position,
+            _desktopSample.Change, visAuth, noseBearing, headXFrac);
+    }
+
+    void ObserveDesktop(ref M18Plan p, M18Input s, bool available, float yaw, double now, long grantedTrack = 0)
     {
         var look=_desktopLook;
         if (look==null || LifeReview.Threshold) return;
         if (_r37Attention is IContextAttention37 contextPolicy)
         {
-            bool windowsAllowed = LifeReminder.CanObserveWindows && _m17Sense != null && _m17Sense.ObserveWindows;
-            bool authorized = windowsAllowed && !_m17Sense.IsSuppressed && !_m17Sense.IsAway &&
-                !s.Revoked && !s.Away && !s.Cancel && !s.Sense.Call && s.Desktop.Valid;
-            bool workspaceBusy = _workspace != null &&
-                (_workspace.State == R32Workspace.ExitState.Moving || _workspace.State == R32Workspace.ExitState.Settling);
-            bool expressReady = authorized && s.Free && s.Stable && !s.Walking &&
-                !_life.Responding && !_life.Pending && !_life.Active && !_lifeWing.Flying &&
-                !_repose.Active && !_vigil.Active && !_m17Drive.Walking && !_m17Drive.HasSuspendedTravel &&
-                !_m17Drive.Engaged && _m17Drive.Command == null && !M17Walking && !ViewingDesktop &&
-                !workspaceBusy && (s.Sense.Flow || s.Sense.Strength <= .02f);
-            bool visAuth = ScreenRegionAuthorized && !_pixelCapturePaused;
-            bool visualFresh = visAuth && _desktopSample.Visual && _desktopSample.Fresh;
-            float noseBearing = 0f, headXFrac = s.ActorX;
-            var hbLook = _animator != null ? _animator.GetBoneTransform(HumanBodyBones.Head) : null;
-            if (hbLook != null && _overlayCamera != null)
-            {
-                headXFrac = M0AnchorScreenPoint(hbLook.position).x / Mathf.Max(1, Screen.width);
-                var elB = _animator.GetBoneTransform(HumanBodyBones.LeftEye);
-                var erB = _animator.GetBoneTransform(HumanBodyBones.RightEye);
-                if (elB != null && erB != null)
-                {
-                    Vector3 n = Vector3.Cross(hbLook.up, elB.position - erB.position).normalized;
-                    var camT = _overlayCamera.transform;
-                    noseBearing = Mathf.Atan2(Vector3.Dot(n, camT.right), Vector3.Dot(n, -camT.forward)) * Mathf.Rad2Deg;
-                }
-            }
-            var ctx = ContextObservation.Capture(s, _contextWorkspaceSample, _m17Sense.Window,
-                yaw, authorized, expressReady, visualFresh, _desktopSample.Position,
-                _desktopSample.Change, visAuth, noseBearing, headXFrac);
-            if (contextPolicy.OfferContext(ref p, ctx))
+            // R47 evaluated this context already. Only its elected watch
+            // ticket may commit that same candidate, never a second offer.
+            bool offered = _actor47 != null && contextPolicy is IActivityAttention47 activity
+                ? activity.Commit47(ref p, _actor47.Last.Target, now)
+                : contextPolicy.OfferContext(ref p, CaptureDesktopContext(s,yaw));
+            if (offered)
             {
                 FxRuntime.Report("context-look","offered");
                 return;
@@ -191,6 +200,12 @@ public partial class Model3DRenderer
             !_m17Drive.Walking && !_m17Drive.HasSuspendedTravel && (p.Reach<=0 || p.Carrying) &&
             (p.Desktop || p.Look==M18Focus.None || p.Motive=="notice-sleeve") && p.Step==0;
         var next=_desktopSample;
+        if (grantedTrack>0 && grantedTrack==next.Track)
+        {
+            p.Desktop=true;
+            p.X=next.Position.x;
+            p.Y=next.Position.y;
+        }
         bool requested = p.Desktop && (p.Motive=="watch" || _inquiry.TrackedThisSample(now));
         // Tracking is evidence, not a command. A new rectangle still needs
         // a winning inquiry or policy bid before it can turn the body.

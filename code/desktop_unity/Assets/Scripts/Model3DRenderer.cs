@@ -289,8 +289,12 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _keyLight.shadows = LightShadows.None;
     }
 
-    private void TryLoadModel()
+    private GameObject ResolveModelPrefab()
     {
+#if UNITY_EDITOR || FX_DAILY
+        var trial = TrialPrefab47();
+        if (trial) return trial;
+#endif
         if (modelPrefab == null)
             modelPrefab = Resources.Load<GameObject>(OfficialPrefabResourceName);
 
@@ -298,15 +302,20 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         if (modelPrefab == null)
             modelPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(OfficialPrefabEditorPath);
 #endif
+        return modelPrefab;
+    }
 
-        if (modelPrefab == null)
+    private void TryLoadModel()
+    {
+        var source = ResolveModelPrefab();
+        if (source == null)
         {
             Debug.LogWarning("[Model3DRenderer] 未找到官方 3D 符玄 Prefab，将允许回退 Live2D");
             return;
         }
 
-        _modelRoot = Instantiate(modelPrefab);
-        _modelRoot.name = "FuXuan_3D_Instance";
+        _modelRoot = Instantiate(source);
+        _modelRoot.name = source == modelPrefab ? "FuXuan_3D_Instance" : source.name;
         _modelRoot.transform.position = isolatedWorldOrigin;
         _modelRoot.transform.localScale = Vector3.one;
         SetLayerRecursively(_modelRoot, ModelLayer);
@@ -342,6 +351,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             }
         }
 
+#if UNITY_EDITOR || FX_DAILY
+        BindTrial47();
+#endif
         _companionBody = CompanionBody.Bind(_modelRoot, _animator, _characterAdaptation);
         _bodyPoseCommit = _companionBody.Commit;
         _proceduralMotion = _companionBody.Motion;
@@ -405,7 +417,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         _loaded = true;
         ApplyVisualProfile(FuXuanVisualProfile.LoadOrDefault(out bool loadedProfile, out _), rebuildRt: false);
         Debug.Log(
-            $"[Model3DRenderer] 官方 3D 符玄就绪 | height={_modelHeightMeters:F2}m | frontYaw={_frontFacingYaw:F1}° | " +
+            $"[Model3DRenderer] {(source == modelPrefab ? "官方 3D 符玄" : source.name)}就绪 | height={_modelHeightMeters:F2}m | frontYaw={_frontFacingYaw:F1}° | " +
             $"mats={_runtimeMaterials.Count} | msaa={GetEffectiveMsaaSamples()}x | profileDisk={loadedProfile} | " +
             $"customClips={_motionDirector.CustomClipCount} | " +
             $"physSpec={_springBone.HasOfficialPhysicsSpec} " +

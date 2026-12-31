@@ -143,7 +143,7 @@ public partial class Model3DRenderer
 
         // Don't part the lips until the lifting hand is really there.
         // A look, reminder or user intervention can interrupt the breath.
-        float impulse = _repose.Breath * (1 - f.Priority) * (1 - f.Startle);
+        float impulse = (_actor47?.Skill.Breath ?? _repose.Breath) * (1 - f.Priority) * (1 - f.Startle);
         _breath = Mathf.Lerp(_breath, impulse, 1 - Mathf.Exp(-dt * (impulse > _breath ? 5 : 7)));
         w[0] *= 1 - _breath;
         w[2] = Mathf.Max(w[2], 34 * _breath);
@@ -153,7 +153,7 @@ public partial class Model3DRenderer
         w[8] = Mathf.Max(w[8], 76 * _breath);
         w[13] *= 1 - _breath;
         w[16] = Mathf.Max(w[16], 19 * _breath);
-        _unwind = Mathf.Lerp(_unwind,_repose.Unwind,1 - Mathf.Exp(-dt*5));
+        _unwind = Mathf.Lerp(_unwind,_actor47?.Skill.Unwind ?? _repose.Unwind,1 - Mathf.Exp(-dt*5));
         w[19] = Mathf.Max(w[19],95*_unwind);
         if (QuietVigil)
         {

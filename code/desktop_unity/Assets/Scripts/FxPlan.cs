@@ -25,7 +25,7 @@ internal interface IFxPlanLegacy
     PlanDraft Life(PlanFrame f, PlanDraft d);
 }
 
-public static class FxPlan
+public static partial class FxPlan
 {
     const FxDomain Phase = FxDomain.Resolve;
 

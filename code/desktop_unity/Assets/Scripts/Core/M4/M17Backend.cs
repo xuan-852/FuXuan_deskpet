@@ -146,7 +146,7 @@ namespace FuXuanPet.Core.M4
 
         const int NormalLead = 3, MaxLead = 6;
         const double Rate = 30;
-        bool preparedRig;
+        readonly bool preparedRig, trialRig;
         float toWorker = 1f;
         public float RigScale => map.Scale;
         internal float ToWorker => toWorker;
@@ -271,7 +271,8 @@ namespace FuXuanPet.Core.M4
         public M17Backend(BodyPoseCommit body, float frontYaw, HumanBodyBones[] channels, string data, bool preparedRig = false)
             : this(body,frontYaw,channels)
         {
-            this.preparedRig = preparedRig;
+            trialRig = TrialAvatar47.IsVerifiedRig(body);
+            this.preparedRig = preparedRig || trialRig;
             worker = new M13Link(data);
             receive=worker.Poll;
             submit=worker.Submit;
@@ -318,8 +319,12 @@ namespace FuXuanPet.Core.M4
             DecodeSample(reply,0,sample);
             if (reply.ready)
             {
-                if (!map.Calibrate(sample)) throw new InvalidDataException("M17 rig calibration");
+                bool calibrated = map.Calibrate(sample);
+                if (trialRig)
+                    Debug.Log($"[Avatar47] M17 calibrated={calibrated} measured={map.Scale:R} reference={reply.scale:R}");
+                if (!calibrated) throw new InvalidDataException("M17 rig calibration");
                 toWorker = MetricRatio(map.Scale, reply.scale, preparedRig);
+                if (trialRig) Debug.Log($"[Avatar47] M17 toWorker={toWorker:R}");
                 Predict(0);
                 return false;
             }
@@ -839,6 +844,10 @@ namespace FuXuanPet.Core.M4
     // Test transport only. No surrogate clock, pose mapper or authority policy.
     public sealed class M17TestChannel : IDisposable
     {
+        public static float MetricRatio(float measured, float reference, bool prepared) =>
+            M17Backend.MetricRatio(measured, reference, prepared);
+        public static bool VerifiedTrial(BodyPoseCommit body) => TrialAvatar47.IsVerifiedRig(body);
+
         readonly M17Backend source;
         M13Link.Request request;
         Plan response;

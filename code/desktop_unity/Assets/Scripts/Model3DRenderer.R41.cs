@@ -47,10 +47,11 @@ public partial class Model3DRenderer
         internal Vector3 Exhibit,Tip,Gaze,GazeVelocity;
         internal bool Tracking;
         internal bool Open=>Art.State==R40Orbit.Task.Show;
-        internal bool Engaged=>Open && ShowTime>3.8f;
+        internal Studio47Attention Attention47;
+        internal bool Engaged=>Open && (Attention47==null?ShowTime>3.8f:Attention47.Detached && !Attention47.Viewer);
         internal Quaternion Q=>Rotation?.Rotation??Quaternion.identity;
         internal Vector3 At(int id)=>Mind.Position(id,Art.Centre,Art.Radius,Q);
-        internal bool Offer=>Open && ShowTime<3.1f;
+        internal bool Offer=>Open && (Attention47==null?ShowTime<3.1f:!Attention47.Detached);
         internal Studio41(Animator rig,Camera cam,Vector3 origin,R41Bloom ink,Func<Vector3[],R41Notice> brain,bool integrated=false)
         {
             Origin=origin;
@@ -181,6 +182,7 @@ public partial class Model3DRenderer
             l.Rotation?.ResetContact();
             return Publish38(d);
         }
+        OfferViewer47(l,f);
         if(l.Engaged && l.Pursuit?.State.Following!=true)
         {
             var shift=Offset41;
@@ -207,7 +209,7 @@ public partial class Model3DRenderer
         }
         var p=Screen38(Focus41());
         bool make=!l.Open || l.Offer;
-        d.Plan=new M18Plan { Look=l.Offer?M18Focus.Viewer:M18Focus.Horizon,
+        d.Plan=new M18Plan { Look=(l.Attention47?.Viewer??l.Offer)?M18Focus.Viewer:M18Focus.Horizon,
             Focus=make?M18Focus.Hand:M18Focus.Horizon,FollowWithHead=true,
             X=p.x,Y=p.y,Side=make?1:0,Reach=make?.87f:0,Lift=.14f,Spread=.70f,
             Depth=.19f,Bend=.36f,Incline=.07f,HoldTravel=true,Motive="study41",Result="none" };
@@ -261,7 +263,7 @@ public partial class Model3DRenderer
         bool follow=study && trace?.Following==true;
         if(follow && trace.Side!=0) aim=trace.Goal-Offset41;
         var local=Quaternion.Euler(0,-yaw,0)*(Focus41()-Joint38(H.Chest));
-        f.Study41=new R41Intent { Frame=Time.frameCount,Cast=!l.Open || l.ShowTime<4.25f,Ready=study,
+        f.Study41=new R41Intent { Frame=Time.frameCount,Cast=!l.Open || (l.Attention47==null?l.ShowTime<4.25f:l.Offer),Ready=study,
             Yaw=yaw, Engagement=(m.Id<0?.84f:.68f+.32f*m.Interest)*(free?1:.29f),
             Side=follow?trace.Side:m.Side,Free=free,Local=local,Goal=aim,
             Moving=follow && trace.Side!=0?new R44Pad(trace.Tip-Offset41):default,
@@ -341,10 +343,12 @@ public partial class Model3DRenderer
                 f.Study41.Free?f.Study41.Side:0,owns && f.Touched41==frame && f.Study41.Free,
                 SampleArm42(true,shift),SampleArm42(false,shift),f.Study41);
         }
-        l.Opacity=MoveTowards(l.Opacity,ok && g.State!=R40Orbit.Task.Rest && (open || g.Count>0)?1:0,dt*3.2f);
+        float fade = !l.Permit && l.Attention47 != null ? 1.15f : 3.2f;
+        l.Opacity=MoveTowards(l.Opacity,ok && g.State!=R40Orbit.Task.Rest && (open || g.Count>0)?1:0,dt*fade);
         l.Heat=Max(l.Heat*Exp(-dt*2.9f),shine?1:0);
         l.Intensity=l.Opacity*Clamp01(.82f*g.Energy+.30f*l.Heat);
         if(id>=0 && active!=null && active.Sweep>.058f) m.EndReach(true);
+        WitnessStudio47(l,frame,ok);
         if(l.Integrated) { Receipt46(l,frame); return; }
         var delta=active?.Push??Vector3.zero;
         var originEye=eye-l.Origin;
@@ -365,6 +369,7 @@ public partial class Model3DRenderer
     {
         if(camera!=(_stage46??_trial38)?.Camera) return;
         var l=_study41;
+        if (DrawRelease47(camera,l)) return;
         if(l.Last!=Time.frameCount || l.Opacity<=0 || (l.Integrated && !l.Permit))
         {l.Light.Hide();l.Ink.Hide();return;}
         var g=l.Art;

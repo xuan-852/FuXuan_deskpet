@@ -145,8 +145,9 @@ public partial class Model3DRenderer
                 if (EnhancedReview) setup.EaseFirstArms = true;
             }
             if (_bodyReview != null) _bodyPoseCommit.PoseCommitted += RecordBodyReview;
-            _m21Fit = M21Garment.Fit(_bodyPoseCommit.Rig);
+            _m21Fit = _avatar47Slots == null ? M21Garment.Fit(_bodyPoseCommit.Rig) : M21Garment.Fit(_bodyPoseCommit.Rig, _avatar47Slots);
             if (_m21Fit == null) throw new InvalidDataException("Missing garment binding");
+            if (_avatar47Slots != null) _springBone.BindTrialSleeves(_bodyPoseCommit, _meshRenderer);
             _m21Fit.IsActive = () => M17Active;
             ConfigureR32Stride();
             _bodyPoseCommit.RegisterLayer(_m21Fit, FxPose.Role.Garment);
@@ -280,25 +281,37 @@ public partial class Model3DRenderer
                 if (M17Active) SuspendM17();
                 return false; // M4 owns the interruption, including its visible pose.
             }
+            if (_avatar47Slots != null) _springBone.SampleTrialSleeves(_meshRenderer, M17Active);
             bool resuming = _m17.Suspended;
             if (resuming && _m17Drive.HasSuspendedTravel && !M22CanRetainTravel())
                 _m17Drive.SuspendTravel();
             bool ready = !resuming && _m17.Warmup();
+            // The matching database stores the original rig's local rotations
+            // and hip translation. Leave a different verified skeleton on its
+            // own procedural rest pose until the measured worker can take it.
+            bool trialWaiting = _avatar47Slots != null && !_m17Presented && !M17Active &&
+                !_desktopGrab && !_motion.HasPhysicalControl && _pet && _pet.onGround && !_pet.isDragging;
             if (!M17Eligible())
             {
                 if (M17Active) SuspendM17();
-                return false;
+                return trialWaiting;
             }
             // M4 can otherwise start a long autonomous walk during calibration.
             // Never stop a user gesture or landing to shorten this wait.
             if (_pet.petVx!=0) _pet.StartGroundTask(DesktopPet.GroundTask.StopTime);
-            if (!ready && !resuming) return false;
+            if (!ready && !resuming) return trialWaiting;
             if (!M17Active)
             {
                 if (_brain.Source!=_matchingSource || _bodyPoseCommit.PresentingSeed) return false;
                 // The spring layer binds on its first LateUpdate, after the
                 // renderer has already started the worker.
-                if (_springBone == null || !_springBone.HasLifeSleeves)
+                if (_avatar47Slots != null)
+                {
+                    if (!_springBone || !_springBone.TrialSleevesReady(_bodyPoseCommit))
+                        throw new InvalidOperationException("Missing trial spring sleeve binding");
+                    FxRuntime.Report("sleeves47", "basic-springs");
+                }
+                else if (_springBone == null || !_springBone.HasLifeSleeves)
                     throw new InvalidOperationException("Missing layered sleeve binding");
                 float facing=Mathf.DeltaAngle(_frontFacingYaw,_smoothYaw);
                 if (resuming)
@@ -321,7 +334,9 @@ public partial class Model3DRenderer
                 _brain.SwitchTo(_m17,facing);
                 ReportMotorState("awaiting-pose");
                 if (_m18!=null && !resuming) ApplyM18Scale();
-                _motion.SeedLocomotion(facing);
+                if (trialWaiting && !_motion.UsesLocomotion)
+                    _motion.BeginLocomotionStep(_screenAttention.CurrentControl, facing);
+                else _motion.SeedLocomotion(facing);
                 _brainDirection=0;
                 _brainPixelRemainder=0;
                 return true;
@@ -422,9 +437,12 @@ public partial class Model3DRenderer
         if (!_m17Presented)
         {
             _m17Presented=true;
+            if (_avatar47Slots != null) _springBone.TrialPresented();
             if (_lifeEnabled) _lifeArrival = Time.realtimeSinceStartup;
             LifeReminder.BodyShown();
-            Debug.Log("[DailyMotion] MotionBricks pose committed, hands and layered sleeves ready");
+            Debug.Log(_avatar47Slots == null
+                ? "[DailyMotion] MotionBricks pose committed, hands and layered sleeves ready"
+                : "[DailyMotion] MotionBricks pose committed, hands and basic spring sleeves (no layered solve)");
             if (_m17Recovery != null) LogM17State("ready");
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
             StartLifeCapture();
@@ -457,6 +475,7 @@ public partial class Model3DRenderer
         _r32Stance = null;
         if (_m21Fit!=null && _bodyPoseCommit!=null) _bodyPoseCommit.UnregisterLayer(_m21Fit);
         _m21Fit=null;
+        if (_avatar47Slots != null && _springBone) _springBone.EndTrialSleeves();
         if (error != null)
         {
             FxRuntime.Report("motor","m4-fallback");

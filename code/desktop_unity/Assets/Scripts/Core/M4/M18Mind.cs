@@ -89,7 +89,7 @@ namespace FuXuanPet.Core.M4
 
     // One causal observation per 250 ms. Coordinates are fractions of the screen
     // from the top left. Actor is the chest, Height is projected stature/screen height.
-    public struct M18Input
+    public partial struct M18Input
     {
         // The rear plane and pointer are distinct observations. A window
         // should never overwrite the cursor or masquerade as a hand target.
@@ -111,7 +111,7 @@ namespace FuXuanPet.Core.M4
 
     // A proposal only. The movement owner can decline every field. X/Y locate
     // a Cue, Panel or Horizon in screen space. For Hand the renderer looks at the actual wrist.
-    public struct M18Plan
+    public partial struct M18Plan
     {
         public M18Focus Focus;
         public M18Focus Look;

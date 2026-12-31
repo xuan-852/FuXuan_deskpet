@@ -25,7 +25,7 @@ build=root/('xpack' if os.environ.get('CEILING_XPACK')=='1' else 'checkpack' if 
 exe=build/'DesktopPet.exe'
 if not exe.is_file() or exe.resolve()!=exe: raise ValueError('isolated player required')
 p=sys.argv[7] if len(sys.argv)>7 else 'daily'
-if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff','r45','r46',
+if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff','r45','r46','r47','r47silent','r47nostars','r47dragon',
              'r38a','r38fork','r38empty','r38b','r38rest','r38c','r39wing','r39moon','r40orbit','r41study','r41still','r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew','r44follow','r44float','r44silk','r44resume'):
     raise ValueError('unknown comparison profile')
 mode=sys.argv[2]
@@ -34,7 +34,7 @@ label=sys.argv[4]
 scenario=sys.argv[5]
 seed=int(sys.argv[6]) if len(sys.argv)>6 else 247
 if not (mode in ('A','B','C','D','base') and 10<=duration<=165 and label.isalnum() and seed>0
-        and scenario in ('work','r46work','quiet','window','fallback','far','cross','fixedwork','transfer','events','disjoint','visualonly','pixchange','pixheld','pixsep','pixtrail','dirprobe') and (mode=='C' or scenario=='quiet')):
+        and scenario in ('work','r46work','r47work','quiet','window','fallback','far','cross','fixedwork','transfer','events','disjoint','visualonly','pixchange','pixheld','pixsep','pixtrail','dirprobe') and (mode=='C' or scenario=='quiet')):
     raise ValueError('invalid experiment')
 if p.startswith(('r38','r39','r40','r41','r42','r43','r44')) and (mode != 'C' or scenario != 'quiet'):
     raise ValueError('R38/R39/R40/R41/R42/R43/R44 requires the private empty stage')
@@ -99,6 +99,8 @@ if p == 'r40orbit':
         raise ValueError('Invalid private R40 condition')
     env['FX_ORBIT40'] = trial
     (data/'orbit40-control.txt').write_text(trial)
+if p == 'r47dragon':
+    env['FX_DRAGON47']='1'
 envblock=C.create_unicode_buffer('\0'.join(k+'='+v for k,v in sorted(env.items()))+'\0\0')
 cmd=[exe,'-h42resident','-r32daily','-r32stance','-r32facing','-r32talk','-r32vpet','--no-cloud','--ollama','-fx-profile',p,'-logFile',data/'player.log']
 name='R36Verify'+uuid.uuid4().hex

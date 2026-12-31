@@ -29,6 +29,7 @@ namespace FuXuanPet.Core.M4
                 !input.Sense.Call && !input.Sense.Flow && input.Sense.Strength <= .02f &&
                 !workspace.Brake && !workspace.Clearing && room;
         }
+        internal int Seed { get; }
         public M18Mind Mind { get; }
         public ILifeContinuity Continuity { get; }
         public M22AttentionReceipt Attention { get; } = new M22AttentionReceipt();
@@ -76,6 +77,7 @@ namespace FuXuanPet.Core.M4
             if (hour < -1 || hour > 23)
                 throw new ArgumentOutOfRangeException();
             Continuity = continuity ?? ContinuityProviders.Original();
+            Seed = seed;
             Policy = policy;
             worldHour = hour;
             Strategy = strategy;

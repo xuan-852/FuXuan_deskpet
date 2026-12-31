@@ -112,6 +112,14 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
             f.Observation.Away ? "interrupted" : f.Available ? "available" : "occupied");
         CeilingStage(CeilingStep.Gate, d);
         var decision = AssessWorkspace(f.Workspace, f.Observation, f.Now, f.Ppm, f.Height, ref d.Plan, ref d.Travel);
+        if (_actor47 != null)
+        {
+            // Brake can coexist with an admitted, bounded look. No approval
+            // to travel, reach or turn can be inferred from that exception.
+            bool eyesOnly = _actor47.Gaze && d.Plan.Look!=M18Focus.None && d.Plan.Reach<=0 &&
+                d.Travel==0 && d.Plan.Step==0 && d.Plan.Turn==0;
+            _actor47.Vetoed = decision.Clearing || (decision.Brake || _reserved37) && !eyesOnly;
+        }
         CeilingStage(CeilingStep.Workspace, d);
         _m18Cancel = false;
         if (_lifeEnabled && d.Plan.Look == M18Focus.Hand && d.Plan.Focus == M18Focus.Hand && d.Plan.Lift > 0)
@@ -216,6 +224,7 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
             int bounded = stage.LimitWalk(StageCenter, desired, null, out _, false, M19Clearance);
             if (_m17Drive.Approach(Mathf.Clamp((bounded-StageCenter)/ppm,-1.55f,1.55f),x,true))
             {
+                if (_actor47 != null && !_actor47.Vetoed) _actor47.DidMove = true;
                 _personalTrip = _personalDrive;
                 if (R32TravelActive)
                     _r32Travel.Issue(attention.CurrentControl.Epoch,_m17.PublishedGeneration,StageCenter,
