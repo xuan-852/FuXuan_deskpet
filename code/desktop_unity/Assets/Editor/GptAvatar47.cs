@@ -40,6 +40,8 @@ public static class GptAvatar47
         public string[] bones, meshes, materials;
         public int vertices, triangles, blendShapes, visiblePixels;
         public float humanScale, heightMeters, measuredHeight;
+        public float leftTravelMm, rightTravelMm, lidTravelMm;
+        public int glancePixels, blinkPixels;
         public Vector3 center, size, facing;
     }
 
@@ -162,6 +164,7 @@ public static class GptAvatar47
         importer.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
         importer.materialLocation = ModelImporterMaterialLocation.InPrefab;
         importer.animationType = ModelImporterAnimationType.Generic;
+        bool painted = spec.materials.Any(s => s.name == "WD_Eye");
         foreach (var s in spec.materials)
         {
             Check(Regex.IsMatch(s.name, @"^WD_[a-zA-Z0-9_]+$") &&
@@ -175,7 +178,12 @@ public static class GptAvatar47
             bool skin = s.name == "WD_Body" || s.name == "WD_Palm";
             bool wing = s.name == "WD_Wing", hair = s.name == "WD_Hair";
             bool fine = s.name == "WD_Trim" || s.name == "WD_Ivory";
-            mat.SetFloat("_Stroke47", skin ? .59f : fine ? .52f : hair ? .94f : wing ? 1.15f : .87f);
+            bool detail = s.name == "WD_Eye" || s.name == "WD_Lid" || s.name == "WD_Lash";
+            // The crown and rear locks share one texture. Their bone assignment
+            // splits a continuous surface across two slots, so keep its pen uniform.
+            bool shared = painted && (hair || s.name == "WD_Body");
+            mat.SetFloat("_Paint47", detail ? 2f : shared ? 1f : 0f);
+            mat.SetFloat("_Stroke47", detail ? 0f : shared ? .76f : skin ? .59f : fine ? .52f : hair ? .94f : wing ? 1.15f : .87f);
             mat.SetFloat("_Porcelain47", skin ? 1f : 0f);
             mat.SetFloat("_Value47", skin ? 1.025f : wing ? 1.045f : fine ? .98f : 1.025f);
             mat.SetColor("_Ink47", skin ? new Color(.43f,.25f,.34f) : new Color(.235f,.19f,.34f));
@@ -314,7 +322,7 @@ public static class GptAvatar47
             Measure(go, spec, report);
             string path = Path.Combine(root, "previewUnity.png");
             RejectLink(path);
-            Render(scene, path, report);
+            Render(scene, path, report, animator);
             report.preview = path;
             Check(Math.Abs(report.measuredHeight / spec.heightMeters - 1) < .15f, "Height outside tolerance");
         }
@@ -369,7 +377,123 @@ public static class GptAvatar47
               "Missing skinned geometry or material slots");
     }
 
-    static void Render(Scene scene, string path, Report report)
+    // Only perturb the private preview instance. Measure geometry and actual
+    // image changes separately, so an unused bone cannot pass this check.
+    static void CheckEyes(Camera cam, Animator animator, string path, Report report)
+    {
+        RejectLink(path);
+        var skins = animator.GetComponentsInChildren<SkinnedMeshRenderer>();
+        var face = skins[0];
+        int blink = face.sharedMesh.GetBlendShapeIndex("まばたき");
+        Check(face.name == "GPT_Body_Hair_Costume" && blink >= 0 && report.blendShapes == 1,
+            "Main skin requires a single blink: " + string.Join(", ", skins.Select(s => s.name + "/" +
+            string.Join("+", Enumerable.Range(0, s.sharedMesh.blendShapeCount).Select(s.sharedMesh.GetBlendShapeName)))));
+        var left = animator.GetBoneTransform(HumanBodyBones.LeftEye);
+        var right = animator.GetBoneTransform(HumanBodyBones.RightEye);
+        Check(left && right && left != right, "Missing eye pivots");
+        SkinnedMeshRenderer Globe(Transform pivot)
+        {
+            var skin = skins.Single(s => s.name == pivot.name + "Globe");
+            Check(skin.bones.Contains(pivot) && skin.sharedMaterials.Single().name == "WD_Eye", "Eye skin mismatch");
+            return skin;
+        }
+        var l = Globe(left);
+        var r = Globe(right);
+        foreach (var s in new[] { face, l, r })
+            Check(s.sharedMesh.HasVertexAttribute(VertexAttribute.Color), "Missing colours on " + s.name);
+        var l0 = left.rotation;
+        var r0 = right.rotation;
+        float rest = face.GetBlendShapeWeight(blink);
+        Check(Mathf.Abs(rest) < .01f, "Unexpected initial blink weight: " + rest);
+        const int side = 440;
+        var sheet = new Texture2D(3 * side, side, TextureFormat.RGB24, false);
+        var target = RenderTexture.GetTemporary(side, side, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default, 4);
+        var previous = RenderTexture.active;
+        var saved = cam.targetTexture;
+        var mesh = new Mesh();
+        Vector3[] Positions(SkinnedMeshRenderer skin)
+        {
+            skin.BakeMesh(mesh);
+            return mesh.vertices.Select(skin.transform.TransformPoint).ToArray();
+        }
+        float Travel(Vector3[] before, SkinnedMeshRenderer skin) =>
+            1000f * before.Zip(Positions(skin), Vector3.Distance).Max();
+        void Panel(int index)
+        {
+            // Camera.Render in one editor tick may reuse the first skin buffer.
+            // Give each pose its own SkinnedMeshRenderer before its first draw.
+            var sample = Object.Instantiate(animator.gameObject);
+            try
+            {
+                SceneManager.MoveGameObjectToScene(sample, cam.scene);
+                var rig = sample.GetComponent<Animator>();
+                rig.Rebind();
+                rig.GetBoneTransform(HumanBodyBones.LeftEye).rotation = left.rotation;
+                rig.GetBoneTransform(HumanBodyBones.RightEye).rotation = right.rotation;
+                sample.GetComponentInChildren<SkinnedMeshRenderer>().SetBlendShapeWeight(blink,
+                    face.GetBlendShapeWeight(blink));
+                foreach (var s in skins) s.enabled = false;
+                cam.Render();
+                RenderTexture.active = target;
+                sheet.ReadPixels(new Rect(0, 0, side, side), index * side, 0);
+            }
+            finally
+            {
+                foreach (var s in skins) s.enabled = true;
+                Object.DestroyImmediate(sample);
+            }
+        }
+        try
+        {
+            cam.targetTexture = target;
+            cam.orthographicSize = .112f;
+            cam.transform.SetPositionAndRotation(.5f * (left.position + right.position) + report.facing,
+                Quaternion.LookRotation(-report.facing, Vector3.up));
+            var a = Positions(l);
+            var b = Positions(r);
+            var c = Positions(face);
+            Panel(0);
+            var angle = Quaternion.AngleAxis(12f, Vector3.up);
+            left.rotation = angle * l0;
+            right.rotation = angle * r0;
+            report.leftTravelMm = Travel(a, l);
+            report.rightTravelMm = Travel(b, r);
+            Panel(1);
+            left.rotation = l0;
+            right.rotation = r0;
+            face.SetBlendShapeWeight(blink, 100f);
+            report.lidTravelMm = Travel(c, face);
+            Panel(2);
+            sheet.Apply();
+            File.WriteAllBytes(path, sheet.EncodeToPNG());
+            var pixels = sheet.GetPixels32();
+            for (int y = 0; y < side; ++y)
+                for (int x = 0; x < side; ++x)
+                {
+                    int i = 3 * side * y + x;
+                    if (Changed(pixels[i], pixels[i + side])) ++report.glancePixels;
+                    if (Changed(pixels[i], pixels[i + side * 2])) ++report.blinkPixels;
+                }
+            Check(report.leftTravelMm > .5f && report.rightTravelMm > .5f && report.lidTravelMm > 1f &&
+                  report.glancePixels > 100 && report.blinkPixels > 200, "Missing visible eye actuation");
+        }
+        finally
+        {
+            left.rotation = l0;
+            right.rotation = r0;
+            face.SetBlendShapeWeight(blink, rest);
+            cam.targetTexture = saved;
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(target);
+            Object.DestroyImmediate(sheet);
+            Object.DestroyImmediate(mesh);
+        }
+    }
+
+    static bool Changed(Color32 a, Color32 b) =>
+        Math.Abs(a.r - b.r) + Math.Abs(a.g - b.g) + Math.Abs(a.b - b.b) > 45;
+
+    static void Render(Scene scene, string path, Report report, Animator animator)
     {
         Check(SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null, "Preview requires graphics. Omit -nographics.");
         var cameraObject = new GameObject("Avatar preview camera");
@@ -432,6 +556,8 @@ public static class GptAvatar47
                 File.WriteAllBytes(sheetPath, sheet.EncodeToPNG());
             }
             finally { Object.DestroyImmediate(sheet); }
+            if (report.materials.Contains("WD_Eye"))
+                CheckEyes(cam, animator, Path.Combine(Path.GetDirectoryName(path), "eyesUnity.png"), report);
             Color32[] pixels = frame.GetPixels32();
             var bg = pixels[0];
             int pink = 0;

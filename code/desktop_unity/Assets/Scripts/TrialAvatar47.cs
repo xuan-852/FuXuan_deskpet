@@ -7,18 +7,31 @@ using System.Collections.Generic;
 using System.Security.Cryptography;
 using UnityEngine;
 
-// A single reviewed local asset for the private ceiling harness. The graph
+// Reviewed local assets for the private ceiling harness. The graph
 // publishes a factory only. Compiling/running the graph never opens a file.
 public static class TrialAvatar47
 {
+    public const string EyesId = "rig.eyes47";
+    public const string EyesProfile = "r47eyes";
     public const string Id = "rig.dragon47";
     public const string Profile = "r47dragon";
     public static readonly FxPort<Func<GameObject>> Port = new FxPort<Func<GameObject>>("rig/isolated47");
     const string BundleHash = "edfd4117452a73602c27879ac85a389b45923fae01858278bd1d212768dc02be";
     const int BundleBytes = 20448469;
 
+    const string EyesHash = "4ba202f382fde11d5fc2f14392e95b6a1ce77cb42757f2886473fe9948383966";
+    const string EyesDirectory = "v52";
+    const int EyesBytes = 23590414;
+
     [FxExport(Id)]
-    static FxUnit Create() => FxUnit.Provide(Id, FxDomain.Startup, Port, _ => Load);
+    static FxUnit Create() => FxUnit.Provide(Id, FxDomain.Startup, Port, _ => () => Load(false));
+
+    [FxExport(EyesId)]
+    static FxUnit CreateEyes() => FxUnit.Provide(EyesId, FxDomain.Startup, Port, _ => () => Load(true));
+
+    public static bool IsTrialProfile(string profile) => profile == Profile || profile == EyesProfile;
+    public static bool Matches(string profile, string provider) =>
+        (profile == Profile && provider == Id) || (profile == EyesProfile && provider == EyesId);
 
     static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
@@ -26,7 +39,7 @@ public static class TrialAvatar47
     public static bool IsTrial(string profile, string mode, string data, string playerData,
         Func<string,string> env)
     {
-        if (profile != Profile || mode != "C" || env("FX_DRAGON47") != "1" ||
+        if (!IsTrialProfile(profile) || mode != "C" || env("FX_DRAGON47") != "1" ||
             env("FU_XUAN_NO_CLOUD") != "1" || env("FU_XUAN_VISUAL_CAPTURE") != "0" ||
             env("FX_R26_REVIEW") != "1" || env("FX_R32_PROBE") != "1" ||
             string.IsNullOrEmpty(data) || string.IsNullOrEmpty(playerData)) return false;
@@ -45,11 +58,11 @@ public static class TrialAvatar47
 
     // Pin the actual bytes passed to Unity. A changed report or a replaced
     // bundle on disk cannot authorize another model or a scripted prefab.
-    public static bool Reviewed(byte[] bytes)
+    public static bool Reviewed(byte[] bytes, bool eyes = false)
     {
-        if (bytes == null || bytes.Length != BundleBytes) return false;
+        if (bytes == null || bytes.Length != (eyes ? EyesBytes : BundleBytes)) return false;
         using var hash = SHA256.Create();
-        return Same(BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", ""), BundleHash);
+        return Same(BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", ""), eyes ? EyesHash : BundleHash);
     }
 
     static void RequirePlain(FileSystemInfo path)
@@ -58,15 +71,16 @@ public static class TrialAvatar47
             throw new InvalidDataException("Missing or redirected trial path: " + path.Name);
     }
 
-    static GameObject Load()
+    static GameObject Load(bool eyes)
     {
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        if (!IsTrial(FxRuntime.Profile, CeilingProbe.Mode, DataPathConfig.DataRoot,
+        if (!Matches(FxRuntime.Profile, eyes ? EyesId : Id) ||
+            !IsTrial(FxRuntime.Profile, CeilingProbe.Mode, DataPathConfig.DataRoot,
                      Application.dataPath, Environment.GetEnvironmentVariable) || !DataPathConfig.IsTestMode)
             throw new InvalidOperationException("Dragon avatar requires an isolated ceiling C account");
         var account = new DirectoryInfo(DataPathConfig.DataRoot);
         var task = account.Parent;
-        var file = new FileInfo(Path.Combine(task.FullName, "rig", "v4", "bundle", "gpt_avatar47"));
+        var file = new FileInfo(Path.Combine(task.FullName, "rig", eyes ? EyesDirectory : "v4", "bundle", "gpt_avatar47"));
         foreach (var start in new[] { account, new DirectoryInfo(Application.dataPath), file.Directory })
             for (var dir = start; dir != null; dir = dir.Parent) RequirePlain(dir);
         foreach (string marker in new[] { ".test_mode", ".ceiling-opt-in", "MANIFEST.json" })
@@ -76,10 +90,11 @@ public static class TrialAvatar47
         byte[] bytes;
         using (var input = new BinaryReader(file.OpenRead()))
         {
-            if (input.BaseStream.Length != BundleBytes) throw new InvalidDataException("Unexpected avatar size");
-            bytes = input.ReadBytes(BundleBytes);
+            int size = eyes ? EyesBytes : BundleBytes;
+            if (input.BaseStream.Length != size) throw new InvalidDataException("Unexpected avatar size");
+            bytes = input.ReadBytes(size);
         }
-        if (!Reviewed(bytes)) throw new InvalidDataException("Unreviewed avatar bundle");
+        if (!Reviewed(bytes, eyes)) throw new InvalidDataException("Unreviewed avatar bundle");
         var bundle = AssetBundle.LoadFromMemory(bytes);
         if (!bundle) throw new InvalidDataException("Cannot open reviewed avatar");
         bool keep = false;
@@ -92,8 +107,9 @@ public static class TrialAvatar47
             var rig = prefab.GetComponent<Animator>();
             var skins = prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             if (!rig || !rig.avatar || !rig.avatar.isValid || !rig.avatar.isHuman ||
-                skins.Length != 5 || skins[0].name != "GPT_Body_Hair_Costume" ||
-                skins.Any(s => !s.sharedMesh || s.sharedMesh.blendShapeCount != 0))
+                skins.Length != (eyes ? 7 : 5) || skins[0].name != "GPT_Body_Hair_Costume" ||
+                skins.Any(s => !s.sharedMesh || s.sharedMesh.blendShapeCount != (eyes && s == skins[0] ? 1 : 0)) ||
+                (eyes && skins[0].sharedMesh.GetBlendShapeIndex("まばたき") != 0))
                 throw new InvalidDataException("Reviewed rig or skin mismatch");
             keep = true;
             return prefab;
@@ -111,8 +127,20 @@ public static class TrialAvatar47
     internal static void RecordBinding(Animator rig)
     {
         var graph = FxRuntime.Current;
-        if (graph == null || graph.Provider(Port) != Id || FxRuntime.Profile != Profile)
+        if (graph == null || !Matches(FxRuntime.Profile, graph.Provider(Port)))
             throw new InvalidOperationException("Unexpected trial rig provider");
+        if (FxRuntime.Profile == EyesProfile)
+        {
+            var skins = rig.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            foreach (var id in new[] { HumanBodyBones.LeftEye, HumanBodyBones.RightEye })
+            {
+                var pivot = rig.GetBoneTransform(id);
+                if (!pivot || pivot.name != id.ToString() || !skins.Any(s =>
+                    s.name == pivot.name + "Globe" && s.bones.Contains(pivot) &&
+                    s.sharedMaterials.Length == 1 && s.sharedMaterials[0].name.Replace(" (Instance)", "") == "WD_Eye"))
+                    throw new InvalidDataException("Missing bound eye: " + id);
+            }
+        }
         bound.Add(rig, graph);
     }
 
@@ -138,7 +166,7 @@ public partial class Model3DRenderer
         var graph = FxRuntime.Current;
         if (graph == null || !graph.HasPort(TrialAvatar47.Port))
         {
-            if (FxRuntime.Profile == TrialAvatar47.Profile)
+            if (TrialAvatar47.IsTrialProfile(FxRuntime.Profile))
                 throw new InvalidOperationException("Missing isolated trial rig provider");
             return null;
         }
@@ -153,6 +181,41 @@ public partial class Model3DRenderer
             FxRuntime.Report("rig47", "refused");
             throw;
         }
+    }
+
+    Transform _left47, _right47;
+    Quaternion _leftRest47, _rightRest47;
+    int _sampleFrame47 = -1, _eyeFrames47, _bothMoved47, _closedFrames47;
+    float _leftPeak47, _rightPeak47, _blinkPeak47;
+
+    void BindTrialGaze47()
+    {
+        if (FxRuntime.Profile != TrialAvatar47.EyesProfile) return;
+        if (!TrialAvatar47.IsVerifiedRig(_bodyPoseCommit) || !_lookAtController.BindHumanoidGaze(_animator))
+            throw new InvalidDataException("The trial role could not bind humanoid gaze");
+        _left47 = _animator.GetBoneTransform(HumanBodyBones.LeftEye);
+        _right47 = _animator.GetBoneTransform(HumanBodyBones.RightEye);
+        _leftRest47 = _left47.localRotation;
+        _rightRest47 = _right47.localRotation;
+        FxRuntime.Report("face47", "gaze-blink-bound");
+    }
+
+    // Observe the committed skin after MicroLife and gaze layers. Include no eye control or pose writes here.
+    void SampleTrialGaze47()
+    {
+        if (!_left47 || !_right47 || _sampleFrame47 == Time.frameCount) return;
+        _sampleFrame47 = Time.frameCount;
+        float left = Quaternion.Angle(_leftRest47, _left47.localRotation);
+        float right = Quaternion.Angle(_rightRest47, _right47.localRotation);
+        float blink = _meshRenderer.GetBlendShapeWeight(0);
+        _leftPeak47 = Mathf.Max(_leftPeak47, left);
+        _rightPeak47 = Mathf.Max(_rightPeak47, right);
+        _blinkPeak47 = Mathf.Max(_blinkPeak47, blink);
+        if (Mathf.Min(left, right) > 1f) ++_bothMoved47;
+        if (blink > 48f) ++_closedFrames47;
+        if (++_eyeFrames47 % 300 == 0)
+            Debug.Log($"[Avatar47] gaze frames={_eyeFrames47} bilateral={_bothMoved47} leftPeak={_leftPeak47:F2} " +
+                $"rightPeak={_rightPeak47:F2} blinkPeak={_blinkPeak47:F2} over48={_closedFrames47} microIdle={_microLife?.OwnsIdle}");
     }
 
     void BindTrial47()
@@ -174,18 +237,23 @@ public partial class Model3DRenderer
                 _baseOutlineWidths.Add(mat.HasProperty("_OutlineWidth") ? mat.GetFloat("_OutlineWidth") : 0f);
             }
         }
+        bool eyes = FxRuntime.Profile == TrialAvatar47.EyesProfile;
+        if (eyes && _meshRenderer.sharedMesh.GetBlendShapeIndex("まばたき") != 0)
+            throw new InvalidDataException("Blink is not on the selected skin");
         _modelHeightMeters = _avatar47Slots.heightMeters;
         _characterAdaptation = new CharacterRigAdaptation
         {
             PackId = _avatar47Slots.packId, HeightMeters = _modelHeightMeters,
             HeightScaleRatio = _modelHeightMeters / CharacterRigAdaptation.BaselineReferenceHeightMeters,
-            ExpressionBackend = "none"
+            ExpressionBackend = eyes ? "blink-only" : "none"
         };
         TrialAvatar47.RecordBinding(_animator);
         FxRuntime.Current.Usage(TrialAvatar47.Port)();
-        FxRuntime.Report("rig47", "dragon-v3-bound");
-        FxRuntime.Report("face47", "unavailable");
-        Debug.Log("[Avatar47] gpt_white_dragon v3 bound | humanoid=1 | blendShapes=0 | expressions=unavailable");
+        var version = eyes ? "v5" : "v4";
+        var face = eyes ? "gaze-blink" : "unavailable";
+        FxRuntime.Report("rig47", "dragon-" + version + "-bound");
+        FxRuntime.Report("face47", face);
+        Debug.Log($"[Avatar47] gpt_white_dragon {version} bound | humanoid=1 | blendShapes={_meshRenderer.sharedMesh.blendShapeCount} | expressions={face}");
     }
 }
 

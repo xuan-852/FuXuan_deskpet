@@ -44,6 +44,50 @@ public sealed class TrialAvatar47Tests
             trial.Units.Where(u => u.Id != TrialAvatar47.Id).Select(u => u.Id));
     }
 
+    [Test]
+    public void EyeRigReplacesExactlyOneTrialProvider()
+    {
+        using var trial = Compile(TrialAvatar47.Profile);
+        using var eyes = Compile(TrialAvatar47.EyesProfile);
+        Assert.AreEqual(TrialAvatar47.EyesId, eyes.Provider(TrialAvatar47.Port));
+        Assert.AreEqual(0, eyes.Applied(TrialAvatar47.EyesId));
+        CollectionAssert.AreEquivalent(trial.Units.Where(u => u.Id != TrialAvatar47.Id).Select(u => u.Id),
+            eyes.Units.Where(u => u.Id != TrialAvatar47.EyesId).Select(u => u.Id));
+        Assert.IsTrue(TrialAvatar47.Matches(TrialAvatar47.EyesProfile, TrialAvatar47.EyesId));
+        Assert.IsFalse(TrialAvatar47.Matches(TrialAvatar47.Profile, TrialAvatar47.EyesId));
+        Assert.IsFalse(TrialAvatar47.Matches(TrialAvatar47.EyesProfile, TrialAvatar47.Id));
+        Assert.IsFalse(TrialAvatar47.Matches("r47", TrialAvatar47.EyesId));
+        Assert.IsFalse(TrialAvatar47.IsTrial("r47eyes-custom", "C", Account, Player, Env));
+        Assert.IsFalse(TrialAvatar47.IsTrial("r47eyes", "B", Account, Player, Env));
+        Assert.IsFalse(TrialAvatar47.Reviewed(new byte[23590414], true));
+    }
+
+    [Test]
+    public void HumanoidGazeSurvivesRenamedJointsWithoutAcceptingAnotherActor()
+    {
+        var actor = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("FuXuan_Official"));
+        var other = new GameObject("other actor");
+        try
+        {
+            var rig = actor.GetComponentInChildren<Animator>();
+            foreach (var id in new[] { HumanBodyBones.Head, HumanBodyBones.LeftEye, HumanBodyBones.RightEye })
+                rig.GetBoneTransform(id).name = id.ToString();
+            var gaze = rig.gameObject.AddComponent<FuXuanLookAtController>();
+            gaze.Initialize(rig.gameObject, null);
+            Assert.IsFalse(gaze.BindHumanoidGaze(other.AddComponent<Animator>()));
+            Assert.IsTrue(gaze.BindHumanoidGaze(rig));
+            gaze.SetGazeTarget(1f, .5f);
+            gaze.Step(.04f);
+            Assert.Greater(gaze.CurrentEyeAnglesDeg.x, 1f);
+            Assert.Greater(gaze.CurrentEyeAnglesDeg.y, .5f);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(actor);
+            UnityEngine.Object.DestroyImmediate(other);
+        }
+    }
+
     [TestCase("FX_DRAGON47")]
     [TestCase("FU_XUAN_NO_CLOUD")]
     [TestCase("FU_XUAN_VISUAL_CAPTURE")]
@@ -57,6 +101,9 @@ public sealed class TrialAvatar47Tests
     [TestCase("TMP")]
     public void RefusesMissingIsolation(string omitted)
     {
+        Assert.IsTrue(TrialAvatar47.IsTrial("r47eyes", "C", Account, Player, Env));
+        Assert.IsFalse(TrialAvatar47.IsTrial("r47eyes", "C", Account, Player,
+            key => key == omitted ? null : Env(key)));
         Assert.IsTrue(TrialAvatar47.IsTrial("r47dragon", "C", Account, Player, Env));
         Assert.IsFalse(TrialAvatar47.IsTrial("r47dragon", "C", Account, Player,
             key => key == omitted ? null : Env(key)));
@@ -108,7 +155,7 @@ public sealed class TrialAvatar47Tests
     {
         Assert.IsFalse(TrialAvatar47.Reviewed(null));
         Assert.IsFalse(TrialAvatar47.Reviewed(Array.Empty<byte>()));
-        Assert.IsFalse(TrialAvatar47.Reviewed(new byte[10880237]));
+        Assert.IsFalse(TrialAvatar47.Reviewed(new byte[20448469]));
     }
 }
 #endif

@@ -371,6 +371,9 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 
             _lookAtController = FxAvatar.Add<FuXuanLookAtController>(_modelRoot);
             _lookAtController.Initialize(_modelRoot, _proceduralMotion);
+#if UNITY_EDITOR || FX_DAILY
+            if (_avatar47Slots != null) BindTrialGaze47();
+#endif
             _bodyPoseCommit?.RegisterLayer(_lookAtController, FxPose.Role.Gaze);
         _expressionController.SetExternalLookAtActive(true);
         EnsureDialogue();

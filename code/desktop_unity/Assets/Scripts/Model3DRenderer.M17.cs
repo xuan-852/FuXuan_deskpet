@@ -419,6 +419,7 @@ public partial class Model3DRenderer
         if (_m22Pinned) PresentSuspendedItem();
         if (!M17Active || source!=_motion || !_m17.BodyState.IsValid ||
             _motion.ActivePoseSourceId!=PoseSourceId.Locomotion) return;
+        if (_avatar47Slots != null) SampleTrialGaze47();
         FxRuntime.Report("motor",_m17 is M17Backend ? "m17-presented" : "provider-presented");
         bool restoring = M17Degraded;
         bool current = _screenAttention != null && _screenAttention.CurrentControl.Epoch == _m17.ControlEpoch;

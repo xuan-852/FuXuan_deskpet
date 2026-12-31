@@ -11,21 +11,23 @@ Shader "FuXuan/DragonInk47"
         _Stroke47 ("Pen in pixels", Range(0,3)) = 1.0
         _Porcelain47 ("Face and skin", Range(0,1)) = 0
         _Value47 ("Fabric brightness", Range(0.5,1.3)) = 1
+        _Paint47 ("Vertex colour mode", Range(0,2)) = 0
         _AlphaScale ("Desktop fade", Range(0,1)) = 1
     }
     CGINCLUDE
     #include "UnityCG.cginc"
     sampler2D _MainTex;
     half4 _Color, _Ink47, _Shade47;
-    float _Stroke47, _Porcelain47, _Value47, _AlphaScale;
-    struct Mesh47 { float4 pos:POSITION; float3 normal:NORMAL; float2 uv:TEXCOORD0; };
-    struct Out47 { float4 pos:SV_POSITION; float3 n:TEXCOORD0; float2 uv:TEXCOORD1; };
+    float _Stroke47, _Porcelain47, _Value47, _AlphaScale, _Paint47;
+    struct Mesh47 { float4 pos:POSITION; float3 normal:NORMAL; float2 uv:TEXCOORD0; half4 paint:COLOR; };
+    struct Out47 { float4 pos:SV_POSITION; float3 n:TEXCOORD0; float2 uv:TEXCOORD1; half4 paint:TEXCOORD2; };
     Out47 project47(Mesh47 v)
     {
         Out47 o;
         o.pos = UnityObjectToClipPos(v.pos);
         o.n = mul((float3x3)UNITY_MATRIX_V, UnityObjectToWorldNormal(v.normal));
         o.uv = v.uv;
+        o.paint = v.paint;
         return o;
     }
     ENDCG
@@ -45,6 +47,10 @@ Shader "FuXuan/DragonInk47"
             {
                 float3 n = normalize(i.n) * (facing >= 0 ? 1 : -1);
                 float3 albedo = tex2Dbias(_MainTex, float4(i.uv, 0, -.46)).rgb * _Color.rgb;
+                // Eye pigment is painted in display colours. Face alpha is a
+                // local colour mask, never the opacity of the body or garment.
+                if (_Paint47 > 1.5) return half4(i.paint.rgb, _AlphaScale);
+                if (_Paint47 > .5) albedo = lerp(albedo, i.paint.rgb, i.paint.a);
                 // Expand the compressed dark end of the baked atlas without
                 // burning the white highlights out of the dress and hair.
                 float y = dot(albedo, float3(.299,.587,.114));
@@ -55,9 +61,19 @@ Shader "FuXuan/DragonInk47"
                 float shadow = 1 - smoothstep(.11,.30,ndl);
                 float rim = pow(1 - saturate(abs(n.z)), 3.0);
                 float shade = saturate(.55 * shadow + .23 * (1 - saturate(ndl)) + .15 * rim);
-                shade *= 1 - .76 * _Porcelain47;
-                float3 c = pigment * lerp(1.0.xxx, _Shade47.rgb, shade);
-                c = lerp(c, _Ink47.rgb, rim * lerp(.18,.055,_Porcelain47));
+                float porcelain = _Porcelain47;
+                float3 tint = _Shade47.rgb, ink = _Ink47.rgb;
+                if (_Paint47 > .5)
+                {
+                    // Smoothly separate warm skin from cool white hair on the
+                    // shared atlas. Facial paint always takes priority.
+                    porcelain = max(i.paint.a, smoothstep(.008, .090, albedo.r - albedo.b));
+                    tint = lerp(float3(.78,.73,.90), float3(.98,.72,.77), porcelain);
+                    ink = lerp(float3(.235,.19,.34), float3(.43,.25,.34), porcelain);
+                }
+                shade *= 1 - .76 * porcelain;
+                float3 c = pigment * lerp(1.0.xxx, tint, shade);
+                c = lerp(c, ink, rim * lerp(.18,.055,porcelain));
                 return half4(saturate(c), _AlphaScale);
             }
             ENDCG

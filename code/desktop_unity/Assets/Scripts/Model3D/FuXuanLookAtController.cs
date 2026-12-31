@@ -22,6 +22,7 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
 
     private Quaternion _leftEyeRestLocal;
     private Quaternion _rightEyeRestLocal;
+    private Vector3 _eyeUpInHead = Vector3.up, _eyeRightInHead = Vector3.right;
 
     // 角色解剖学基准方向（由 FuXuanProceduralMotion 校准注入）
     private Vector3 _localCharUp = Vector3.up;
@@ -101,6 +102,8 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
             _localCharForward = proceduralMotion.LocalCharacterForward;
         }
 
+        _eyeUpInHead = Vector3.up;
+        _eyeRightInHead = Vector3.right;
         _spineBone = FindRecursive(_modelRoot, "上半身");
         _chestBone = FindRecursive(_modelRoot, "上半身2");
         _neckBone = FindRecursive(_modelRoot, "首");
@@ -119,6 +122,32 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
         _headCurrent = Vector2.zero;
         _chestDelayedInput = Vector2.zero;
         _chestCurrent = Vector2.zero;
+    }
+
+    // Explicit role adapter. The existing named rig keeps its original axes.
+    // A humanoid FBX can use arbitrary joint names and arbitrary local axes.
+    public bool BindHumanoidGaze(Animator rig)
+    {
+        if (!rig || rig.transform != _modelRoot || !rig.isHuman) return false;
+        var head = rig.GetBoneTransform(HumanBodyBones.Head);
+        var left = rig.GetBoneTransform(HumanBodyBones.LeftEye);
+        var right = rig.GetBoneTransform(HumanBodyBones.RightEye);
+        if (!head || !left || !right || left == right ||
+            !left.IsChildOf(head) || !right.IsChildOf(head)) return false;
+        Vector3 up = _modelRoot.TransformDirection(_localCharUp).normalized;
+        Vector3 lateral = Vector3.Cross(up, _modelRoot.TransformDirection(_localCharForward)).normalized;
+        if (up.sqrMagnitude < .9f || lateral.sqrMagnitude < .9f) return false;
+        _spineBone = rig.GetBoneTransform(HumanBodyBones.Spine);
+        _chestBone = rig.GetBoneTransform(HumanBodyBones.Chest);
+        _neckBone = rig.GetBoneTransform(HumanBodyBones.Neck);
+        _headBone = head;
+        _leftEyeBone = left;
+        _rightEyeBone = right;
+        _leftEyeRestLocal = left.localRotation;
+        _rightEyeRestLocal = right.localRotation;
+        _eyeUpInHead = head.InverseTransformDirection(up);
+        _eyeRightInHead = head.InverseTransformDirection(lateral);
+        return true;
     }
 
     private bool _screenObservation;
@@ -379,8 +408,8 @@ public class FuXuanLookAtController : MonoBehaviour, IPoseLayer
     private void PoseEyeFromRest(Transform eye, Quaternion restLocal, float yawDeg, float pitchDeg)
     {
         if (eye == null || eye.parent == null || _headBone == null) return;
-        Vector3 localUp = eye.parent.InverseTransformDirection(_headBone.up);
-        Vector3 localRight = eye.parent.InverseTransformDirection(_headBone.right);
+        Vector3 localUp = eye.parent.InverseTransformDirection(_headBone.TransformDirection(_eyeUpInHead));
+        Vector3 localRight = eye.parent.InverseTransformDirection(_headBone.TransformDirection(_eyeRightInHead));
         _pendingRotations[eye] = Quaternion.AngleAxis(yawDeg, localUp)
                                * Quaternion.AngleAxis(pitchDeg, localRight)
                                * restLocal;
