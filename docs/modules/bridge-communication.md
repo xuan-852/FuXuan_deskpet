@@ -5,6 +5,14 @@
 > **开发历史迭代**: run#7 修复并发响应错位（请求串行锁）；8/5 认证失败（GATEWAY_TOKEN 自动轮换读取）；8/7 BOM 导致 JSON.parse 失败（strip BOM）；任务不可重试错误分类（烧 token 元凶修复）；2026-08-12 Phase A 新增 `/generate_office` 端点（Python 办公生成器链路）；2026-08-12 Phase B 任务可视化：实时事件订阅（tool/item/approval）→ steps 收集去重 + `GET /task/{id}` 返回 `steps`/`pendingApproval` + `POST /task/{id}/approve` 审批回执；2026-08-12 Phase C 并行化（per-session 锁）+ exec 审批打通（`exec.approval.resolve`）。
 > **编写注意事项**: ①新端点必须鉴权（x-bridge-token）+ 放 404 前 + 更新 404 文案；②返回统一 `{success:bool,...}` 或 `{success:false,error:"..."}`；③PM2 进程勿手动 kill/start，改桥接后 `pm2 restart openclaw-bridge --update-env`；④PS 5.1 写 JSON 带 BOM，Python 读文件用 `utf-8-sig`；⑤JS 2 空格缩进，请求体必须 `Buffer.concat` 收集（body += chunk 会截断中文）；⑥密钥不入库，日志禁含 Token。
 
+## R46 日用项目入口（2027-01-01）
+
+日用配置通过 `ui.projects46` 让 `RightPanel.WebChat.cs` 在创建 WebView 时向该子进程传入 `FX_R45_PROJECTS=1`。按 F2 后在「任务进度」查看项目与委托。工作委托须经宿主确认，确认后可能调用已配置的网关、模型和工具。日用普通聊天继续使用本地模式。
+
+部署时，版本目录内的 `Bridge/` 须包含对应的前端、角色模板、Node 依赖入口和 `code/desktop_unity/reading/starmaking/task-lamp.cjs`。漏掉任务灯会导致启动失败。当前 PM2 实例的 `openclaw-bridge` 已指向 R46。认证会话返回 `unityReady=true` 与 `projectDelegation=1`，本机提供的前端脚本与安装包一致。重启电脑后的服务恢复尚未验证，PM2 保存路径仍为旧脚本。勿为切换单个服务保存整台机器的 PM2 状态。
+
+[验证范围](../evidence/r46-integrated.md) 包含模拟网关与实际会话检查。没有向真实项目提交工作。项目隔离范围沿用下节说明。
+
 ## R45 项目委托（2027-01-01 隔离验证）
 
 WebView 宿主读取 `FX_R45_PROJECTS=1` 后，原有「任务进度」面板提供项目切换和「交给符玄」。须同时使用新版宿主、前端与 Bridge。项目标识允许 1 至 64 个 ASCII 字母、数字、点、下划线和短横线，首位限字母或数字。委托正文限单行 600 个 UTF-16 代码单元。宿主确认框显示项目和原文，默认取消。确认后宿主携带鉴权向既有 `POST /task` 发送 `task` 和 `delegation`。网页无法直接取得令牌。此开关控制宿主入口，Bridge 仍以鉴权和会话状态为准。

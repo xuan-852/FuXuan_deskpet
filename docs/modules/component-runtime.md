@@ -24,6 +24,17 @@
 
 `FxProfile` 支持一个严格的 YAML 子集。前两行有效内容依次为 `schema: 3` 与 `components:`，列表每项以两个空格、短横和空格开头。ID 最长 64 字符，使用英文字母或下划线起头，后续允许数字、点和短横。支持空行与空格分隔的 # 注释。拒绝其他键、重复 ID、锚点、脚本、隐式布尔、超过 64 KiB 或 256 个组件的清单。只在同名 YAML 缺失时读取历史 JSON。损坏的 YAML 不能悄悄退回 JSON。
 
+## R46 同一日用装配（2027-01-01）
+
+[配置 r46.yaml](../../code/desktop_unity/Assets/StreamingAssets/Profiles/r46.yaml) 共有 107 项。安装目录把这份配置映射为 `daily.yaml`，适配现有「最新日用」启动器。仓内原有日用配置和 R37 安装包继续保留。复现实验时选 `-fx-profile r46`，使用独立数据目录。
+
+- `sensor.m15dyn`、`attention.context45` 和 `plan.desktop` 处理桌面动态。窗口内部变化需要已授权的感知输入。画面变化本身不能说明用户正在打字。
+- `plan.starlight46` 在生活规划时机接入 `ink.daily46` 与 `notice.resume44`。它接收现有注意和工作区状态。忙碌时让出控制，短暂停顿中至少连续安静 1.4 秒，才可能在 3.5 秒内接回原来的光点。条件不满足时结束本次造物。空闲后的新一次造物仍需合适的朝向、稳定性和右侧空间。
+- `workspace.priority37` 和工作区规划仍有优先权。M18 决策、Soul 旁观，M17 执行。角色的换位沿用身体执行链。聚光和靠近由 `pose.gather44` 与 `pose.near42` 配合。`pose.poise46` 随承重和上肢姿态调节肩肘腕，操作星光时让出双臂。验收关注全身配合、视线与动作起因。
+- `ui.projects46` 在 WebView 宿主开启项目委托。运行条件和限制见[桥接通信](bridge-communication.md)。
+
+[隔离实录与实际日用回执](../evidence/r46-integrated.md) 记录了两者共用的程序集标识、模拟输入范围和仍需实机判断的情况。
+
 ## R45 隔离组合（2027-01-01）
 
 [`r45.yaml`](../../code/desktop_unity/Assets/StreamingAssets/Profiles/r45.yaml) 在 `r37dyn` 的基础上替换两项。仍使用 `sensor.m15dyn`、`body.bearing37`、`workspace.priority37`、`plan.desktop`、M18、旁观 Soul 和 M17。保留旧配置。没有把隔离星光实验的 `plan.follow44` 接入这条桌面主线。
