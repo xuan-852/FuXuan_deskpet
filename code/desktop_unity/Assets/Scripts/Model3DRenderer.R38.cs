@@ -69,6 +69,8 @@ public partial class Model3DRenderer
     void Bind38()
     {
         var graph = FxRuntime.Current;
+        _ink39 = CeilingMode == "C" && graph != null && graph.HasPort(FxRuntime.InkPort39)
+            ? graph.Read(FxRuntime.InkPort39) : null;
         _field38 = CeilingMode == "C" && graph != null && graph.HasPort(FxRuntime.FieldPort38)
             ? graph.Read(FxRuntime.FieldPort38) : null;
     }
@@ -101,6 +103,7 @@ public partial class Model3DRenderer
     }
     void Close38()
     {
+        Close39();
         _field38 = null;
         if (_trial38 == null) return;
         if (_bodyPoseCommit) _bodyPoseCommit.BeforeLayers37 -= OnPose38;
@@ -142,6 +145,7 @@ public partial class Model3DRenderer
         focus = default;
         var r = _trial38;
         if (r == null) return false;
+        if (_touch39 != null) { focus = _touch39.Aim; return _touch39.Permitted; }
         if (r.Craft)
         {
             focus = r.Formed ? r.Centre : Palm38(true);

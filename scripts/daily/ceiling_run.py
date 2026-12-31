@@ -26,7 +26,7 @@ exe=build/'DesktopPet.exe'
 if not exe.is_file() or exe.resolve()!=exe: raise ValueError('isolated player required')
 p=sys.argv[7] if len(sys.argv)>7 else 'daily'
 if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff',
-             'r38a','r38fork','r38empty','r38b','r38rest','r38c'):
+             'r38a','r38fork','r38empty','r38b','r38rest','r38c','r39wing','r39moon'):
     raise ValueError('unknown comparison profile')
 mode=sys.argv[2]
 duration=int(sys.argv[3])
@@ -36,8 +36,8 @@ seed=int(sys.argv[6]) if len(sys.argv)>6 else 247
 if not (mode in ('A','B','C','D','base') and 10<=duration<=165 and label.isalnum() and seed>0
         and scenario in ('work','quiet','window','fallback','far','cross','fixedwork','transfer','events','disjoint','visualonly','pixchange','pixheld','pixsep','dirprobe') and (mode=='C' or scenario=='quiet')):
     raise ValueError('invalid experiment')
-if p.startswith('r38') and (mode != 'C' or scenario != 'quiet'):
-    raise ValueError('R38 requires the private empty stage')
+if p.startswith(('r38','r39')) and (mode != 'C' or scenario != 'quiet'):
+    raise ValueError('R38/R39 requires the private empty stage')
 data=root/label;data.mkdir()
 (data/'.test_mode').touch()
 (data/'MANIFEST.json').write_bytes((root/'MANIFEST.json').read_bytes())
@@ -62,6 +62,9 @@ env.update(FU_XUAN_DATA=str(data), FU_XUAN_NO_CLOUD='1', FU_XUAN_PHASE2_TEST_URL
     FX_R26_SEED='247',FX_R26_EMPTY='1', FX_R32_PROBE='1', FU_XUAN_VISUAL_CAPTURE='0',TEMP=str(data),TMP=str(data),
     LOCALAPPDATA=str(data),APPDATA=str(data),USERPROFILE=str(data),PYTHONDONTWRITEBYTECODE='1',NO_PROXY='localhost,127.0.0.1')
 env.update(FX_R26_SECONDS=str(duration),FX_R26_SEED=str(seed),FX_CEILING=mode,FX_CEILING_INPUT=scenario,FX_R32_GAIT='1')
+if p.startswith('r39') and os.environ.get('FX_TOUCH39_CONTROL')=='1':
+    env['FX_TOUCH39_CONTROL']='1'
+    (data/'touch39-control.txt').write_text('index restriction 7..15s, suspend 23..29s')
 envblock=C.create_unicode_buffer('\0'.join(k+'='+v for k,v in sorted(env.items()))+'\0\0')
 cmd=[exe,'-h42resident','-r32daily','-r32stance','-r32facing','-r32talk','-r32vpet','--no-cloud','--ollama','-fx-profile',p,'-logFile',data/'player.log']
 name='R36Verify'+uuid.uuid4().hex

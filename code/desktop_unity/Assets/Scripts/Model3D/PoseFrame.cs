@@ -12,6 +12,10 @@ public sealed class PoseFrame
     internal int StudioTick38 = -1;
     internal bool StudioHold38, StudioEdit38;
     internal float StudioTurn38;
+    internal R39Request Brush39;
+    internal int BrushSolved39 = -1;
+    internal Vector3 BrushCoarse39;
+    internal bool BrushFine39;
 #endif
 
     public const int BoneCount = (int)HumanBodyBones.LastBone;
