@@ -36,7 +36,8 @@ public partial class Model3DRenderer
         internal readonly R40Spill Light;
         internal readonly Vector3 Origin;
         internal readonly StreamWriter Log;
-        internal readonly bool Change;
+        internal readonly bool Change,Interruption;
+        internal float LostAt=-1;
         internal R41Swivel Rotation;
         internal bool Permit,Stable,StopTrip,Hidden,Pause,Request;
         internal float Opacity,ShowTime,Heat,LastDecision,Step,Intensity;
@@ -56,7 +57,9 @@ public partial class Model3DRenderer
             Mind=brain(ink.Details);
             Light=new R40Spill(rig,cam);
             Brush=new R39Brush(rig);
-            Change=Environment.GetEnvironmentVariable("FX_STUDY41")=="change";
+            var condition=Environment.GetEnvironmentVariable("FX_STUDY41");
+            Interruption=condition=="interrupt";
+            Change=Interruption || condition=="change";
             Art=new R40Orbit(ink.Points,origin+new Vector3(.173f,.021f,-.212f),false);
             var dir=DataPathConfig.DataRoot;
             using (var table=new StreamWriter(Path.Combine(dir,"features41.csv")))
@@ -69,7 +72,7 @@ public partial class Model3DRenderer
                 }
             }
             Log=new StreamWriter(Path.Combine(dir,"study41.csv"));
-            Log.WriteLine("frame,t,phase,n,total,permit,blocked,missing,steady,walk,shift,yaw,step,face,selected,witnessed,ticket,err,reach,hand,submitted,gap,touch,sweep,done,stepX,stepY,stepZ,tipX,tipY,tipZ,atX,atY,atZ,px,py,pz,cx,cy,cz,r,qx,qy,qz,qw,omega,light,visible,footL,footR,footLY,footRY,wx,wy,wz,ux,uy,uz,heat,drive,gain,cross,eyes,ex,ey,ez,rx,ry,rz,aimed,dt,question,revisited,ax,ay,az,sx,sy,sz");
+            Log.WriteLine("frame,t,phase,n,total,permit,blocked,missing,steady,walk,shift,yaw,step,face,selected,witnessed,ticket,err,reach,hand,submitted,gap,touch,sweep,done,stepX,stepY,stepZ,tipX,tipY,tipZ,atX,atY,atZ,px,py,pz,cx,cy,cz,r,qx,qy,qz,qw,omega,light,visible,footL,footR,footLY,footRY,wx,wy,wz,ux,uy,uz,heat,drive,gain,cross,eyes,ex,ey,ez,rx,ry,rz,aimed,dt,question,revisited,ax,ay,az,sx,sy,sz,fixX,fixY,fixZ,corrected,beforeDeg,afterDeg,spanL,spanR,bestMargin,candidate,interest");
         }
 
         // The second fixture changes only the external availability and
@@ -77,6 +80,7 @@ public partial class Model3DRenderer
         internal void World(float t)
         {
             Pause=Change && t>=38 && t<43;
+            if(Interruption && LostAt>=0 && t>=LostAt && t<LostAt+2.4f) Pause=true;
             Hidden=Change && t>=82 && t<89;
             var place=Change?new Vector3(.72f,.015f,-.35f):new Vector3(1.12f,.018f,-.32f);
             if(Change && t>=48 && t<101) place=new Vector3(1.49f,.143f,-.27f);
@@ -89,6 +93,11 @@ public partial class Model3DRenderer
     Func<R41Bloom> _ink41;
     Func<Vector3[],R41Notice> _think41;
     Studio41 _study41;
+    Vector3 _r42HeadAxis;
+    R42Reach.Arm SampleArm42(bool left,Vector3 shift)=>new R42Reach.Arm(
+        Joint38(left?H.LeftUpperArm:H.RightUpperArm)+shift,
+        Joint38(left?H.LeftLowerArm:H.RightLowerArm)+shift,
+        Joint38(left?H.LeftHand:H.RightHand)+shift,Pad41(left)+shift);
     void Bind41(FxGraph graph)
     {
         _ink41=CeilingMode=="C" && graph!=null && graph.HasPort(FxRuntime.Ink41)?graph.Read(FxRuntime.Ink41):null;
@@ -151,6 +160,11 @@ public partial class Model3DRenderer
             var shift=Offset41;
             Eyes41(out var eye,out var ray);
             float max=Min(2.16f,(Screen.width-r.RootX-.43f*f.Ppm)/Max(1,f.Ppm));
+            if(m.Body!=null)
+            {
+                m.Body.Left=SampleArm42(true,shift);
+                m.Body.Right=SampleArm42(false,shift);
+            }
             m.Think(dt,l.Art.Centre,l.Art.Radius,l.Q,eye,ray,l.Origin.x+shift.x,
                 Palm38(true)+shift,Palm38(false)+shift,l.Stable,f.Yaw,o.Drives.Curiosity,o.Drives.RestDrive,
                 l.Origin.x+Max(-.20f,(.44f*f.Ppm-r.RootX)/Max(1,f.Ppm)),l.Origin.x+max,true);
@@ -180,6 +194,12 @@ public partial class Model3DRenderer
         var g=l.Art;
         var m=l.Mind;
         bool ok=l.Permit && !l.Hidden && !l.Pause && l.Epoch==_screenAttention.CurrentControl.Epoch;
+        if(!ok && m.Body!=null && m.Attending)
+        {
+            m.Yield();
+            l.Tracking=false;
+            l.Rotation?.ResetContact();
+        }
         bool make=ok && (!l.Open || l.Offer);
         f.Cast40=new R40Intent { Frame=Time.frameCount,Direction=1,
             Open=g.State==R40Orbit.Task.Open || l.Offer?1:0,
@@ -196,7 +216,11 @@ public partial class Model3DRenderer
         var local=Quaternion.Euler(0,-yaw,0)*(Focus41()-Joint38(H.Chest));
         f.Study41=new R41Intent { Frame=Time.frameCount,Cast=!l.Open || l.ShowTime<4.25f,Ready=study,
             Yaw=yaw, Engagement=(m.Id<0?.84f:.68f+.32f*m.Interest)*(free?1:.29f),
-            Side=m.Side,Free=free,Local=local,Goal=aim,Contact=l.Rotation?.Contact==true };
+            Side=m.Side,Free=free,Local=local,Goal=aim,Contact=l.Rotation?.Contact==true,
+            Look=new R42Look { Owns=study && _m22AimFrame==Time.frameCount && _m22AimEpoch==l.Epoch &&
+                _r32Left && _r32Right && _r42HeadAxis.sqrMagnitude>.5f && !DailyUserActive && !ScreenOwnsPose &&
+                !_lookAtController.BenchmarkEyeOwned, Point=Focus41(), Head=_r42HeadAxis,
+                Left=_r32LeftAxis,Right=_r32RightAxis } };
     }
     Vector3 Pad41(bool left)
     {
@@ -246,6 +270,9 @@ public partial class Model3DRenderer
             var desired=R41Notice.TurnFor(l.At(m.Question)-g.Centre,hit-g.Centre,eye-g.Centre);
             if(ok) active.Advance(dt,id,side,tip,hit,g.Centre,desired,fresh);
             else active.ResetContact();
+            // Test fixture takes control on the frame after the first actual
+            // contact. No pose, hand, movement or gaze is specified here.
+            if(l.Interruption && l.LostAt<0 && active.Contact) l.LostAt=CeilingElapsed;
             m.Witness(ray,l.At(m.Id)-eye,eyes && ok && _m22AimFrame==frame && (id<0 || id==m.Id),gap);
         }
         l.Tip=tip-shift;
@@ -260,12 +287,13 @@ public partial class Model3DRenderer
         var t=tip-l.Origin;
         var a=hit-l.Origin;
         var target=Focus41()+shift-l.Origin;
+        var fixation=f.Study41.Look.Point+shift-l.Origin;
         var wl=Joint38(H.LeftHand)-Joint38(H.Chest);
         var wr=Joint38(H.RightHand)-Joint38(H.Chest);
         var fl=Joint38(H.LeftFoot)-l.Origin+shift;
         var fr=Joint38(H.RightFoot)-l.Origin+shift;
         float yaw=DeltaAngle(_frontFacingYaw,_smoothYaw);
-        l.Log.WriteLine(FormattableString.Invariant($"{frame},{CeilingElapsed:F4},{g.State},{g.Count},{g.Total},{(ok?1:0)},{(l.Pause?1:0)},{(l.Hidden?1:0)},{(l.Stable?1:0)},{(M17Walking?1:0)},{shift.x:R},{yaw:F3},{l.Step:R},{m.Facing:F2},{m.Id},{m.Confirmed},{m.Ticket},{m.Error:F2},{id},{side},{(fresh?1:0)},{active?.Gap??9:R},{(active?.Contact==true?1:0)},{active?.Sweep??0:R},{m.Corrections},{delta.x:R},{delta.y:R},{delta.z:R},{t.x:R},{t.y:R},{t.z:R},{a.x:R},{a.y:R},{a.z:R},{target.x:R},{target.y:R},{target.z:R},{c.x:R},{c.y:R},{c.z:R},{g.Radius:R},{q.x:R},{q.y:R},{q.z:R},{q.w:R},{active?.Spin.magnitude??0:R},{l.Intensity:F3},{l.Opacity:F3},{fl.x:R},{fr.x:R},{fl.y:R},{fr.y:R},{wl.x:R},{wl.y:R},{wl.z:R},{wr.x:R},{wr.y:R},{wr.z:R},{l.Heat:F3},{m.Evidence:F3},{m.Benefit:F3},{m.Crossings},{(eyes?1:0)},{originEye.x:R},{originEye.y:R},{originEye.z:R},{ray.x:R},{ray.y:R},{ray.z:R},{(_m22AimFrame==frame?1:0)},{dt:R},{m.Question},{m.Revisited},{active?.Angles.x??0:R},{active?.Angles.y??0:R},{active?.Angles.z??0:R},{active?.Spin.x??0:R},{active?.Spin.y??0:R},{active?.Spin.z??0:R}"));
+        l.Log.WriteLine(FormattableString.Invariant($"{frame},{CeilingElapsed:F4},{g.State},{g.Count},{g.Total},{(ok?1:0)},{(l.Pause?1:0)},{(l.Hidden?1:0)},{(l.Stable?1:0)},{(M17Walking?1:0)},{shift.x:R},{yaw:F3},{l.Step:R},{m.Facing:F2},{m.Id},{m.Confirmed},{m.Ticket},{m.Error:F2},{id},{side},{(fresh?1:0)},{active?.Gap??9:R},{(active?.Contact==true?1:0)},{active?.Sweep??0:R},{m.Corrections},{delta.x:R},{delta.y:R},{delta.z:R},{t.x:R},{t.y:R},{t.z:R},{a.x:R},{a.y:R},{a.z:R},{target.x:R},{target.y:R},{target.z:R},{c.x:R},{c.y:R},{c.z:R},{g.Radius:R},{q.x:R},{q.y:R},{q.z:R},{q.w:R},{active?.Spin.magnitude??0:R},{l.Intensity:F3},{l.Opacity:F3},{fl.x:R},{fr.x:R},{fl.y:R},{fr.y:R},{wl.x:R},{wl.y:R},{wl.z:R},{wr.x:R},{wr.y:R},{wr.z:R},{l.Heat:F3},{m.Evidence:F3},{m.Benefit:F3},{m.Crossings},{(eyes?1:0)},{originEye.x:R},{originEye.y:R},{originEye.z:R},{ray.x:R},{ray.y:R},{ray.z:R},{(_m22AimFrame==frame?1:0)},{dt:R},{m.Question},{m.Revisited},{active?.Angles.x??0:R},{active?.Angles.y??0:R},{active?.Angles.z??0:R},{active?.Spin.x??0:R},{active?.Spin.y??0:R},{active?.Spin.z??0:R},{fixation.x:R},{fixation.y:R},{fixation.z:R},{(f.Study41.Applied?1:0)},{f.Study41.Before:F3},{f.Study41.After:F3},{m.Body?.Left.Span??0:F4},{m.Body?.Right.Span??0:F4},{m.Body?.BestMargin??-1:F4},{m.Body?.Candidate??-1},{m.Body?.Interest??0:F3}"));
         if(frame%24==0 || delta.sqrMagnitude>0) l.Log.Flush();
         if(id>=0 && active!=null && active.Sweep>.058f) m.EndReach(true);
     }

@@ -52,11 +52,13 @@ public sealed class R41Notice
     public bool Passive=>!enabled;
     public long Ticket=>mind.Ticket;
     public int Corrections {get;private set;}
-    public R41Notice(Vector3[] details,bool active)
+    internal readonly R42Reach Body;
+    public R41Notice(Vector3[] details,bool active,R42Reach body=null)
     {
         if(details==null || details.Length==0) throw new ArgumentException("missing features");
         foreach(var d in details) if(!(d.sqrMagnitude<=1.0002f)) throw new ArgumentException("invalid feature");
         enabled=active;
+        Body=body;
         detail=(Vector3[])details.Clone();
         candidates=new ResidentObservation[detail.Length];
         previous=new Vector3[detail.Length];
@@ -120,6 +122,19 @@ public sealed class R41Notice
         var bearing=Atan2(-toCentre.x,-toCentre.z)*Rad2Deg;
         Facing=Clamp(.76f*bearing,-92,92);
         if(!enabled) return;
+        if(Body!=null) {Body.Candidate=-1;Body.BestMargin=-1;Body.Interest=0;}
+        if(Body!=null && stable)
+        {
+            float clear=R42Reach.Clearance(eye,centre,radius,bodyX,minX,maxX);
+            if(Abs(clear)>.19f)
+            {
+                EndReach(false);
+                Move=clear;
+                departure=6.5f;
+                interest=0;
+                return;
+            }
+        }
         float drive=Clamp01(.78f+.24f*curiosity-.32f*rest);
         float side=centre.x>=bodyX?1f:-1f;
         departure=Max(0,departure-dt);
@@ -205,7 +220,10 @@ public sealed class R41Notice
         Facing=Clamp(LerpAngle(bearing,desired,.46f)*.79f,-98,98);
         if(reach>=0)
         {
-            float gap=Vector3.Distance(Side>0?left:right,previous[reach]);
+            var end=Body!=null?Body.At(Side).Pad:(Side>0?left:right);
+            float gap=Vector3.Distance(end,previous[reach]);
+            if(Body!=null && Body.At(Side).Margin(previous[reach],Vector3.zero)<-.054f)
+            { EndReach(false);return; }
             strain+=dt;
             if(gap+.008f<best) {best=gap;stalled=0;} else stalled+=dt;
             if(!stable || Question<0 || !candidates[Question].Visible || !candidates[reach].Visible || gap>1.06f || strain>3.4f || stalled>1.7f)
@@ -214,11 +232,11 @@ public sealed class R41Notice
         }
         if(!stable) {interest=0;return;}
         float dx=Abs(centre.x-bodyX);
-        float standoff=radius+.116f;
+        float standoff=Body?.Standoff(radius)??radius+.116f;
         float next=Clamp(centre.x-side*standoff,minX,maxX);
         // Compare two views of the same currently unresolved surface. A
         // crossing must buy detail on the other side and pay for travel.
-        float other=Clamp(centre.x+side*(standoff+.07f),minX,maxX);
+        float other=Clamp(centre.x+side*(standoff+(Body==null?.07f:0)),minX,maxX);
         var n=(target-centre).normalized;
         float Gain(float x)
         {
@@ -270,8 +288,17 @@ public sealed class R41Notice
             int arm=body.x>=0?1:-1;
             if(Abs(body.x)<.095f) arm=side>0?1:-1;
             float distance=(body-new Vector3(.125f*arm,.073f,0)).magnitude;
-            if(distance>.56f || body.z>.065f) continue;
-            float predicted=TurnFor(target-centre,previous[i]-centre,eye-centre).magnitude;
+            if(body.z>.065f || (Body==null && distance>.56f)) continue;
+            var tangent=TurnFor(target-centre,previous[i]-centre,eye-centre);
+            if(Body!=null)
+            {
+                var available=Body.At(arm);
+                float margin=available.Margin(previous[i],tangent);
+                Body.BestMargin=Max(Body.BestMargin,margin);
+                if(margin<0) continue;
+                distance=Vector3.Distance(available.Shoulder,previous[i]);
+            }
+            float predicted=tangent.magnitude;
             if(predicted<.13f) continue;
             float score=.93f-Abs(distance-.39f)*2-.55f*effort[i]-.21f*studied[i]+
                 (i==Id?.18f:0)+.23f*candidates[i].Near+.53f*predicted;
@@ -280,12 +307,13 @@ public sealed class R41Notice
         if(pick<0) {interest=0;candidate=question=-1;return;}
         if(candidate!=pick || question!=Id)
         {
-            interest=0;
+            interest=Body==null?0:R42Reach.Continue(interest,candidate==pick,question==Id,dt);
             candidate=pick;question=Id;
         }
         float novelty=1-.65f*studied[pick];
         float urgency=Clamp01(.80f-.42f*candidates[pick].Change+.34f*novelty-.28f*Min(1,viewLoad/10f));
         interest+=dt*drive*value*urgency*(Confirmed>=0?1:.52f);
+        if(Body!=null) { Body.Candidate=pick;Body.Interest=interest; }
         if(interest>1.06f)
         {
             Question=Id;

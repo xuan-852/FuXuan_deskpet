@@ -27,6 +27,7 @@ public partial class Model3DRenderer
         if (!_r32Left || !_r32Right || !_r32Head) return;
         Vector3 front = _bodyPoseCommit.transform.rotation * _proceduralMotion.LocalCharacterForward;
         _r32LeftAxis = Quaternion.Inverse(_r32Left.rotation) * front;
+        _r42HeadAxis = Quaternion.Inverse(_r32Head.rotation) * front;
         _r32RightAxis = Quaternion.Inverse(_r32Right.rotation) * front;
         _r32Blink = _meshRenderer.sharedMesh.GetBlendShapeIndex("まばたき");
     }

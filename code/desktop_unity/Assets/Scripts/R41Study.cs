@@ -83,6 +83,9 @@ internal struct R41Intent
     public int Frame,Side;
     public bool Ready, Cast, Free, Contact;
     public Vector3 Local,Goal;
+    public R42Look Look;
+    public float Before,After;
+    public bool Applied;
     public float Engagement,Yaw;
 }
 
@@ -92,7 +95,10 @@ internal sealed class R41Pose : IPoseLayer
     static FxUnit Create()=>FxPose.Extra("pose.study41","brush39",()=>new R41Pose());
     public int Order=>20;
     readonly R40Gesture cast=new R40Gesture();
-    readonly R41Carriage carriage=new R41Carriage();
+    readonly System.Action<PoseFrame,Vector3,float,float,float,float> shape;
+    internal R41Pose() : this(new R41Carriage().Shape) { }
+    internal R41Pose(System.Action<PoseFrame,Vector3,float,float,float,float> shape)
+        => this.shape=shape;
     float mix, hand;
     int side;
     Vector3 cursor;
@@ -120,7 +126,7 @@ internal sealed class R41Pose : IPoseLayer
         }
         bool live=side!=0 && want==side;
         hand=MoveTowards(hand,live?1:0,dt*(live?1.5f:1.85f));
-        carriage.Shape(f,v.Local,mix,hand,side,dt);
+        shape(f,v.Local,mix,hand,side,dt);
         if(hand<=0) {side=0;return;}
         bool l=side>0;
         H a=l?H.LeftUpperArm:H.RightUpperArm, b=l?H.LeftLowerArm:H.RightLowerArm;

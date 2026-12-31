@@ -29,8 +29,15 @@ def audit(root):
     # the raw CSV, but compare both profiles inside the same observation window.
     rows = [r for r in rows if 0 <= r['t'] < movie['seconds']]
     assert assembly['serviceDrops'] == 0
-    components = [a['component'] for a in assembly['components'] if a['component'].endswith("41")]
-    assert {"plan.study41", "ink.lotus41", "pose.study41"} <= set(components)
+    components = [a['component'] for a in assembly['components'] if a['component'].endswith(("41", "42"))]
+    assert {"plan.study41", "ink.lotus41"} <= set(components)
+    if assembly['profile'] == 'r42focus':
+        assert {"pose.study42", "notice.reach42", "pose.sight42"} <= set(components)
+        assert not set(components).intersection({"pose.study41", "notice.study41"})
+        assert any(r['corrected'] for r in rows)
+        assert not any(r['corrected'] and (r['blocked'] or r['missing'] or not r['permit']) for r in rows)
+    else:
+        assert "pose.study41" in components and not any(n.endswith("42") for n in components)
     selected, confirmed, strokes, errors, gaps, offsets = set(), set(), [], [], [], []
     data = [r for r in rows if r['phase'] == 'Show']
     assert data, 'no release'
@@ -123,7 +130,7 @@ def audit(root):
           'median_look','shift','facing','impulses','corrections','shape_error','issues')})
     print('attempts', [(round(s['t'],1),s['feature'],s['side'],s['impulses'],s['travel']) for s in strokes])
     if 'question' in data[0]:
-        if assembly['profile']=='r41study':
+        if assembly['profile'] in ('r41study', 'r42focus'):
             assert strokes and gaps and len(confirmed)>=2 and visited, 'no observed interaction or movement'
             assert out['shift'][1]-out['shift'][0]>.25, 'insufficient actual travel'
             if out['missing']['samples']:

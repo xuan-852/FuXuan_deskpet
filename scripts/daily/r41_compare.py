@@ -9,10 +9,14 @@ from PIL import ImageChops, ImageStat
 from ceiling_film import decode
 
 
-def assemble(root, suffix=""):
+def assemble(root, suffix="", pairing="centre"):
     if suffix and not suffix.isdecimal():
         raise ValueError("Optional numeric take suffix expected")
-    names = [name+suffix for name in ("Quiet", "Explore")]
+    modes = {"centre": (("Quiet", "Explore"), ("r41still", "r41study"), "explore"),
+             "focus": (("Base", "Focus"), ("r41study", "r42focus"), "explore"),
+             "change": (("Old", "Change"), ("r41study", "r42focus"), "change")}
+    labels, profiles, fixture = modes[pairing]
+    names = [name+suffix for name in labels]
     folders = [root / name for name in names]
     def load(name):
         return [json.loads((f / name).read_text(encoding="utf-8-sig")) for f in folders]
@@ -20,9 +24,9 @@ def assemble(root, suffix=""):
     cases, media, apps = (load(n) for n in ("case.json", "decode.json", "runtime-assembly.json"))
     if not all((f/".test_mode").is_file() and (f/"MANIFEST.json").is_file() for f in folders):
         raise ValueError("Expected isolated captures")
-    if [a["profile"] for a in apps] != ["r41still", "r41study"]:
+    if [a["profile"] for a in apps] != list(profiles):
         raise ValueError("Unexpected R41 providers")
-    if [(f/"study41-control.txt").read_text().strip() for f in folders] != ["explore", "explore"]:
+    if [(f/"study41-control.txt").read_text().strip() for f in folders] != [fixture, fixture]:
         raise ValueError("Unexpected scene input")
     if len({a["build"] for a in apps}) != 1 or len({c["seed"] for c in cases}) != 1:
         raise ValueError("Version or seed mismatch")
@@ -32,7 +36,7 @@ def assemble(root, suffix=""):
         raise ValueError("Take mismatch")
     n = info["frames"]
     w, h = info["canvas"][2:]
-    outputs = root / ("Compare"+suffix+".mp4")
+    outputs = root / (("ChangeCompare" if pairing=="change" else "Compare")+suffix+".mp4")
     command = [imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-nostdin", "-n"]
     for f in folders:
         command.extend(["-threads", "2", "-i", str(f/"film.mp4")])
