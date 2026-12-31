@@ -8,7 +8,18 @@ using UnityEngine;
 public partial class Model3DRenderer
 {
     [SerializeField] private ScreenPerceptionProfile screenPerceptionProfile;
-    private ScreenChanges _screenChanges;
+    private IScreenChangeDetector _screenChanges;
+    private bool _pixelCapturePaused;
+    private int _pixelHitAccepted;
+    private float _lastPixHitX = -1f, _lastPixHitY = -1f;
+    private IScreenChangeDetector CreateScreenChangeDetector(ScreenPerceptionProfile profile)
+    {
+#if UNITY_EDITOR || FX_DAILY
+        if (_r37Attention is global::FuXuanPet.Core.M4.IContextAttention37 ctx)
+            return ctx.CreatePixelDetector(profile);
+#endif
+        return new ScreenChanges(profile);
+    }
     private ScreenAttention _screenAttention;
     private WindowsScreenInput _screenInput;
     private ObservationFootSupport _screenFeet;
@@ -34,7 +45,7 @@ public partial class Model3DRenderer
             if (screenPerceptionProfile == null) screenPerceptionProfile = Resources.Load<ScreenPerceptionProfile>("M2/ScreenPerceptionProfile");
             if (screenPerceptionProfile == null) return;
             _screenInput = new WindowsScreenInput();
-            _screenChanges = new ScreenChanges(screenPerceptionProfile);
+            _screenChanges = CreateScreenChangeDetector(screenPerceptionProfile);
             _screenAttention = new ScreenAttention(screenPerceptionProfile, WriteScreenTrace);
         }
 
@@ -45,10 +56,10 @@ public partial class Model3DRenderer
 #endif
         if (!probePixels)
         {
+            if (LifeReview.Empty) return;
             _screenInput.PollShortcuts(AuthorizeScreenRegion, RevokeScreenRegion, () => TryScreenRecall("local shortcut"),
                 ToggleAmbientPerception, RevokeAmbientPerception, RequestFocusRoi);
             PollDesktopPerception();
-            if (LifeReview.Empty) return;
         }
         double now = Time.realtimeSinceStartupAsDouble;
         if (!ScreenRegionAuthorized)
@@ -73,6 +84,7 @@ public partial class Model3DRenderer
         // Pre-capture privacy fuse: never capture or diff pixels while privacy
         // blacklist/host pause/suppression/revoke is active. Drop pending hotspots
         // and force fresh baseline so recovery never compares across the veto.
+#if UNITY_EDITOR || FX_DAILY
         _pixelCapturePaused = _desktopObservationRevoked || _m17Sense == null || _m17Sense.IsSuppressed;
         if (_pixelCapturePaused)
         {
@@ -81,6 +93,9 @@ public partial class Model3DRenderer
             _desktopFresh = false;
             return;
         }
+#else
+        _pixelCapturePaused = false;
+#endif
         if (now < _nextScreenSample || !_screenChanges.TryBegin(out var ticket)) return;
         _nextScreenSample = now + 1d / Mathf.Clamp(screenPerceptionProfile.sampleHz, 0.1f, 2f);
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN

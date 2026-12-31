@@ -134,7 +134,7 @@ internal static class CeilingProbe
             };
             return;
         }
-        if (scenario=="visualonly" || scenario=="pixchange" || scenario=="pixheld")
+        if (scenario=="visualonly" || scenario=="pixchange" || scenario=="pixheld" || scenario=="pixsep")
         {
             // Fixed window rectangle, fixed parked pointer, no caret. visualonly
             // has static pixels the whole time (negative); pixchange changes only
@@ -145,6 +145,7 @@ internal static class CeilingProbe
             // Pure monotonic surrogate of input timestamps: 4 keyboard updates
             // per second in [138,158) with stationary cursor and no caret.
             if (scenario=="pixchange" && t>=138 && t<158) tick=(uint)(1+(int)((t-138f)*4f));
+            if (scenario=="pixsep" && t>=148 && t<158) tick=(uint)(1+(int)((t-148f)*4f));
             windows=new[]{new VisibleDesktopWindow(new DesktopRect(40,40,600,320),stage)};
             return;
         }
@@ -167,12 +168,12 @@ internal static class CeilingProbe
         windows=list.ToArray();
     }
 
-    internal static bool IsPixelScenario => Scenario=="pixchange" || Scenario=="visualonly" || Scenario=="pixheld";
+    internal static bool IsPixelScenario => Scenario=="pixchange" || Scenario=="visualonly" || Scenario=="pixheld" || Scenario=="pixsep";
 
     // Pixel region authorization schedule. visualonly is authorized for the
     // entire run so its zero-response result cannot be attributed to denial.
     internal static bool PixelRegionAuthorizedAt(float t) =>
-        Scenario=="visualonly" || Scenario=="pixheld" || t < 90f || t >= 104f;
+        Scenario=="visualonly" || Scenario=="pixheld" || Scenario=="pixsep" || t < 90f || t >= 104f;
 
     // Bottom-up BGRA test pattern (same row convention as GetDIBits and
     // ScreenChanges.SampleBlocks). Pure function of t and buffer size: fixed
@@ -181,6 +182,7 @@ internal static class CeilingProbe
     internal static byte[] RenderPixelPattern(float t, int rw, int rh)
     {
         if (Scenario=="pixheld") return RenderHeldPattern(t,rw,rh);
+        if (Scenario=="pixsep") return RenderSeparatedPixelPattern(t,rw,rh);
         byte[] bgra=new byte[rw*rh*4];
         int leftMode=0, rightMode=0; // 0=base, 1=amber(A), 2=cyan(B)
         if (Scenario=="pixchange")
@@ -215,6 +217,75 @@ internal static class CeilingProbe
 
     // Held-out NON-grid-aligned / thin-bar / striped / local-scroll test frames
     // (exact pixel coordinates inside an unaligned region; never used to tune).
+    // Separated general pixel-change matrix. Pure function of t and buffer size;
+    // every element freezes in place when it stops (no jump-back-to-base artefacts).
+    // Local coordinates are relative to the authorized region top-left; with the
+    // default region (x=0, y~.12H, w~.64W) these map to well-separated screen sites.
+    static byte[] RenderSeparatedPixelPattern(float t, int rw, int rh)
+    {
+        byte[] bgra = new byte[rw*rh*4];
+        for (int i=0; i<bgra.Length; i+=4) { bgra[i]=40; bgra[i+1]=44; bgra[i+2]=48; bgra[i+3]=255; }
+        // Persistent block C: A up to 62s, alternates A/B every 1.2s in [62,86),
+        // freezes at B (k=19 parity) for t>=86 so stopping creates zero jump.
+        byte cb=40, cg=230, cr=240;
+        if (t>=86f) { cb=240; cg=225; cr=45; }
+        else if (t>=62f && (((int)System.Math.Floor((t-62f)/1.2f))%2)==1) { cb=240; cg=225; cr=45; }
+        FillRect(bgra,rw,rh,600,380,708,452,cb,cg,cr);
+
+        // [10,20) left block A appears; [20,30) removed (vanish); [30,40) right block B.
+        if (t>=10f && t<20f) FillRect(bgra,rw,rh,150,160,260,236,40,230,240);
+        if (t>=30f && t<40f) FillRect(bgra,rw,rh,1260,220,1380,290,240,225,45);
+
+        // [40,58) local scroll inside x=980..1160,y=80..320; [58,62) frozen in place.
+        if (t>=40f && t<62f)
+        {
+            float ts = Mathf.Min(t, 58f);
+            int off = (int)((ts-40f)*16f);
+            for (int y=80; y<320; y++)
+                if (((y+off)%29+29)%29 < 14)
+                    for (int x=980; x<1160; x++) PutPx(bgra,rw,rh,x,y,240,225,45);
+        }
+
+        // [88,102) sparse random pixel noise (0.5% pixels per 2Hz slot) false-positive negative.
+        if (t>=88f && t<102f)
+        {
+            int slot = (int)((t-88f)*2f);
+            for (int y=560; y<800; y++)
+            for (int x=1100; x<1500; x++)
+            {
+                unchecked
+                {
+                    int h = x*73856093 ^ y*19349663 ^ slot*83492791;
+                    h = (h ^ (h >> 13)) * 1274126177;
+                    h = h ^ (h >> 16);
+                    if ((h & 1023) < 5) PutPx(bgra,rw,rh,x,y,240,230,240);
+                }
+            }
+        }
+
+        // [106,122) equal-energy jump: L <-> R swaps at 110, 114, 118 (pure t schedule).
+        if (t>=106f && t<122f)
+        {
+            bool onLeft = t<110f || (t>=114f && t<118f);
+            if (onLeft) FillRect(bgra,rw,rh,260,480,370,554,40,230,240);
+            else FillRect(bgra,rw,rh,900,480,1010,554,40,230,240);
+        }
+
+        // [124,144) held-out diagonal band movement (never tuned on); [144,148) frozen.
+        if (t>=124f && t<148f)
+        {
+            float ts = Mathf.Min(t, 144f);
+            int off = (int)((ts-124f)*24f);
+            for (int y=180; y<390; y++)
+            for (int x=760; x<980; x++)
+                if (((x-y+off)%43+43)%43 < 17) PutPx(bgra,rw,rh,x,y,40,230,240);
+        }
+
+        // [150,160) new pixel block appearing during keyboard-only Flow [148,158).
+        if (t>=150f) FillRect(bgra,rw,rh,1450,500,1566,582,40,230,240);
+        return bgra;
+    }
+
     static byte[] RenderHeldPattern(float t, int rw, int rh)
     {
         byte[] bgra=new byte[rw*rh*4];
@@ -268,7 +339,7 @@ internal static class CeilingProbe
     internal static void Input(float t, ref uint tick, out int x, out int y,
         out float caret, out VisibleDesktopWindow[] windows, out DesktopGeometry stage)
     {
-        if (Scenario=="fixedwork" || Scenario=="transfer" || Scenario=="events" || Scenario=="disjoint" || Scenario=="visualonly" || Scenario=="pixchange" || Scenario=="pixheld" || Scenario=="dirprobe")
+        if (Scenario=="fixedwork" || Scenario=="transfer" || Scenario=="events" || Scenario=="disjoint" || Scenario=="visualonly" || Scenario=="pixchange" || Scenario=="pixheld" || Scenario=="pixsep" || Scenario=="dirprobe")
         {
             InputContextScenario(Scenario,t,ref tick,out x,out y,out caret,out windows,out stage);
             return;

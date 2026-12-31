@@ -33,7 +33,7 @@ label=sys.argv[4]
 scenario=sys.argv[5]
 seed=int(sys.argv[6]) if len(sys.argv)>6 else 247
 if not (mode in ('A','B','C','D','base') and 10<=duration<=165 and label.isalnum() and seed>0
-        and scenario in ('work','quiet','window','fallback','far','cross','fixedwork','transfer','events','disjoint','visualonly','pixchange','pixheld','dirprobe') and (mode=='C' or scenario=='quiet')):
+        and scenario in ('work','quiet','window','fallback','far','cross','fixedwork','transfer','events','disjoint','visualonly','pixchange','pixheld','pixsep','dirprobe') and (mode=='C' or scenario=='quiet')):
     raise ValueError('invalid experiment')
 data=root/label;data.mkdir()
 (data/'.test_mode').touch()

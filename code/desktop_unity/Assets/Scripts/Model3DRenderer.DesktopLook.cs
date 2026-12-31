@@ -8,8 +8,6 @@ public partial class Model3DRenderer
     DesktopAttention _desktopLook;
     ScreenHotspot? _desktopHit;
     bool _desktopAmbient, _desktopFresh, _reviewPlaced;
-    bool _pixelCapturePaused;
-    int _pixelHitAccepted;
     float _desktopResidual;
     bool ViewingDesktop => _desktopLook != null && (_desktopLook.Engaged || _desktopLook.OwnsTurn);
     float DesktopDepth => screenPerceptionProfile != null ? screenPerceptionProfile.screenDepthMeters : .33f;
@@ -52,6 +50,11 @@ public partial class Model3DRenderer
             _desktopHit=hit;
             _desktopFresh=true;
             if (!ambient) _pixelHitAccepted++;
+            if (!ambient)
+            {
+                _lastPixHitX = hit.Pixel.x / Mathf.Max(1, Screen.width);
+                _lastPixHitY = hit.Pixel.y / Mathf.Max(1, Screen.height);
+            }
             _desktopAmbient=ambient;
         }
         return true;
@@ -139,17 +142,34 @@ public partial class Model3DRenderer
                 !workspaceBusy && (s.Sense.Flow || s.Sense.Strength <= .02f);
             bool visAuth = ScreenRegionAuthorized && !_pixelCapturePaused;
             bool visualFresh = visAuth && _desktopSample.Visual && _desktopSample.Fresh;
+            float noseBearing = 0f, headXFrac = s.ActorX;
+            var hbLook = _animator != null ? _animator.GetBoneTransform(HumanBodyBones.Head) : null;
+            if (hbLook != null && _overlayCamera != null)
+            {
+                headXFrac = M0AnchorScreenPoint(hbLook.position).x / Mathf.Max(1, Screen.width);
+                var elB = _animator.GetBoneTransform(HumanBodyBones.LeftEye);
+                var erB = _animator.GetBoneTransform(HumanBodyBones.RightEye);
+                if (elB != null && erB != null)
+                {
+                    Vector3 n = Vector3.Cross(hbLook.up, elB.position - erB.position).normalized;
+                    var camT = _overlayCamera.transform;
+                    noseBearing = Mathf.Atan2(Vector3.Dot(n, camT.right), Vector3.Dot(n, -camT.forward)) * Mathf.Rad2Deg;
+                }
+            }
             var ctx = ContextObservation.Capture(s, _contextWorkspaceSample, _m17Sense.Window,
                 yaw, authorized, expressReady, visualFresh, _desktopSample.Position,
-                _desktopSample.Change, visAuth);
+                _desktopSample.Change, visAuth, noseBearing, headXFrac);
             if (contextPolicy.OfferContext(ref p, ctx))
             {
                 FxRuntime.Report("context-look","offered");
                 return;
             }
-            // Flow keeps R37's suppression of pointer-driven DesktopAttention;
-            // outside Flow an unclaimed context tick falls back to it unchanged.
-            if (s.Sense.Flow) return;
+            // Single visual decision for the REGION source only: context37 owns
+            // region pixel hotspots via its bounded glimpse envelope, never falling
+            // through to legacy visual continuation (which self-locks into observe).
+            // Ambient radar (mutually exclusive with ScreenRegionAuthorized and never
+            // consumed by context37) keeps its original non-Flow path untouched.
+            if (s.Sense.Flow || (_desktopSample.Visual && !_desktopAmbient)) return;
         }
         if (_r37Attention != null && s.Sense.Flow)
         {

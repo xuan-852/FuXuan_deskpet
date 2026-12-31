@@ -160,6 +160,22 @@ def report(folder):
         windows=cross_windows(rows) if sc == "cross" else [],
     )
     out["ctx_active_s"] = integrate(rows, lambda r: r.get("ctxActive") == "1")
+    out["pix_det"] = rows[-1].get("pixDet")
+    out["pix_timing_ms"] = dict(avg=round(fnum(rows[-1], "pixAvgMs"), 4), max=round(fnum(rows[-1], "pixMaxMs"), 4))
+    motives = {}
+    for m in sorted(set(r.get("move_motive") or "" for r in rows)):
+        if not m:
+            continue
+        sec = integrate(rows, lambda r, mm=m: r.get("finalDesktop") == "1" and r.get("move_motive") == mm)
+        if sec > 0:
+            motives[m] = sec
+    out["finalDesktop_by_motive"] = motives
+    reasons = {}
+    for k in ("none", "warmup", "not-ready", "occupied", "budget", "out-of-arc", "unauthorized", "reset"):
+        sec = integrate(rows, lambda r, kk=k: r.get("ctxActive") != "1" and r.get("ctxReason") == kk)
+        if sec > 0:
+            reasons[k] = sec
+    out["ctx_inactive_reason_seconds"] = reasons
     kinds_break = {}
     for k in ("WorkLocus", "WindowOpen", "WindowResize", "WindowMove", "VisualChange"):
         s = integrate(rows, lambda r, kk=k: r.get("ctxKind") == kk and r.get("ctxActive") == "1")
@@ -208,16 +224,22 @@ def report(folder):
         l_eps = [e for e in locus_eps if a <= e["start"] < b]
         first = lambda k: int(fnum(part[0], k))
         last = lambda k: int(fnum(part[-1], k))
+        def counter_delta(k):
+            # Counter value at segment end minus counter value at last trace row BEFORE
+            # segment start: exact non-overlapping increment attribution for contiguous windows.
+            prior = [r for r in rows if fnum(r, "elapsed") < a]
+            ref = int(fnum(prior[-1], k)) if prior else 0
+            return max(0, last(k) - ref)
         return dict(
             episodes=len(sub_eps), visual_eps=len(v_eps), locus_eps=len(l_eps),
             ep_brief=[dict(start=e["start"], dur=e["duration_s"], kind=e["kind"], aimX=e["aimX"],
                            lateral=e["lateral"], nose_shift_px=e.get("nose_shift_px"),
                            nose_dir_match=e.get("nose_dir_match"), eyeYaw=e["eyeYaw_mean"],
                            headYaw=e["headYaw_mean"]) for e in sub_eps],
-            pixSamples_d=last("pixSamples") - first("pixSamples"),
-            pixProduced_d=last("pixProduced") - first("pixProduced"),
-            pixHits_d=last("pixHits") - first("pixHits"),
-            pixDrained_d=last("pixDrained") - first("pixDrained"),
+            pixSamples_d=counter_delta("pixSamples"),
+            pixProduced_d=counter_delta("pixProduced"),
+            pixHits_d=counter_delta("pixHits"),
+            pixDrained_d=counter_delta("pixDrained"),
             pixAuth_off_s=integrate(part, lambda r: r.get("pixAuth") != "1"),
             flow_frac=round(sum(1 for r in part if r.get("flow") == "1") / len(part), 3),
             wsCaret_true_frac=round(sum(1 for r in part if r.get("wsCaret") == "1") / len(part), 3),
@@ -272,6 +294,50 @@ def report(folder):
             segs[key] = st
         out["pixel_totals"] = totals()
         out["heldout_segments"] = segs
+    elif sc == "pixsep":
+        out["pixel_totals"] = totals()
+        segs = {}
+        labels = [
+            ("static_negative_0_10", 0, 10, "pure static negative, region authorized"),
+            ("left_appear_10_20", 10, 20, "left block appears at 10s (was not-ready failure in B4)"),
+            ("left_vanish_20_30", 20, 30, "left block vanishes at 20s"),
+            ("right_appear_30_40", 30, 40, "right block appears at 30s"),
+            ("scroll_40_62", 40, 62, "local scroll 40-58s (16px/s) then frozen 58-62s"),
+            ("flicker_62_88", 62, 88, "same-spot A/B flicker every 1.2s in 62-86s then frozen B 86-88s"),
+            ("noise_negative_88_102", 88, 102, "sparse 0.5% random pixel noise negative"),
+            ("gap_static_102_106", 102, 106, "static gap between segments"),
+            ("jump_106_122", 106, 122, "equal-brightness L<->R jumps at 110, 114, 118s"),
+            ("heldout_diagonal_124_148", 124, 148, "held-out diagonal band 124-144s, frozen 144-148s"),
+            ("flow_pixel_148_160", 148, 160, "keyboard-only Flow 148-158s + new pixel block at 150s"),
+        ]
+        for key, a, b, desc in labels:
+            st = seg_stats(a, b)
+            st["description"] = desc
+            st["finalDesktop_s"] = round(integrate([r for r in rows if a <= fnum(r, "elapsed") < b],
+                                                   lambda r: r.get("finalDesktop") == "1"), 3)
+            st["observe_s"] = round(integrate([r for r in rows if a <= fnum(r, "elapsed") < b],
+                                              lambda r: r.get("finalDesktop") == "1" and r.get("move_motive") == "observe"), 3)
+            segs[key] = st
+        out["pixsep_segments"] = segs
+        jumps = {}
+        for label_j, tj, new_x, old_x in [
+            ("appear_L_106", 106, .123, .373),
+            ("jump_L_to_R_110", 110, .373, .123),
+            ("jump_R_to_L_114", 114, .123, .373),
+            ("jump_L_to_R_118", 118, .373, .123),
+            ("appear_flow_150", 150, .589, .123),
+        ]:
+            part = [r for r in rows if tj - .2 <= fnum(r, "elapsed") < tj + 1.8]
+            landings = []
+            for i in range(1, len(part)):
+                if fnum(part[i], "pixProduced") > fnum(part[i - 1], "pixProduced"):
+                    landings.append(dict(t=round(fnum(part[i], "elapsed"), 3),
+                                         x=round(fnum(part[i], "pixHitX"), 4),
+                                         y=round(fnum(part[i], "pixHitY"), 4)))
+            first_x = landings[0]["x"] if landings else None
+            jumps[label_j] = dict(expected_new_x=new_x, expected_old_x=old_x, landings=landings,
+                                  first_near_new=(first_x is not None and abs(first_x - new_x) < abs(first_x - old_x)))
+        out["jump_landings"] = jumps
     elif sc == "visualonly":
         out["visualonly_negative"] = dict(
             visual_episode_count=len(vis_eps), visual_glance_s=round(sum(e["duration_s"] for e in vis_eps), 3),

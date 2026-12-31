@@ -311,6 +311,11 @@ public partial class Model3DRenderer
             row.Add("ctxUnc",0f);
         }
         row.Add("pixAuth",ScreenRegionAuthorized);
+        row.Add("pixDet",_screenChanges is global::FuXuanPet.Core.M2.RegionChangeDetector ? "region" : "legacy");
+        row.Add("pixAvgMs",_screenChanges != null ? _screenChanges.AvgSubmitMs : 0f);
+        row.Add("pixMaxMs",_screenChanges != null ? _screenChanges.MaxSubmitMs : 0f);
+        row.Add("pixHitX",_lastPixHitX);
+        row.Add("pixHitY",_lastPixHitY);
         row.Add("pixPaused",_pixelCapturePaused);
         row.Add("pixProduced",_screenChanges != null ? _screenChanges.ProducedCount : 0);
         row.Add("pixHits",_pixelHitAccepted);

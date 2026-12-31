@@ -620,6 +620,269 @@ public sealed class R37ContextAttentionTests
         return bgra;
     }
 
+    static ContextObservation VisFrame(double t, bool fresh, bool ready = true, bool vAuth = true,
+        float vx = .22f, float noseDeg = 0f, float hx = .06f) =>
+        new ContextObservation(t, 1, true, ready, true, hx, 0, 1f / 63f, false, false, 0, .85f, false,
+            ContextEventKind.None, 0, 0, 0, 0, 0, .5f, .2f, .2f, fresh, vx, .3f, .55f, vAuth, noseDeg, hx);
+
+    static ContextObservation ArcFrame(double t, bool open, float wx, float noseDeg, float hx) =>
+        new ContextObservation(t, 1, true, true, true, hx, 0, 1f / 63f, false, false, 0, .85f, false,
+            open ? ContextEventKind.WindowOpen : ContextEventKind.None, wx, .4f, .25f, .3f, open ? .6f : 0f,
+            .5f, .2f, .2f, false, 0, 0, 0, false, noseDeg, hx);
+
+    [Test]
+    public void PendingVisualSurvivesTransientNotReadyTickAndClearsOnAuthLoss()
+    {
+        var p1 = new ContextAttention37();
+        for (int step = 0; step <= 20; step++) Offer(p1, VisFrame(step * .1, false), out _);
+        Assert.IsFalse(Offer(p1, VisFrame(2.1, true, ready: false), out _), "not-ready tick cannot fire yet");
+        Assert.IsTrue(Offer(p1, VisFrame(2.2, false, ready: true), out var planA), "fresh visual held .1s survives not-ready");
+        Assert.AreEqual("glimpse", planA.Motive);
+        Assert.AreEqual(.22f, planA.X, 1e-4f);
+
+        var p2 = new ContextAttention37();
+        for (int step = 0; step <= 20; step++) Offer(p2, VisFrame(step * .1, false), out _);
+        Assert.IsFalse(Offer(p2, VisFrame(2.1, true, ready: false), out _));
+        Assert.IsFalse(Offer(p2, VisFrame(2.6, false, ready: false), out _), "still not-ready at .5s does not fire");
+        Assert.IsFalse(Offer(p2, VisFrame(3.0, false, ready: true), out _), "pending visual older than .8s must expire");
+
+        var p3 = new ContextAttention37();
+        for (int step = 0; step <= 20; step++) Offer(p3, VisFrame(step * .1, false), out _);
+        Assert.IsFalse(Offer(p3, VisFrame(2.1, true, ready: false), out _));
+        Assert.IsFalse(Offer(p3, VisFrame(2.2, false, ready: true, vAuth: false), out _));
+        Assert.IsFalse(Offer(p3, VisFrame(2.3, false, ready: true, vAuth: true), out _), "visual auth loss wipes pending visual");
+    }
+
+    [Test]
+    public void OutOfArcSkipsTargetBehindNoseDirection()
+    {
+        var p = new ContextAttention37();
+        for (int step = 0; step <= 20; step++) Offer(p, ArcFrame(step * .1, false, .1f, 80f, .5f), out _);
+        Assert.IsFalse(Offer(p, ArcFrame(2.1, true, .1f, 80f, .5f), out _), "left target far behind right-facing nose is out of arc");
+        Assert.AreEqual("out-of-arc", p.Reason);
+        Assert.IsTrue(Offer(p, ArcFrame(2.3, true, .1f, 0f, .5f), out var plan), "same target fires once nose faces back within arc");
+        Assert.AreEqual(.1f, plan.X, 1e-3f);
+
+        var ctrl = new ContextAttention37();
+        for (int step = 0; step <= 20; step++) Offer(ctrl, ArcFrame(step * .1, false, .1f, 0f, .5f), out _);
+        Assert.IsTrue(Offer(ctrl, ArcFrame(2.1, true, .1f, 0f, .5f), out var plan2));
+        Assert.AreEqual(.1f, plan2.X, 1e-3f);
+    }
+
+    static byte[] MakeLocalFrame(int rw, int rh, System.Action<byte[], int, int> paint)
+    {
+        byte[] b = new byte[rw * rh * 4];
+        for (int i = 0; i < b.Length; i += 4) { b[i] = 40; b[i + 1] = 44; b[i + 2] = 48; b[i + 3] = 255; }
+        paint(b, rw, rh);
+        return b;
+    }
+
+    static void PutLocal(byte[] b, int rw, int rh, int x, int y, byte blue, byte green, byte red)
+    {
+        if (x < 0 || x >= rw || y < 0 || y >= rh) return;
+        int o = ((rh - 1 - y) * rw + x) * 4;
+        b[o] = blue; b[o + 1] = green; b[o + 2] = red; b[o + 3] = 255;
+    }
+
+    static bool FeedDetector(IScreenChangeDetector d, byte[] bgra, double now, out ScreenHotspot hit)
+    {
+        Assert.IsTrue(d.TryBegin(out var ticket));
+        Assert.IsTrue(d.Submit(ticket, bgra, now));
+        return d.TryConsume(now, out hit);
+    }
+
+    [Test]
+    public void RegionChangeDetectorGeneralScrollThinJumpAndNoise()
+    {
+        var profile = ScriptableObject.CreateInstance<ScreenPerceptionProfile>();
+        profile.blockDifference = .22f;
+        profile.hotspotStrength = .28f;
+        profile.sampleHz = 2f;
+        profile.targetTtlSeconds = 5f;
+        try
+        {
+            IScreenChangeDetector region = new ContextAttention37().CreatePixelDetector(profile);
+            Assert.IsInstanceOf<RegionChangeDetector>(region);
+            var legacy = new ScreenChanges(profile);
+            var rect = new RectInt(0, 0, 960, 640);
+            var screen = new Vector2Int(1920, 1080);
+            Assert.IsTrue(region.Authorize(rect, screen));
+            Assert.IsTrue(legacy.Authorize(rect, screen));
+
+            // 1. Continuous internal scroll (11px and 12px step) across 29 phases.
+            int regionScroll = 0, legacyScroll = 0;
+            bool scrollInside = true;
+            foreach (int stepPx in new[] { 11, 12 })
+            {
+                for (int phase = 0; phase < 29; phase++)
+                {
+                    byte[] Frame(int off) => MakeLocalFrame(960, 640, (b, w, h) =>
+                    {
+                        for (int y = 150; y < 450; y++)
+                            if (((y + off) % 29 + 29) % 29 < 14)
+                                for (int x = 200; x < 500; x++) PutLocal(b, w, h, x, y, 240, 225, 45);
+                    });
+                    region.ResetBaseline(); legacy.ResetBaseline();
+                    double t0 = 100 + phase * 2 + (stepPx - 11) * 100;
+                    FeedDetector(region, Frame(phase), t0, out _);
+                    FeedDetector(legacy, Frame(phase), t0, out _);
+                    bool rHit = FeedDetector(region, Frame(phase + stepPx), t0 + .5, out var rhit);
+                    bool lHit = FeedDetector(legacy, Frame(phase + stepPx), t0 + .5, out _);
+                    if (rHit) { regionScroll++; if (Mathf.Abs(rhit.Pixel.x - 350) > 120 || Mathf.Abs(rhit.Pixel.y - 300) > 120) scrollInside = false; }
+                    if (lHit) legacyScroll++;
+                }
+            }
+            TestContext.Out.WriteLine($"[B5] scroll internal detected: region={regionScroll}/58 legacy={legacyScroll}/58");
+            Assert.GreaterOrEqual(regionScroll, 50, "general detector catches internal scroll movement");
+            Assert.Greater(regionScroll, legacyScroll);
+            Assert.IsTrue(scrollInside, "scroll hotspot stays inside scrolling rectangle");
+
+            // 2. Thin 320x12 bar at 31 arbitrary y positions.
+            int regionThin = 0, legacyThin = 0;
+            var missedR = new System.Collections.Generic.List<int>();
+            for (int y0 = 70; y0 <= 100; y0++)
+            {
+                byte[] WithBar(bool on) => MakeLocalFrame(960, 640, (b, w, h) =>
+                {
+                    if (on) for (int y = y0; y < y0 + 12; y++) for (int x = 200; x < 520; x++) PutLocal(b, w, h, x, y, 40, 230, 240);
+                });
+                region.ResetBaseline(); legacy.ResetBaseline();
+                double t0 = 500 + (y0 - 70) * 2;
+                FeedDetector(region, WithBar(false), t0, out _);
+                FeedDetector(legacy, WithBar(false), t0, out _);
+                if (FeedDetector(region, WithBar(true), t0 + .5, out _)) regionThin++; else missedR.Add(y0);
+                if (FeedDetector(legacy, WithBar(true), t0 + .5, out _)) legacyThin++;
+            }
+            TestContext.Out.WriteLine($"[B5] thin bar detected: region={regionThin}/31 legacy={legacyThin}/31 missedY=[{string.Join(",", missedR)}]");
+            Assert.GreaterOrEqual(regionThin, 25);
+            Assert.Greater(regionThin, legacyThin);
+
+            // 3. Equal-brightness jumps: both removal and appearance happen in one frame.
+            byte[] JumpBlock(int bx) => MakeLocalFrame(960, 640, (b, w, h) =>
+            {
+                for (int y = 200; y < 280; y++) for (int x = bx; x < bx + 160; x++) PutLocal(b, w, h, x, y, 40, 230, 240);
+            });
+            byte[] BaseOnly() => MakeLocalFrame(960, 640, (b, w, h) => { });
+            region.ResetBaseline(); legacy.ResetBaseline();
+            FeedDetector(region, BaseOnly(), 1000, out _);
+            FeedDetector(legacy, BaseOnly(), 1000, out _);
+            Assert.IsTrue(FeedDetector(region, JumpBlock(80), 1000.5, out var app));
+            Assert.AreEqual(160f, app.Pixel.x, 75f);
+            FeedDetector(legacy, JumpBlock(80), 1000.5, out _);
+            Assert.IsTrue(FeedDetector(region, JumpBlock(720), 1001.0, out var j1));
+            Assert.IsTrue(FeedDetector(region, JumpBlock(80), 1001.5, out var j2));
+            Assert.IsTrue(FeedDetector(region, JumpBlock(720), 1002.0, out var j3));
+            float lhx = 0, lhx2 = 0;
+            // Fresh legacy pass on identical sequence for honest comparison log.
+            legacy.ResetBaseline();
+            FeedDetector(legacy, BaseOnly(), 2000, out _);
+            FeedDetector(legacy, JumpBlock(80), 2000.5, out _);
+            if (legacy.TryBegin(out var tj1)) { legacy.Submit(tj1, JumpBlock(720), 2001.0); legacy.TryConsume(2001.0, out var lh1); lhx = lh1.Pixel.x; }
+            if (legacy.TryBegin(out var tj2)) { legacy.Submit(tj2, JumpBlock(80), 2001.5); legacy.TryConsume(2001.5, out var lh2); lhx2 = lh2.Pixel.x; }
+            TestContext.Out.WriteLine($"[B5] jumps region x: {j1.Pixel.x:F1}, {j2.Pixel.x:F1}, {j3.Pixel.x:F1}; legacy jump x: {lhx:F1}, {lhx2:F1}");
+            Assert.AreEqual(800f, j1.Pixel.x, 80f, "L->R jump points to new R position");
+            Assert.AreEqual(160f, j2.Pixel.x, 80f, "R->L jump points to new L position");
+            Assert.AreEqual(800f, j3.Pixel.x, 80f, "second L->R jump points to new R position");
+
+            // 4. Static negative and sparse random noise negative.
+            region.ResetBaseline();
+            FeedDetector(region, BaseOnly(), 3000, out _);
+            int staticFalse = 0;
+            for (int i = 1; i <= 20; i++) if (FeedDetector(region, BaseOnly(), 3000 + i * .5, out _)) staticFalse++;
+            Assert.AreEqual(0, staticFalse);
+            region.ResetBaseline(); legacy.ResetBaseline();
+            byte[] NoiseFrame(int frame) => MakeLocalFrame(960, 640, (b, w, h) =>
+            {
+                var rng = new System.Random(1234 + frame * 7919);
+                for (int k = 0; k < 960 * 640; k++)
+                    if (rng.NextDouble() < .005) PutLocal(b, w, h, k % 960, k / 960, 240, 230, 240);
+            });
+            FeedDetector(region, NoiseFrame(0), 4000, out _);
+            FeedDetector(legacy, NoiseFrame(0), 4000, out _);
+            int rNoise = 0, lNoise = 0;
+            for (int i = 1; i <= 60; i++)
+            {
+                if (FeedDetector(region, NoiseFrame(i), 4000 + i * .5, out _)) rNoise++;
+                if (FeedDetector(legacy, NoiseFrame(i), 4000 + i * .5, out _)) lNoise++;
+            }
+            TestContext.Out.WriteLine($"[B5] sparse 0.5% noise hotspots in 60 frames: region={rNoise} legacy={lNoise}; region avgMs={region.AvgSubmitMs:F3} maxMs={region.MaxSubmitMs:F3}");
+            Assert.LessOrEqual(rNoise, lNoise);
+            Assert.AreEqual(0, rNoise, "uniform sparse noise below cell threshold produces zero hotspots");
+            Assert.Less(region.AvgSubmitMs, 15f, "pixel diff stays within CPU budget");
+
+            // 5. Revoke and ResetBaseline invalidate tickets and suppress cross-boundary diff.
+            Assert.IsTrue(FeedDetector(region, JumpBlock(80), 4100, out _));
+            region.Revoke();
+            Assert.IsFalse(region.TryBegin(out _));
+            Assert.IsFalse(region.TryConsume(4100.1, out _));
+            Assert.IsTrue(region.Authorize(rect, screen));
+            Assert.IsTrue(region.TryBegin(out var stale));
+            region.ResetBaseline();
+            Assert.IsFalse(region.Submit(stale, BaseOnly(), 4100.5), "pre-reset ticket rejected");
+            Assert.IsTrue(region.TryBegin(out var freshT));
+            Assert.IsTrue(region.Submit(freshT, JumpBlock(720), 4101.0));
+            Assert.IsFalse(region.TryConsume(4101.1, out _), "first frame after ResetBaseline only rebuilds baseline");
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(profile);
+        }
+    }
+
+    [Test]
+    public void PixelDetectorRevokeResetWipesAllChannelsAndOldTickets()
+    {
+        var profile = ScriptableObject.CreateInstance<ScreenPerceptionProfile>();
+        profile.blockDifference = .22f; profile.hotspotStrength = .28f; profile.sampleHz = 2f; profile.targetTtlSeconds = 5f;
+        try
+        {
+            IScreenChangeDetector d = new RegionChangeDetector(profile);
+            var rect = new RectInt(10, 12, 480, 360);
+            var screen = new Vector2Int(1920, 1080);
+            byte[] Frame(int mode) => MakeLocalFrame(480, 360, (b, w, h) =>
+            {
+                // Non-zero RGB everywhere (40,44,48 base; patch has distinct non-zero B,G,R).
+                if (mode == 1) for (int y = 80; y < 200; y++) for (int x = 60; x < 200; x++) PutLocal(b, w, h, x, y, 40, 230, 240);
+                if (mode == 2) for (int y = 150; y < 280; y++) for (int x = 260; x < 420; x++) PutLocal(b, w, h, x, y, 240, 225, 45);
+            });
+            Assert.IsTrue(d.Authorize(rect, screen));
+            Assert.IsFalse(FeedDetector(d, Frame(0), 1.0, out _));
+            Assert.IsTrue(FeedDetector(d, Frame(1), 1.5, out _));
+            Assert.IsTrue(d.TryBegin(out var preRevokeTicket));
+
+            // Revoke wipes everything; stale ticket rejected; re-auth against Frame(0)
+            // must only build baseline even though Frame(0) differs from pre-revoke frame.
+            d.Revoke();
+            Assert.IsNull(d.Region);
+            Assert.IsFalse(d.TryBegin(out _));
+            Assert.IsFalse(d.TryConsume(1.6, out _));
+            int producedBefore = d.ProducedCount;
+            Assert.IsFalse(d.Submit(preRevokeTicket, Frame(2), 1.7));
+            Assert.AreEqual(producedBefore, d.ProducedCount);
+            Assert.IsTrue(d.Authorize(rect, screen));
+            Assert.IsFalse(FeedDetector(d, Frame(0), 2.0, out _), "re-auth first frame only builds fresh baseline");
+            Assert.IsFalse(FeedDetector(d, Frame(0), 2.5, out _), "no residual RGB survives Revoke/Authorize");
+            Assert.IsTrue(FeedDetector(d, Frame(2), 3.0, out _), "new baseline works after revoke");
+
+            // ResetBaseline (privacy pause) repeated every frame wipes once and is idempotent.
+            Assert.IsTrue(d.TryBegin(out var prePause));
+            d.ResetBaseline();
+            d.ResetBaseline();
+            Assert.IsFalse(d.Submit(prePause, Frame(1), 3.2), "ticket from before ResetBaseline is invalid");
+            Assert.IsFalse(FeedDetector(d, Frame(0), 3.3, out _), "first post-pause frame builds baseline without hotspot");
+            Assert.IsFalse(FeedDetector(d, Frame(0), 3.6, out _), "post-pause baseline matches current pixels, not pre-pause RGB");
+
+            // Region change (Authorize different rect) also wipes baseline & last point.
+            var rect2 = new RectInt(30, 40, 480, 360);
+            Assert.IsTrue(d.Authorize(rect2, screen));
+            Assert.IsFalse(FeedDetector(d, Frame(1), 4.0, out _), "region change first frame only builds baseline");
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(profile);
+        }
+    }
+
     [Test]
     public void ContextSensorInstanceIsIsolatedPerFactoryCall()
     {

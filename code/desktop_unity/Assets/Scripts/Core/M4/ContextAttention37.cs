@@ -24,12 +24,14 @@ namespace FuXuanPet.Core.M4
         // pipeline (screen fraction + cluster strength). Never pixels or titles.
         public readonly bool HasVisualChange, VisualAuthorized;
         public readonly float VisualX, VisualY, VisualStrength;
+        public readonly float NoseBearingDeg, HeadXFrac;
 
         public ContextObservation(double now, long epoch, bool authorized, bool expressReady, bool onGround,
             float actorX, float yaw, float cellX, bool flow, bool hasCaret, float caretX, float caretY, bool typing,
             ContextEventKind windowKind, float wx, float wy, float ww, float wh, float wStrength,
             float curiosity = .5f, float absorption = .2f, float rest = .2f,
-            bool visualFresh = false, float visualX = 0, float visualY = 0, float visualStrength = 0, bool visualAuthorized = false)
+            bool visualFresh = false, float visualX = 0, float visualY = 0, float visualStrength = 0, bool visualAuthorized = false,
+            float noseBearingDeg = 0, float headXFrac = .5f)
         {
             Now = now; Epoch = epoch; Authorized = authorized; ExpressReady = expressReady; OnGround = onGround;
             ActorX = actorX; Yaw = yaw; CellX = cellX; Flow = flow;
@@ -38,6 +40,7 @@ namespace FuXuanPet.Core.M4
             Curiosity = curiosity; Absorption = absorption; Rest = rest;
             VisualAuthorized = visualAuthorized;
             VisualX = visualX; VisualY = visualY; VisualStrength = visualStrength;
+            NoseBearingDeg = noseBearingDeg; HeadXFrac = headXFrac;
             HasVisualChange = visualFresh && visualAuthorized && visualStrength > .02f &&
                 !float.IsNaN(visualX) && !float.IsNaN(visualY) &&
                 visualX >= 0 && visualX <= 1 && visualY >= 0 && visualY <= 1;
@@ -61,7 +64,8 @@ namespace FuXuanPet.Core.M4
 
         public static ContextObservation Capture(M18Input input, R32Workspace.Sample workspace,
             LifeWindowPulse window, float yaw, bool authorized, bool expressReady,
-            bool visualFresh = false, Vector2 visualPosition = default, float visualStrength = 0, bool visualAuthorized = false)
+            bool visualFresh = false, Vector2 visualPosition = default, float visualStrength = 0, bool visualAuthorized = false,
+            float noseBearingDeg = 0, float headXFrac = .5f)
         {
             bool hasCaret = workspace.Valid && workspace.HasCaret;
             var kind = ClassifyWindow(window);
@@ -74,7 +78,7 @@ namespace FuXuanPet.Core.M4
                 validBox ? kind : ContextEventKind.None, validBox ? window.X : 0, validBox ? window.Y : 0,
                 validBox ? window.Width : 0, validBox ? window.Height : 0, validBox ? window.Strength : 0,
                 input.Drives.Curiosity, input.Drives.Absorption, input.Drives.RestDrive,
-                visualFresh, visualPosition.x, visualPosition.y, visualStrength, visualAuthorized);
+                visualFresh, visualPosition.x, visualPosition.y, visualStrength, visualAuthorized, noseBearingDeg, headXFrac);
         }
     }
 
@@ -89,6 +93,7 @@ namespace FuXuanPet.Core.M4
         bool IsPresenting { get; }
         float AimUncertainty { get; }
         int WitnessCount { get; }
+        global::FuXuanPet.Core.M2.IScreenChangeDetector CreatePixelDetector(global::FuXuanPet.Core.M2.ScreenPerceptionProfile profile);
     }
 
     public static class ContextGate
@@ -216,12 +221,24 @@ namespace FuXuanPet.Core.M4
         Vector2 pendingAim;
         double pendingUntil;
         float pendingStrength;
+        bool pendingVisual;
+        Vector2 pendingVisualAim;
+        double pendingVisualUntil;
+        float pendingVisualStrength;
 
         public string Reason { get; private set; } = "none";
         public ContextEventKind ActiveKind => looking ? activeKind : ContextEventKind.None;
         public bool IsPresenting => looking;
         public float AimUncertainty { get; private set; }
         public int WitnessCount { get; private set; }
+        public global::FuXuanPet.Core.M2.IScreenChangeDetector CreatePixelDetector(global::FuXuanPet.Core.M2.ScreenPerceptionProfile profile) =>
+            new global::FuXuanPet.Core.M2.RegionChangeDetector(profile);
+
+        static bool Reachable(in ContextObservation c, Vector2 aim)
+        {
+            float targetDeg = Mathf.Atan2(aim.x - c.HeadXFrac, .16f) * Mathf.Rad2Deg;
+            return Mathf.Abs(Mathf.DeltaAngle(c.NoseBearingDeg, targetDeg)) <= 75f;
+        }
         public float Weight { get; private set; }
         public bool FollowHead => looking && followHead;
 
@@ -249,6 +266,7 @@ namespace FuXuanPet.Core.M4
             moveBudget = budget = 1f;
             moveSpent = spent = false;
             pendingDiscrete = false;
+            pendingVisual = false; pendingVisualAim = default; pendingVisualUntil = 0; pendingVisualStrength = 0;
             resumeAfterLongAbsence = prevTyping = false;
             hasLastVisualLook = false; lastVisualAim = default; lastVisualAt = -100;
             witness = default;
@@ -321,6 +339,7 @@ namespace FuXuanPet.Core.M4
                 // Epoch change drops in-flight gaze, leases and pending offers.
                 StopLooking();
                 pendingDiscrete = false;
+                pendingVisual = false;
                 witness = default;
                 owner = c.Epoch;
                 ownerStart = c.Now;
@@ -392,10 +411,25 @@ namespace FuXuanPet.Core.M4
                 Reason = "unauthorized";
                 return false;
             }
-            if (!c.VisualAuthorized && looking && activeKind == ContextEventKind.VisualChange)
+            if (!c.VisualAuthorized)
             {
-                EndEpisode("visual-revoked");
-                return false;
+                pendingVisual = false;
+                if (looking && activeKind == ContextEventKind.VisualChange)
+                {
+                    EndEpisode("visual-revoked");
+                    return false;
+                }
+            }
+            else if (c.HasVisualChange && c.VisualStrength >= ContextWorth.VisualMinStrength)
+            {
+                pendingVisual = true;
+                pendingVisualAim = new Vector2(c.VisualX, c.VisualY);
+                pendingVisualStrength = c.VisualStrength;
+                pendingVisualUntil = c.Now + .8;
+            }
+            else if (pendingVisual && c.Now > pendingVisualUntil)
+            {
+                pendingVisual = false;
             }
             if (!ContextGate.Open(in c) || !canBorrow)
             {
@@ -432,6 +466,7 @@ namespace FuXuanPet.Core.M4
             ContextEventKind bestKind = ContextEventKind.None;
             Vector2 bestAim = default;
             float bestScore = 0f;
+            bool rejectedArc = false;
 
             if (pendingDiscrete && c.Now <= pendingUntil)
             {
@@ -440,16 +475,24 @@ namespace FuXuanPet.Core.M4
                     c.Now - lastDiscreteAt < ContextWorth.DiscreteCooldown;
                 if (!duplicate)
                 {
-                    float score = ContextWorth.DiscreteScore(pendingKind, pendingStrength, drive);
-                    if (score > bestScore) { bestScore = score; bestKind = pendingKind; bestAim = pendingAim; }
+                    if (!Reachable(in c, pendingAim)) rejectedArc = true;
+                    else
+                    {
+                        float score = ContextWorth.DiscreteScore(pendingKind, pendingStrength, drive);
+                        if (score > bestScore) { bestScore = score; bestKind = pendingKind; bestAim = pendingAim; }
+                    }
                 }
             }
 
             if (c.HasWindowTarget && c.WindowKind == ContextEventKind.WindowMove &&
                 c.Now - lastMovePulse <= .45 && c.Now >= lastMoveEnd + 1.5f && !moveSpent && moveBudget >= .5f)
             {
-                float score = ContextWorth.MoveScore(c.WStrength, drive);
-                if (score > bestScore) { bestScore = score; bestKind = ContextEventKind.WindowMove; bestAim = c.WindowCentre; }
+                if (!Reachable(in c, c.WindowCentre)) rejectedArc = true;
+                else
+                {
+                    float score = ContextWorth.MoveScore(c.WStrength, drive);
+                    if (score > bestScore) { bestScore = score; bestKind = ContextEventKind.WindowMove; bestAim = c.WindowCentre; }
+                }
             }
 
             if (clusterValid && c.Flow && c.Typing && c.HasCaret &&
@@ -463,33 +506,41 @@ namespace FuXuanPet.Core.M4
                 bool withinWindow = c.Now - clusterSince <= 6f;
                 if (okLocus && withinWindow)
                 {
-                    float score = ContextWorth.LocusScore(drive);
-                    if (score > bestScore)
+                    if (!Reachable(in c, clusterPoint)) rejectedArc = true;
+                    else
                     {
-                        bestScore = score;
-                        bestKind = ContextEventKind.WorkLocus;
-                        bestAim = clusterPoint;
+                        float score = ContextWorth.LocusScore(drive);
+                        if (score > bestScore)
+                        {
+                            bestScore = score;
+                            bestKind = ContextEventKind.WorkLocus;
+                            bestAim = clusterPoint;
+                        }
                     }
                 }
             }
 
-            if (c.VisualAuthorized && c.HasVisualChange && c.VisualStrength >= ContextWorth.VisualMinStrength)
+            if (pendingVisual && c.VisualAuthorized)
             {
-                Vector2 vp = new Vector2(c.VisualX, c.VisualY);
+                Vector2 vp = pendingVisualAim;
                 float vdist = hasLastVisualLook ? Vector2.Distance(vp, lastVisualAim) : float.MaxValue;
                 bool vok = !hasLastVisualLook || (vdist < ContextWorth.VisualSameSpotRadius
                     ? c.Now - lastVisualAt >= ContextWorth.VisualSameSpotCooldown
                     : c.Now - lastVisualAt >= ContextWorth.VisualNewSpotCooldown);
                 if (vok)
                 {
-                    float score = ContextWorth.VisualScore(c.VisualStrength, drive);
-                    if (score > bestScore) { bestScore = score; bestKind = ContextEventKind.VisualChange; bestAim = vp; }
+                    if (!Reachable(in c, vp)) rejectedArc = true;
+                    else
+                    {
+                        float score = ContextWorth.VisualScore(pendingVisualStrength, drive);
+                        if (score > bestScore) { bestScore = score; bestKind = ContextEventKind.VisualChange; bestAim = vp; }
+                    }
                 }
             }
 
             if (bestKind == ContextEventKind.None || spent || budget < .35f)
             {
-                Reason = spent || budget < .35f ? "budget" : "none";
+                Reason = spent || budget < .35f ? "budget" : rejectedArc ? "out-of-arc" : "none";
                 return false;
             }
 
@@ -526,6 +577,7 @@ namespace FuXuanPet.Core.M4
             }
             else if (kind == ContextEventKind.VisualChange)
             {
+                pendingVisual = false;
                 hasLastVisualLook = true;
                 lastVisualAim = aim;
                 lastVisualAt = now;
