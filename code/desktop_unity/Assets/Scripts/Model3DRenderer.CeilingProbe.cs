@@ -134,7 +134,7 @@ internal static class CeilingProbe
             };
             return;
         }
-        if (scenario=="visualonly" || scenario=="pixchange" || scenario=="pixheld" || scenario=="pixsep")
+        if (scenario=="visualonly" || scenario=="pixchange" || scenario=="pixheld" || scenario=="pixsep" || scenario=="pixtrail")
         {
             // Fixed window rectangle, fixed parked pointer, no caret. visualonly
             // has static pixels the whole time (negative); pixchange changes only
@@ -168,7 +168,7 @@ internal static class CeilingProbe
         windows=list.ToArray();
     }
 
-    internal static bool IsPixelScenario => Scenario=="pixchange" || Scenario=="visualonly" || Scenario=="pixheld" || Scenario=="pixsep";
+    internal static bool IsPixelScenario => Scenario=="pixchange" || Scenario=="visualonly" || Scenario=="pixheld" || Scenario=="pixsep" || Scenario=="pixtrail";
 
     // Pixel region authorization schedule. visualonly is authorized for the
     // entire run so its zero-response result cannot be attributed to denial.
@@ -182,7 +182,7 @@ internal static class CeilingProbe
     internal static byte[] RenderPixelPattern(float t, int rw, int rh)
     {
         if (Scenario=="pixheld") return RenderHeldPattern(t,rw,rh);
-        if (Scenario=="pixsep") return RenderSeparatedPixelPattern(t,rw,rh);
+        if (Scenario=="pixsep" || Scenario=="pixtrail") return RenderSeparatedPixelPattern(t,rw,rh);
         byte[] bgra=new byte[rw*rh*4];
         int leftMode=0, rightMode=0; // 0=base, 1=amber(A), 2=cyan(B)
         if (Scenario=="pixchange")
@@ -225,6 +225,15 @@ internal static class CeilingProbe
     {
         byte[] bgra = new byte[rw*rh*4];
         for (int i=0; i<bgra.Length; i+=4) { bgra[i]=40; bgra[i+1]=44; bgra[i+2]=48; bgra[i+3]=255; }
+        // A fixed window with a growing, then receding band. Only the newly
+        // exposed edge changes, with no pointer, keyboard or actor feedback.
+        if (Scenario=="pixtrail")
+        {
+            int k=Mathf.Clamp(Mathf.FloorToInt((t-24f)*2f)+1,0,4)
+                - Mathf.Clamp(Mathf.FloorToInt((t-54f)*2f)+1,0,4);
+            if (k>0) FillRect(bgra,rw,rh,(6-k)*rw/24,6*rh/16,6*rw/24,10*rh/16,40,230,240);
+            return bgra;
+        }
         // Persistent block C: A up to 62s, alternates A/B every 1.2s in [62,86),
         // freezes at B (k=19 parity) for t>=86 so stopping creates zero jump.
         byte cb=40, cg=230, cr=240;
@@ -339,7 +348,7 @@ internal static class CeilingProbe
     internal static void Input(float t, ref uint tick, out int x, out int y,
         out float caret, out VisibleDesktopWindow[] windows, out DesktopGeometry stage)
     {
-        if (Scenario=="fixedwork" || Scenario=="transfer" || Scenario=="events" || Scenario=="disjoint" || Scenario=="visualonly" || Scenario=="pixchange" || Scenario=="pixheld" || Scenario=="pixsep" || Scenario=="dirprobe")
+        if (Scenario=="fixedwork" || Scenario=="transfer" || Scenario=="events" || Scenario=="disjoint" || Scenario=="visualonly" || Scenario=="pixchange" || Scenario=="pixheld" || Scenario=="pixsep" || Scenario=="pixtrail" || Scenario=="dirprobe")
         {
             InputContextScenario(Scenario,t,ref tick,out x,out y,out caret,out windows,out stage);
             return;

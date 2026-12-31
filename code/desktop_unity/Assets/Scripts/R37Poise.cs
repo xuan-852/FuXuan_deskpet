@@ -32,7 +32,7 @@ public sealed class R37Poise : IPoseLayer
         if (current) Shape(frame,Time.unscaledDeltaTime,frame.PoiseRest37,frame.PoiseHandsFree37);
     }
 
-    void Clear()
+    internal void Clear()
     {
         admitted = false;
         phase = support = twist = 0;
@@ -98,17 +98,19 @@ public sealed class R37Poise : IPoseLayer
             return Mathf.Sqrt(Mathf.Max(0,reach*reach-span.x*span.x-span.z*span.z))-span.y;
         }
 
-        internal bool Pin(PoseFrame f, Vector3 forward, float w)
+        internal bool Pin(PoseFrame f, Vector3 forward, float w, bool precise)
         {
             var pole = bend.sqrMagnitude > .000001f ? bend.normalized : forward;
             pole = Vector3.Lerp(pole,forward,.63f*w);
-            return f.SolveTwoBone(thigh,shin,foot,Target,pole,1f,planted) < .00045f &&
+            return f.SolveTwoBoneCore(thigh,shin,foot,Target,pole,1f,planted,precise) < .00045f &&
                 (P(f,foot)-Target).sqrMagnitude < .00055f*.00055f &&
                 Mathf.Abs(Quaternion.Dot(planted,f.WorldRotation(foot))) > .999998f;
         }
     }
 
-    static bool Plant(PoseFrame f, Leg l, Leg r, Vector3 right, Vector3 back, float amount)
+    internal bool PrecisePlant { get; set; }
+
+    bool Plant(PoseFrame f, Leg l, Leg r, Vector3 right, Vector3 back, float amount)
     {
         float length = Mathf.Min(l.Length,r.Length);
         float w = Mathf.Abs(amount);
@@ -133,7 +135,7 @@ public sealed class R37Poise : IPoseLayer
         basis.SetColumn(2,Axis(Vector3.forward));
         f.HipsLocalPosition = pos+basis.inverse.MultiplyVector(shift);
         if (shift.y >= -.042f*length &&
-            l.Pin(f,-back+right*.13f,w) && r.Pin(f,-back-right*.13f,w)) return true;
+            l.Pin(f,-back+right*.13f,w,PrecisePlant) && r.Pin(f,-back-right*.13f,w,PrecisePlant)) return true;
         f.HipsLocalPosition = pos;
         f.SetRotation(H.Hips,q);
         l.Restore(f);
@@ -166,7 +168,7 @@ public sealed class R37Poise : IPoseLayer
         Ease(fore,hand,Vector3.down + side*(.043f-.07f*bias) - back*(.29f-.13f*bias),24f);
     }
 
-    void Shape(PoseFrame f, float dt, bool rest, bool hands)
+    internal void Shape(PoseFrame f, float dt, bool rest, bool hands)
     {
         if (!(dt>0 && dt<=.22f) || f.LeftHandSupport.Weight>0 || f.RightHandSupport.Weight>0)
         { Clear(); return; }

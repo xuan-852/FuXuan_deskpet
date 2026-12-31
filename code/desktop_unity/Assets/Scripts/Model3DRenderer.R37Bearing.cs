@@ -85,7 +85,6 @@ public partial class Model3DRenderer
             _pet.onGround && !_pet.isDragging && !_desktopGrab && !_pet.isPaused &&
             !_pet.IsActionMovementLocked && _screenAttention!=null &&
             _screenAttention.CurrentControl.Authority==ControlAuthority.Autonomous &&
-            !_screenAttention.Busy && !_screenAttention.Observing && !ScreenOwnsPose &&
             !DailyUserActive && !_m17Call && !_m18Cancel && !_m17.Suspended && !M17Degraded &&
             _motion.ActivePoseSourceId==PoseSourceId.Locomotion && !_motionDirector.IsPlayingAction &&
             !StageReturnInProgress && !_stageGoalX.HasValue && !RuleTravel &&
@@ -94,13 +93,26 @@ public partial class Model3DRenderer
         if (ok && AutonomousSeat && _roomSeat.Active) ok=false;
 #endif
         f.PoiseFree37=ok;
-        f.PoiseHandsFree37=ok && !_vigil.Active && !_repose.Active && !_thought.Active &&
-            !_lifeWing.Flying && !_life.Active && !_life.Pending && !_life.Responding &&
+        bool unoccupied=ok && !_vigil.Active && !_repose.Active && !_thought.Active &&
+            !_life.Active && !_life.Responding &&
             _m18Plan.Reach<=0 && !_m18Plan.Carrying && _m18Plan.Brace<=0;
-        f.PoiseRest37=f.PoiseHandsFree37 && !_reserved37 && !M17Walking &&
+        bool anticipating=unoccupied && (_lifeWing.Flying || _life.Pending);
+        f.PoiseHandsFree37=unoccupied && !anticipating;
+        bool supported=unoccupied && !_reserved37 && !M17Walking &&
             _m17.Operation=="hold" && _m17.Settled && _m17.Feedback.Stable &&
             !_m17Drive.Walking && !_m17Drive.Engaged && _m17Drive.Command==null &&
             !_m17Drive.HasSuspendedTravel && !_m17Drive.Recall && !_motion.HasPhysicalControl;
+        f.PoiseRest37=supported && !anticipating;
+        f.PoiseRelease45=supported && anticipating && !ScreenOwnsPose && !_m17.Carrying &&
+            !_m17.SuppressFootLock && _m18Plan.Pair<=0 && _m18Plan.Step==0 && _m18Plan.Turn==0 &&
+            _screenAttention.CurrentControl.Epoch==_m17.ControlEpoch;
+        // A glance may continue an established stance only while locomotion
+        // and the interaction checks above still permit resting. R37 retains
+        // its original all-or-nothing handoff to screen observation.
+        f.PoiseGlance45=f.PoiseRest37 && (DynamicGlanceActive ||
+            (_screenAttention.Busy && !_screenAttention.PinsFeet));
+        if (ScreenOwnsPose)
+            f.PoiseFree37=f.PoiseHandsFree37=f.PoiseRest37=false;
     }
 
     void RestBearing37(FxRuntime.PlanFrame f, M18Plan p, R32Workspace.Decision decision)

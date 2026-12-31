@@ -7,6 +7,7 @@ public sealed class PoseFrame
     // Per-presentation context. Never copied with the base/rest pose.
     internal int PoiseTick37 = -1;
     internal bool PoiseFree37, PoiseRest37, PoiseHandsFree37;
+    internal bool PoiseGlance45, PoiseRelease45;
     internal float PoiseWeight37;
 #if UNITY_EDITOR || FX_DAILY
     internal int StudioTick38 = -1;
@@ -163,6 +164,24 @@ public sealed class PoseFrame
 
     public float SolveTwoBone(HumanBodyBones thigh, HumanBodyBones shin, HumanBodyBones foot,
         Vector3 target, Vector3 forward, float weight, Quaternion? plantedRotation = null)
+        => SolveTwoBoneCore(thigh, shin, foot, target, forward, weight, plantedRotation, false);
+
+    // For planted feet a sub-degree correction can be larger than the ankle
+    // error allowance. Preserve that rotation near parallel, where FromToRotation
+    // may round it to identity. All other callers retain the old solve.
+    static Quaternion AimSegment(Vector3 from, Vector3 to, bool precise)
+    {
+        if (precise && Vector3.Dot(from, to) > 0f)
+        {
+            Vector3 a = from.normalized, b = to.normalized;
+            Vector3 axis = Vector3.Cross(a, b);
+            return new Quaternion(axis.x, axis.y, axis.z, 1f + Vector3.Dot(a, b)).normalized;
+        }
+        return Quaternion.FromToRotation(from, to);
+    }
+
+    internal float SolveTwoBoneCore(HumanBodyBones thigh, HumanBodyBones shin, HumanBodyBones foot,
+        Vector3 target, Vector3 forward, float weight, Quaternion? plantedRotation, bool precise)
     {
         if (!TryGetBone(thigh, out Transform upper) || !TryGetBone(shin, out Transform lower) ||
             !TryGetBone(foot, out Transform ankle)) return 0f;
@@ -195,16 +214,16 @@ public sealed class PoseFrame
         Vector3 solvedAnkle = hipPosition + axis * distance;
 
         Quaternion upperRotation = upperBefore.rotation;
-        SetWorldRotation(upper, Quaternion.FromToRotation(kneePosition - hipPosition,
-            solvedKnee - hipPosition) * upperRotation);
+        SetWorldRotation(upper, AimSegment(kneePosition - hipPosition,
+            solvedKnee - hipPosition, precise) * upperRotation);
 
         // Rotating the upper bone changes both descendant matrices.
         Matrix4x4 lowerAfterUpper = WorldMatrix(shin);
         kneePosition = lowerAfterUpper.GetColumn(3);
         anklePosition = WorldMatrix(foot).GetColumn(3);
         Quaternion lowerRotation = lowerAfterUpper.rotation;
-        SetWorldRotation(lower, Quaternion.FromToRotation(anklePosition - kneePosition,
-            solvedAnkle - solvedKnee) * lowerRotation);
+        SetWorldRotation(lower, AimSegment(anklePosition - kneePosition,
+            solvedAnkle - solvedKnee, precise) * lowerRotation);
         SetWorldRotation(ankle, plantedRotation ?? ankleRotation);
         return Vector3.Distance(solvedAnkle, requested);
     }

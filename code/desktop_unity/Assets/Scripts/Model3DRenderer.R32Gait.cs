@@ -102,6 +102,7 @@ public partial class Model3DRenderer
             row.Append(",requestYawDeg,packetYaw0Rad,packetYaw1Rad,sampleYawRad");
             row.Append(",trialLFwdM,trialLOutM,trialRFwdM,trialROutM");
             M21Garment.ContactTrace.Header(row);
+            row.Append(",poiseWeight45,poiseRest45,poiseGlance45,wristLXpx,wristLYpx,wristRXpx,wristRYpx");
             writer.WriteLine(row);
             writer.Flush();
             Debug.Log("[R32Gait] opened " + shoe.Mapping);
@@ -238,6 +239,20 @@ public partial class Model3DRenderer
             Value(fit.RightWristChange.x);
             Value(fit.RightWristChange.y);
             contact.Write(row);
+            var committed = r._bodyPoseCommit.Frame;
+            Value(committed.PoiseWeight37);
+            Value(committed.PoiseRest37 ? 1 : 0);
+            Value(committed.PoiseGlance45 ? 1 : 0);
+            void Wrist(H bone)
+            {
+                var hand = r._animator.GetBoneTransform(bone);
+                if (!hand || !r._overlayCamera) { row.Append(",,"); return; }
+                Vector2 pt = r.M0AnchorScreenPoint(hand.position);
+                Value(pt.x);
+                Value(pt.y);
+            }
+            Wrist(H.LeftHand);
+            Wrist(H.RightHand);
             writer.WriteLine(row);
             if (++written % 64 == 0) writer.Flush();
         }
