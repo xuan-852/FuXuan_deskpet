@@ -8,6 +8,11 @@ public sealed class PoseFrame
     internal int PoiseTick37 = -1;
     internal bool PoiseFree37, PoiseRest37, PoiseHandsFree37;
     internal float PoiseWeight37;
+#if UNITY_EDITOR || FX_DAILY
+    internal int StudioTick38 = -1;
+    internal bool StudioHold38, StudioEdit38;
+    internal float StudioTurn38;
+#endif
 
     public const int BoneCount = (int)HumanBodyBones.LastBone;
 

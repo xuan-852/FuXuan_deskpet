@@ -92,6 +92,7 @@ public partial class Model3DRenderer
         _m18 = _companionRuntime.Mind;
         _guideHands = true;
         OpenLife(seed);
+        Bind38();
         OpenField(root,seed);
         _m22Attention = _companionRuntime.Attention;
     }
@@ -174,6 +175,7 @@ public partial class Model3DRenderer
         _continuity = null;
         _life = null;
         UnbindR37Extension();
+        Close38();
         UnbindR37Bearing();
         _repose = null;
         _lifeLight = 0;
@@ -449,7 +451,7 @@ public partial class Model3DRenderer
         else
 #endif
         {
-            PrepareLife(ref input, height);
+            if (_trial38 == null) PrepareLife(ref input, height);
             observation.Desktop = SenseDesktopDecision(observation, available, height, now, attention.CurrentControl.Epoch);
             input.Desktop = observation.Desktop;
             initial.Plan = bid = FxRuntime.Plan(input, _companionRuntime, PlanDesktopInput);
@@ -522,7 +524,13 @@ public partial class Model3DRenderer
         bool hand = _m18Plan.Look == M18Focus.Hand;
         float yaw = Mathf.DeltaAngle(_frontFacingYaw, _smoothYaw);
         Vector3 toward;
-        if (_m18Plan.Look == M18Focus.Wing)
+        if (_trial38 != null && _m18Plan.Look == M18Focus.Horizon)
+        {
+            if (!Aim38(out var worldPoint)) { ResetM22Attention(); return; }
+            toward = worldPoint-head.position;
+            toward.z = Mathf.Min(-.13f,toward.z);
+        }
+        else if (_m18Plan.Look == M18Focus.Wing)
         {
             if (!_lifeWing.Seen) { ResetM22Attention(); return; }
             Vector3 delta = isolatedWorldOrigin + _lifeWing.Point - head.position;

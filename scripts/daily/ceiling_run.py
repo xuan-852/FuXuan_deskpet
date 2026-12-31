@@ -25,7 +25,8 @@ build=root/('xpack' if os.environ.get('CEILING_XPACK')=='1' else 'checkpack' if 
 exe=build/'DesktopPet.exe'
 if not exe.is_file() or exe.resolve()!=exe: raise ValueError('isolated player required')
 p=sys.argv[7] if len(sys.argv)>7 else 'daily'
-if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff'):
+if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff',
+             'r38a','r38fork','r38empty','r38b','r38rest','r38c'):
     raise ValueError('unknown comparison profile')
 mode=sys.argv[2]
 duration=int(sys.argv[3])
@@ -35,6 +36,8 @@ seed=int(sys.argv[6]) if len(sys.argv)>6 else 247
 if not (mode in ('A','B','C','D','base') and 10<=duration<=165 and label.isalnum() and seed>0
         and scenario in ('work','quiet','window','fallback','far','cross','fixedwork','transfer','events','disjoint','visualonly','pixchange','pixheld','pixsep','dirprobe') and (mode=='C' or scenario=='quiet')):
     raise ValueError('invalid experiment')
+if p.startswith('r38') and (mode != 'C' or scenario != 'quiet'):
+    raise ValueError('R38 requires the private empty stage')
 data=root/label;data.mkdir()
 (data/'.test_mode').touch()
 (data/'MANIFEST.json').write_bytes((root/'MANIFEST.json').read_bytes())

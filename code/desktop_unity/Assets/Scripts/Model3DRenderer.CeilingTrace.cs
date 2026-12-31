@@ -342,6 +342,7 @@ public partial class Model3DRenderer
                 eyeMidDx = Screen.width > 0 ? (em.x - hs.x) / Screen.width : 0;
             }
         }
+        Record38(row);
         row.Add("faceFwdX",faceFwdX);
         row.Add("eyeMidX",eyeMidDx);
         for (int i=0;i<row.Steps.Length;i++) row.Plan((CeilingStep)i);
