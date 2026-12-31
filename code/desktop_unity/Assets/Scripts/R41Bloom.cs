@@ -507,6 +507,10 @@ internal sealed partial class R41Bloom : IDisposable
         var cameraPose = cam.transform.rotation;
         var inverse = Quaternion.Inverse(cameraPose);
         facing = inverse*rotation;
+        if(field!=null)
+        {
+            airCamera=cam;airCentre=centre;airView=inverse;airRadius=radius;
+        }
         root.transform.SetPositionAndRotation(centre,cameraPose);
         root.transform.localScale = Vector3.one*radius;
         finger = inverse*(tip-centre)/radius;
@@ -566,6 +570,7 @@ internal sealed partial class R41Bloom : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        field?.Dispose();
         Hide();
         Release(root);
         Release(mesh);

@@ -278,6 +278,8 @@ public partial class Model3DRenderer
         l.Tip=tip-shift;
         bool shine=open?active.Contact && active.Gap<.092f:solved && (g.Contact || before==R40Orbit.Task.Open);
         l.Ink.Trace(l.Tip,ok && shine,dt);
+        l.Ink.AfterPose(frame,CeilingElapsed,gap,ok,open,fresh && shine,
+            active!=null && active.Push.sqrMagnitude>0,id,side,tip,g.Centre,g.Radius,l.Q,g.Lit);
         l.Opacity=MoveTowards(l.Opacity,ok && g.State!=R40Orbit.Task.Rest && (open || g.Count>0)?1:0,dt*3.2f);
         l.Heat=Max(l.Heat*Exp(-dt*2.9f),shine?1:0);
         l.Intensity=l.Opacity*Clamp01(.82f*g.Energy+.30f*l.Heat);

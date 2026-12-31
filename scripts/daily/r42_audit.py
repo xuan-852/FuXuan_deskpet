@@ -39,7 +39,7 @@ def assess(path):
     assert not np.any(on & stopped & (applied | (d['submitted'] > 0) | (d['touch'] > 0)))
     observed = on & ~stopped & (d['eyes'] > 0) & (d['aimed'] > 0)
     sample = observed & applied
-    if version['profile'] in ('r42focus','r42near','r42pearl','r42night','r42mist'):
+    if version['profile'] in ('r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew'):
         assert sample.any(), 'R42 never owned the eyes'
     else:
         assert version['profile'] == 'r41study' and not applied.any()
