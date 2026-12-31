@@ -20,7 +20,7 @@
 
 - `PollScreenPerception` 非探针分支恢复 `if (LifeReview.Empty) return;` 在 `PollShortcuts` 与 `PollDesktopPerception` 之前。
 - 编译与宏：`_pixelCapturePaused/_pixelHitAccepted` 在无文件宏的 `ScreenAttention.cs` 声明；`_screenChanges` 为 `IScreenChangeDetector`；隐私熔断里的 `_desktopObservationRevoked/_m17Sense/_desktopHit` 收进 `#if UNITY_EDITOR || FX_DAILY`，非 `FX_DAILY` 仅置 `_pixelCapturePaused=false`；`CreateScreenChangeDetector` 在非 `FX_DAILY` 固定返回 `ScreenChanges`。非 `FX_DAILY` 独立 Player 全量构建已通过（见 §3）。
-- `RegionChangeDetector.WipeBuffers()`：`Revoke()`、`ResetBaseline()`（以及 `Authorize` 换区经 `Revoke`）统一清空 `_prevB/_prevG/_prevR` 三通道、`_pending`、`_lastPoint`（置 default）并递增 `_generation` 使旧 ticket 失效；连续暂停调用在 `_baseline=false` 后只做 O(1) 标记重置，不重复擦大数组。
+- `RegionChangeDetector.WipeBuffers()`：`Revoke()`、`ResetBaseline()`（以及 `Authorize` 换区经 `Revoke`）统一走 `WipeBuffers()` 清空 `_prevB/_prevG/_prevR` 三通道、`_pending`、`_lastPoint`（置 default）并递增 `_generation` 使旧 ticket 失效（三通道擦除本身正确）。**开销更正（BlueLake #2489 指出）**：`WipeBuffers` 每次仍会执行三次 `Array.Clear`，连续暂停期间每帧调用 `ResetBaseline` 依然会逐帧擦三次数组，并非 O(1)；更正 `msg#2488` 与本文早先「重复暂停为 O(1)」的错误表述。本轮不为此改 `.cs` 以保持录像 MVID 与源码严格对应。
 - 测试中 `_ambientOptIn` 全程 `false`，窗口观察授权 `CanObserveWindows` 与像素区域授权 `ScreenRegionAuthorized` 分开统计。测试**未做**用户真实桌面的原生 GDI 抓屏（未抓屏外验证），仅用私有桌面内合成的 BGRA 图案字节流走正式 `PollScreenPerception` → `TryBegin/Submit` → `UpdateScreenObservation`（`canObserve` + `MouseQuiet`）→ `TryConsume` → `ReceiveDesktopHit` 路径。trace 中三组 `pixDrained` 均为 `0`（无热点被 `!canObserve` 静默吞掉）。
 
 ## 3. 编译与 EditMode 验证（与录像严格同一 C# 源码）
@@ -42,6 +42,10 @@
 | 160×80 等亮度块 `x=80→720→80→720` 单帧跳变落点 `Pixel.x` | `799.4, 160.6, 799.4`（3/3 指新位置） | 跳变落点 `160.0, 160.0`（停在旧位置） |
 | 0.5% 稀疏随机噪声 60 帧 / 静止不变帧 | 0 误报 / 0 误报 | 0 误报 / 0 误报 |
 | `Submit` 离线耗时 | avg `0.532ms`、max `0.989ms` | 约 `0.045ms` 均值量级 |
+
+### 策略冷却碰撞复核（BlueLake #2489，记录不改半径）
+
+`S1Dyn` 滚动在 `40.59s` 已产出热点，却到 `56.34s` 才短瞥：根因是该热点（`x≈.418`）与 `30.14s` 右块上次注视点（`x≈.517`）距离约 `.105 < VisualSameSpotRadius (.12)`，两个空间上独立的区域被归成「同一点」，触发了 `VisualSameSpotCooldown=26s` 冷却（从 `30.14s` 起算约 `56.14s` 冷却结束，随即在 `56.343s` 响应）。BlueLake 用纯策略对照只把第二个目标横坐标从 `.418` 改为 `.387`（`t=3` 第一件事、`t=13` 第二件事），第二次短瞥从 `29s` 提前到 `13s`，从整段丢失变为及时响应。**按评审要求：不针对该样本微调 `.12` 半径、不加业务特例**，仅记录为「基于单点距离的冷却半径会把相邻但不同的子区域合并」这一已知显著性分类局限。
 
 ### BlueLake #2487 独立泛化复测结论（未通过的边界如实保留、不按样本调参）
 
@@ -69,7 +73,7 @@ BlueLake 在 Editor 程序集 `2287e24ec6…` 独立离线复测确认：960×64
 | 像素撤销 `90–104s` | `produced` 增量 0 | `produced` 增量 0（授权撤销期间零采样产出） |
 | 重授权重建基线 `104–108s` | `produced` 增量 0 | `produced` 增量 0（无跨撤销伪差分） |
 | `out-of-arc` 门禁生效 | 不适用（`ctxReason=na`） | 非激活 `out-of-arc` 合计 `2.095s`；`108.238s` 左变色热点已产出但被 `out-of-arc` 拦截 |
-| Flow 段 `138–158s` | `produced` 1，0 视觉轻瞥 | `produced` 1，`flow_frac=0.952`，该段 0 `VisualChange` 轻瞥 |
+| Flow 段 `138–158s` | `produced` 1，0 视觉轻瞥 | `produced` 1，`flow_frac=0.952`，该段 0 `VisualChange` 轻瞥：左侧像素热点在 `140.523s` 有 `visFresh=1`（Flow 下来源已保留到决策输入），但因 `hitX=.0399` 相对当前鼻向超 75° 被 `ctxReason=out-of-arc` 拦截（至 `141.315s` 仍为 `out-of-arc`） |
 
 `out-of-arc` 的代价需如实写明：在 `108.238s` 左变色目标（`x≈.04`）被拦截时，她身体 `yaw≈-42.2°`、鼻尖 `faceFwdX≈+27px`（已朝屏幕右偏转），左目标相对鼻尖朝向超出 75° 弧段。门禁避免了「朝反方向误导的轻瞥」，但也放弃了身体已侧转时远处的侧方像素事件（大转身仍交给自然身体逻辑而非短瞥）。
 
@@ -83,7 +87,7 @@ BlueLake 在 Editor 程序集 `2287e24ec6…` 独立离线复测确认：960×64
 | `10–20` 左块出现 | 1 / 0s | **1（`10.21s`，落点 `x=.080` 准确）/ 0 轻瞥**：`10.21–11.018s` 持续 `not-ready` 超过 `.8s` 挂起上限 `10.91s`，窗口就绪前挂起过期，如实记为未接住（不为该样本放宽挂起时长）。 |
 | `20–30` 左块消失 | 1 / 0s | 1 / 1 次 `glimpse`（`20.415s`，`aimX=.080` 与头部 `x≈.070` 几乎同位，鼻尖位移 `ΔF=+0.05px` 属预期几乎不动） |
 | `30–40` 右块出现 | 1 / 0s | 1 / 1 次 `glimpse`（`30.138s`，`aimX=.517`，`dF=+7.92px` 向右匹配，抽帧肉眼确认转头向右） |
-| `40–62` 局部滚动 40–58 + 原位冻结 58–62 | 1 / 0s | **35**（连续内部滚动全程产出）/ 1 次有界 `glimpse`（`56.343s`，`dF=+8.10px` 向右匹配，`observe=0`） |
+| `40–62` 局部滚动 40–58 + 原位冻结 58–62 | 1 / 0s | **35**（连续内部滚动全程产出）/ 1 次有界 `glimpse`（`56.343s`，`dF=+8.10px` 向右匹配，`observe=0`）。但 `40.59s` 首次滚动命中到 `56.34s` 才短瞥，延迟归因见下方 #2489 冷却碰撞复核。 |
 | `62–88` 同点闪动 62–86 + 冻结 B 86–88 | 19 / **`observe=15.985s`** | 20 / **仅 1 次有界 `glimpse`（`64.693s`，1.339s，`dF=+3.71px` 向右匹配，`observe=0`）**——适应且零续期 |
 | `88–102` 0.5% 稀疏随机噪声负例 | 0 / 0s | 0 / 0s |
 | `106–122` 等亮度 L↔R 跳变（106 出现、110/114/118 跳） | 4 / `observe=7.486s`；4 次落点全报旧 L 位置 `x=.1263`（110、118 两次 L→R 跳变均指错方向） | **4 / 2 次 `glimpse`**；4 次热点落点 `x=.122, .374, .122, .374`（**4/4 全部指新位置**）。`106.25s` 轻瞥鼻尖仍在右侧面姿 `F≈27` 几乎未动（`dF=-0.18px`），`118.75s` 向右 `dF=+4.3px` |
@@ -92,7 +96,7 @@ BlueLake 在 Editor 程序集 `2287e24ec6…` 独立离线复测确认：960×64
 
 ## 6. 鼻尖方向诚实核对（数值 + 实片抽帧亲验）
 
-仅看 `eyeYaw` 或 1.5px 阈值的符号匹配率会掩盖失败。这里用鼻尖前向投影 `faceFwdX`（头骨法线在屏幕上的前向像素偏移，正=朝屏幕右）在每次轻瞥前 `[start-1.6, start-0.05]` 与轻瞥中后段 `[start+0.35, min(start+1.2, end)]` 的自身对比 `ΔF = F_post - F_pre`：
+BlueLake #2490 独立核对六片后确认：4800 帧完整，`S1 30s` 转头能读懂，`106.25s` 目标 `x=.12`、头 `x=.17` 时眼动但脸仍向右约 `+27px` 未明显回头（**witness 只能算执行回执，不能证明目光到达目标**），`P2 140s` 左侧 `out-of-arc` 与 `S1 150s` 右侧可响应应分开评价，不能宣传普遍达标，**实机体验暂不通过**。仅看 `eyeYaw` 或 1.5px 阈值的符号匹配率会掩盖失败。这里用鼻尖前向投影 `faceFwdX`（头骨法线在屏幕上的前向像素偏移，正=朝屏幕右）在每次轻瞥前 `[start-1.6, start-0.05]` 与轻瞥中后段 `[start+0.35, min(start+1.2, end)]` 的自身对比 `ΔF = F_post - F_pre`：
 
 12 次候选 `VisualChange` 轻瞥全部有 `witness_delta=1` 回执并自然收回，分类如下：
 
