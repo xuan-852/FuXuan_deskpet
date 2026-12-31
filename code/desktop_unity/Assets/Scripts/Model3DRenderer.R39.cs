@@ -141,7 +141,8 @@ public partial class Model3DRenderer
         if(camera!=_trial38.Camera) return;
         var s=_touch39;
         if (!s.Visible || s.Last!=Time.frameCount) { s.Ink.Hide(); return; }
-        s.Ink.Present(camera,s.Centre,s.Canvas.Mask,s.Tip,s.Mark,Mathf.Min(.08f,Time.unscaledDeltaTime));
+        float visibility=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(8.8f,10,s.Inspect));
+        s.Ink.Present(camera,s.Centre,s.Canvas.Mask,s.Tip,s.Mark,Mathf.Min(.08f,Time.unscaledDeltaTime),visibility);
     }
     void Close39()
     {

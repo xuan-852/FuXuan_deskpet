@@ -230,6 +230,8 @@ internal sealed class R39Ink : IDisposable
         atlas.Apply(false,true);
     }
 
+    float opacity, flash;
+    Vector3 contact;
     void Stamp(Vector3 p, float radius, Color32 tint, float alpha, Brush brush)
     {
         int v = count++*4;
@@ -244,16 +246,17 @@ internal sealed class R39Ink : IDisposable
         uv[v+1] = new Vector2(a,1);
         uv[v+2] = new Vector2(b,1);
         uv[v+3] = new Vector2(b,0);
-        tint.a = (byte)(255*alpha);
+        tint.a = (byte)(255*alpha*opacity);
         colours[v] = colours[v+1] = colours[v+2] = colours[v+3] = tint;
     }
 
-    public void Present(Camera cam, Vector3 centre, bool[] lit, Vector3 tip, bool active, float dt)
+    public void Present(Camera cam, Vector3 centre, bool[] lit, Vector3 tip, bool active, float dt, float visibility)
     {
         if (disposed || !cam || lit == null || lit.Length != Points.Length)
         { Hide(); return; }
         if (!root) Build();
         if (!root) return;
+        opacity=Clamp01(visibility);
         root.transform.position = centre;
         right = cam.transform.right*Mm;
         up = cam.transform.up*Mm;
@@ -279,12 +282,14 @@ internal sealed class R39Ink : IDisposable
             if (lit[i] && marks[i].Jewel)
                 Stamp(Points[i],10.5f*marks[i].Weight,RGB(0xfff4cf),.94f,Brush.Glint);
 
-        if (active)
+        // Only the last actual hit can leave a short afterglow.
+        if (active) { contact=tip-centre; flash=1; }
+        else flash=MoveTowards(flash,0,dt*6);
+        if (flash>0)
         {
-            var contact = tip-centre;
-            Stamp(contact,26,RGB(0xff7549),.82f,Brush.Glow);
-            Stamp(contact,16,RGB(0xffd469),1,Brush.Glint);
-            Stamp(contact,5.4f,RGB(0xfff5d5),1,Brush.Line);
+            Stamp(contact,31,RGB(0xff9c40),.82f*flash,Brush.Glow);
+            Stamp(contact,22,RGB(0xffd469),flash,Brush.Glint);
+            Stamp(contact,6,RGB(0xfff5d5),flash,Brush.Line);
         }
         int size = count*4;
         mesh.Clear();
@@ -297,6 +302,7 @@ internal sealed class R39Ink : IDisposable
 
     public void Hide()
     {
+        flash=0;
         if (root && root.activeSelf) root.SetActive(false);
     }
 

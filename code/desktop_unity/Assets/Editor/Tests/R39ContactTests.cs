@@ -52,6 +52,23 @@ public sealed class R39ContactTests
     }
 
     [Test]
+    public void SuccessfulStrokeReopensPreviouslyBlockedPatches()
+    {
+        var c=new R39Canvas(new[]{Left,Right});
+        var far=Left+new Vector3(0,-.025f,0);
+        int i=0;
+        for(;i<120 && c.Retries<2;i++) c.Observe(i,far,true,true,.08f);
+        Assert.That(c.Count,Is.Zero);
+        Assert.That(c.Retries,Is.EqualTo(2));
+        Assert.That(c.Goal,Is.EqualTo(Right));
+        Assert.That(c.Observe(i++,Right,true,true,.02f),Is.EqualTo(1));
+        Assert.That(c.Exhausted,Is.False);
+        Assert.That(c.Goal,Is.EqualTo(Left));
+        Assert.That(c.Observe(i,Left,true,true,.02f),Is.EqualTo(1));
+        Assert.That(c.Done,Is.True);
+    }
+
+    [Test]
     public void ResumeUsesRemainingShapeAndCurrentFinger()
     {
         var c=new R39Canvas(new[]{Left,Right,Vector3.zero});

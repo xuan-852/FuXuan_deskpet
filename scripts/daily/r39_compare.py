@@ -9,8 +9,10 @@ from PIL import ImageChops, ImageStat
 from ceiling_film import decode
 
 
-def assemble(root):
-    names = ["Wing", "Clamp", "Moon"]
+def assemble(root, suffix=""):
+    if suffix and not suffix.isdecimal():
+        raise ValueError("Optional numeric take suffix expected")
+    names = [name+suffix for name in ("Wing", "Clamp", "Moon")]
     folders = [root / name for name in names]
     def load(name):
         return [json.loads((f / name).read_text(encoding="utf-8-sig")) for f in folders]
@@ -30,7 +32,7 @@ def assemble(root):
         raise ValueError("Take mismatch")
     n = info["frames"]
     w, h = info["canvas"][2:]
-    outputs = root / "Compare.mp4"
+    outputs = root / ("Compare"+suffix+".mp4")
     command = [imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-nostdin", "-n"]
     for f in folders:
         command.extend(["-threads", "2", "-i", str(f/"film.mp4")])
@@ -58,4 +60,4 @@ def assemble(root):
 
 
 if __name__ == "__main__":
-    assemble(Path(sys.argv[1]).resolve(strict=True))
+    assemble(Path(sys.argv[1]).resolve(strict=True), *sys.argv[2:])

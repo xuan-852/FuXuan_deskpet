@@ -12,6 +12,7 @@ public sealed class R39Canvas
     readonly int[] misses;
     int lastFrame = -1;
     float stall, best;
+    bool blocked;
     public int Target { get; private set; } = -1;
     public int Count { get; private set; }
     public int Retries { get; private set; }
@@ -78,6 +79,13 @@ public sealed class R39Canvas
             Count++;
             MaxHit=Mathf.Max(MaxHit,Mathf.Sqrt(sq));
         }
+        // Evidence that the tool works again invalidates earlier estimates
+        // of unreachable regions. Without a new mark, retries stay bounded.
+        if (blocked && Count>before)
+        {
+            Array.Clear(misses,0,misses.Length);
+            blocked=false;
+        }
         float distance=(tip-Goal).magnitude;
         if (distance < best-.002f || Count!=before)
         {
@@ -91,6 +99,7 @@ public sealed class R39Canvas
             // Temporarily de-prioritise a whole blocked neighbourhood.
             for(int i=0;i<points.Length;i++)
                 if ((points[i]-Goal).sqrMagnitude<.0016f && !lit[i]) misses[i]++;
+            blocked=true;
             Retries++;
             Select(tip);
         }
