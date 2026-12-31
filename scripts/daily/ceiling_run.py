@@ -26,7 +26,7 @@ exe=build/'DesktopPet.exe'
 if not exe.is_file() or exe.resolve()!=exe: raise ValueError('isolated player required')
 p=sys.argv[7] if len(sys.argv)>7 else 'daily'
 if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff',
-             'r38a','r38fork','r38empty','r38b','r38rest','r38c','r39wing','r39moon','r40orbit'):
+             'r38a','r38fork','r38empty','r38b','r38rest','r38c','r39wing','r39moon','r40orbit','r41study','r41still'):
     raise ValueError('unknown comparison profile')
 mode=sys.argv[2]
 duration=int(sys.argv[3])
@@ -36,8 +36,8 @@ seed=int(sys.argv[6]) if len(sys.argv)>6 else 247
 if not (mode in ('A','B','C','D','base') and 10<=duration<=165 and label.isalnum() and seed>0
         and scenario in ('work','quiet','window','fallback','far','cross','fixedwork','transfer','events','disjoint','visualonly','pixchange','pixheld','pixsep','dirprobe') and (mode=='C' or scenario=='quiet')):
     raise ValueError('invalid experiment')
-if p.startswith(('r38','r39','r40')) and (mode != 'C' or scenario != 'quiet'):
-    raise ValueError('R38/R39/R40 requires the private empty stage')
+if p.startswith(('r38','r39','r40','r41')) and (mode != 'C' or scenario != 'quiet'):
+    raise ValueError('R38/R39/R40/R41 requires the private empty stage')
 data=root/label;data.mkdir()
 (data/'.test_mode').touch()
 (data/'MANIFEST.json').write_bytes((root/'MANIFEST.json').read_bytes())
@@ -65,6 +65,12 @@ env.update(FX_R26_SECONDS=str(duration),FX_R26_SEED=str(seed),FX_CEILING=mode,FX
 if p.startswith('r39') and os.environ.get('FX_TOUCH39_CONTROL')=='1':
     env['FX_TOUCH39_CONTROL']='1'
     (data/'touch39-control.txt').write_text('index restriction 7..15s, suspend 23..29s')
+if p in ('r41study','r41still'):
+    trial = os.environ.get('FX_STUDY41','explore')
+    if trial not in ('explore','change'):
+        raise ValueError('Invalid private R41 condition')
+    env['FX_STUDY41'] = trial
+    (data/'study41-control.txt').write_text(trial)
 if p == 'r40orbit':
     trial = os.environ.get('FX_ORBIT40','share')
     if trial not in ('share', 'reverse', 'dark'):

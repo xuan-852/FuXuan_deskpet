@@ -528,7 +528,7 @@ public partial class Model3DRenderer
         {
             if (!Aim38(out var worldPoint)) { ResetM22Attention(); return; }
             toward = worldPoint-head.position;
-            toward.z = Mathf.Min(-.13f,toward.z);
+            if (_study41 == null) toward.z = Mathf.Min(-.13f,toward.z);
         }
         else if (_m18Plan.Look == M18Focus.Wing)
         {

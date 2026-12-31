@@ -69,6 +69,7 @@ public partial class Model3DRenderer
     void Bind38()
     {
         var graph = FxRuntime.Current;
+        Bind41(graph);
         _ink40 = CeilingMode == "C" && graph != null && graph.HasPort(FxRuntime.InkPort40)
             ? graph.Read(FxRuntime.InkPort40) : null;
         _ink39 = CeilingMode == "C" && graph != null && graph.HasPort(FxRuntime.InkPort39)
@@ -105,6 +106,7 @@ public partial class Model3DRenderer
     }
     void Close38()
     {
+        Close41();
         Close40();
         Close39();
         _field38 = null;
@@ -148,6 +150,7 @@ public partial class Model3DRenderer
         focus = default;
         var r = _trial38;
         if (r == null) return false;
+        if (_study41 != null) { focus = Focus41(); return _study41.Permit; }
         if (_orbit40 != null) { focus = _orbit40.Field.Goal; return _orbit40.Permit; }
         if (_touch39 != null) { focus = _touch39.Aim; return _touch39.Permitted; }
         if (r.Craft)

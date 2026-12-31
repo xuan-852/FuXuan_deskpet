@@ -139,7 +139,7 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
         _m17Drive.Tick(driveSense, x, f.Observation.Speed, f.Stable, minimal || workspaceDecision.Brake || attention.Observing ||
             p.Look != M18Focus.None || ViewingDesktop || !free, free, false, attention.Busy,
             !minimal && room && !p.HoldTravel && _continuity == null, (!available || away) && !localTrip ||
-            (_m17Drive.ForPurpose ? s.Strength > .02f || _lifeQuiet || LifeReminder.StayNearby || _observer!=null : s.Strength <= .02f),
+            (_m17Drive.ForPurpose ? (_study41 != null && _study41.StopTrip) || s.Strength > .02f || _lifeQuiet || LifeReminder.StayNearby || _observer!=null : s.Strength <= .02f),
             brakeTravel: workspaceDecision.Brake, clearingWorkspace: workspaceDecision.Clearing);
         // Retire a previous unobserved trip before a new owner can take the same direction.
         if (!_m17Drive.Walking || !_m17Drive.ForPurpose || workspaceDecision.Brake)

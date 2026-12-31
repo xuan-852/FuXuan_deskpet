@@ -774,7 +774,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
 #if UNITY_EDITOR || FX_DAILY
         // Reserve a side stage for projected geometry without changing the input
         // region or moving the figure when the subject changes.
-        bool projection = _reader?.Projects == true || _ink40 != null;
+        bool projection = _reader?.Projects == true || _ink40 != null || _ink41 != null;
         if (projection)
         {
             cropWidthPx = Mathf.Max(cropWidthPx, targetHeightPx * 2.32f);
@@ -839,7 +839,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         float drawX = Mathf.Clamp(footScreenX - actualCropW * 0.5f, 0f, Mathf.Max(0f, Screen.width - actualCropW));
 #if UNITY_EDITOR || FX_DAILY
         if (projection)
-            drawX = Mathf.Clamp(footScreenX - actualCropW * .254f, 0, Mathf.Max(0, Screen.width-actualCropW));
+            drawX = Mathf.Clamp((_study41 != null ? _trial38.RootX : footScreenX) - actualCropW * .254f,
+                0, Mathf.Max(0, Screen.width-actualCropW));
 #endif
         float footBottomMargin = fullBodyInspection ? targetHeightPx * 0.15f : FootBottomMarginPx;
         float desiredFootY = footScreenY;

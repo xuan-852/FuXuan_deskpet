@@ -14,6 +14,8 @@ public sealed class PoseFrame
     internal float StudioTurn38;
     internal R39Request Brush39;
     internal R40Intent Cast40;
+    internal R41Intent Study41;
+    internal int Touched41 = -1;
     internal int BrushSolved39 = -1;
     internal Vector3 BrushCoarse39;
     internal bool BrushFine39;
