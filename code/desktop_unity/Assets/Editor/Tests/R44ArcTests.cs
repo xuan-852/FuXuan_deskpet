@@ -76,6 +76,30 @@ public class R44ArcTests
         Assert.Less(Vector3.Distance(arc.Point,end),.001f);
     }
 
+    [Test] public void ANewBidCanStartMidReturnWithoutInheritingTheLastContact()
+    {
+        for(int i=0;i<40;i++) arc.Step(1,Target,Rest,Rest,.41f,false,true,.025f);
+        for(int i=0;i<31;i++) arc.Step(0,Target,Target,Rest,.41f,false,false,.025f,i>19);
+        Assert.IsTrue(arc.Returning);
+        var point=Target+.06f*Vector3.right;
+        arc.Step(1,point,Rest,Rest,.41f,true,false,.025f);
+        Assert.IsTrue(arc.Start && arc.Live && arc.Rejoined);
+        Assert.AreEqual(0,arc.Gather);
+        Assert.Less(arc.Progress,.10f);
+        Assert.AreEqual(point,arc.Point);
+    }
+
+    [Test] public void InterestCannotHoldAnArmForeverOrCrossPreemption()
+    {
+        for(int i=0;i<32;i++) arc.Step(1,Target,Rest,Rest,.41f,false,true,.025f);
+        for(int i=0;i<80;i++) arc.Step(0,Target,Target,Rest,.41f,false,false,.025f,true);
+        Assert.AreEqual(0,arc.Side);
+        for(int i=0;i<32;i++) arc.Step(1,Target,Rest,Rest,.41f,false,true,.025f);
+        for(int i=0;i<24;i++) arc.Step(1,Target,Target,Rest,.41f,false,true,.025f,true,false);
+        Assert.AreEqual(0,arc.Side);
+        Assert.AreEqual(Vector3.zero,arc.Point);
+    }
+
     [Test] public void IndependentOfDisplayRate()
     {
         var other=new R44Arc();

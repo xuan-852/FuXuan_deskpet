@@ -15,6 +15,8 @@ internal sealed class R44Gather : IPoseLayer
     readonly R40Gesture pen=new R40Gesture();
     readonly R44Arc arc=new R44Arc();
     readonly Quaternion[] last=new Quaternion[15];
+    readonly Quaternion[] starting=new Quaternion[15];
+    bool carried;
     int tick=-1;
     float poise, effort;
     Vector3 pad;
@@ -52,7 +54,7 @@ internal sealed class R44Gather : IPoseLayer
 
     void Clear()
     {
-        arc.Clear(); poise=effort=0;
+        arc.Clear(); poise=effort=0; carried=false;
     }
 
     public void ApplyPose(PoseFrame f)
@@ -81,9 +83,33 @@ internal sealed class R44Gather : IPoseLayer
         float length=Vector3.Distance(shoulder,P(f,arm.B))+Vector3.Distance(P(f,arm.B),P(f,arm.W));
         var home=arm.Pad(f);
         var start=arc.Side!=0?pad:v.Moving.Live?v.Moving.Last:home;
-        arc.Step(requested,v.Goal,start,home,length,v.Moving.Live,v.Contact,step);
-        if(arc.Side==0) return;
+        bool available=v.Ready && v.Free;
+        if(arc.Returning && requested==arc.Side && available)
+        {
+            Return(f,arm);
+            start=arm.Pad(f);
+            for(int n=0;n<starting.Length;n++) starting[n]=f.GetRotation(arm.Bone(n));
+        }
+        arc.Step(requested,v.Goal,start,home,length,v.Moving.Live,v.Contact,step,
+            v.Observing,available);
+        f.Study41.Rejoined=arc.Rejoined;
+        f.Study41.Returning=arc.Returning;
+        f.Study41.Progress44=arc.Progress;
+        if(arc.Side==0) { carried=false; return; }
         if(arc.Returning) { Return(f,arm);return; }
+        if(arc.Start) carried=arc.Rejoined;
+        if(carried)
+        {
+            // Blend out the residual curl while retaining the current
+            // wrist and elbow as the new solve's starting geometry.
+            for(int n=0;n<starting.Length;n++)
+            {
+                var joint=arm.Bone(n);
+                var q=starting[n];
+                if(n>=3) q=Quaternion.Slerp(q,f.GetRotation(joint),arc.Arrival);
+                f.SetRotation(joint,q);
+            }
+        }
         var facing=Quaternion.Euler(0,v.Yaw,0);
         var forward=facing*Vector3.back;
         var outside=facing*Vector3.right*side;

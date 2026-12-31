@@ -26,7 +26,7 @@ exe=build/'DesktopPet.exe'
 if not exe.is_file() or exe.resolve()!=exe: raise ValueError('isolated player required')
 p=sys.argv[7] if len(sys.argv)>7 else 'daily'
 if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff','r45',
-             'r38a','r38fork','r38empty','r38b','r38rest','r38c','r39wing','r39moon','r40orbit','r41study','r41still','r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew','r44follow','r44float','r44silk'):
+             'r38a','r38fork','r38empty','r38b','r38rest','r38c','r39wing','r39moon','r40orbit','r41study','r41still','r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew','r44follow','r44float','r44silk','r44resume'):
     raise ValueError('unknown comparison profile')
 mode=sys.argv[2]
 duration=int(sys.argv[3])
@@ -65,19 +65,19 @@ env.update(FX_R26_SECONDS=str(duration),FX_R26_SEED=str(seed),FX_CEILING=mode,FX
 if p.startswith('r39') and os.environ.get('FX_TOUCH39_CONTROL')=='1':
     env['FX_TOUCH39_CONTROL']='1'
     (data/'touch39-control.txt').write_text('index restriction 7..15s, suspend 23..29s')
-if p in ('r41study','r41still','r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew','r44follow','r44float','r44silk'):
+if p in ('r41study','r41still','r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew','r44follow','r44float','r44silk','r44resume'):
     trial = os.environ.get('FX_STUDY41','explore')
     if trial not in ('explore','change','interrupt'):
         raise ValueError('Invalid private R41 condition')
     env['FX_STUDY41'] = trial
     (data/'study41-control.txt').write_text(trial)
-if p in ('r44follow','r44float','r44silk'):
+if p in ('r44follow','r44float','r44silk','r44resume'):
     probe = os.environ.get('FX_PROBE44','none')
     if probe not in ('none','lift','touch'):
         raise ValueError('Invalid private R44 intervention')
     env['FX_PROBE44'] = probe
     (data/'probe44.txt').write_text(probe)
-if p in ('r43fireflies','r43dew','r44follow','r44float','r44silk'):
+if p in ('r43fireflies','r43dew','r44follow','r44float','r44silk','r44resume'):
     air = os.environ.get('FX_AIR43','still')
     if air not in ('still','east','west'):
         raise ValueError('Invalid private air input')

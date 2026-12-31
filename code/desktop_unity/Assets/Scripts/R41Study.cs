@@ -85,6 +85,8 @@ internal struct R41Intent
     public Vector3 Local,Goal;
     public R42Look Look;
     public R44Pad Moving;
+    public bool Observing,Rejoined,Returning;
+    public float Progress44;
     public float Before,After;
     public bool Applied;
     public float Engagement,Yaw;

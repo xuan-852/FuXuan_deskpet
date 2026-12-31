@@ -121,6 +121,19 @@ public partial class Model3DRenderer
         ray=(_r32Left.rotation*_r32LeftAxis+_r32Right.rotation*_r32RightAxis).normalized;
         return _meshRenderer.GetBlendShapeWeight(_r32Blink)<48 && H45Acuity.Valid(ray);
     }
+    void Reconsider44(Studio41 l,long epoch,bool allowed,bool invalidate)
+    {
+        var m=l.Mind;
+        var note=m.Interrupted;
+        if(note==null) return;
+        if(invalidate || !l.Engaged || l.Hidden || l.Epoch!=epoch)
+        { note.Forget();return; }
+        float time=CeilingElapsed;
+        note.Check(true,l.At(note.Handle),time,epoch);
+        var turn=l.Rotation;
+        if(allowed || turn==null || m.Reaching<0 || m.Reaching!=turn.Handle || m.Question<0) return;
+        note.Pause(m.Question,m.Reaching,l.At(m.Reaching),time,epoch,turn.Contact,turn.Sweep);
+    }
     internal Draft41 Study41(Frame41 f,bool follow=false)
     {
         var r=Review38();
@@ -140,12 +153,13 @@ public partial class Model3DRenderer
         float dt=CeilingElapsed-l.LastDecision;
         l.LastDecision=CeilingElapsed;
         long epoch=_screenAttention.CurrentControl.Epoch;
-        if(epoch!=l.Epoch) {m.Yield();l.Pursuit?.State.Cancel();l.Rotation?.ResetContact();}
+        if(epoch!=l.Epoch) {m.Interrupted?.Forget();m.Yield();l.Pursuit?.State.Cancel();l.Rotation?.ResetContact();}
         l.Epoch=epoch;
         l.Permit=l.Brush.Valid && f.Available && o.Free && !o.Cancel && !o.Revoked && !o.Away &&
             !o.Sense.Flow && !o.Sense.Call && !l.Pause && !l.Hidden && (l.Open || f.Stable) &&
             l.Art.State!=R40Orbit.Task.Rest;
         l.Stable=f.Stable && !M17Walking && !o.Walking && _m17.Settled && _m17Drive.Command==null;
+        Reconsider44(l,epoch,l.Permit,o.Revoked || o.Away || o.Cancel || !l.Brush.Valid);
         l.StopTrip=!l.Permit && l.Request;
         if(!M17Walking && !_m17Drive.ForPurpose) l.Request=false;
         var d=Rest38;
@@ -197,6 +211,7 @@ public partial class Model3DRenderer
         var g=l.Art;
         var m=l.Mind;
         bool ok=l.Permit && !l.Hidden && !l.Pause && l.Epoch==_screenAttention.CurrentControl.Epoch;
+        Reconsider44(l,_screenAttention.CurrentControl.Epoch,ok,false);
         if(!ok && m.Body!=null && m.Attending)
         {
             m.Yield();
@@ -225,6 +240,7 @@ public partial class Model3DRenderer
             Yaw=yaw, Engagement=(m.Id<0?.84f:.68f+.32f*m.Interest)*(free?1:.29f),
             Side=follow?trace.Side:m.Side,Free=free,Local=local,Goal=aim,
             Moving=follow && trace.Side!=0?new R44Pad(trace.Tip-Offset41):default,
+            Observing=follow && !trace.Departed && trace.Side==0,
             Contact=follow?trace.Landed:l.Rotation?.Contact==true,
             Look=new R42Look { Owns=study && _m22AimFrame==Time.frameCount && _m22AimEpoch==l.Epoch &&
                 _r32Left && _r32Right && _r42HeadAxis.sqrMagnitude>.5f && !DailyUserActive && !ScreenOwnsPose &&
@@ -298,7 +314,7 @@ public partial class Model3DRenderer
             l.Pursuit.Read(l,_trial38.Camera,shift,frame,CeilingElapsed,gap,owns,f.Study41.Free,
                 eyes && f.Study41.Look.Owns && _m22AimFrame==frame,eye,ray,
                 f.Study41.Free?f.Study41.Side:0,owns && f.Touched41==frame && f.Study41.Free,
-                SampleArm42(true,shift),SampleArm42(false,shift),f.Study41.Yaw);
+                SampleArm42(true,shift),SampleArm42(false,shift),f.Study41);
         }
         l.Opacity=MoveTowards(l.Opacity,ok && g.State!=R40Orbit.Task.Rest && (open || g.Count>0)?1:0,dt*3.2f);
         l.Heat=Max(l.Heat*Exp(-dt*2.9f),shine?1:0);

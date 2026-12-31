@@ -53,6 +53,7 @@ public sealed class R41Notice
     public long Ticket=>mind.Ticket;
     public int Corrections {get;private set;}
     internal readonly R42Reach Body;
+    internal R44Return Interrupted;
     public R41Notice(Vector3[] details,bool active,R42Reach body=null)
     {
         if(details==null || details.Length==0) throw new ArgumentException("missing features");
@@ -179,13 +180,20 @@ public sealed class R41Notice
             review-=dt;
             if(review<=0 || !candidates[Question].Visible) Question=-1;
         }
-        if(Question>=0 && candidates[Question].Visible)
+        int reviewId=Question;
+        if(Interrupted?.Pending==true)
+        {
+            if(!Visible(Interrupted.Subject) || !Visible(Interrupted.Handle))
+                Interrupted.Forget();
+            else reviewId=Interrupted.Subject;
+        }
+        if(reviewId>=0 && candidates[reviewId].Visible)
         {
             // Reinspect the original feature while it is still present,
             // even when the nearer contact belonged to another feature.
             for(int i=0;i<candidates.Length;i++)
             {
-                if(i==Question)
+                if(i==reviewId)
                 {
                     candidates[i].Unfinished=1;
                     candidates[i].Detail=Max(.81f,candidates[i].Detail);
@@ -197,6 +205,7 @@ public sealed class R41Notice
         var bid=mind.Step(41,dt,candidates,RestAttentionContext.Default,pending,receipt);
         pending=-1;
         Evidence=bid.Value;
+        Interrupted?.Witness(Id,Confirmed);
         if(Confirmed>=0)
         {
             if(reach<0 && Question==Confirmed && review>0)
@@ -279,7 +288,8 @@ public sealed class R41Notice
         for(int i=0;i<detail.Length;i++)
         {
             var d=previous[i]-eye;
-            if(attempted[i]==Id+1 && !NewView(previousView[i],target-eye) &&
+            bool renewed=Interrupted?.Reconsider(Id,i)==true;
+            if(!renewed && attempted[i]==Id+1 && !NewView(previousView[i],target-eye) &&
                 !NewView(heldAt[i],d)) continue;
             float gap=Vector3.Distance(previous[i],centre);
             if(!candidates[i].Visible || gap<radius*.44f || d.y<-.57f || d.y>.14f ||
@@ -302,6 +312,7 @@ public sealed class R41Notice
             if(predicted<.13f) continue;
             float score=.93f-Abs(distance-.39f)*2-.55f*effort[i]-.21f*studied[i]+
                 (i==Id?.18f:0)+.23f*candidates[i].Near+.53f*predicted;
+            if(renewed) score+=.24f;
             if(score>value){value=score;pick=i;hand=arm;}
         }
         if(pick<0) {interest=0;candidate=question=-1;return;}
@@ -317,6 +328,7 @@ public sealed class R41Notice
         if(interest>1.06f)
         {
             Question=Id;
+            Interrupted?.Bid(Id,pick);
             attempted[pick]=Id+1;
             heldAt[pick]=previous[pick]-eye;
             previousView[pick]=target-eye;

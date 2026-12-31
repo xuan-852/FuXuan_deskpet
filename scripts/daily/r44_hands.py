@@ -44,9 +44,9 @@ def audit(folder):
     with (folder / 'decode.json').open(encoding='utf8') as stream:
         movie = json.load(stream)
     assert movie['complete'] and movie['fully_decoded']
-    assert graph['profile'] in ('r44silk', 'r44float', 'r44follow')
+    assert graph['profile'] in ('r44resume', 'r44silk', 'r44float', 'r44follow')
     names = {r['component'] for r in graph['components']}
-    expected = 'pose.gather44' if graph['profile'] == 'r44silk' else 'pose.study42'
+    expected = 'pose.gather44' if graph['profile'] in ('r44silk', 'r44resume') else 'pose.study42'
     assert names & {'pose.gather44', 'pose.study42', 'pose.study41'} == {expected}
     all_rows = read(folder / 'hands44.csv')
     hands = {(r['frame'], r['side']): r for r in all_rows}
@@ -65,6 +65,48 @@ def audit(folder):
         if r['hand']:
             arm = hands[r['frame'], r['hand']]
             assert np.linalg.norm(vector([arm], 't') - vector([r], 't')) <= .0002
+    returns = []
+    notes = []
+    saved = revisited = bids = 0
+    anchor = None
+    confirmed = None
+    for i, r in enumerate(t):
+        f = int(r['frame'])
+        previous = t[i-1] if i else {}
+        s = frames[f]
+        if r.get('returning'):
+            assert not r['applied'] and not r['landed'] and not r['launch']
+        if r.get('rejoined'):
+            assert r['hand'] and r['owns'] and r['still'] and not r['applied']
+            assert previous.get('returning') and previous['frame']+1 == f
+            a = hands[f-1, r['hand']]
+            b = hands[f, r['hand']]
+            distance = np.linalg.norm(np.diff(vector([a,b], 'w'), axis=0))
+            returns.append(dict(t=r['t'], side=int(r['hand']), prior_progress=previous['progress'],
+                                step=round(float(distance), 4)))
+        if 'saved' not in r:
+            continue
+        assert 0 <= r['bids'] <= r['reviewed'] <= r['saved']
+        if r['saved'] > saved:
+            p = frames[f-1]
+            assert r['saved']==saved+1 and p['touch'] and not r['applied']
+            assert p['question']==r['subject'] and p['reach']==r['handle']
+            anchor = (r['subject'], r['handle'])
+            confirmed = None
+            notes.append(dict(t=r['t'], question=int(anchor[0]), handle=int(anchor[1])))
+        if r['reviewed'] > revisited:
+            assert anchor and s['permit'] and not s['blocked'] and not s['missing']
+            assert s['selected']==anchor[0] and s['witnessed']==anchor[0]
+            notes[-1]['review']=r['t']
+            confirmed=r['t']
+        if r['bids'] > bids:
+            assert confirmed is not None and r['t'] >= confirmed
+            assert (s['question'],s['reach'])==anchor
+            notes[-1]['bid']=r['t']
+        if s['touch'] and notes and 'bid' in notes[-1] and 'contact' not in notes[-1]:
+            if (s['question'],s['reach'])==anchor:
+                notes[-1]['contact']=r['t']
+        saved, revisited, bids = r['saved'], r['reviewed'], r['bids']
     groups = []
     def event(r):
         if not r['hand']:
@@ -94,7 +136,10 @@ def audit(folder):
                            start=g[0]['t'], end=g[-1]['t'], seen=sum(r['frame'] in rendered for r in g),
                            contact=len(touch), on_film=sum(r['frame'] in rendered for r in touch),
                            shape=wake, reach=peak_motion(active), release=peak_motion(return_seq)))
-    report = dict(build=graph['build'], writer=expected, measurements=len(all_rows), events=groups)
+    report = dict(build=graph['build'], writer=expected, measurements=len(all_rows), events=groups,
+                  joined=returns, interrupted=notes)
+    if returns or notes:
+        print(folder.name, 'joined', returns, 'interrupted', notes)
     (folder / 'gestures44.json').write_text(json.dumps(report, indent=2)+'\n', encoding='utf8')
     for g in groups:
         print(folder.name, g['kind'], g['side'], g['start'], g['end'],

@@ -16,11 +16,13 @@ public sealed class R44Arc
     public Vector3 Point {get; private set;}
     public bool Start {get; private set;}
     public bool Release {get; private set;}
-    float span;
+    public bool Rejoined {get; private set;}
+    float span, gentleness;
     Vector3 velocity;
     public void Clear()
     {
-        Side=0; Returning=Start=Release=false;
+        Side=0; Returning=Start=Release=Rejoined=false;
+        gentleness=0;
         Progress=Arrival=Cup=Gather=span=0;
         Point=velocity=default;
     }
@@ -32,16 +34,21 @@ public sealed class R44Arc
     }
 
     public void Step(int wanted,Vector3 goal,Vector3 last,Vector3 home,float scale,
-        bool freeLight,bool contact,float dt)
+        bool freeLight,bool contact,float dt,bool observing=false,bool available=true)
     {
-        Start=Release=false;
+        Start=Release=Rejoined=false;
         if(!(dt>0 && dt<=.075f && scale>.16f && scale<1f && last.sqrMagnitude<1e8f &&
              home.sqrMagnitude<1e8f))
         { Clear();return; }
         if(!(goal.sqrMagnitude<1e8f) || Abs(wanted)!=1) wanted=0;
-        if(Side==0 && wanted!=0)
+        if(!available) wanted=0;
+        // A *new*, currently authorised reach can take up the arm
+        // wherever its prior return has arrived. This grants no receipt.
+        Rejoined=Returning && wanted==Side && wanted!=0;
+        if((Side==0 && wanted!=0) || Rejoined)
         {
             Side=wanted; Start=true; Returning=false;
+            Cup=Gather=gentleness=0;
             float travel=Vector3.Distance(last,goal)/scale;
             span=Clamp(.38f+.244f*travel+.072f*Max(0,(goal.y-last.y)/scale),.48f,.89f);
             Progress=0;
@@ -54,11 +61,17 @@ public sealed class R44Arc
             // Remove the objective immediately. Only the admitted body
             // geometry may survive the change of authority.
             Returning=Release=true;
-            span=Clamp(.43f+.347f*Vector3.Distance(last,home)/scale,.51f,1.02f);
+            float travel=Vector3.Distance(last,home)/scale;
+            span=Clamp(.43f+(.37f+.17f*(1-Cup)*Gather)*travel,.51f,1.21f);
             Point=velocity=default;
             Progress=0;
         }
-        Progress=Min(1,Progress+dt/span);
+        // A visible subject in motion sustains readiness briefly while
+        // the hand keeps lowering. No goal, pad lock or perpetual hold.
+        if(Returning && !available) span=Min(span,.54f);
+        bool inspect=Returning && observing && available && gentleness<.68f;
+        if(inspect) gentleness+=dt;
+        Progress=Min(1,Progress+(inspect?.29f:1f)*dt/span);
         if(Returning)
         {
             if(Progress>=1) Clear();
