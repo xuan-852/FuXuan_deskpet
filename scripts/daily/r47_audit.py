@@ -114,6 +114,15 @@ def replay(exe, lines):
                     raise ValueError(f"Missing, repeated or reordered Step at row {index+1}")
                 previous_seq = seq
                 current = extract(row["input"], "input")
+                workshop = keys(row["input"])
+                if not index:
+                    tracked = "workshopid" in workshop
+                if ("workshopid" in workshop) != tracked:
+                    raise ValueError("Inconsistent workshop identity contract")
+                if tracked:
+                    current["WorkshopId"] = number(workshop["workshopid"], "WorkshopId")
+                    if current["WorkshopId"] < 0:
+                        raise ValueError("Negative workshop identity")
                 if previous_time is not None and current["Now"] < previous_time:
                     raise ValueError(f"Non-monotonic clock at row {index+1}")
                 previous_time = current["Now"]

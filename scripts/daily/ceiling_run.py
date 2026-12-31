@@ -1,4 +1,4 @@
-"""R36 ceiling test. python ceiling_run.py ROOT A|B|C|D seconds label quiet|work|r46work|far|window|fallback|cross [seed] [profile]. Private Win32 desktop. No desktop switching or screenshot access."""
+"""R36 ceiling test. python ceiling_run.py ROOT A|B|C|D seconds label quiet|work|r46work|r47work|r47pulse|far|window|fallback|cross [seed] [profile]. Private Win32 desktop. No desktop switching or screenshot access."""
 import os, sys, time, json, subprocess, uuid, socket
 from pathlib import Path
 import ctypes as C
@@ -34,7 +34,7 @@ label=sys.argv[4]
 scenario=sys.argv[5]
 seed=int(sys.argv[6]) if len(sys.argv)>6 else 247
 if not (mode in ('A','B','C','D','base') and 10<=duration<=165 and label.isalnum() and seed>0
-        and scenario in ('work','r46work','r47work','quiet','window','fallback','far','cross','fixedwork','transfer','events','disjoint','visualonly','pixchange','pixheld','pixsep','pixtrail','dirprobe') and (mode=='C' or scenario=='quiet')):
+        and scenario in ('work','r46work','r47work','r47pulse','quiet','window','fallback','far','cross','fixedwork','transfer','events','disjoint','visualonly','pixchange','pixheld','pixsep','pixtrail','dirprobe') and (mode=='C' or scenario=='quiet')):
     raise ValueError('invalid experiment')
 if p.startswith(('r38','r39','r40','r41','r42','r43','r44')) and (mode != 'C' or scenario != 'quiet'):
     raise ValueError('R38/R39/R40/R41/R42/R43/R44 requires the private empty stage')

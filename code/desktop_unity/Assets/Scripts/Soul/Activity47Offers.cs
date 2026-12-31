@@ -45,7 +45,7 @@
                 => new Activity47Offer {
                     Available = i.Target > 0 && i.CanObserve && !i.Walking &&
                         (continuing || i.Salience > .045f),
-                    Target = i.Target,
+                    Target = i.Target, AwaitChangeOnMiss = true,
                     Appeal = .20f + .48f * i.Salience,
                     Information = .30f + .65f * i.Salience, Cost = .06f,
                     Commitment = .35f, Repeat = .80f, StallSeconds = 2,
@@ -78,7 +78,7 @@
                     Information = .78f, Cost = .46f, Commitment = .95f,
                     // Once the last point is lit the skill can still present,
                     // inspect and manipulate the object before its own finish.
-                    Repeat = .91f, StallSeconds = 10, CompletionGraceSeconds = 72, Resumable = true
+                    Repeat = .91f, StallSeconds = 10, CompletionGraceSeconds = 72, Resumable = true, NeedsWorkshop = true
                 };
         }
 

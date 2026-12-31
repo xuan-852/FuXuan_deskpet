@@ -136,6 +136,69 @@ def studios(samples):
     return drops
 
 
+def studio_metrics(packets, idx, issues):
+    """Studio counters in row i+1 are sampled before choosing its activity.
+
+    Join them to row i's admitted ticket, including the closing receipt. Never
+    extend the decision interval for motion, gaze, or grant counts. WorkshopId is
+    optional on older players and can outlive a ticket across a soft interruption.
+    """
+    first = packets[idx[0]]
+    c = first["choice"]
+    before = first["input"].get("WorkshopId")
+    workshop = first["applied"].get("WorkshopId")
+    # A fresh award may still see the preceding exhibit fading in its input.
+    retained = c["Resumed"] or not c.get("Started", True)
+    if first["applied"]["admitted"] and (before is not None or workshop is not None):
+        # A resume must keep the sampled field. A fresh field takes the new
+        # ticket even if an older one was still fading during this decision.
+        if not retained:
+            workshop = c["Ticket"]
+        elif before is not None:
+            workshop = before
+    baseline = first["applied"] if retained else {}
+    last = baseline
+    count, closing = 0, False
+    points = baseline.get("Points", 0)
+    opacity = baseline.get("Opacity", 0)
+    progress = baseline.get("Progress", 0)
+    for i in idx:
+        if i+1 == len(packets):
+            break  # The recording stopped without a final sample.
+        prior, rec = packets[i], packets[i+1]
+        end, receipt, art = rec["end"], rec["receipt"], rec["applied"]
+        if (not prior["applied"]["admitted"] or receipt["Ticket"] != c["Ticket"]
+                or receipt["Failed"] or lost_owner(rec["input"], prior)):
+            continue
+        if i == idx[-1] and (end["Id"] != c["Id"] or end["Ticket"] != c["Ticket"]
+                or end["Target"] != c["Target"] or end["Reason"] in {"failed", "revoked", "epoch", "invalid"}
+                or (end["Reason"] == "finished") != receipt["Finished"]):
+            continue
+        # rec.applied.WorkshopId is already for the NEXT decision and can be
+        # zero or a different exhibit. The counters describe rec.input instead.
+        ids = {v for v in (workshop, prior["applied"].get("WorkshopId"), rec["input"].get("WorkshopId"))
+               if v is not None}
+        if len(ids) > 1 or (ids and min(ids) <= 0):
+            issues["studioWorkshopMismatch"] += 1
+            break
+        if ids:
+            workshop = next(iter(ids))
+        if last and ((last.get("Shape"), last["Total"]) != (art.get("Shape"), art["Total"])
+                     or any(art[k] < last[k] for k in ("Points", "Seen", "Landings"))):
+            issues["studioCounterDiscontinuity"] += 1
+            break
+        last = art
+        count += 1
+        closing = i == idx[-1]
+        points = max(points, art["Points"])
+        opacity = max(opacity, art["Opacity"])
+        progress = max(progress, art["Progress"])
+    return dict(workshopId=workshop, studioSamples=count, closingSample=closing,
+                points=points, seenDelta=last.get("Seen", 0)-baseline.get("Seen", 0),
+                landingDelta=last.get("Landings", 0)-baseline.get("Landings", 0),
+                peakOpacity=rnd(opacity), peakProgress=rnd(progress))
+
+
 def without_grant(row, rec, protected):
     """Classify a denied activity separately from a submitted neutral body plan."""
     a = rec["applied"]
@@ -152,6 +215,40 @@ def without_grant(row, rec, protected):
             return "otherHold"
         return "quietFallback" if rec["choice"]["Active"] else "neutralHold"
     return "withheld" if rec["choice"]["Active"] else "inactive"
+
+
+def brake_transition(samples, i, frames):
+    """Verify the previous walk, the actual stop and the next receipt.
+
+    Operation describes an asynchronous worker. A brake request alone is
+    insufficient. Preserve residual pixel travel even when no new walk began.
+    Missing or reordered evidence stays subject to the ordinary denial checks.
+    """
+    if not 0 < i < len(samples)-1:
+        return None
+    prev, prior = samples[i-1]
+    row, rec = samples[i]
+    nxt = samples[i+1][0]
+    a = rec["applied"]
+    if not (prior["applied"]["admitted"] and prev["driveWalking"] == "1" and
+            not rec["choice"]["Active"] and not a["admitted"] and a["veto"] and
+            not a["committed"] and not a["move"] and a["walking"] and
+            a["gaze"] == "None" and a["reach"] == 0 and row["operation"] == "walk" and
+            row["finalLook"] == "None" and not row["move_motive"] and
+            row["wsBrake"] == row["wsBusy"] == row["priorCommand"] == row["submitted"] == "1" and
+            row["move_hold"] == "1" and num(row, "move_step") == num(row, "move_turn") == 0 and
+            row["declined"] == row["driveWalking"] == row["driveEngaged"] == "0" and
+            row["priorRequested"] == row["requested"] == row["priorPublished"] == row["published"] and
+            nxt["operation"] == "hold" and nxt["driveWalking"] == nxt["walking"] == "0"):
+        return None
+    first, end = int(row["frame"]), int(nxt["frame"])
+    if not 0 < end - first <= 240 or first-1 not in frames or not frames[first-1]["walk"]:
+        return None
+    if any(k not in frames or frames[k]["walk"] for k in range(first, end+1)):
+        return None
+    return dict(tick=int(row["tick"]), frame=first, nextFrame=end,
+                residualPx=rnd(frames[end]["stagePx"]-frames[first]["stagePx"]),
+                spanPx=span(frames[k]["stagePx"] for k in range(first, end+1)))
 
 
 def lost_owner(inp, prior):
@@ -284,6 +381,7 @@ def review(folder):
         issues["captureCoverage"] += 1
 
     gaze, observed, witnesses = observation(samples, issues)
+    brakes = []
     credited, denied, commits = Counter(), Counter(), Counter()
     for i, (row, rec) in enumerate(samples):
         c, a, inp, receipt, end = (rec[k] for k in ("choice", "applied", "input", "receipt", "end"))
@@ -328,11 +426,18 @@ def review(folder):
         protected = row["wsState"] in {"Moving", "Settling", "Recheck"} or row["wsClearing"] == "1"
         if not a["admitted"]:
             category = without_grant(row, rec, protected)
+            if category == "output" and not protected:
+                stopped = brake_transition(samples, i, frames)
+                if stopped is not None:
+                    brakes.append(stopped)
+                    category = "brakedPriorWalk"
             denied[category] += 1
             if a["committed"]:
                 commits[category] += 1
             if row["operation"] == "walk":
-                nonpolicy_walks["workspace" if protected else "unattributed"] += 1
+                label = "brakedPriorWalk" if category == "brakedPriorWalk" else (
+                    "workspace" if protected else "unattributed")
+                nonpolicy_walks[label] += 1
             if category == "output" or (not c["Active"] and not protected and (
                     category == "withheldPlan" or row["move_motive"] not in ("", "quiet"))):
                 issues["unownedMotionOrGaze"] += 1
@@ -387,12 +492,13 @@ def review(folder):
             if outcome and outcome["Information"] > 0 and not observed[ticket]:
                 issues["observationWithoutReceipt"] += 1
         if name == "starlight":
-            entry.update(points=max(a["Points"] for a in apps), seenDelta=apps[-1]["Seen"]-apps[0]["Seen"],
-                         landingDelta=apps[-1]["Landings"]-apps[0]["Landings"],
-                         peakOpacity=rnd(max(a["Opacity"] for a in apps)),
-                         peakProgress=rnd(max(a["Progress"] for a in apps)))
-            if grants and not entry["peakOpacity"]:
+            entry.update(studio_metrics(packets, idx, issues))
+            if grants and not entry["studioSamples"]:
+                signals["grantWithoutStudioSample"] += 1
+            elif grants and not entry["peakOpacity"]:
                 signals["grantWithoutStudioOpacity"] += 1
+            if grants and entry["end"] == "finished" and not entry["closingSample"]:
+                issues["missingStudioCompletion"] += 1
         if name in {"stretch", "support", "cover", "starlight"}:
             entry.update(reachTicks=sum(a["reach"] > 0 for a in apps),
                          wristYSpanPx=[span(r["wrist"+side+"Ypx"] for r in body) for side in "LR"],
@@ -422,7 +528,7 @@ def review(folder):
     return dict(folder=folder.name, scenario=case["scenario"], profile=profile, build=runtime["build"],
                 owner=owner, runs=runs, steps=len(trace), gaitFrames=len(frames), checks=len(checks),
                 capture={k:decode[k] for k in ("seconds","frames","fully_decoded","samples","missing_slots","max_gap_ms")},
-                issues=issues, signals=signals, walksWithoutGrant=nonpolicy_walks,
+                issues=issues, signals=signals, walksWithoutGrant=nonpolicy_walks, brakes=brakes,
                 withoutGrant=denied, committedWithoutGrant=commits, observation=gaze,
                 workspace=workspace(trace, frames), episodes=episodes, sampledOpacityDrops=fades, endProxies=tails)
 
@@ -435,6 +541,7 @@ if __name__ == "__main__":
     report = dict(evidence="Recorded isolated Player. No re-run, no native input or visible-quality verdict.",
                   scope="Frames show sampled pose and stage motion. Smile, opacity and head angles are proxies. "
                         "Submitted looks denote accepted plans. Ticketed witnesses refer to the prior decision. "
+                        "Studio counters include the prior owner's closing sample. Landings measure particles on a hand. "
                         "Null means unavailable telemetry or an open outcome. Quiet fallback is a neutral submission. "
                         "Gate failures are in issues. Other flags require inspection against the video.",
                   cases=[review(d) for d in args.folders])

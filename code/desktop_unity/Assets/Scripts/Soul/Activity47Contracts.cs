@@ -8,6 +8,9 @@
     {
         public double Now;
         public long Epoch, Target;
+        // Zero means no live field. This is the original creation ticket,
+        // independent of subsequent motor tickets and of the visual target.
+        public long WorkshopId;
         public bool Allowed, Revoked, Stable, HandsFree, CanMove, CanCreate, CanObserve, Flow, Walking;
         // Some close-to-face motions require a clearer arm path. This must
         // never block watching, relaxing or working on an open object.
@@ -56,7 +59,7 @@
     // zero stall time is for passive presence without a motor receipt.
     public struct Activity47Offer
     {
-        public bool Available, Resumable;
+        public bool Available, Resumable, NeedsWorkshop, AwaitChangeOnMiss;
         public long Target;
         public float Appeal, Recovery, Information, Relief, Cost, Commitment, Repeat;
         public float StallSeconds, BudgetSeconds, CompletionGraceSeconds;

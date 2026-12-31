@@ -197,6 +197,73 @@ public sealed class Activity47Tests
         Assert.AreEqual("invalid", mind.LastEnd.Reason);
     }
 
+    [TestCase(0)]
+    [TestCase(99)]
+    public void DiscardedOrReplacedFieldCannotReviveThroughAnOldTicket(int replacement)
+    {
+        var mind = new Activity47(3, new[] { O.Starlight }, Fresh);
+        var i = Open();
+        long original = mind.Step(i).Ticket;
+        i.Now = .25;
+        i.WorkshopId = original;
+        i.Allowed = false;
+        mind.Step(i, new Activity47Receipt { Ticket = original, Progress = .25f });
+        i.Now = .5;
+        i.WorkshopId = replacement;
+        Assert.IsFalse(mind.Step(i).Active);
+        i.Now = .75;
+        i.WorkshopId = original;
+        i.Allowed = true;
+        var next = mind.Step(i);
+        Assert.IsTrue(next.Started && !next.Resumed);
+        Assert.AreEqual(0, next.Progress);
+    }
+
+    [Test]
+    public void TwoPausesPreserveTheOriginalObjectRatherThanTheMostRecentMotorTicket()
+    {
+        var mind = new Activity47(3, new[] { O.Starlight }, Fresh);
+        var i = Open();
+        var grant = mind.Step(i);
+        i.WorkshopId = grant.Ticket;
+        for (int k = 0; k < 2; ++k)
+        {
+            i.Now += .25;
+            i.Allowed = false;
+            Assert.IsFalse(mind.Step(i, new Activity47Receipt { Ticket = grant.Ticket, Progress = .2f }).Active);
+            i.Now += .25;
+            i.Allowed = true;
+            var next = mind.Step(i);
+            Assert.IsTrue(next.Resumed && next.Ticket > grant.Ticket);
+            grant = next;
+        }
+    }
+
+    [TestCase(1, .7f, false)]
+    [TestCase(1, .75f, false)]
+    [TestCase(1, .99f, true)]
+    [TestCase(2, .7f, true)]
+    public void AClockAloneCannotReopenAnUnansweredLook(long target, float salience, bool reopen)
+    {
+        var mind = new Activity47(3, new[] { O.Observe }, Fresh);
+        var i = Open();
+        i.Allowed = false;
+        i.CanObserve = i.Flow = true;
+        i.Target = 1;
+        i.Salience = .70f;
+        Assert.IsTrue(mind.Step(i).Active);
+        for (int k = 1; k < 240; ++k)
+        {
+            i.Now = k * .25;
+            var c = mind.Step(i);
+            if (k >= 8) Assert.IsFalse(c.Active);
+        }
+        i.Now = 60;
+        i.Salience = salience;
+        i.Target = target;
+        Assert.AreEqual(reopen, mind.Step(i).Active);
+    }
+
     [Test]
     public void ResumptionRequiresProgressSameAuthorityAndANewTicket()
     {
@@ -204,10 +271,13 @@ public sealed class Activity47Tests
         var i = Open();
         long t = mind.Step(i).Ticket;
         i.Now = .25;
+        i.WorkshopId = t;
         i.Allowed = false;
         Assert.IsFalse(mind.Step(i, new Activity47Receipt { Ticket = t, Progress = .3f }).Active);
         Assert.AreEqual("interrupted", mind.LastEnd.Reason);
-        var c = mind.Step(Open(.5), new Activity47Receipt { Ticket = t, Finished = true });
+        var next = Open(.5);
+        next.WorkshopId = t;
+        var c = mind.Step(next, new Activity47Receipt { Ticket = t, Finished = true });
         Assert.IsTrue(c.Started && c.Resumed && c.Ticket != t);
         Assert.AreEqual(0f, c.Progress);
         i.Now = .75;

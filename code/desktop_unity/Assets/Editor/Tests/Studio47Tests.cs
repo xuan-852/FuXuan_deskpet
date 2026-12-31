@@ -64,6 +64,19 @@ public sealed class Studio47Tests
     }
 
     [Test]
+    public void RefusesToRecreateAStaleFieldBetweenSelectionAndExecution()
+    {
+        Assert.IsTrue(Studio47Light.CanUseField(true, false, false, 0, 0));
+        Assert.IsTrue(Studio47Light.CanUseField(true, true, true, 7, 7));
+        Assert.IsTrue(Studio47Light.CanUseField(false, false, false, 7, 7));
+        Assert.IsFalse(Studio47Light.CanUseField(true, true, true, 7, 0));
+        Assert.IsFalse(Studio47Light.CanUseField(true, true, true, 7, 9));
+        Assert.IsFalse(Studio47Light.CanUseField(false, false, false, 7, 0));
+        Assert.IsFalse(Studio47Light.CanUseField(true, true, false, 7, 7));
+        Assert.IsFalse(Studio47Light.CanUseField(true, false, false, 7, 7));
+    }
+
+    [Test]
     public void ReleaseDoesNotRetainHiddenResourcesForever()
     {
         Assert.IsTrue(Studio47Light.Retain(13, 13));

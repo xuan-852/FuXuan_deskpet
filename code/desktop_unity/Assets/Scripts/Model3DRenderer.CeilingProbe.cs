@@ -366,9 +366,12 @@ internal static class CeilingProbe
         // fixed epoch. No reference to the resident, chosen goal or artwork.
         bool delayedWork=Scenario=="r46work" && Burst(t,32f,64f) ||
             Scenario=="r47work" && Burst(t,82f,114f);
+        // Short input at a fixed column, without moving a window or cursor.
+        // No internal trigger, ticket, target or progress dependency.
+        bool pulse=Scenario=="r47pulse" && Burst(t,82f,83.75f);
         bool occupied=cross || delayedWork || Scenario=="work" || Scenario=="fallback" || Scenario=="far";
         bool window=occupied || Scenario=="window";
-        bool keys=occupied && (stale ? phase>=18 && phase<36 : phase>=6 && phase<24);
+        bool keys=pulse || occupied && (stale ? phase>=18 && phase<36 : phase>=6 && phase<24);
         bool drag=window && phase>=2 && phase<11;
         // Move the same rectangle during the first four seconds with no typing,
         // and the next five while typing. Use a second position after the pause.
@@ -377,7 +380,7 @@ internal static class CeilingProbe
         stage=new DesktopGeometry(new DesktopRect(0,0,640,360),64,36);
         windows=window ? new[]{new VisibleDesktopWindow(new DesktopRect(left,50,left+300,270),stage)}
             : Array.Empty<VisibleDesktopWindow>();
-        float col=Scenario=="far" || transfer ? (Anchor>.5f?.15f:.85f) : Anchor;
+        float col=pulse ? .85f : Scenario=="far" || transfer ? (Anchor>.5f?.15f:.85f) : Anchor;
         x=window && phase>=4 ? Mathf.Clamp((int)(64*col),0,63) : 4;
         y=window && phase>=4 ? 33 : 2;
         if (keys || window && phase>=4 && phase<4.25f) ++tick;

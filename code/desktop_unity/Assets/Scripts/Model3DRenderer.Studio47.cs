@@ -11,6 +11,14 @@ using Frame47 = FxRuntime.PlanFrame;
 // Geometry and receipts only. The activity owner decides when and whether to work.
 public static class Studio47Light
 {
+    // A fresh grant may build a new field. A resumed or continuing grant
+    // must still refer to exactly the one seen by the decision maker.
+    public static bool CanUseField(bool started, bool resumed, bool paused, long sampled, long live)
+    {
+        if (started && !resumed) return live == 0;
+        return live > 0 && live == sampled && paused == resumed && (!resumed || started);
+    }
+
     public static bool Fits(DesktopStageSpace stage, float anchor, float actor, float ppm, float height)
     {
         // Same exhibit as Studio41.World: 1.12 m to the right, .505 m radius,
@@ -181,6 +189,8 @@ public partial class Model3DRenderer
     Func<R41Bloom> _stars47;
     bool _paused47, _retiring47, _fault47;
     double _pausedAt47;
+    long _fieldTicket47;
+    long StudioId47 => _study41 == null || _stars47 == null ? 0 : _fieldTicket47;
 
     void OfferViewer47(Studio41 l, Frame47 f)
     {
@@ -243,6 +253,7 @@ public partial class Model3DRenderer
         if (l != null && _stage46 != null)
             R41Bloom.Conclude47(_stars47, l.Ink, l.Attention47?.Progress ?? 0,
                 _surveyed47, _exhausted47 || _fault47 || !l.Brush.Valid);
+        _fieldTicket47 = 0;
         _surveyed47 = _exhausted47 = false;
         _paused47 = _retiring47 = false;
         bool brake = _brake46;
@@ -304,6 +315,12 @@ public partial class Model3DRenderer
         var grant = f.Bid.Decision47.Choice;
         if (_paused47 && grant.Started && !grant.Resumed) DropStudio47();
         var state = InspectStudio47(f);
+        if (!Studio47Light.CanUseField(grant.Started, grant.Resumed, _paused47,
+                f.Bid.Decision47.Input.WorkshopId, StudioId47))
+        {
+            ReleaseStudio47(f, state.HardStop, false);
+            return false;
+        }
         if (!state.Available)
         {
             ReleaseStudio47(f, state.HardStop, !state.Finished && !state.Failed);
@@ -321,6 +338,7 @@ public partial class Model3DRenderer
                 _ink41 = _stars47;
             }
             var candidate = RunStudy41(f, _stage46, true, true);
+            if (!state.Active && _study41 != null) _fieldTicket47 = grant.Ticket;
             if (_study41.Permit && _study41.Brush.Valid)
             {
                 _paused47 = false;

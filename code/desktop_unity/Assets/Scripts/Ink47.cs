@@ -39,9 +39,69 @@ internal sealed partial class R41Bloom
     struct Motif47
     {
         internal int Signature;
+        internal bool Imported;
+        internal Density47 Density;
         internal float Width, Work, Detail, Result;
+        internal bool SameSubject(Motif47 other) => Signature == other.Signature ||
+            (Imported || other.Imported) && Density.Near(other.Density);
         internal float Affinity(Motif47 other) => Clamp01(1 - .7f * Abs(Width - other.Width)
             - .7f * Abs(Work - other.Work) - .7f * Abs(Detail - other.Detail));
+    }
+
+    // Fixed, signed coordinates, with no recentering, scaling or axis alignment.
+    // A trilinear histogram avoids a discontinuity when a site jitters across a
+    // cell boundary. Keep bounded aggregate mass only, not a previous packet.
+    sealed class Density47
+    {
+        const int Side = 13, Plane = Side * Side;
+        readonly float[] mass = new float[Plane * Side];
+        readonly float unit;
+        Vector3 low = Vector3.one, high = -Vector3.one;
+
+        internal Density47(int count) => unit = 1f / count;
+
+        internal void Add(Vector3 p)
+        {
+            low = Vector3.Min(low, p);
+            high = Vector3.Max(high, p);
+            var u = (p + Vector3.one) * ((Side - 1) * .5f);
+            int x = Clamp(FloorToInt(u.x), 0, Side - 2);
+            int y = Clamp(FloorToInt(u.y), 0, Side - 2);
+            int z = Clamp(FloorToInt(u.z), 0, Side - 2);
+            float dx = Clamp01(u.x - x), dy = Clamp01(u.y - y), dz = Clamp01(u.z - z);
+            int cell = x + y * Side + z * Plane;
+            for (int k = 0; k < 2; ++k)
+            for (int j = 0; j < 2; ++j)
+            {
+                int index = cell + j * Side + k * Plane;
+                float w = unit * (k == 0 ? 1 - dz : dz) * (j == 0 ? 1 - dy : dy);
+                mass[index] += w * (1 - dx);
+                mass[index + 1] += w * dx;
+            }
+        }
+
+        internal bool Near(Density47 other)
+        {
+            const float extent = .012f;
+            if ((low - other.low).sqrMagnitude > extent * extent ||
+                (high - other.high).sqrMagnitude > extent * extent) return false;
+            float distance = 0, flipX = 0, flipY = 0, flipZ = 0;
+            for (int i = 0; i < mass.Length; ++i)
+            {
+                float a = mass[i], b = other.mass[i], delta = Abs(a - b);
+                distance += delta;
+                // At most 2.5% of the mass may move. Check local changes too:
+                // a small, distinct detail can otherwise hide in a dense motif.
+                if (distance > .05f || delta > .20f * Max(unit, other.unit) + .03f * Max(a, b))
+                    return false;
+                flipX += Abs(a - other.mass[i + Side - 1 - 2 * (i % Side)]);
+                flipY += Abs(a - other.mass[i + Side * (Side - 1 - 2 * (i / Side % Side))]);
+                flipZ += Abs(a - other.mass[i + Plane * (Side - 1 - 2 * (i / Plane))]);
+            }
+            // Even a nearly symmetric subject is distinct if it matches a
+            // reflection much better than it matches the previous orientation.
+            return Min(flipX, Min(flipY, flipZ)) + .00001f >= .5f * distance;
+        }
     }
 
     sealed class Design47
@@ -60,6 +120,7 @@ internal sealed partial class R41Bloom
             // and every image. Brush occupancy estimates drawing effort.
             using var lotus = sites == null ? new R41Bloom() : null;
             int n = sites?.Length ?? lotus.Points.Length;
+            var density = new Density47(n);
             const float scale = R40Orbit.Small / R40Orbit.Influence;
             int stride = FloorToInt(2 * scale) + 1;
             var cells = new bool[stride * stride * stride];
@@ -71,6 +132,7 @@ internal sealed partial class R41Bloom
             for (int i = 0; i < n; ++i)
             {
                 var p = sites == null ? lotus.Points[i] : sites[i].Point;
+                density.Add(p);
                 var grid = (p + Vector3.one) * scale;
                 int a = Cell(grid, stride), b = Cell(grid * 3, 3 * stride);
                 if (!cells[a]) { cells[a] = true; ++work; }
@@ -89,6 +151,7 @@ internal sealed partial class R41Bloom
             Motif = new Motif47
             {
                 Signature = signature,
+                Imported = key == "local", Density = density,
                 Width = InverseLerp(.9f, 1.8f, east - west),
                 Work = InverseLerp(8, 30, work),
                 Detail = InverseLerp(70, 240, detail)
@@ -104,7 +167,7 @@ internal sealed partial class R41Bloom
         readonly Motif47[] recent = new Motif47[5];
         Design47[] catalogue;
         int count, sequence, seed, ticket;
-        int? lastImport;
+        Motif47? lastImport;
         float energy, interest, room;
         string accepted;
         bool prepared;
@@ -138,7 +201,7 @@ internal sealed partial class R41Bloom
             for (int i = 0; i < count; ++i)
             {
                 var prior = recent[i];
-                bool same = prior.Signature == m.Signature;
+                bool same = prior.SameSubject(m);
                 seen |= same;
                 float affinity = m.Affinity(prior);
                 // A successful theme lends related shapes appeal. An unproductive
@@ -147,7 +210,7 @@ internal sealed partial class R41Bloom
                     (same ? .95f : .10f * interest * affinity));
                 weight *= .43f;
             }
-            if (candidate.Key == "local" && !seen && lastImport != m.Signature) score += 1.35f;
+            if (m.Imported && !seen && (!lastImport.HasValue || !lastImport.Value.SameSubject(m))) score += 1.35f;
             if (string.Equals(candidate.Key, accepted, StringComparison.Ordinal)) score += 2.5f;
             return score;
         }
@@ -180,7 +243,7 @@ internal sealed partial class R41Bloom
             for (int i = 1; i < catalogue.Length; ++i) Consider(catalogue[i]);
             var imported = Parse47("local", local());
             Consider(imported);
-            if (imported == null || winner == imported) lastImport = imported?.Motif.Signature;
+            if (imported == null || winner == imported) lastImport = imported?.Motif;
             accepted = null;
             var ink = winner.Make();
             ink.gallery47 = this;

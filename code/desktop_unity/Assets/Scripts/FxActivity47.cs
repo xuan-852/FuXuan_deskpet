@@ -25,7 +25,7 @@ internal struct ActivityContext47
 {
     internal bool Move, Create, Hands, Blocked, Attentive, Flow, PostureBlocked;
     internal float SpaceNeed, Salience;
-    internal long Target;
+    internal long Target, WorkshopId;
     internal Activity47Receipt Prior;
 }
 
@@ -122,7 +122,7 @@ public static class FxActivity47
         var i = new Activity47Input {
             Now=d.Now, Epoch=d.Control, Allowed=permitted && !flow, Revoked=invalid,
             Stable=s.Stable, HandsFree=permitted && c.Hands, Walking=s.Walking, PostureBlocked=c.PostureBlocked,
-            CanMove=permitted && c.Move, CanCreate=permitted && c.Create,
+            CanMove=permitted && c.Move, CanCreate=permitted && c.Create, WorkshopId=c.WorkshopId,
             CanObserve=permitted && c.Attentive && c.Target>0, Flow=flow,
             Target=permitted ? c.Target : 0, Salience=permitted ? c.Salience : 0,
             Curiosity=s.Drives.Curiosity, Absorption=s.Drives.Absorption,

@@ -12,7 +12,8 @@ namespace FuXuanPet.Soul
             public readonly IActivity47 Ability;
             public readonly uint Salt;
             public float Saturation, Risk, Familiarity;
-            public long LastTarget, ResumeTarget;
+            public long LastTarget, ResumeTarget, Work, Unanswered;
+            public float StartSalience, UnansweredSalience;
             public double RetryAt, ResumeUntil;
             public Slot(IActivity47 ability, int seed)
             {
@@ -162,7 +163,17 @@ namespace FuXuanPet.Soul
                 owner.LastTarget = evidence.Target;
                 float repeat = Unit(lease.Repeat);
                 owner.Saturation = Unit(owner.Saturation + repeat * (.70f + .30f * evidence.Progress));
-                bool missed = reason == "finished" && benefit == 0 &&
+                // A bounded look without any progress is not successful. A
+                // clock expiry alone cannot turn the same cue into new evidence.
+                bool noAnswer = lease.AwaitChangeOnMiss && evidence.Target > 0 &&
+                    benefit == 0 && evidence.Progress == 0 &&
+                    (reason == "budget" || reason == "stalled" || reason == "finished");
+                if (noAnswer)
+                {
+                    owner.Unanswered = evidence.Target;
+                    owner.UnansweredSalience = owner.StartSalience;
+                }
+                bool missed = noAnswer || reason == "finished" && benefit == 0 &&
                     lease.Recovery + lease.Relief + lease.Information > 0;
                 owner.Risk = failure ? Unit(owner.Risk + .52f) :
                     missed ? Unit(owner.Risk + .22f) : owner.Risk * .6f;
@@ -226,7 +237,11 @@ namespace FuXuanPet.Soul
             {
                 string reason = input.Revoked ? "revoked" : "epoch";
                 End(now, reason);
-                foreach (var slot in slots) slot.ResumeUntil = 0;
+                foreach (var slot in slots)
+                {
+                    slot.ResumeUntil = 0;
+                    slot.Unanswered = 0;
+                }
                 state.Engagement = 0;
                 return Current = Empty(reason);
             }
@@ -262,11 +277,16 @@ namespace FuXuanPet.Soul
             bool resume = false, eligible = false;
             foreach (Slot slot in slots)
             {
-                if (!Valid(slot.ResumeTarget, input)) slot.ResumeUntil = 0;
+                if (!Valid(slot.ResumeTarget, input) ||
+                    slot.Work > 0 && input.WorkshopId != slot.Work) slot.ResumeUntil = 0;
+                if (slot.Unanswered > 0 && input.CanObserve && input.Target > 0 &&
+                    (input.Target != slot.Unanswered || input.Salience >= slot.UnansweredSalience + .18f))
+                    slot.Unanswered = 0;
                 bool continuing = slot == owner;
                 var offer = slot.Ability.Offer(input, state, continuing);
                 if (!offer.Available || !Valid(offer.Target, input) || !Permitted(input, offer)) continue;
                 if (continuing && offer.Target != evidence.Target) continue;
+                if (offer.AwaitChangeOnMiss && offer.Target > 0 && slot.Unanswered == offer.Target) continue;
                 if (continuing) eligible = true;
                 if (!continuing && slot.LastTarget == offer.Target && now < slot.RetryAt) continue;
                 bool pending = !continuing && slot.ResumeUntil > now && slot.ResumeTarget == offer.Target;
@@ -291,6 +311,8 @@ namespace FuXuanPet.Soul
                 lease = selected;
                 began = advanced = now;
                 evidence = new Activity47End { Ticket = ++serial, Id = owner.Ability.Id, Target = selected.Target };
+                if (!resume) owner.Work = selected.NeedsWorkshop ? evidence.Ticket : 0;
+                owner.StartSalience = input.Salience;
             }
             return Current = new Activity47Choice {
                 Id = evidence.Id, Ticket = evidence.Ticket, Target = evidence.Target,

@@ -191,7 +191,7 @@ public partial class Model3DRenderer : IActivityBody47
         float margin=Mathf.Min(d.LeftRoom,d.RightRoom);
         float spaceNeed=Mathf.InverseLerp(.90f,.38f,margin);
         return new ActivityContext47 {
-            Prior=receipt, Blocked=blocked, Flow=flow, Hands=ready && o.SupportSide==0,
+            Prior=receipt, WorkshopId=StudioId47, Blocked=blocked, Flow=flow, Hands=ready && o.SupportSide==0,
             PostureBlocked=Mathf.Abs(o.Facing)>=.62f || Mathf.Max(o.LeftProgress,o.RightProgress)>.43f, Attentive=attentive,
             Create=studio.Available && !LifeReminder.HideLight, Move=f.Room && ready && !LifeReminder.StayNearby &&
                 Mathf.Max(d.LeftRoom,d.RightRoom)>.70f, Target=target, Salience=Mathf.Clamp01(salience),

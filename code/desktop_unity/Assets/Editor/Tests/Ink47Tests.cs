@@ -49,7 +49,7 @@ public sealed class Ink47Tests
         Assert.AreNotSame(Points(first), Points(second));
     }
 
-    static byte[] Unseen()
+    static byte[] Unseen(Func<int, Vector3, Vector3> adjust = null, bool reverse = false)
     {
         // A coloured ring with three folds, independent of all bundled images.
         using var buffer = new MemoryStream();
@@ -57,10 +57,13 @@ public sealed class Ink47Tests
         w.Write(new byte[] { 70, 88, 73, 52, 55, 1, 48, 0 });
         for (int i = 0; i < 48; ++i)
         {
-            float angle = i * Mathf.PI / 24;
-            w.Write((short)(22000 * Mathf.Cos(angle)));
-            w.Write((short)(22000 * Mathf.Sin(angle)));
-            w.Write((short)(3800 * Mathf.Cos(3 * angle)));
+            int site = reverse ? 47 - i : i;
+            float angle = site * Mathf.PI / 24;
+            var p = new Vector3(22000 * Mathf.Cos(angle), 22000 * Mathf.Sin(angle), 3800 * Mathf.Cos(3 * angle));
+            if (adjust != null) p = adjust(site, p);
+            w.Write((short)p.x);
+            w.Write((short)p.y);
+            w.Write((short)p.z);
             w.Write(new byte[] { (byte)(180+i), 120, 255, 210, 1 });
         }
         return buffer.ToArray();
@@ -169,6 +172,81 @@ public sealed class Ink47Tests
         Prepare(gallery, 311, 4, theme: "local");
         using var recalled = (IDisposable)gallery.DynamicInvoke();
         Assert.AreEqual("local", Key(recalled));
+    }
+
+    // Compare the exact same geometry and grant with and without the local
+    // label. The winner alone doesn't establish whether a first-use bonus fired.
+    static float LocalBonus(Delegate gallery, byte[] packet)
+    {
+        var parse = Ink.GetMethod("Parse47", Factory);
+        var owner = gallery.Target;
+        var score = owner.GetType().GetMethod("Score", BindingFlags.Instance | BindingFlags.NonPublic);
+        float Value(string key)
+        {
+            var design = parse.Invoke(null, new object[] { key, packet });
+            Assert.NotNull(design);
+            return (float)score.Invoke(owner, new[] { design });
+        }
+        return Value("local") - Value("control");
+    }
+
+    [Test]
+    public void ReorderedAndLightlyResampledImportDoesNotRenewFirstUse()
+    {
+        var packet = Unseen();
+        var gallery = Gallery(() => packet);
+        Prepare(gallery, 311, 1);
+        using var original = (IDisposable)gallery.DynamicInvoke();
+        Assert.AreEqual("local", Key(original));
+        Conclude(gallery, original, true);
+        // Resample across grid boundaries, change point order and reassign hues.
+        packet = Unseen((i, p) => p + new Vector3((i % 3 - 1) * 18, i % 2 == 0 ? 15 : -15,
+            (i % 5 - 2) * 9), reverse: true);
+        Prepare(gallery, 311, 2);
+        Assert.That(LocalBonus(gallery, packet), Is.EqualTo(0f).Within(.0001f));
+        using var next = (IDisposable)gallery.DynamicInvoke();
+        Assert.AreNotEqual("local", Key(next));
+        Conclude(gallery, next, true);
+
+        // After the original leaves the five-item recent list, the still
+        // installed local motif must not be treated as a fresh import either.
+        for (int n = 3; n <= 8; ++n)
+        {
+            string topic = n % 2 == 0 ? "koi" : "feather";
+            Prepare(gallery, 311, n, theme: topic);
+            using var chosen = (IDisposable)gallery.DynamicInvoke();
+            Assert.AreEqual(topic, Key(chosen));
+            Conclude(gallery, chosen, true);
+        }
+        Prepare(gallery, 311, 9);
+        Assert.That(LocalBonus(gallery, packet), Is.EqualTo(0f).Within(.0001f));
+    }
+
+    [TestCase("mirror")]
+    [TestCase("near-mirror")]
+    [TestCase("scale")]
+    [TestCase("folds")]
+    [TestCase("detail")]
+    public void DifferentImportGetsItsOwnOpportunity(string change)
+    {
+        var packet = change == "near-mirror" ? Unseen((i,p) => p + Vector3.up * 42) : Unseen();
+        var gallery = Gallery(() => packet);
+        Prepare(gallery, 311, 1);
+        using var original = (IDisposable)gallery.DynamicInvoke();
+        Assert.AreEqual("local", Key(original));
+        Conclude(gallery, original, true);
+        packet = Unseen((i, p) => change switch {
+            "mirror" => new Vector3(-p.x, p.y, p.z),
+            "near-mirror" => new Vector3(p.x, -p.y - 42, p.z),
+            "scale" => p * .80f,
+            "folds" => new Vector3(p.x, p.y, 3800 * Mathf.Cos(5 * i * Mathf.PI / 24)),
+            "detail" => i == 4 ? p + Vector3.forward * 3700 : p,
+            _ => throw new ArgumentException(nameof(change))
+        });
+        Prepare(gallery, 311, 2);
+        Assert.That(LocalBonus(gallery, packet), Is.EqualTo(1.35f).Within(.0001f));
+        using var next = (IDisposable)gallery.DynamicInvoke();
+        Assert.AreEqual("local", Key(next));
     }
 
     [Test]

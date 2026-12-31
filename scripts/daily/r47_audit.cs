@@ -248,7 +248,7 @@ internal static class Activity47Audit
             "duplicate clock hid revocation");
         Count(Cases,"duplicate_then_revoke");
 
-        foreach (var mode in new[]{"progress","none","revoked","epoch"})
+        foreach (var mode in new[]{"progress","none","revoked","epoch","discarded","replaced"})
         {
             context = "interrupt " + mode + " seed " + seed;
             input = Scene();
@@ -256,6 +256,7 @@ internal static class Activity47Audit
             var first = Tick(engine,input);
             Check(first.Active && first.Id==Starlight,"starlight fixture not exercised");
             if (!first.Active) continue;
+            input.WorkshopId = first.Ticket;
             input.Now = Dt;
             Tick(engine,input,new Activity47Receipt { Ticket=first.Ticket, Progress=mode=="none"?0:.2f });
             input.Now = Dt*2;
@@ -265,6 +266,8 @@ internal static class Activity47Audit
             Check(!Tick(engine,input).Active, "failed to yield");
             input.Allowed = true;
             input.Revoked = false;
+            if (mode=="discarded") input.WorkshopId=0;
+            if (mode=="replaced") input.WorkshopId=first.Ticket+123;
             bool resumed = false;
             for (int j=3;j<=26;++j)
             {
@@ -379,6 +382,7 @@ internal static class Activity47Audit
             float capacity=0;
             var engine = new Activity47(seed,All,spacedRun);
             int age=0, run=0;
+            long work=0;
             string last=null;
             var order = new List<string>();
             var at = new List<int>();
@@ -386,11 +390,14 @@ internal static class Activity47Audit
             {
                 var prior = engine.Current;
                 var input = World(j,quiet,capacityBased);
+                input.WorkshopId = work;
                 var receipt = Synthetic(prior,age,capacity);
                 // A real Studio may return only progress, never an information gain.
                 if (progressOnly && prior.Id==Starlight) receipt.Information=0;
                 var c = Tick(engine,input,receipt);
                 var end = engine.LastEnd;
+                if (input.Revoked || end.Id==Starlight && end.Reason!="interrupted") work=0;
+                if (c.Id==Starlight && c.Started && !c.Resumed) work=c.Ticket;
                 if (j==0) Count(stats.first,Label(c));
                 ++stats.decisions;
                 Count(stats.ticks,Label(c));
