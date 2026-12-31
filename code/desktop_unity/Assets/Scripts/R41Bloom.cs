@@ -9,7 +9,7 @@ using static UnityEngine.Mathf;
 // A rigid, open flower. The petal mesh is denser than the contact lattice,
 // but every rendered patch must have its own painted corners. Details are
 // point identities in the flower frame, independent of camera and energy.
-internal sealed class R41Bloom : IDisposable
+internal sealed partial class R41Bloom : IDisposable
 {
     const float Tau = 2*PI;
     const HideFlags Temporary = HideFlags.HideAndDontSave;
@@ -17,6 +17,7 @@ internal sealed class R41Bloom : IDisposable
     const int Ink = 0x361649;
     enum Brush { Solid, Pearl, Mist, Flare }
 
+    Action<bool[], Vector3> paint;
     public Vector3[] Points { get; }
     public Vector3[] Details { get; }
     readonly Vector3[] view;
@@ -522,12 +523,16 @@ internal sealed class R41Bloom : IDisposable
         Array.Clear(heads,0,heads.Length);
         for (int i=0;i<Points.Length;i++) view[i] = facing*Points[i];
         var light = Quaternion.Inverse(facing)*new Vector3(-.47f,.72f,-.51f);
-        foreach (var petal in petals) Blade(petal,lit,light);
-        Pollen(lit);
-        Filament(lit,companions,12,Ice);
-        Filament(lit,companions+13,12,Rose);
-        Filament(lit,pendant,14,Ice);
-        Dew(lit);
+        if(paint!=null) paint(lit,light);
+        else
+        {
+            foreach (var petal in petals) Blade(petal,lit,light);
+            Pollen(lit);
+            Filament(lit,companions,12,Ice);
+            Filament(lit,companions+13,12,Rose);
+            Filament(lit,pendant,14,Ice);
+            Dew(lit);
+        }
         Wake(inverse,centre,radius);
         Upload();
         if (!root.activeSelf) root.SetActive(true);
