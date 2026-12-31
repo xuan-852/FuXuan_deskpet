@@ -268,7 +268,7 @@ def review(folder):
     profile = runtime["profile"]
     parts = {c["component"]: c for c in runtime["components"]}
     candidates = packets[0]["candidates"]
-    owners = [k for k in ("planner.soul47", "planner.silent47") if k in parts and parts[k]["runs"]]
+    owners = [k for k in ("planner.soul47", "planner.spaced47", "planner.silent47") if k in parts and parts[k]["runs"]]
     owner = owners[0] if len(owners) == 1 else None
     if not owner or owner == "planner.silent47" and candidates or any(c["failed"] for c in parts.values()):
         issues["assembly"] += 1

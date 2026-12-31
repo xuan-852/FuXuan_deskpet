@@ -25,7 +25,7 @@ build=root/('xpack' if os.environ.get('CEILING_XPACK')=='1' else 'checkpack' if 
 exe=build/'DesktopPet.exe'
 if not exe.is_file() or exe.resolve()!=exe: raise ValueError('isolated player required')
 p=sys.argv[7] if len(sys.argv)>7 else 'daily'
-if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff','r45','r46','r47','r47silent','r47nostars','r47dragon',
+if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff','r45','r46','r47','r47silent','r47pace','r47nostars','r47dragon',
              'r38a','r38fork','r38empty','r38b','r38rest','r38c','r39wing','r39moon','r40orbit','r41study','r41still','r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew','r44follow','r44float','r44silk','r44resume'):
     raise ValueError('unknown comparison profile')
 mode=sys.argv[2]

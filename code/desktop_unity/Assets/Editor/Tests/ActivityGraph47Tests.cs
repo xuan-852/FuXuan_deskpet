@@ -80,6 +80,7 @@ public sealed class ActivityGraph47Tests
     };
 
     [TestCase("r47",true)]
+    [TestCase("r47pace",true)]
     [TestCase("r47silent",false)]
     [TestCase("r47nostars",true)]
     public void OneRealOwnerAcrossTheEntireConfiguration(string name,bool active)

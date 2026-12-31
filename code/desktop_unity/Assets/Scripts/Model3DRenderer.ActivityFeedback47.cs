@@ -88,7 +88,7 @@ public partial class Model3DRenderer
         // Test-only facts for deterministic replay. No titles, window handles,
         // images, screen contents or personal memory are included.
         var row = new {
-            seq=++a.Sequence, seed=a.Seed, candidates=a.Candidates,
+            seq=++a.Sequence, seed=a.Seed, candidates=a.Candidates, spaced=b.Spaced,
             input=b.Input, receipt=input.Context47.Prior, receiptSource=a.ReceiptSource, choice=g, state=b.State, end=b.End,
             applied=new {
                 ticket=g.Ticket, consumer=p.Motive, committed, admitted=a.Grant,

@@ -35,8 +35,9 @@ internal readonly struct ActivityDecision47
     internal readonly Activity47Choice Choice;
     internal readonly Activity47State State;
     internal readonly Activity47End End;
+    internal readonly bool Spaced;
     internal ActivityDecision47(Activity47Input input, Activity47Choice choice, Activity47 mind)
-    { Input = input; Choice = choice; State = mind.State; End = mind.LastEnd; }
+    { Input = input; Choice = choice; State = mind.State; End = mind.LastEnd; Spaced = mind.Spaced; }
 }
 
 // Detached extension contract: a skill cannot touch a motor or decide when to run.
@@ -93,16 +94,17 @@ public static class FxActivity47
     [FxExport("opportunity.collect47")] static FxUnit Assemble() =>
         FxUnit.Collect<Entry>("opportunity.collect47",FxDomain.Startup,Prefix,Catalog);
     [FxExport("planner.soul47")] static FxUnit Plan() => Controller("planner.soul47",true);
+    [FxExport("planner.spaced47")] static FxUnit Spaced() => Controller("planner.spaced47",true,true);
     [FxExport("planner.silent47")] static FxUnit None() => Controller("planner.silent47",false);
 
-    static FxUnit Controller(string id, bool active) =>
+    static FxUnit Controller(string id, bool active, bool spaced=false) =>
         FxUnit.Define(id,FxDomain.Startup,new FxPort[]{Catalog},
             new FxPort[]{Brain,FxMind.SoulOwner,Authority,Mode},(data,publish) =>
         {
             var choices = active ? data.Read(Catalog).Select(e => e.Offer).ToArray() : Array.Empty<IActivity47>();
             publish.Write(Brain,new ResidentStrategy(ResidentPolicy.A, resident =>
             {
-                var self = new Activity47(resident.Seed,choices);
+                var self = new Activity47(resident.Seed,choices,spaced);
                 return input => Decide(self,input);
             }));
             publish.Write(FxMind.SoulOwner,true);

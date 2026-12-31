@@ -100,7 +100,7 @@ def replay(exe, lines):
     starts, resumes, transitions, repeats, ticks = Counter(), Counter(), Counter(), Counter(), Counter()
     first_active = last_active = first_time = None
     last_ticket = elapsed = 0
-    previous_seq = previous_time = seed = candidates = None
+    previous_seq = previous_time = seed = candidates = spaced = None
     rows = 0
     with subprocess.Popen([exe, "replay"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True, encoding="utf-8") as proc:
@@ -127,10 +127,14 @@ def replay(exe, lines):
                     if not -(1 << 31) <= seed < (1 << 31) or not isinstance(candidates, list) or any(
                             c not in DEFAULT for c in candidates) or len(set(candidates)) != len(candidates):
                         raise ValueError("Invalid seed or unknown or duplicate activity")
-                    packet.update(Seed=seed, Candidates=candidates)
+                    spaced = row.get("spaced", False)
+                    if type(spaced) is not bool:
+                        raise ValueError("Expected a pacing flag")
+                    packet.update(Seed=seed, Candidates=candidates, Spaced=spaced)
                     if row.get("initial") is not None:
                         packet["Initial"] = extract(row["initial"], "state")
-                elif row.get("seed", seed) != seed or row.get("candidates", candidates) != candidates:
+                elif (row.get("seed", seed) != seed or row.get("candidates", candidates) != candidates or
+                      row.get("spaced", False) is not spaced):
                     raise ValueError("Trace mixes policies, sessions or candidate banks")
                 proc.stdin.write(json.dumps(packet, allow_nan=False) + "\n")
                 proc.stdin.flush()
@@ -203,7 +207,10 @@ def main():
     parser.add_argument("--trace", type=Path, help="One isolated JSONL session to replay instead of synthetic cases")
     parser.add_argument("--seeds", type=int, default=24)
     parser.add_argument("--minutes", type=int, default=30, help="Duration per seed per offline condition")
+    parser.add_argument("--spaced", action="store_true", help="Use planner.spaced47 for long-run simulations")
     args = parser.parse_args()
+    if args.trace and args.spaced:
+        parser.error("Replay reads its pace from the recording")
     if not 1 <= args.seeds <= 256 or not 1 <= args.minutes <= 240:
         parser.error("Expected 1..256 seeds and 1..240 minutes")
     if not isolated(SCRATCH / "MANIFEST.json").is_file() or not isolated(AUDIT).is_dir():
@@ -237,7 +244,7 @@ def main():
                 "scope": "First and transitions count active tickets including resumes, bridging inactive gaps. "
                          "Repeats exclude resumption. Finished is a motor receipt, not proof of benefit.",
             }
-            run = subprocess.run([exe, str(args.seeds), str(args.minutes)], stdout=subprocess.PIPE, text=True)
+            run = subprocess.run([exe, str(args.seeds), str(args.minutes), "spaced" if args.spaced else "base"], stdout=subprocess.PIPE, text=True)
             if run.returncode not in (0, 1):
                 run.check_returncode()
             report["syntheticInputsAndReceipts"] = json.loads(run.stdout)

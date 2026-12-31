@@ -1,6 +1,6 @@
 # 灵魂层（Soul Layer：非脚本心智—账本—身体闭环）
 
-> R47 另有隔离活动决策器 Activity47，按目标和票号核对实际回执。它不依赖此页所述的旧 Soul 旁观开关，也没有接管日用长期记忆。 详见 [R47 证据和边界](../evidence/r47-activity-and-sight.md)。
+> R47 另有隔离活动决策器 Activity47，按目标和票号核对实际回执。它不依赖此页所述的旧 Soul 旁观开关，也没有接管日用长期记忆。 另有可替换的 `r47pace` 配置，用实际投入调整重复倾向。详见 [R47 证据和边界](../evidence/r47-activity-and-sight.md)。
 
 > 分支：`research/soul-layer-v1`（隔离 worktree 研发，未接入正式日用安装入口）
 > 宏开关：`#if UNITY_EDITOR || FX_DAILY`（需以日常身体栈 `FX_DAILY` 构建；测试可用环境变量 `FU_XUAN_SOUL=1` 或测试模式收件箱命令启用）。

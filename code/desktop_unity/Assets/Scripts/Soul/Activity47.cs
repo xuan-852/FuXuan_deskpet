@@ -11,7 +11,7 @@ namespace FuXuanPet.Soul
         {
             public readonly IActivity47 Ability;
             public readonly uint Salt;
-            public float Saturation, Risk;
+            public float Saturation, Risk, Familiarity;
             public long LastTarget, ResumeTarget;
             public double RetryAt, ResumeUntil;
             public Slot(IActivity47 ability, int seed)
@@ -35,11 +35,14 @@ namespace FuXuanPet.Soul
         public Activity47Choice Current { get; private set; }
         public Activity47End LastEnd { get; private set; }
 
-        public Activity47(int seed, IEnumerable<IActivity47> candidates)
-            : this(seed, candidates, Initial(seed)) { }
+        public bool Spaced { get; }
 
-        public Activity47(int seed, IEnumerable<IActivity47> candidates, Activity47State initial)
+        public Activity47(int seed, IEnumerable<IActivity47> candidates, bool spaced = false)
+            : this(seed, candidates, Initial(seed), spaced) { }
+
+        public Activity47(int seed, IEnumerable<IActivity47> candidates, Activity47State initial, bool spaced = false)
         {
+            Spaced = spaced;
             if (candidates == null) throw new ArgumentNullException(nameof(candidates));
             var ids = new HashSet<string>(StringComparer.Ordinal);
             var list = new List<Slot>();
@@ -87,7 +90,7 @@ namespace FuXuanPet.Soul
             state.Fatigue = Unit(state.Fatigue + dt * (.011f * work + .0015f * still - .0025f * state.Fatigue));
             state.Sleepiness = Unit(state.Sleepiness + dt * (.00052f + .0031f * i.RestDrive +
                 .0014f * (1 - state.Energy)));
-            state.Stiffness = Unit(state.Stiffness + dt * (.0047f * still + .003f * work -
+            state.Stiffness = Unit(state.Stiffness + dt * ((Spaced ? .00270f * still + .0025f * work : .0047f * still + .003f * work) -
                 (i.Walking ? .015f : 0)));
             float curiosity = Unit(.10f + .74f * i.Curiosity + .30f * i.Salience + .08f * state.Energy);
             state.Interest += (curiosity - state.Interest) * (1 - Decay(dt, 19));
@@ -98,6 +101,7 @@ namespace FuXuanPet.Soul
             {
                 slot.Saturation *= Decay(dt, 48);
                 slot.Risk *= Decay(dt, 75);
+                if (Spaced) slot.Familiarity *= Decay(dt, 220);
             }
         }
 
@@ -141,6 +145,18 @@ namespace FuXuanPet.Soul
                 owner.ResumeTarget = evidence.Target;
                 owner.ResumeUntil = now + 5 + 9 * state.Engagement;
             }
+            // An unfinished effort can be familiar without having failed.
+            // Only measured work counts. The same live attempt can resume
+            // without paying for every past interruption a second time.
+            if (Spaced && evidence.Target == 0 && (benefit > 0 || evidence.Progress > 0) &&
+                (reason == "finished" || reason == "budget" || interrupted || reason == "switch"))
+            {
+                float effort = Unit(lease.Repeat);
+                bool fruitless = reason == "finished" && benefit == 0 &&
+                    lease.Recovery + lease.Relief + lease.Information > 0;
+                owner.Familiarity = Unit(owner.Familiarity + effort * effort *
+                    (.44f * Unit(evidence.Progress) + (fruitless ? .36f : 0)));
+            }
             if (failure || reason == "finished" || reason == "budget")
             {
                 owner.LastTarget = evidence.Target;
@@ -177,6 +193,8 @@ namespace FuXuanPet.Soul
             bool same = slot.LastTarget == offer.Target;
             float risk = same ? slot.Risk : 0;
             float repeat = same ? .65f * slot.Saturation : 0;
+            if (Spaced && offer.Target == 0 && slot != owner && !resume)
+                repeat += .45f * slot.Familiarity;
             float commit = slot == owner ? .026f + Unit(offer.Commitment) * (.13f +
                 .10f * state.Engagement + .11f * evidence.Progress) : resume ? .085f * Unit(offer.Commitment) : 0;
             return Unit(offer.Appeal) + expected * (1 - .55f * risk) - cost - .24f * risk - repeat + commit;

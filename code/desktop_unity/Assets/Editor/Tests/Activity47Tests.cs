@@ -22,6 +22,55 @@ public sealed class Activity47Tests
             => new Activity47Offer { Available = true, Appeal = appeal };
     }
 
+    sealed class RepeatedOffer : IActivity47
+    {
+        public string Id => "external-study";
+        public Activity47Offer Offer(Activity47Input input, Activity47State state, bool continuing)
+            => new Activity47Offer { Available = true, Appeal = .66f, Repeat = 1f, Information = .11f };
+    }
+
+    [Test]
+    public void SpacingUsesExperiencedEffortAndSeparatesGainsFromCompletion()
+    {
+        float Rebid(bool spaced, bool earned)
+        {
+            var engine = new Activity47(12, new IActivity47[] {new RepeatedOffer()}, Fresh, spaced);
+            var first = engine.Step(Open());
+            var receipt = new Activity47Receipt { Ticket=first.Ticket, Progress=1f, Finished=true,
+                Information=earned ? .1f : 0 };
+            engine.Step(Open(.25), receipt);
+            // Advance the real decay clock while external control is held.
+            for (int k=1; k<=70; k++)
+            {
+                var hold = Open(k);
+                hold.Allowed = false;
+                engine.Step(hold);
+            }
+            var next = engine.Step(Open(71));
+            Assert.IsTrue(next.Started);
+            return next.Score;
+        }
+        Assert.Greater(Rebid(false, true), Rebid(true, true));
+        Assert.Greater(Rebid(true, true), Rebid(true, false));
+    }
+
+    [Test]
+    public void SpacingStillLetsNewScreenEvidenceInterruptPresence()
+    {
+        var engine = new Activity47(35, new IActivity47[] { O.Observe, O.Quiet }, Fresh, true);
+        Assert.AreEqual(O.Quiet.Id, engine.Step(Open()).Id);
+        for (int n=1; n<=5; n++)
+        {
+            var seen=Open(n);
+            seen.Target=n;
+            seen.CanObserve=true;
+            seen.Salience=1;
+            var c=engine.Step(seen);
+            Assert.AreEqual(n,c.Target);
+            Assert.AreEqual(O.Observe.Id,c.Id);
+        }
+    }
+
     [Test]
     public void EmptyIsAnExplicitAuthorityAndTheControllerAcceptsExternalAbilities()
     {

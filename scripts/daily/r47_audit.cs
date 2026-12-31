@@ -377,7 +377,7 @@ internal static class Activity47Audit
             string group=(quiet?"steady":"varying")+(capacityBased?"-capacity":"-20s");
             context=group+" seed "+seed;
             float capacity=0;
-            var engine = new Activity47(seed,All);
+            var engine = new Activity47(seed,All,spacedRun);
             int age=0, run=0;
             string last=null;
             var order = new List<string>();
@@ -480,8 +480,11 @@ internal static class Activity47Audit
         return new { freshToTired=states, absentToVisible=environments, stateChanges,environmentChanges };
     }
 
+    static bool spacedRun;
+
     public class Row
     {
+        public bool Spaced { get; set; }
         public int Seed { get; set; }
         public string[] Candidates { get; set; }
         public Activity47State? Initial { get; set; }
@@ -501,8 +504,8 @@ internal static class Activity47Audit
             if (engine==null)
             {
                 var bank=row.Candidates==null ? All : row.Candidates.Select(id=>All.Single(x=>x.Id==id)).ToArray();
-                engine=row.Initial.HasValue ? new Activity47(row.Seed,bank,row.Initial.Value) :
-                    new Activity47(row.Seed,bank);
+                engine=row.Initial.HasValue ? new Activity47(row.Seed,bank,row.Initial.Value,row.Spaced) :
+                    new Activity47(row.Seed,bank,row.Spaced);
             }
             var choice=engine.Step(row.Input,row.Receipt);
             Console.WriteLine(Json.Serialize(new { choice,state=engine.State,end=engine.LastEnd }));
@@ -533,12 +536,13 @@ internal static class Activity47Audit
         int seeds=int.Parse(args[0]),minutes=int.Parse(args[1]);
         for(int seed=1;seed<=seeds;++seed) Focused(seed);
         var paired=Pairs(seeds);
+        spacedRun = args.Length > 2 && args[2] == "spaced";
         var steady=LongRun(seeds,minutes,true);
         var varying=LongRun(seeds,minutes,false);
         var steadyCapacity=LongRun(seeds,minutes,true,true);
         var irregularCapacity=LongRun(seeds,minutes,false,true);
         var noStarlightInformation=LongRun(seeds,minutes,true,true,true);
-        Console.WriteLine(Json.Serialize(new { seeds,minutes,dt=Dt,cases=Cases,paired,steady,varying,
+        Console.WriteLine(Json.Serialize(new { seeds,minutes,spacedRun,dt=Dt,cases=Cases,paired,steady,varying,
             steadyCapacity,irregularCapacity,noStarlightInformation,
             anomalies=Anomalies,examples=Examples }));
         return Anomalies.Count==0?0:1;
