@@ -1257,6 +1257,33 @@ body.window-maximized .resize-edge {
 
 .bridge-card-list[hidden] { display: none; }
 
+#project-panel[hidden], .project-row[hidden] { display: none; }
+#project-current { overflow-wrap: anywhere; }
+#project-panel .card-title { gap: 8px; flex-wrap: wrap; }
+#project-panel .card-subtitle { line-height: 1.6; }
+#project-status:not(:empty) { margin-bottom: 8px; }
+#project-panel button:disabled { opacity: .55; cursor: default; }
+.project-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.project-row input {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 9px 12px;
+  font: inherit;
+  font-size: 13px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+}
+.project-row input:focus-visible { outline: 2px solid var(--accent); }
+.project-row input::placeholder { color: var(--text-muted); }
+
 .bridge-card,
 .bridge-dialog {
   padding: 15px 16px;

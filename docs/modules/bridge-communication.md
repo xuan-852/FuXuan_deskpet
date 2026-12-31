@@ -5,6 +5,16 @@
 > **开发历史迭代**: run#7 修复并发响应错位（请求串行锁）；8/5 认证失败（GATEWAY_TOKEN 自动轮换读取）；8/7 BOM 导致 JSON.parse 失败（strip BOM）；任务不可重试错误分类（烧 token 元凶修复）；2026-08-12 Phase A 新增 `/generate_office` 端点（Python 办公生成器链路）；2026-08-12 Phase B 任务可视化：实时事件订阅（tool/item/approval）→ steps 收集去重 + `GET /task/{id}` 返回 `steps`/`pendingApproval` + `POST /task/{id}/approve` 审批回执；2026-08-12 Phase C 并行化（per-session 锁）+ exec 审批打通（`exec.approval.resolve`）。
 > **编写注意事项**: ①新端点必须鉴权（x-bridge-token）+ 放 404 前 + 更新 404 文案；②返回统一 `{success:bool,...}` 或 `{success:false,error:"..."}`；③PM2 进程勿手动 kill/start，改桥接后 `pm2 restart openclaw-bridge --update-env`；④PS 5.1 写 JSON 带 BOM，Python 读文件用 `utf-8-sig`；⑤JS 2 空格缩进，请求体必须 `Buffer.concat` 收集（body += chunk 会截断中文）；⑥密钥不入库，日志禁含 Token。
 
+## R45 项目委托（2027-01-01 隔离验证）
+
+WebView 宿主读取 `FX_R45_PROJECTS=1` 后，原有「任务进度」面板提供项目切换和「交给符玄」。须同时使用新版宿主、前端与 Bridge。项目标识允许 1 至 64 个 ASCII 字母、数字、点、下划线和短横线，首位限字母或数字。委托正文限单行 600 个 UTF-16 代码单元。宿主确认框显示项目和原文，默认取消。确认后宿主携带鉴权向既有 `POST /task` 发送 `task` 和 `delegation`。网页无法直接取得令牌。此开关控制宿主入口，Bridge 仍以鉴权和会话状态为准。
+
+- `delegation` 包含 `projectId`、`origin=webview`、`instanceId`、`epoch`、`requestId`。Bridge 在等待网关前校验并登记 UUID v4，连接完成时复核 epoch。旧实例、过期请求和同一 epoch 重复提交返回 409。回包丢失时前端提示查询进度，不自动重投。
+- 任务列表、审批、详情和取消均按 `?projectId=...` 取当前项目。无项目的旧请求仅访问原任务。切项目时清除旧界面并丢弃迟到结果。项目任务审批绑定当前审批 ID，只允许单次决定。网关事件缺少可归属会话时禁止猜测项目归属。
+- 新聊天和普通停止保留已受理的后台项目委托。显式取消、全局紧急停止和隐私限制仍生效。项目记录保存在 Bridge 进程内，重启后不恢复。项目名只区分任务归属，文件权限与工作目录仍由执行端决定，普通聊天也未按项目持久化。
+
+隔离 Node 套件通过 37 项，含本地 HTTP、模拟网关和模拟页面事件。WebView 宿主已编译并打包。尚未在真实账户下点击确认、执行外部工具或验证跨重启恢复。
+
 ## 本机日用桥接启动（2026-12-21）
 
 仓库根目录沿用 CommonJS。Unity 子目录的 `package.json` 单独声明 ES 模块，供 `openclaw_bridge.js` 使用 `import.meta.url`。删除该声明会导致本机 Node 在连接网关前直接报语法错误。用 `node --check code/desktop_unity/openclaw_bridge.js` 复核。切换本机日用数据目录时先创建该账户的可写目录，确保 PM2 应用与日用 Player 指向同一目录。只更新 `openclaw-bridge` 的环境并定向重启，不改其他应用。

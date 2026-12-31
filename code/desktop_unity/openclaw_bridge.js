@@ -44,7 +44,7 @@ import { dirname, basename, extname, join, resolve, relative, isAbsolute } from 
 import { tmpdir } from 'node:os';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { createAuthority } from './phase2-authority.mjs';
+import { createAuthority, matchesTaskApproval } from './phase2-authority.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -133,7 +133,28 @@ const waiters = new Map();
 const requestChains = new Map();
 
 // ─── Gateway Connection ──────────────────────────────────────────────────────
-async function connect_() {
+let connecting;
+function connect_() {
+    if (connected) return Promise.resolve();
+    if (!connecting) connecting = openGateway().finally(() => { connecting = null; });
+    return connecting;
+}
+
+function stopGateway(client) {
+    try { Promise.resolve(client?.stop?.()).catch(() => {}); }
+    catch { /* The transport may already have closed. */ }
+}
+
+async function openGateway() {
+    // Bound the whole handshake, including a stuck ready/subscribe call. No
+    // task may be enqueued by a late constructor after callers saw a timeout.
+    let candidate, timer, rejectHandshake;
+    let retired = false;
+    const timeout = new Error('Gateway connection timeout');
+    const lost = new Promise((_, reject) => {
+        rejectHandshake = reject;
+        timer = setTimeout(() => reject(timeout), 12_000);
+    });
     try {
         if (!GATEWAY_TOKEN) {
             throw new Error('GATEWAY_TOKEN 未配置，已拒绝连接 Gateway');
@@ -141,14 +162,24 @@ async function connect_() {
         if (!GatewayChatClient) {
             throw new Error(`OpenClaw package unavailable: ${openClawResolveError || 'GatewayChatClient export missing'}`);
         }
-        chatClient = await GatewayChatClient.connect({
+        const opened = GatewayChatClient.connect({
             url: GATEWAY_URL,
             token: GATEWAY_TOKEN,
         });
+        const client = await Promise.race([Promise.resolve(opened).then(value => {
+            if (retired) stopGateway(value);
+            return value;
+        }), lost]);
+        candidate = chatClient = client;
+        client.onEvent = event => {
+            if (client === chatClient) handleGatewayEvent(event);
+        };
 
-        chatClient.onEvent = handleGatewayEvent;
-
-        chatClient.onDisconnected = (reason) => {
+        client.onDisconnected = (reason) => {
+            if (client !== chatClient) return;
+            chatClient = null;
+            rejectHandshake(new Error('Gateway disconnected during startup'));
+            stopGateway(client);
             console.error(`[Bridge] Disconnected: ${reason}`);
             connected = false;
             for (const [, w] of waiters) {
@@ -176,25 +207,35 @@ async function connect_() {
             }
         };
 
-        chatClient.start();
-        await chatClient.waitForReady();
+        client.start();
+        await Promise.race([client.waitForReady(), lost]);
+        if (client !== chatClient) throw new Error('Gateway disconnected during startup');
         // ★ 订阅会话事件：接收 tool.call（工具调用进度）与 exec.approval.requested（敏感命令审批）。
         //   不订阅则 Gateway 不推送这两类事件，任务进度与审批将永远不可见。
         //   失败不致命（降级为仅心跳/无进度），重连时会再次尝试订阅。
         try {
-            await chatClient.subscribeSessionEvents();
+            await Promise.race([client.subscribeSessionEvents(), lost]);
             console.log('[Bridge] Subscribed to session events (tool.call / exec.approval.requested)');
         } catch (subErr) {
+            if (client !== chatClient || subErr === timeout) throw subErr;
             console.warn(`[Bridge] subscribeSessionEvents failed: ${subErr.message}`);
         }
+        if (client !== chatClient) throw new Error('Gateway disconnected during startup');
         connected = true;
         connectError = null;
         console.log(`[Bridge] Connected to Gateway at ${GATEWAY_URL}`);
     } catch (err) {
+        retired = true;
+        if (candidate && chatClient === candidate) {
+            chatClient = null;
+            stopGateway(candidate);
+        }
         connected = false;
         connectError = err.message;
         console.error(`[Bridge] Connection failed: ${err.message}`);
         throw err;
+    } finally {
+        clearTimeout(timer);
     }
 }
 
@@ -256,7 +297,7 @@ function handleGatewayEvent(evt) {
         const stream = p.stream;
         const d = p.data || {};
         // ★ 并行化：agent 事件带 sessionKey，精确路由到对应任务 entry；
-        //   无 sessionKey 的事件（罕见）回退到全局活跃任务
+        // Anonymous events may fall back only in a legacy, single-task process.
         const entry = p.sessionKey ? getTaskBySessionKey(p.sessionKey) : getActiveTask();
 
         if (stream === 'tool' || stream === 'item') {
@@ -389,7 +430,7 @@ async function sendChatAndWait(query, timeoutMs = CHAT_TIMEOUT_MS, onActivity, s
 // ─── 通用任务外包（后台执行，供 /task 端点使用）───────────────────────────
 // taskStore: Map<taskId, { id, status, mode, task, result, error, createdAt, steps, pendingApproval }>
 // status: queued → running → done | error | cancelled
-// 复用 sendChatAndWait 的全局串行锁：后台任务与 /search 请求天然排队，不会错位
+// Each background task has its own session. The main search session is independent.
 const taskStore = new Map();
 
 // ★ 步骤轨迹上限：超出截断最旧步骤，防止高频 tool.call 导致内存膨胀
@@ -397,12 +438,13 @@ const MAX_TASK_STEPS = 200;
 const MAX_ACTIVE_TASKS = 4;
 const MAX_TASK_TEXT_CHARS = 60000;
 
-// ★ 活跃任务（全局兜底）：串行锁保证同一时刻至多一个 running 任务。
-//   Gateway 的独立事件（exec.approval.requested）不带 sessionKey，
-//   只能按「当前在途任务」关联（与心跳 lastActivityAt 同思路）。
+let projectDelegated = false;
 function getActiveTask() {
+    // Even after a project is cancelled, delayed events can arrive without an
+    // owner. Never attach them to a surviving legacy task by elimination.
+    if (projectDelegated) return null;
     const running = [...taskStore.values()].filter(entry => entry.status === 'running');
-    return running.length === 1 ? running[0] : null;
+    return running.length === 1 && !running[0].projectId ? running[0] : null;
 }
 
 // ★ 并行化：按 sessionKey 精确路由到对应任务 entry。
@@ -458,7 +500,7 @@ function buildTaskPrompt(taskText, mode, maxSteps) {
     return `【桌面助手·任务模式】请使用你拥有的工具（浏览器/搜索/定时/文件/命令等）完成以下任务。涉及系统命令、文件写操作、浏览器提交等敏感操作前先向用户说明。完成后用中文简洁总结结果：\n\n${budgetRule}\n\n${heartbeatRule}\n\n${taskText}`;
 }
 
-function startTask(taskText, mode, timeoutMs, maxSteps, epoch, recordTask) {
+function startTask(taskText, mode, timeoutMs, maxSteps, epoch, recordTask, projectId) {
     const id = randomUUID();
     // ★ 并行化：每个任务使用独立 sessionKey（agent:main:task-<id>）。
     //   → 任务与任务、任务与 /search 主会话之间完全并行（Gateway 真并行已实测）；
@@ -468,6 +510,7 @@ function startTask(taskText, mode, timeoutMs, maxSteps, epoch, recordTask) {
     const entry = {
         id,
         epoch,
+        projectId,
         sessionKey,        // ★ 任务的独立会话 key（事件路由 + 取消中断 + per-session 锁用）
         status: 'queued',
         mode,
@@ -483,6 +526,7 @@ function startTask(taskText, mode, timeoutMs, maxSteps, epoch, recordTask) {
         approvalResolutionInFlight: false, // ★ 防止同一审批在 Gateway 回执未完成时重复提交
         createdAt: Date.now(),
     };
+    if (projectId) projectDelegated = true;
     taskStore.set(id, entry);
     recordTask(entry);
 
@@ -1270,14 +1314,15 @@ function startHttpServer() {
         }
 
         // ─── 通用任务外包（OpenClaw 当"手"）────────────────────────
-        // POST /task            {task, mode?, timeoutMs?} → 立即返回 task_id（后台执行）
+        // POST /task            {task, mode?, timeoutMs?, delegation?} → 立即返回 task_id（后台执行）
         // GET  /task/{id}       → 轮询 {status, result?, error?}
         // POST /task/{id}/cancel → 取消（排队任务直接跳过；在途任务中断等待）
         if (path === '/task' && req.method === 'POST') {
+            const epoch = phase2.taskEpoch(); // Capture before either the body or Gateway can block.
             readRequestBody(req).then(async bodyText => {
                 try {
                     const body = JSON.parse(bodyText || '{}');
-                    const task = (body.task || '').trim();
+                    const task = typeof body?.task === 'string' ? body.task.trim() : '';
                     if (!task) {
                         res.writeHead(400, { 'Content-Type': 'application/json' });
                         res.end(JSON.stringify({ success: false, error: '缺少 task 字段' }));
@@ -1288,44 +1333,34 @@ function startHttpServer() {
                         res.end(JSON.stringify({ success: false, error: `task 超过 ${MAX_TASK_TEXT_CHARS} 字符上限` }));
                         return;
                     }
-                    const activeTasks = [...taskStore.values()]
-                        .filter(entry => entry.status === 'queued' || entry.status === 'running').length;
-                    if (activeTasks >= MAX_ACTIVE_TASKS) {
-                        res.writeHead(429, { 'Content-Type': 'application/json' });
-                        res.end(JSON.stringify({ success: false, error: '当前任务队列已满，请等待已有任务完成' }));
-                        return;
-                    }
-                    if (!connected) {
-                        try {
-                            // 等待连接完成后再创建任务并返回 task_id。
-                            // 旧实现只注册 catch，连接成功时不会继续发送响应，
-                            // 导致 Unity 侧一直等到 SubmitTaskAsync 超时。
-                            await connect_();
-                        } catch (err) {
-                            res.writeHead(503, { 'Content-Type': 'application/json' });
-                            res.end(JSON.stringify({ success: false, error: `Connection failed: ${err.message}` }));
-                            return;
-                        }
-                    }
                     const requestedTimeout = parseInt(body.timeoutMs || CHAT_TIMEOUT_MS, 10);
                     const requestedSteps = parseInt(body.maxSteps || 0, 10);
                     const timeoutMs = Number.isFinite(requestedTimeout)
                         ? Math.min(Math.max(requestedTimeout, 10000), 600000) : CHAT_TIMEOUT_MS;
                     const maxSteps = Number.isFinite(requestedSteps)
                         ? Math.min(Math.max(requestedSteps, 0), MAX_TASK_STEPS) : 0;
-                    const epoch = phase2.taskEpoch();
-                    if (epoch === null) {
-                        res.writeHead(409, { 'Content-Type': 'application/json' });
-                        res.end(JSON.stringify({ success: false, error: 'P0 grab owns control' }));
+                    const entry = await phase2.submitTask(epoch, body, async () => {
+                        if (connected) return;
+                        try { await connect_(); }
+                        catch { throw Object.assign(new Error('Gateway connection failed'), { status: 503 }); }
+                    }, projectId => {
+                        // No await between the post-connect checks and task registration.
+                        const active = [...taskStore.values()].filter(t => ['queued', 'running'].includes(t.status));
+                        if (active.length >= MAX_ACTIVE_TASKS) return null;
+                        return startTask(task, body.mode || 'agent', timeoutMs, maxSteps, epoch, phase2.recordTask, projectId);
+                    });
+                    if (!entry) {
+                        res.writeHead(429, { 'Content-Type': 'application/json' });
+                        res.end(JSON.stringify({ success: false, error: '当前任务队列已满，请等待已有任务完成' }));
                         return;
                     }
-                    const entry = startTask(task, body.mode || 'agent', timeoutMs, maxSteps, epoch, phase2.recordTask);
-                    console.log(`[Bridge] Task ${entry.id} queued (mode=${entry.mode}, timeout=${entry.timeoutMs}ms, maxSteps=${entry.maxSteps}): "${sanitizeLogText(task, 80)}"`);
+                    console.log(`[Bridge] Task ${entry.id} queued (timeout=${entry.timeoutMs}ms, maxSteps=${entry.maxSteps})`);
                     res.writeHead(200, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ success: true, task_id: entry.id, status: entry.status }));
+                    res.end(JSON.stringify({ success: true, task_id: entry.id, status: entry.status, projectId: entry.projectId }));
                 } catch (err) {
-                    res.writeHead(500, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ success: false, error: err.message }));
+                    const status = err instanceof SyntaxError ? 400 : err.status || 500;
+                    res.writeHead(status, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ success: false, error: err instanceof SyntaxError ? 'Invalid JSON' : err.message }));
                 }
             }).catch(err => {
                 res.writeHead(err.statusCode || 400, { 'Content-Type': 'application/json' });
@@ -1339,15 +1374,15 @@ function startHttpServer() {
             const slashIdx = rest.indexOf('/');
             const taskId = slashIdx >= 0 ? rest.slice(0, slashIdx) : rest;
             const action = slashIdx >= 0 ? rest.slice(slashIdx + 1) : '';
+            const entry = phase2.taskFor(taskId, u);
+            if (!entry) {
+                res.writeHead(404, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ success: false, error: 'Task not found' }));
+                return;
+            }
 
             if (taskId && action === '' && req.method === 'GET') {
-                const entry = taskStore.get(taskId);
-                if (!entry) {
-                    res.writeHead(404, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ success: false, error: `task ${taskId} not found` }));
-                    return;
-                }
-                const resp = { success: true, task_id: taskId, status: entry.status };
+                const resp = { success: true, task_id: taskId, status: entry.status, projectId: entry.projectId };
                 if (entry.result != null) resp.result = entry.result;
                 if (entry.error) resp.error = entry.error;
                 if (entry.fatal) resp.fatal = true;
@@ -1378,8 +1413,7 @@ function startHttpServer() {
                 readRequestBody(req).then(async bodyText => {
                     try {
                         const body = JSON.parse(bodyText || '{}');
-                        const entry = taskStore.get(taskId);
-                        if (!entry) {
+                        if (phase2.taskFor(taskId, u) !== entry) {
                             res.writeHead(404, { 'Content-Type': 'application/json' });
                             res.end(JSON.stringify({ success: false, error: `task ${taskId} not found` }));
                             return;
@@ -1407,7 +1441,7 @@ function startHttpServer() {
                             return;
                         }
                         const pending = entry.pendingApproval;
-                        if (body.approvalId !== undefined && body.approvalId !== pending.id) {
+                        if (!matchesTaskApproval(entry, body)) {
                             res.writeHead(409, { 'Content-Type': 'application/json' });
                             res.end(JSON.stringify({ success: false, error: 'Approval is stale' }));
                             return;
@@ -1416,6 +1450,8 @@ function startHttpServer() {
                         entry.approvalResolutionInFlight = true;
                         const approvalId = entry.pendingApproval.id;
                         const kind = entry.pendingApproval.kind || 'plugin';
+                        const stillPending = () => taskStore.get(taskId) === entry && entry.pendingApproval === pending &&
+                            (!pending.expiresAtMs || pending.expiresAtMs > Date.now());
                         try {
                             // ★ 审批决议通道选择（2026-08-12 E2E 实测修复）：
                             //   - kind='exec'（exec.approval.requested 独立事件）→ exec.approval.resolve
@@ -1429,6 +1465,7 @@ function startHttpServer() {
                                     await chatClient.client.request('exec.approval.resolve', { id: approvalId, decision });
                                     resolvedOk = true;
                                 } catch (err) {
+                                    if (!stillPending()) throw err;
                                     lastErr = err;
                                     // exec 找不到时回退 plugin 通道（插件审批也可能推成独立事件）
                                     await chatClient.resolvePluginApproval(approvalId, decision);
@@ -1439,6 +1476,7 @@ function startHttpServer() {
                                     await chatClient.resolvePluginApproval(approvalId, decision);
                                     resolvedOk = true;
                                 } catch (err) {
+                                    if (!stillPending()) throw err;
                                     lastErr = err;
                                     await chatClient.client.request('exec.approval.resolve', { id: approvalId, decision });
                                     resolvedOk = true;

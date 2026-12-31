@@ -462,9 +462,15 @@
   }
 
   async function refreshCharacters() {
+    const initialOwner = project.owner;
     try {
       const res = await api("/v1/characters");
       state.characters = Array.isArray(res.characters) ? res.characters : [];
+      if (project.owner !== initialOwner) {
+        // A newer stream snapshot has already selected the active role.
+        renderCharacterPacks();
+        return;
+      }
       state.characterEpoch = Number(res.characterEpoch || 0);
       if (res.activeCharacter) {
         applyActiveCharacter(res.activeCharacter, { reloadMemory: false });
@@ -677,6 +683,20 @@
   }
 
   function applySession(session) {
+    const owner = JSON.stringify([session.instanceId, session.activeCharacterId, session.characterEpoch]);
+    const endpoint = session.projectDelegation === 1 && typeof session.instanceId === "string" &&
+      Number.isSafeInteger(session.control?.epoch) && session.control.epoch >= 0
+      ? { instanceId: session.instanceId, epoch: session.control.epoch } : null;
+    if ((project.owner && project.owner !== owner) || (project.endpoint && !endpoint)) {
+      project.recent = [];
+      projectEl("recent").replaceChildren();
+      if (project.pending) clearTimeout(project.pending.timer);
+      project.pending = null;
+      selectProject("");
+    }
+    project.owner = owner;
+    project.endpoint = endpoint;
+    project.resuming = false;
     if (session.activeCharacter &&
         (session.activeCharacterId !== state.activeCharacterId ||
          Number(session.characterEpoch || 0) !== state.characterEpoch)) {
@@ -736,7 +756,7 @@
     for (const task of state.tasks.slice(-4)) {
       recentItems.push({
         ts: Number(task.updatedAt || task.createdAt) || 0,
-        text: "任务 · " + String(task.text || "").slice(0, 72),
+        text: (task.projectId || "任务") + " · " + String(task.text || "").slice(0, 72),
         meta: taskStatus[task.status] || task.status || "",
       });
     }
@@ -765,6 +785,7 @@
 
   function showBridgeStatus(status) {
     state.bridgeStatus = status;
+    updateProjectControls();
     const ready = status === "ready";
     document.getElementById("btn-send").disabled = !ready;
     document.getElementById("btn-stop").disabled = !ready;
@@ -831,12 +852,131 @@
     return button;
   }
 
-  async function refreshTasksAndApprovals() {
-    if (document.hidden || location.protocol !== "http:" || state.refreshing) return;
-    state.refreshing = true;
+  // A new object identifies every visit, including A -> B -> A. No task text,
+  // drafts or approvals are cached between projects or character profiles.
+  const project = {
+    host: false, endpoint: null, owner: null, scope: { id: "", query: "" }, pending: null, recent: [],
+  };
+  const projectEl = key => document.getElementById("project-" + key);
+  const projectReady = () => project.host && project.endpoint && !project.resuming && state.bridgeStatus === "ready";
+
+  function updateProjectControls() {
+    const enabled = projectReady();
+    projectEl("panel").hidden = !(project.host && project.endpoint);
+    projectEl("switch").disabled = !enabled;
+    projectEl("clear").hidden = !project.scope.id;
+    projectEl("composer").hidden = !project.scope.id;
+    projectEl("send").disabled = !enabled || !!project.pending;
+  }
+
+  function selectProject(id) {
+    if (id && !projectReady()) return;
+    const scope = { id, query: id ? "?projectId=" + encodeURIComponent(id) : "" };
+    project.scope = scope;
+    if (id) {
+      project.recent = [id, ...project.recent.filter(other => other !== id)].slice(0, 16);
+      projectEl("recent").replaceChildren(...project.recent.map(value => {
+        const option = document.createElement("option");
+        option.value = value;
+        return option;
+      }));
+    }
+    projectEl("current").textContent = id ? "项目 · " + id : "普通任务";
+    projectEl("id").value = id;
+    projectEl("task").value = "";
+    projectEl("status").textContent = "";
+    state.tasks = [];
+    state.taskVersion = null;
+    document.getElementById("task-cards").replaceChildren();
+    document.getElementById("nav-task-badge").hidden = true;
+    document.getElementById("tasks-empty").hidden = true;
+    document.getElementById("tasks-hint").textContent = id
+      ? "可以在上方交代一件事。切换项目后，已接收的委托仍会继续。"
+      : "在「对话」中交代需要调用工具的事项后，任务步骤与进度会实时呈现在此。";
+    presentApproval(null);
+    updateReportOverview();
+    updateProjectControls();
+    void refreshTasksAndApprovals();
+  }
+
+  function switchProject() {
+    const id = projectEl("id").value.trim();
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id)) {
+      projectEl("status").textContent = "代号请以字母或数字开头，可含点、短横线和下划线，最长 64 个字符。";
+      return;
+    }
+    if (id !== project.scope.id) selectProject(id);
+    else projectEl("status").textContent = "当前已在此项目。";
+  }
+
+  function submitProject(event) {
+    const scope = project.scope;
+    if (event.isTrusted !== true || !projectReady() || !scope.id || project.pending) return;
+    const text = projectEl("task").value.trim();
+    const status = projectEl("status");
+    if (projectEl("id").value.trim() !== scope.id) {
+      status.textContent = "代号已修改，请先切换到要委托的项目。";
+      return;
+    }
+    if (!text || text.length > 600 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text)) {
+      status.textContent = "请输入 1 至 600 个字符的单行委托。";
+      return;
+    }
+    const request = crypto.randomUUID();
+    const { instanceId, epoch } = project.endpoint;
+    const timer = setTimeout(() => finishProject(request, "unknown"), 90000);
+    project.pending = { scope, request, text, timer };
+    updateProjectControls();
+    status.textContent = "请在桌面确认本次委托。";
     try {
-      const [{ tasks }, { approvals }] = await Promise.all([api("/v1/tasks"), api("/v1/approvals")]);
-      state.tasks = Array.isArray(tasks) ? tasks : [];
+      postNative(["delegate:" + request, scope.id, instanceId, epoch, text].join("|"));
+    } catch {
+      finishProject(request, "unknown");
+    }
+  }
+
+  function finishProject(request, result) {
+    const pending = project.pending;
+    if (!pending || pending.request !== request) return;
+    clearTimeout(pending.timer);
+    project.pending = null;
+    updateProjectControls();
+    if (project.scope !== pending.scope) return;
+    const messages = {
+      accepted: "已接收，进度将在下方显示。", cancelled: "已取消，委托未发送。",
+      invalid: "请检查项目代号和委托内容。", rejected: "未接收委托，请检查工作助手状态。",
+      stale: "会话已变化，请核对项目和任务后再提交。",
+      unknown: "暂时无法确认结果。请先查看任务进度，避免重复提交。",
+    };
+    projectEl("status").textContent = messages[result] || messages.unknown;
+    if (result === "accepted" && projectEl("task").value.trim() === pending.text)
+      projectEl("task").value = "";
+    void refreshTasksAndApprovals();
+  }
+
+  function handleHostMessage(event) {
+    if (event.data === "state:maximized") updateMaximizeButton(true);
+    else if (event.data === "state:normal") updateMaximizeButton(false);
+    else if (event.data === "projects:available") {
+      project.host = true;
+      updateProjectControls();
+    } else if (typeof event.data === "string" && event.data.startsWith("delegate:")) {
+      const [request, result] = event.data.slice(9).split("|");
+      finishProject(request, result);
+    }
+  }
+
+  async function refreshTasksAndApprovals() {
+    const scope = project.scope;
+    if (document.hidden || location.protocol !== "http:" || scope.refreshing) return;
+    scope.refreshing = true;
+    try {
+      const [{ tasks }, { approvals }] = await Promise.all([
+        api("/v1/tasks" + scope.query), api("/v1/approvals" + scope.query),
+      ]);
+      if (scope !== project.scope) return;
+      const matches = row => (row.projectId ?? "") === scope.id;
+      state.tasks = Array.isArray(tasks) ? tasks.filter(matches) : [];
       const activeCount = state.tasks.filter((t) => t.status === "queued" || t.status === "running").length;
       const navBadge = document.getElementById("nav-task-badge");
       if (navBadge) {
@@ -874,8 +1014,13 @@
             const actions = document.createElement("div");
             actions.className = "task-card-actions";
             actions.append(makeButton("取消任务", async () => {
-              try { await api("/task/" + task.id + "/cancel", { method: "POST", body: {} }); }
-              catch (error) { setChatStatus(error.message); }
+              if (scope !== project.scope) return;
+              try { await api("/task/" + encodeURIComponent(task.id) + "/cancel" + scope.query, { method: "POST", body: {} }); }
+              catch (error) {
+                if (scope !== project.scope) return;
+                if (scope.id) projectEl("status").textContent = error.message;
+                else setChatStatus(error.message);
+              }
             }, "toggle-btn danger-outline"));
             card.append(actions);
           }
@@ -885,11 +1030,11 @@
         if (emptyEl) emptyEl.hidden = state.tasks.length > 0;
         updateReportOverview();
       }
-      presentApproval(state.bridgeStatus === "offline" ? null : approvals[0] || null);
+      presentApproval(state.bridgeStatus === "offline" ? null : approvals.find(matches) || null);
     } catch (_) {
-      presentApproval(null);
+      if (scope === project.scope) presentApproval(null);
     } finally {
-      state.refreshing = false;
+      scope.refreshing = false;
     }
   }
 
@@ -899,31 +1044,36 @@
     state.approval = approval;
     if (!approval) {
       if (dialog.open) dialog.close();
+      document.getElementById("approval-detail").textContent = "";
+      document.getElementById("approval-error").textContent = "";
       return;
     }
     document.getElementById("approval-detail").textContent =
-      [approval.tool, approval.description].filter(Boolean).join("\n");
+      [approval.projectId && "项目 · " + approval.projectId, approval.tool, approval.description].filter(Boolean).join("\n");
     document.getElementById("approval-error").textContent = "";
     if (!dialog.open) dialog.showModal();
   }
 
   async function decideApproval(allow) {
     const approval = state.approval;
-    if (!approval || state.deciding) return;
-    state.deciding = true;
+    const scope = project.scope;
+    if (!approval || scope.deciding || (approval.projectId ?? "") !== scope.id ||
+        (scope.id && !approval.taskId)) return;
+    scope.deciding = true;
     try {
       if (approval.taskId) {
-        await api("/task/" + approval.taskId + "/approve", { method: "POST", body: {
+        await api("/task/" + encodeURIComponent(approval.taskId) + "/approve" + scope.query, { method: "POST", body: {
           decision: allow ? "allow-once" : "deny", approvalId: approval.id,
         } });
       } else {
         await api("/v1/approvals/" + approval.id, { method: "POST", body: { allow } });
       }
-      presentApproval(null);
+      if (scope === project.scope && approval === state.approval) presentApproval(null);
     } catch (error) {
-      document.getElementById("approval-error").textContent = error.message;
+      if (scope === project.scope && approval === state.approval)
+        document.getElementById("approval-error").textContent = error.message;
     } finally {
-      state.deciding = false;
+      scope.deciding = false;
     }
   }
 
@@ -1063,10 +1213,13 @@
       });
     });
 
-    window.chrome?.webview?.addEventListener("message", (event) => {
-      if (event.data === "state:maximized") updateMaximizeButton(true);
-      else if (event.data === "state:normal") updateMaximizeButton(false);
+    window.chrome?.webview?.addEventListener("message", handleHostMessage);
+    projectEl("switch").addEventListener("click", switchProject);
+    projectEl("id").addEventListener("keydown", event => {
+      if (event.key === "Enter" && !event.isComposing) switchProject();
     });
+    projectEl("clear").addEventListener("click", () => selectProject(""));
+    projectEl("send").addEventListener("click", submitProject);
 
     document.getElementById("chat-messages").addEventListener("click", (e) => {
       const codeBtn = e.target.closest(".md-copy-btn");
@@ -1180,6 +1333,8 @@
     }, 800);
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
+        project.resuming = true;
+        updateProjectControls();
         state.stream?.abort();
         state.stream = null;
       }

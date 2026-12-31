@@ -21,10 +21,12 @@ if ($Theme -notmatch '^[a-z_]+$' -or $View -notmatch '^[a-z_]+$') {
 $hostRoot = Join-Path $PSScriptRoot 'host'
 $exe = Join-Path $hostRoot 'bin\Release\FuXuan.WebView.exe'
 $project = Join-Path $hostRoot 'FuXuan.WebView.csproj'
-$source = Join-Path $hostRoot 'Program.cs'
 $buildNeeded = !(Test-Path -LiteralPath $exe)
-if (!$buildNeeded -and (Test-Path -LiteralPath $source)) {
-    $buildNeeded = (Get-Item -LiteralPath $source).LastWriteTimeUtc -gt (Get-Item -LiteralPath $exe).LastWriteTimeUtc
+if (!$buildNeeded -and (Test-Path -LiteralPath $project)) {
+    # A partial class can change the wire protocol independently of Program.cs.
+    $builtAt = (Get-Item -LiteralPath $exe).LastWriteTimeUtc
+    $inputs = @(Get-Item -LiteralPath $project) + @(Get-ChildItem -LiteralPath $hostRoot -File -Filter '*.cs')
+    $buildNeeded = @($inputs | Where-Object { $_.LastWriteTimeUtc -gt $builtAt }).Count -gt 0
 }
 
 if ($buildNeeded) {

@@ -53,7 +53,7 @@ internal static class Program
     }
 }
 
-internal sealed class DesktopWindow : Form
+internal sealed partial class DesktopWindow : Form
 {
     private const int WM_NCLBUTTONDOWN = 0x00A1;
     private const int HTCAPTION = 2;
@@ -276,6 +276,12 @@ internal sealed class DesktopWindow : Form
                 string action;
                 try { action = args.TryGetWebMessageAsString(); }
                 catch (ArgumentException) { return; }
+                if (ProjectDelegationEnabled && action.StartsWith("delegate:", StringComparison.Ordinal))
+                {
+                    // Never open a modal dialog synchronously from inside a WebView callback.
+                    BeginInvoke((Action)(() => ReviewProjectTask(action)));
+                    return;
+                }
                 switch (action)
                 {
                     case "close": Close(); break;
@@ -298,7 +304,10 @@ internal sealed class DesktopWindow : Form
                 if (!args.IsSuccess || args.HttpStatusCode >= 400)
                     ShowFallback(args.WebErrorStatus + "/" + args.HttpStatusCode, true);
                 else
+                {
                     NotifyWindowState();
+                    if (ProjectDelegationEnabled) browser.PostWebMessageAsString("projects:available");
+                }
             };
             browser.Navigate(_page.ToString());
         }

@@ -201,6 +201,25 @@
               <h2>任务进度</h2>
               <p>查看符玄当前排队、执行与已完成的工具任务，随时中止进行中的任务。</p>
             </div>
+            <section id="project-panel" class="card" aria-label="项目委托" hidden>
+              <div class="card-title">
+                <span id="project-current">普通任务</span>
+                <button type="button" class="toggle-btn muted" id="project-clear" hidden>返回普通任务</button>
+              </div>
+              <div class="project-row">
+                <input id="project-id" type="text" aria-label="项目代号" list="project-recent" maxlength="64" autocomplete="off"
+                  spellcheck="false" placeholder="项目代号，例如 dart" />
+                <datalist id="project-recent"></datalist>
+                <button type="button" class="toggle-btn" id="project-switch">切换项目</button>
+              </div>
+              <div class="project-row" id="project-composer" hidden>
+                <input id="project-task" type="text" aria-label="后台委托" maxlength="600" autocomplete="off"
+                  placeholder="写下要交给符玄的事，确认后在后台处理" />
+                <button type="button" class="toggle-btn primary" id="project-send">交给符玄</button>
+              </div>
+              <p class="inline-status" id="project-status" role="status"></p>
+              <p class="card-subtitle">项目按代号分组显示本次运行的任务与审批。文件访问范围由工作助手决定。</p>
+            </section>
             <div id="tasks-empty" class="empty-state">
               <div class="empty-icon" aria-hidden="true">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -209,7 +228,7 @@
                 </svg>
               </div>
               <strong>暂无运行中的任务</strong>
-              <p>在「对话」中交代需要调用工具的事项后，任务步骤与进度会实时呈现在此。</p>
+              <p id="tasks-hint">在「对话」中交代需要调用工具的事项后，任务步骤与进度会实时呈现在此。</p>
             </div>
             <div id="task-cards" class="bridge-card-list" hidden></div>
           </div>

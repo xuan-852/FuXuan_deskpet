@@ -22,6 +22,27 @@ const rect = value => tuple(value, 4) && value.every(x => int(x));
 const exact = (object, fields) => isObject(object) && Object.keys(object).length === fields.length &&
     fields.every(key => Object.hasOwn(object, key));
 const activeTask = task => task.status === 'queued' || task.status === 'running';
+const validProject = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(value);
+// A missing scope selects legacy tasks only. Never make malformed scopes a wildcard.
+function projectFilter(url) {
+    const ids = url.searchParams?.getAll('projectId') ?? [];
+    if (url.searchParams) {
+        for (const key of url.searchParams.keys())
+            demand(key === 'projectId' || !/^project/i.test(key), 400, 'Invalid projectId parameter');
+    }
+    if (!ids.length) return undefined;
+    demand(ids.length === 1 && validProject(ids[0]), 400, 'Invalid projectId');
+    return ids[0];
+}
+
+// The client may decide once on the currently displayed approval only.
+export function matchesTaskApproval(task, body) {
+    const approval = task.pendingApproval;
+    if (!approval || !activeTask(task)) return false;
+    if (task.projectId && (body.decision === 'allow-always' || !isText(body.approvalId, 256) || !body.approvalId))
+        return false;
+    return body.approvalId === undefined || body.approvalId === approval.id;
+}
 
 class HttpError extends Error {
     constructor(status, message) {
@@ -236,6 +257,7 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
     function session() {
         return {
             ...profile(),
+            projectDelegation: 1,
             activeCharacter: registry.getActiveCharacter(),
             unityReady: unityLeaseUntil > now(),
             activeId: active?.id ?? null,
@@ -285,6 +307,7 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
             for (const turn of turns) if (turn.sensitive) turn.reply = '';
         retire('interrupted');
         for (const task of taskStore.values()) {
+            if (task.projectId && (reason === 'user_message' || reason === 'stop')) continue;
             if (activeTask(task)) cancelTask(task.id);
         }
     }
@@ -303,7 +326,7 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
         if (lostWorker) unityLeaseUntil = 0;
         if (active && (active.deadline <= now() || unityLeaseUntil <= now())) {
             retire('expired');
-            for (const task of taskStore.values()) if (activeTask(task)) cancelTask(task.id);
+            for (const task of taskStore.values()) if (activeTask(task) && !task.projectId) cancelTask(task.id);
             publish();
         } else if (lostWorker) {
             // An idle player has no turn to retire. Notify SSE clients once per lease loss.
@@ -324,7 +347,7 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
     const clock = () => new Date(now()).toISOString();
     const taskApproval = entry => entry.pendingApproval && (entry.pendingApproval.expiresAtMs === 0 ||
         entry.pendingApproval.expiresAtMs > now()) ? entry.pendingApproval : null;
-    const taskView = entry => ({ id: entry.id, status: entry.status, text: entry.task,
+    const taskView = entry => ({ id: entry.id, projectId: entry.projectId, status: entry.status, text: entry.task,
         steps: entry.steps, result: entry.result, error: entry.error, pendingApproval: taskApproval(entry) });
 
     async function route(req, res, url) {
@@ -339,7 +362,9 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
             const stamp = Date.parse(value.timestampUtc);
             demand(stamp > snapshotStamp && Math.abs(now() - stamp) < snapshotLifetime, 409, 'Stale snapshot');
             snapshotStamp = stamp;
-            if (value.privacyProtected && snapshot?.value.privacyProtected === false)
+            // An initial or expired observation cannot establish an uninterrupted
+            // protected interval. Recheck after awaiting the request body.
+            if (value.privacyProtected && !(snapshot?.value.privacyProtected && snapshot.validUntil > now()))
                 advance('privacy_revoked', 'unity', 0);
             // The local OCR result never becomes a Bridge session or memory field.
             if (!value.privacyProtected) value.focusRoiSummary = null;
@@ -457,16 +482,19 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
         }
 
         if (path === '/v1/tasks' && method === 'GET') {
-            const live = [...taskStore.values()].slice(-20).map(taskView);
-            return send(res, 200, { tasks: previousTasks.concat(live).slice(-20).reverse() });
+            const projectId = projectFilter(url);
+            const live = [...taskStore.values()].filter(t => t.projectId === projectId).slice(-20).map(taskView);
+            const tasks = projectId ? live : previousTasks.concat(live);
+            return send(res, 200, { tasks: tasks.slice(-20).reverse() });
         }
 
         if (path === '/v1/approvals' && method === 'GET') {
-            const local = [...nativeApprovals.values()].filter(entry => entry.status === 'pending');
-            const gateway = [...taskStore.values()].filter(activeTask).flatMap(task => {
+            const projectId = projectFilter(url);
+            const local = projectId ? [] : [...nativeApprovals.values()].filter(entry => entry.status === 'pending');
+            const gateway = [...taskStore.values()].filter(t => t.projectId === projectId && activeTask(t)).flatMap(task => {
                 const pending = taskApproval(task);
                 if (!pending) return [];
-                return [{ id: pending.id, taskId: task.id, description: pending.command, status: 'pending',
+                return [{ id: pending.id, taskId: task.id, projectId, description: pending.command, status: 'pending',
                     expiresAt: pending.expiresAtMs || null, priority: 2 }];
             });
             return send(res, 200, { approvals: [...local, ...gateway] });
@@ -723,12 +751,47 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
         return send(res, 404, { error: 'Unknown v1 route. Use /v1/world-state, /v1/control, /v1/session, /v1/runtime, /v1/events, /v1/tasks, /v1/memory, /v1/approvals or /v1/characters.' });
     }
 
-    // Sweep leases even when both HTTP clients disappear. The timer does not keep the server alive.
     function recordTask(entry) {
+        // The legacy history schema has no project column. Keep project jobs live-only.
+        if (entry.projectId) return;
         try { store.history?.task(entry); }
         catch { console.error('[Phase 2] Could not persist task status'); }
     }
 
+    // The authenticated client supplies this envelope only for a direct user delegation.
+    // The task text, model output and desktop observations never select the lifetime.
+    const taskEpoch = () => grabUntil <= now() ? control.epoch : null;
+    // IDs belong to one Bridge instance and control epoch. Invalidate old
+    // epochs before admitting anything, including retries while connecting.
+    const submitted = new Set();
+    let submittedEpoch;
+    async function submitTask(epoch, body, connect, enqueue) {
+        demand(epoch !== null && epoch === taskEpoch(), 409, 'Stale task request');
+        demand(!Object.hasOwn(body, 'projectId'), 400, 'Use delegation for project tasks');
+        let projectId;
+        if (Object.hasOwn(body, 'delegation')) {
+            const scope = body.delegation;
+            demand(exact(scope, ['projectId', 'origin', 'epoch', 'instanceId', 'requestId']) && validProject(scope.projectId) &&
+                scope.origin === 'webview', 400, 'Invalid delegation');
+            demand(scope.epoch === epoch && scope.instanceId === instanceId, 409, 'Stale delegation');
+            demand(typeof scope.requestId === 'string' &&
+                /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(scope.requestId),
+                400, 'Invalid delegation request ID');
+            if (submittedEpoch !== epoch) {
+                submittedEpoch = epoch;
+                submitted.clear();
+            }
+            demand(!submitted.has(scope.requestId), 409, 'Duplicate delegation');
+            demand(submitted.size < 4096, 429, 'Too many delegations in one turn');
+            submitted.add(scope.requestId);
+            projectId = scope.projectId;
+        }
+        await connect();
+        demand(epoch === taskEpoch(), 409, 'Stale task request');
+        return enqueue(projectId);
+    }
+
+    // Sweep leases even when both HTTP clients disappear. The timer does not keep the server alive.
     const timer = setInterval(() => {
         try { expire(); } catch { console.error('[Phase 2] Could not record an expired approval'); }
     }, 1000);
@@ -737,7 +800,13 @@ export function createAuthority({ dataRoot, repoRoot = null, templatesRoot = nul
     return {
         close() { clearInterval(timer); store?.close?.(); },
         recordTask,
-        taskEpoch() { return grabUntil <= now() ? control.epoch : null; },
+        taskEpoch,
+        submitTask,
+        taskFor(id, url) {
+            const task = taskStore.get(id);
+            try { return task && task.projectId === projectFilter(url) ? task : null; }
+            catch { return null; }
+        },
         async handle(req, res, url) {
             try { await route(req, res, url); }
             catch (error) {
