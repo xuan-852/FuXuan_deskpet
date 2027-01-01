@@ -158,7 +158,7 @@ public sealed class FxOutputs
 
 // One writer per name. Multiple outputs of one component are committed together.
 // Only declared edges determine ordering. No callback runs during graph validation.
-public sealed class FxGraph : IDisposable
+public sealed partial class FxGraph : IDisposable
 {
     internal sealed class Slot
     {
@@ -235,6 +235,9 @@ public sealed class FxGraph : IDisposable
                 binding.Published.Ports.Add(port.Name,slot);
             }
         }
+#if FX_NEXT && (UNITY_EDITOR || FX_DAILY)
+        if (BindNext(nodes)) return;
+#endif
         foreach (var b in nodes)
         {
             foreach (var port in b.Unit.Inputs)
@@ -312,35 +315,46 @@ public sealed class FxGraph : IDisposable
         sorted.Add(b);
     }
 
+    void InvokeUnit(Binding b, object sample)
+    {
+        b.Context.Active = b.Published.Active = true;
+        if (Schema < 3 || b.Unit.FromHost) b.Context.Sample = sample;
+        try
+        {
+            foreach (var edge in b.Edges.Values)
+                if (!edge.Owner.Ready)
+                    throw new InvalidOperationException("Inactive input " + edge.Port.Name + " for " + b.Unit.Id);
+            b.Unit.Update(b.Context,b.Published);
+            foreach (var slot in b.Published.Ports.Values)
+                if (slot.Value == null) throw new InvalidOperationException("Missing write " + slot.Port.Name);
+            b.Count++;
+            b.Fault = false;
+            b.Ready = true;
+        }
+        catch { b.Clear(); b.Fault = true; throw; }
+        finally { b.Context.Sample = null; b.Context.Active = b.Published.Active = false; }
+    }
+
     public void Run(FxDomain domain, object sample)
     {
         if (disposed) throw new ObjectDisposedException(nameof(FxGraph));
         if (updating) throw new InvalidOperationException("Nested update: " + domain);
+#if FX_NEXT && (UNITY_EDITOR || FX_DAILY)
+        if (UsesNext)
+        {
+            updating = domain > FxDomain.Services;
+            try { phases.Run((int)domain,sample); }
+            finally { updating = false; }
+            return;
+        }
+#endif
         if (mounted.Contains(domain) || !order.TryGetValue(domain,out var list)) return;
         if (!running.Add(domain)) throw new InvalidOperationException("Recursive " + domain);
         updating = Schema == 3 && domain > FxDomain.Services;
         try
         {
             foreach (var b in list) b.Clear();
-            foreach (var b in list)
-            {
-                b.Context.Active = b.Published.Active = true;
-                if (Schema < 3 || b.Unit.FromHost) b.Context.Sample = sample;
-                try
-                {
-                    foreach (var edge in b.Edges.Values)
-                        if (!edge.Owner.Ready)
-                            throw new InvalidOperationException("Inactive input " + edge.Port.Name + " for " + b.Unit.Id);
-                    b.Unit.Update(b.Context,b.Published);
-                    foreach (var slot in b.Published.Ports.Values)
-                        if (slot.Value == null) throw new InvalidOperationException("Missing write " + slot.Port.Name);
-                    b.Count++;
-                    b.Fault = false;
-                    b.Ready = true;
-                }
-                catch { b.Clear(); b.Fault = true; throw; }
-                finally { b.Context.Sample = null; b.Context.Active = b.Published.Active = false; }
-            }
+            foreach (var b in list) InvokeUnit(b,sample);
             if (domain <= FxDomain.Services) mounted.Add(domain);
         }
         finally { running.Remove(domain); updating = false; }
@@ -348,6 +362,9 @@ public sealed class FxGraph : IDisposable
 
     public void Dispose()
     {
+#if FX_NEXT && (UNITY_EDITOR || FX_DAILY)
+        if (phases?.Running == true) throw new InvalidOperationException("Cannot dispose an active graph");
+#endif
         if (running.Count != 0) throw new InvalidOperationException("Cannot dispose an active graph");
         if (disposed) return;
         disposed = true;

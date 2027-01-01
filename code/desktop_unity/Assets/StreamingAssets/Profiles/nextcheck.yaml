@@ -125,6 +125,7 @@ components:
   - ability.cover47
   - ability.ponder48
   - opportunity.collect47
+  - executor.phased
   - live.facts
   - live.project
   - live.evidence

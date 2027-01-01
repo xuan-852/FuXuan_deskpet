@@ -50,10 +50,11 @@ internal sealed class FxNextResident : IOwnedResidentPlan
     [FxExport("planner.compare")] static FxUnit Compare() => Controller("planner.compare", true);
 
     static FxUnit Controller(string id, bool shadow) => FxUnit.Define(id, FxDomain.Startup,
-        new FxPort[] { FxActivity47.Catalog, Source, Project, Feedback, Policy, Submit },
+        new FxPort[] { FxActivity47.Catalog, Source, Project, Feedback, Policy, Submit, FxGraph.PhaseClock },
         new FxPort[] { FxRuntime.Brain, FxMind.SoulOwner, FxActivity47.Authority, FxActivity47.Mode },
         (data, publish) =>
         {
+            if (!data.Read(FxGraph.PhaseClock)) throw new InvalidOperationException("Inactive phase clock");
             var entries = data.Read(FxActivity47.Catalog);
             var profile = ResidentProfile.Create(data.Read(Source), data.Read(Project), data.Read(Feedback),
                 data.Read(Policy), data.Read(Submit), entries.Select(e => e.Provider));

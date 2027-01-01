@@ -250,6 +250,9 @@ public static partial class FxRuntime
                 ["schema"]=graph.Schema, ["serviceDrops"]=serviceDrops,
                 ["build"]=typeof(FxRuntime).Module.ModuleVersionId.ToString("N"),
                 ["components"]=nodes, ["signals"]=signals };
+#if FX_NEXT && (UNITY_EDITOR || FX_DAILY)
+            graph.DescribePhases(report);
+#endif
             if (Application.isEditor) return;
 #if FX_DAILY
             if (graph.HasPort(StartupHealth50.Port) && graph.Ready(graph.Provider(StartupHealth50.Port)))

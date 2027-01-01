@@ -76,7 +76,9 @@ public sealed class NextResidentTests
     {
         using var legacy = Start("r51");
         using var graph = Start(name);
-        var roles = new[] { "live.facts", "live.project", "live.evidence", "live.policy51", "live.submit" };
+        Assert.IsTrue(graph.UsesNext);
+        Assert.IsFalse(legacy.UsesNext);
+        var roles = new[] { "executor.phased", "live.facts", "live.project", "live.evidence", "live.policy51", "live.submit" };
         var expected = legacy.Units.Select(u => u.Id == "planner.continuous51" ? planner :
             u.Id == "workspace.priority37" ? workspace : u.Id).Concat(roles);
         CollectionAssert.AreEquivalent(expected, graph.Units.Select(u => u.Id));
@@ -186,6 +188,7 @@ public sealed class NextResidentTests
 
     [TestCase("planner.next", "planner.next\n  - planner.compare")]
     [TestCase("planner.next", "planner.next\n  - planner.continuous51")]
+    [TestCase("  - executor.phased", "")]
     [TestCase("  - live.policy51", "")]
     [TestCase("  - live.evidence", "")]
     public void DuplicateOwnerOrMissingLiveRoleCannotBoot(string original, string replacement)

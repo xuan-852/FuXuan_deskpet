@@ -136,6 +136,9 @@ public partial class Model3DRenderer
         t.Write(new {
             kind="decision",seq=++t.Sequence,frame=Time.frameCount,time=Time.realtimeSinceStartupAsDouble,
             now=input.Desktop.Now, epoch=input.Desktop.Control, next=bid.Next,
+            clocks=new { observe=FxRuntime.Current?.Pass(FxDomain.Observe), think=FxRuntime.Current?.Pass(FxDomain.Think),
+                resolve=FxRuntime.Current?.Pass(FxDomain.Resolve), command=FxRuntime.Current?.Pass(FxDomain.Command),
+                present=FxRuntime.Current?.Pass(FxDomain.Present), services=FxRuntime.Current?.Pass(FxDomain.ServiceResult) },
             world=new { input.Free,input.Revoked,input.Cancel,input.Away,input.Stable,input.Walking,
                 input.GoalPending,input.Sense.Call, sharedFlow=input.Sense.Flow,
                 c.Private,c.PrivateMove,c.Flow,c.Blocked,c.Hands,c.Move,c.Create,c.Target,c.WorkshopId,
