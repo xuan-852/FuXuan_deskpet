@@ -1,5 +1,11 @@
 # 工具系统 ToolEngine — 63 工具插件架构与稳定性报告
 
+## R51 定时任务与审批
+
+`services.authority51` 复用 YAML 选择的工具过滤器。提醒动作在发出审批前、实际执行前各核对一次禁用项与当前选择。审批期间被撤下的动作不能执行。筛选通过仍要遵守原审批。服务器轮询通知不能进入会话或触发工具。旧配置未装该策略时沿用旧路径。
+
+以 `FxServiceAuthority51Tests` 验证拒绝与组合。不能用真实危险工具验证接口。
+
 ## 2026-12-31 · R36 组件装配
 
 对话中 ToolCallInvoker 使用 tools.selection，替换成 tools.readonly 会收窄对话可见的工具和实际执行范围。它不扩大原意图或审批许可，也不配置其他非对话调用。ToolRegistry 仍负责工具注册与实际权限判断。 组件入口和验证步骤见[整机装配说明](component-runtime.md)。

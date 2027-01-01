@@ -1,4 +1,40 @@
-# R36 组件装配、替换与运行核验
+# 整机组件装配、替换与运行核验
+
+## R51 新组件如何进入整机
+
+用 [r50.yaml](../../code/desktop_unity/Assets/StreamingAssets/Profiles/r50.yaml) 与 [r51.yaml](../../code/desktop_unity/Assets/StreamingAssets/Profiles/r51.yaml) 比较。两份配置同属 schema 3，分别选择 113 和 115 个组件。装配顺序由具名端口依赖决定。相同输出只有一个提供者。一个活动集合可以有任意多个独立能力，各自提供唯一端口，由集合组件读入后交给一位规划器。
+
+| 职责 | R50 | R51 | 互换约束 |
+| --- | --- | --- | --- |
+| 注意来源 | `attention.context45` | `attention.context51` | 使用已有感知和工作区。实现 `IFocusSelection51` 可参与跨来源选择，未实现时走原注意接口 |
+| 活动选择 | `planner.spaced47` | `planner.continuous51` | 同一个能力集合。空闲、等待执行、被打断与失败单独记账 |
+| 运动 | `motion.m17` | `motion.flow51` | 同一 `motion/worker` 端口和原有推理包。只有后者使用选定通道的提交历史 |
+| 附加姿态与呈现 | `body.commit` | `body.coordinator51` 接 `body.commit51` | 两项一起换。缺依赖、竞争提交或绕过协调器均应拒绝。只换过渡算法可用 `FxBody51.Assemble` 注册新协调器 |
+| 助手边界 | 无该可选端口 | `services.authority51` | 读取上下文和工具筛选器。移除该项会退回旧策略，不能再声称有相同隔离保证 |
+
+### 开发一个替代组件
+
+1. 在同类位置添加编入程序的实现。声明独立的 `[FxExport]` 标识，复用目标端口的名字、类型和执行阶段，明确依赖。YAML 选择已编译实现。新增 C# 类型要重新构建。
+2. 复制配置并仅替换选中的提供者。例见 `Activity51Tests.PlannerCanBeReplacedWithoutRequiringAnyOtherNewProvider`，它在 R50 清单中单换规划器。另一例见 `R51BodyFlowTests`，只换身体提交组合。
+3. 按阶段测试。编译图后先运行 Startup，再读取工厂。每个角色实例独立创建可变状态。窗口和服务按自己的生命周期工作。感知、思考、裁决、命令与逐帧呈现分开计时，服务回执独立消费。上一拍已提交的结果允许影响下一拍。不得在一次求解中反向调用决策层。
+4. 当前 `pose/extra/poise`、`pose/extra/brush39`、`pose/extra/fixation` 在候选副本上运算。协调器按职责合并关节，保留支撑约束。新增第四种额外端口需声明授权范围并加拒绝测试。其余常规层仍按顺序处理工作帧，不能据此宣称所有旧层都已隔离。协作边界不等同于对不可信插件的安全沙箱。
+5. 单独验证缺件、双写、撤权、迟到回执、换角色、无目标及 R50 兼容。若只减少动作次数，手腕跳变也可能减少，因此对照要同时报告出手量、可见时长和完成度。视线掠过、确实看清和实际接触分开计量。
+
+### 从配置核对到实机
+
+用隔离数据目录和私有桌面，固定机位、原速、种子、起始位置与外界输入。两段各 155 秒，分别执行 `ceiling_run.py` 和 `ceiling_film.py`。完成后运行以下命令，变量指向同一构建的两段隔离记录和待验包。
+
+```powershell
+python -B scripts/daily/review_r51.py $baseline $candidate
+python -B scripts/test/component_runtime_report.py "$candidate/runtime-assembly.json" --require-activity
+python -B scripts/test/component_runtime_report.py --live --require-activity --profiles "$release/DesktopPet_Data/StreamingAssets/Profiles"
+```
+
+检查 `sameBuild`、`differentInputs` 和决策时间缺口。实时报告还要核实进程路径、构建标识、随包配置及两次心跳。启动工厂的运行次数只证明执行过装配。身体协调和三项姿态提案应有实际使用计数，`body-transition` 证明提交后的跟踪状态，`motor-flow51` 只在发生有效衔接时出现。活动和注视要读对应票据。真实应用不必每次都能提供光标位置，隔离样本不能代替用户体验判断。
+
+同构建的隔离实测见[身体交接和工作区避让](../lessons/pose-handoff.md)。发布时可显式指定 `-QuietStartRelease` 重用已安装并且匹配固定哈希的启动器。该参数只选择启动器，运动包、主程序、资源及版本配置仍须逐项校验。
+
+## R36 与 R47 历史接口
 
 > R47 的隔离配置增设活动提供者集合和单一决策权。原来的具名输出仍只允许一个提供者。隔离配置 r47eyes 和 r47dragon 分别选择 rig.eyes47 和 rig.dragon47，不能同时占用一个角色端口。它在私有测试桌面验证，未替换日用入口。 另有可替换的 `r47pace` 配置，用实际投入调整重复倾向。详见 [R47 证据和边界](../evidence/r47-activity-and-sight.md)。
 

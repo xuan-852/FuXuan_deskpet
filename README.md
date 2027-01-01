@@ -2,7 +2,7 @@
 
 **一个住在 Windows 桌面上的 AI 伴侣。** 我们希望你愿意和她聊天，喜欢看她在桌面上生活，也能放心把一件事交给她。
 
-[日用配置](code/desktop_unity/Assets/StreamingAssets/Profiles/daily.yaml) · [组件开发指南](docs/modules/component-runtime.md) · [运行核验脚本](scripts/test/component_runtime_report.py) · [文档索引](docs/README.md)
+[R51 配置](code/desktop_unity/Assets/StreamingAssets/Profiles/r51.yaml) · [R50 对照](code/desktop_unity/Assets/StreamingAssets/Profiles/r50.yaml) · [组件开发指南](docs/modules/component-runtime.md) · [运行核验脚本](scripts/test/component_runtime_report.py) · [文档索引](docs/README.md)
 
 ## 春节《第一颗星》
 
@@ -12,7 +12,13 @@
 
 《第一颗星》的目标是让朋友也能在自己的电脑上体验从相识、起名到回看命星的过程。**自我**包括身份、经历、偏好和未完的事。**世界**包括她能感知的空间、你正在进行的操作和任务真实结果。设计上，换推理模型、运动后端或外观时，经历和默契留在本机。她从桌面回到洞天，也带着这段经历。当前先验收真实桌面，洞天留作扩展。
 
-## 现在的 main 能做什么
+## R51 整机如何组合
+
+R51 把注意、活动选择、运动交接和助手权限放在同一份装配里。角色可以在专心做事时暂停、让位、再接续。每一步都要看实际执行结果。她的手从上一帧真正停留的位置出发，触碰星光由提交后的指尖位置确认。
+
+想替换算法时，给同一端口写新组件，在新 YAML 中换提供者。已有 R50 清单保留作为对照。安装包会将所选版本映射为包内 `daily.yaml`。确认自己实际运行哪一版，请使用[装配和实机核验](docs/modules/component-runtime.md)。新旧版本共用运动模型，旧的姿态层仍有部分保留原有接口。
+
+## R36 主线历史基线
 
 **R36 · 2026-12-31**　[代码基线](https://github.com/xuan-852/FuXuan_deskpet/commit/9218b469a8fda7ac2bd9558c728beb6f14ec1c47)已支持用一份 YAML 选择整机组件。这里描述仓库中的代码和隔离验证范围。已安装的程序仍使用自己随包的代码、资源和配置。
 

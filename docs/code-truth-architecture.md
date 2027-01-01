@@ -1,5 +1,18 @@
 # 代码真相架构文档（Code-Truth Architecture）
 
+## R51 日用组件与所有权
+
+2027-01-02 的版本清单见 [r51.yaml](../code/desktop_unity/Assets/StreamingAssets/Profiles/r51.yaml)。R36 以下各节保留当时的快照。源码清单、隔离程序、已安装日用分别核对。安装时将版本清单映射为包内 `daily.yaml`，主仓同名文件不能证明当前开机装配。
+
+| 环节 | 谁能决定 | 怎样核实 |
+| --- | --- | --- |
+| 局部世界与注意 | 传感器提交观测。`attention.context51` 区分有身份的可见变化、指针和输入焦点。工作位置不充当可触碰的物体 | 查匹配对象、有效期、视线响应。单有目标请求不能证明看到了 |
+| 活动与让位 | `planner.continuous51` 取得已选能力集合，`observer.none` 不参与决策。`workspace.priority37` 仍有让位优先权 | 检查活动票、让位后位置、打断与续接 |
+| 运动与身体 | `motion.flow51` 在 M17 上对交接做有限修正。三个附加姿态组件按权限提交候选。协调器约束交接，`BodyPoseCommit` 最终提交，`body.commit51` 报告呈现来源 | 核对运行计数、提交后代次和实寸连续成片。报告字符串无法独立证明姿态成功 |
+| 服务与助手 | `services.authority51` 接受上下文与工具策略，约束本机信息、轮询通知、后台反思和提醒执行 | 单测拒绝路径和审批期间权限变化。无须调用生产工具 |
+
+[组件开发与对照方法](modules/component-runtime.md) · [身体边界](modules/action-agent.md) · [会话边界](modules/ai-chat-system.md) · [提醒权限](modules/tool-engine.md)
+
 ## 2026-12-31 · R36 组件替换与运行装配
 
 当前产品装配入口见 [组件装配与运行核验](modules/component-runtime.md)。DesktopPet 在物理及窗口初始化前后调用 ProductComposition，FxRuntime 优先读取 schema 3 YAML 组件清单，缺失时兼容旧 JSON。FxGraph 按具名端口自动绑定，按依赖顺序执行每个时钟域，拒绝重复写方和同拍循环。日用 3D 的观察、实测、决策、计划处理、工作区检查、移动与运动提交均有节点，Unity 服务按清单挂载，Bridge 保留权威写方。初次诊断优先核对所运行 Player 数据根的 `runtime-assembly.json`、程序集标识及报告时间。

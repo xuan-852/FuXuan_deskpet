@@ -12,11 +12,23 @@
 
 Unity（团结引擎 Tuanjie 2022.3.62t7）+ Live2D 的 Windows 桌面 AI 伴侣「符玄」，具备感知-决策-执行-记忆闭环，内置 65 个工具（声明 65 / 注册 62；口径与命令：`git ls-tree -r --name-only HEAD -- code/desktop_unity/Assets/Scripts` 逐文件 `git show`，按正则 `public\s+(?:override\s+)?string\s+ToolName\s*=>\s*"([^"]+)"` 统计得 13 个工具文件、65 个唯一声明；注册数 = 65 − 3，扣除 `ToolRegistry.cs` 的 `DisabledToolReasons` 中与声明同时命中的 `generate_motion`/`play_action`/`self_review`），通过本地 Node.js 桥接调用 OpenClaw AI 与 Python 办公生成器。
 
+## R51 整机开发入口
+
+先核对进程绝对路径、随包配置、`runtime-assembly.json` 的构建标识和心跳，再选开发分支。源码的 `daily.yaml`、隔离 Player 的 `-fx-profile` 和用户安装目录里的 `daily.yaml` 可能不同。参见 [R51 清单](code/desktop_unity/Assets/StreamingAssets/Profiles/r51.yaml)、[组件开发指南](docs/modules/component-runtime.md)和[代码真相](docs/code-truth-architecture.md)。
+
+- 明确用户能看到的结果及失败样例。陪伴看她是否注意并真的让开，视觉看交接是否自然且活动有始有终，助手看委托权限、边界和结果。
+- 沿数据流定位唯一负责人。感知提供有身份和时效的观测，能力提供候选，规划器选择，工作区可否决，运动后端执行，身体统一提交，下一拍消费真实回执。服务审批独立于动作。禁止将观察者、表现组件或通知接成第二个命令入口。
+- 同类替换默认新增独立 `[FxExport]` 和实现，复用原类型端口，另建配置选择新提供者，保留旧配置可运行。新增职责时明确谁提供、谁读取、何时失效和如何验证。用图的依赖关系排顺序。避免在宿主按版本号或场景名派发算法。
+- 交接以最后一次实际提交为起点。跨角色、撤权和过期目标清除旧状态。按票、控制代和已发布动作代核验结果。三项附加姿态用独立副本和关节授权，最终写骨骼仍由 `BodyPoseCommit` 执行。
+- 先验证新旧装配、缺件、重复和绕路，再做同一 Player 换 YAML 的隔离对照。核对实际读取、应用、动作结果和连续录像。减少出手或整段失去活动可能掩盖跳变。切换前核查授权，切换后重查包、进程、组件运行和日用入口。
+
 ## 3D 具身架构
 
 涉及 3D 自治、传感器、动作小脑、手部、接触或训练数据时，先读[具身桌面生命体长期愿景](docs/decisions/2026-12-10-embodied-physical-life-vision.md)与[符玄 3D 生理启发式控制架构](docs/decisions/2026-12-05-physiology-inspired-motion-architecture.md)。已有 RTOS 按多天、小时、约 4 Hz 桌面状态消费和逐帧身体控制分工。按[硬约束第 1–3 节](docs/governance/AGENT_CONSTRAINTS.md)选线。春节桌宠和洞天长台默认走动画表现线，上层给目标与态度，允许参考姿态、MotionBricks 和在线 IK 协同，经 BodyPoseCommit 统一出姿态。用连续实机录像验收观感、打断及恢复。真实受力、闭环平衡与联合训练归独立物理研究，双门禁仅适用于该线。
 
 ## 技术栈速览
+
+下方规模数字沿用早期盘点。确认本次构建实际加载的组件时，以版本清单和运行报告为准。
 
 | 层 | 位置 | 语言 |
 |----|------|------|
