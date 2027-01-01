@@ -84,15 +84,16 @@ public sealed class FalseSuccess : Component
     }
 }
 
-internal static class GuardedChecks
+internal static partial class GuardedChecks
 {
-    private sealed class Body(bool fail = false) : ICommitSink<BodyIntent>
+    private sealed class Body(bool fail = false, bool failRenewal = false) : ICommitSink<BodyIntent>
     {
         internal readonly Dictionary<long, BodyIntent> Sent = new();
         internal readonly List<long> Released = new();
         public void Apply(long tick, BodyIntent intent)
         {
-            if (fail) throw new IOException("synthetic adapter fault");
+            if (fail || failRenewal && intent.Kind == BodyIntentKind.ContinueYield)
+                throw new IOException("synthetic adapter fault");
             Sent.Add(tick, intent);
         }
         public void Withdraw(long tick) => Released.Add(tick);
@@ -108,6 +109,7 @@ internal static class GuardedChecks
         const string channel = "/boundary/body";
         var installed = Profile.Parse(File.ReadAllText(Path.Combine(profiles, "guarded.yaml")));
         var libraries = plugins.Append(typeof(GuardedChecks).Assembly).ToArray();
+        RunLifetimes(test, installed, libraries);
 
         RuntimeGraph Make(Body? adapter, string? fail = null, string? review = null, bool respond = true)
         {
@@ -137,16 +139,23 @@ internal static class GuardedChecks
                 if (w.State == ExitState.Cleared && clear < 0) clear = t;
                 if (f.Prior.Status == EvidenceStatus.Accepted) receipts++;
                 if (t == 1) Check(f.Prior.Status == EvidenceStatus.Accepted, "Lost previous presentation.");
-                if (t == 11) Check(w.State == ExitState.Moving, "Request not accepted by simulated body.");
+                var measured = values.OfType<MeasuredBody>().Single().Facts;
+                if (t == 11) Check(w.State == ExitState.Moving && measured.Accepted && measured.Layout.Center == 685,
+                    "Request not accepted by simulated body.");
+                if (t == 12) Check(w.State == ExitState.Settling && w.Brake && !w.Covered && !measured.Accepted &&
+                    measured.Layout.Center == 730, "Incorrect brake while leaving the work zone.");
+                if (t is 13 or 14) Check(measured.Settled && !measured.Walking && measured.Layout.Center == 730 &&
+                    w.ClearForWork && !w.Covered, "Withdrawn movement continued or clearance was guessed.");
                 if (t == 39) Check(f.Sample.Input.Revoked && !body.Sent.ContainsKey(t), "Revoked handoff.");
             }
             var info = graph.Inspect();
             Check(info.Faults.Length == 0 && info.Budgets.Length == 4 && receipts > 0 &&
                 info.Exits.Single().Applied == body.Sent.Count, "Faulted or unreported egress.");
-            Check(clear == 14 && body.Sent.Count(p => p.Value.Kind == BodyIntentKind.Yield) == 1 &&
-                body.Sent[10] is { Kind: BodyIntentKind.Yield, RequestPixels: 117, AllowTravel: true } &&
-                !body.Sent.Keys.Any(t => t is 11 or 12 or 13), "Did not distinguish motion and clearance.");
-            Check(body.Sent[14] is { Flow: true, Choice.Target: > 0, AllowTravel: false } &&
+            Check(clear == 13 && body.Sent.Count(p => p.Value.Kind == BodyIntentKind.Yield) == 1 &&
+                body.Sent[10] is { Kind: BodyIntentKind.Yield, RequestPixels: 117, AllowTravel: true, YieldId: 11 } &&
+                body.Sent[11] is { Kind: BodyIntentKind.ContinueYield, RequestPixels: 0, AllowTravel: true, YieldId: 11 } &&
+                !body.Sent.ContainsKey(12) && body.Released.Contains(12), "Did not distinguish motion and clearance.");
+            Check(body.Sent[13] is { Flow: true, Choice.Target: > 0, AllowTravel: false } &&
                 body.Sent[35] is { Private: true, Choice.Target: 0 }, "Private or flow privilege lost.");
             Check(body.Released.Contains(39), "Prior action remained held after revocation.");
             Console.WriteLine($"Guarded ticks=48 requests=1 clear_tick={clear} accepted_receipts={receipts} bound_exits={info.Exits.Length}");
@@ -220,7 +229,7 @@ internal static class GuardedChecks
                     "Expected a single isolated group.");
                 if (domain == "vision")
                 {
-                    Check(adapter.Sent[10].Kind == BodyIntentKind.Yield && adapter.Sent[14].Choice.Target > 0,
+                    Check(adapter.Sent[10].Kind == BodyIntentKind.Yield && adapter.Sent[13].Choice.Target > 0,
                         "Losing region review also lost work sensing.");
                 }
                 else

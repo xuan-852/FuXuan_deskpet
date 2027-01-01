@@ -16,6 +16,7 @@ public abstract class Desktop : Component
     private readonly Input<BodyIntent>? _dispatch;
     private readonly Output<ActivityWitness>? _measured;
     private int _center = 640, _remaining;
+    private long _yieldId;
     private uint _clock;
 
     private readonly bool _responsive;
@@ -43,10 +44,17 @@ public abstract class Desktop : Component
         bool accepted = false;
         BodyIntent sent = default;
         bool received = _dispatch != null && _dispatch.TryRead(out sent) && key.Follows(sent.Key);
-        int request = received && sent.Kind == BodyIntentKind.Yield ? sent.RequestPixels : 0;
+        // The guarded plant consumes exactly one interval of travel authority.
+        // Withdrawing a goal must actually stop progress, even with pixels left.
+        if (_dispatch != null && (!received || !sent.AllowTravel ||
+            sent.Kind != BodyIntentKind.ContinueYield || sent.RequestPixels != 0 || sent.YieldId != _yieldId))
+            _remaining = 0;
+        int request = received && sent.Kind == BodyIntentKind.Yield && sent.AllowTravel &&
+            sent.YieldId == tick && sent.YieldId > _yieldId ? sent.RequestPixels : 0;
         if (_response != null && _response.TryRead(out var w) && key.Follows(w.Key)) request = w.RequestPixels;
         if (_responsive && request != 0 && _remaining == 0)
         {
+            _yieldId = sent.YieldId;
             _remaining = request;
             accepted = true;
         }

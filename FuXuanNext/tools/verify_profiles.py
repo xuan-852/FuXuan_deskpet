@@ -87,7 +87,7 @@ def main(cli):
     require([o["Channel"] for n in guarded["Order"] for o in n["Outputs"] if o.get("Proposal")] ==
             ["/boundary/body"], "Unexpected proposal topology")
     require([i["Source"] for n in guarded["Order"] for i in n["Inputs"] if i.get("DispatchOnly")] ==
-            ["exit.intent"] * 3, "Missing dispatch feedback")
+            ["exit.intent"] * 4, "Missing dispatch feedback")
     records = run("guarded", "--ticks", "40", "--trace")
     stats = records.pop()
     require(len(records) == 40 and not stats["Exits"] and not stats["Faults"] and

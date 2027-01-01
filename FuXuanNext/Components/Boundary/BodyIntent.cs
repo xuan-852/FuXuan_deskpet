@@ -16,7 +16,18 @@ public sealed class BodyBoundary : Component
     private readonly Input<AttentionTarget> _focus;
     private readonly Input<ActivityFrame> _frame;
     private readonly Input<ActivityDecision> _decision;
+    private readonly Input<BodyIntent> _dispatched;
     private readonly Output<BodyIntent> _intent;
+
+    // A move may only be renewed by this graph's previous successful dispatch.
+    // These limits bound one accepted move even if a sensor keeps reporting Walking.
+    private const int MaxYieldSeconds = 4;
+    private const double MaxStallSeconds = 1;
+    private long _yieldId;
+    private int _goal, _direction, _bestCenter;
+    private double _started, _progress;
+    private bool _offeredForReservation, _fromCaret;
+    private ObservationKey _last;
 
     public BodyBoundary()
     {
@@ -28,6 +39,7 @@ public sealed class BodyBoundary : Component
         _focus = In<AttentionTarget>("focus", "/world/focus");
         _frame = In<ActivityFrame>("frame", "/activities/frame");
         _decision = In<ActivityDecision>("decision", "/activities/decision");
+        _dispatched = Dispatched<BodyIntent>("dispatched", "/boundary/body");
         _intent = Propose<BodyIntent>("intent", "/boundary/body");
     }
 
@@ -43,6 +55,11 @@ public sealed class BodyBoundary : Component
         var d = _decision.Read();
         var i = sample.Input;
         var key = b.Key;
+        // A missing acknowledgement is not permission to restart the same offer.
+        // Re-arm only on loss of contact, a new source, or explicit workspace recheck.
+        if (!key.Follows(_last) || !w.Reserved || _fromCaret != s.Work.HasCaret)
+            _offeredForReservation = false;
+        _last = key;
         if (!key.Valid || key != s.Key || key != r.Key || key != w.Key || key != c.Key || key != focus.Key ||
             key.Resident != sample.Resident || key.Seed != sample.Seed || key.Epoch != i.Epoch || key.Now != i.Now ||
             key.Resident != d.Resident || key.Epoch != d.Epoch || key.Now != d.Now) return;
@@ -59,13 +76,35 @@ public sealed class BodyBoundary : Component
         if (w.RequestPixels != 0)
         {
             long goal = (long)b.Layout.Center + w.RequestPixels;
-            if (w.Reserved && w.Covered && w.Brake && !w.Clearing && !w.ClearForWork &&
+            if (!_offeredForReservation && w.Reserved && w.Covered && w.Brake && !w.Clearing && !w.ClearForWork &&
                 w.State is ExitState.Idle or ExitState.Recheck && c.Blocked && !s.Away &&
                 r.Allowed && r.Ready && r.Settled && !r.Accepted && s.Work.Valid && s.Work.FreshInput &&
                 s.Work.Busy && b.CanSample && b.CanYield && b.YieldReady && !b.StayNearby &&
                 b.Stable && b.Settled && !b.Walking && b.WalkingDirection == 0 && !b.SuspendedTravel &&
                 !b.Carrying && !b.Engaged && !b.Viewing && goal >= b.Layout.MinCenter && goal <= b.Layout.MaxCenter)
-                _intent.Write(new BodyIntent(key, BodyIntentKind.Yield, w.RequestPixels, default, 0, AllowTravel: true));
+            {
+                _yieldId = checked(tick + 1);
+                _goal = (int)goal;
+                _direction = System.Math.Sign(w.RequestPixels);
+                _bestCenter = b.Layout.Center;
+                _started = _progress = key.Now;
+                _fromCaret = s.Work.HasCaret;
+                _offeredForReservation = true;
+                _intent.Write(new BodyIntent(key, BodyIntentKind.Yield, w.RequestPixels, default, 0,
+                    AllowTravel: true, YieldId: _yieldId));
+            }
+            return;
+        }
+
+        if (w.State == ExitState.Moving)
+        {
+            if (w.Clearing && w.Covered && !w.Brake && !w.ClearForWork && c.Blocked && !s.Away &&
+                r.Allowed && !r.Settled && s.Work.Valid && s.Work.HasCaret == _fromCaret &&
+                b.CanSample && b.CanYield && !b.StayNearby && !b.SuspendedTravel &&
+                !b.Carrying && !b.Engaged && !b.Viewing && b.Walking &&
+                MayContinue(tick, b, r))
+                _intent.Write(new BodyIntent(key, BodyIntentKind.ContinueYield, 0, default, 0,
+                    AllowTravel: true, YieldId: _yieldId));
             return;
         }
 
@@ -98,6 +137,27 @@ public sealed class BodyBoundary : Component
             (c.Private || r.Allowed && !w.Brake) && (i.CanMove || b.Walking);
         if (b.Walking && !travel) return;
         _intent.Write(new BodyIntent(key, BodyIntentKind.Activity, 0, choice, d.Workshop, c.Private, i.Flow, travel));
+    }
+
+    private bool MayContinue(long tick, BodyFacts b, WorkRequest request)
+    {
+        var layout = b.Layout;
+        var key = b.Key;
+        if (_yieldId <= 0 || !_dispatched.TryRead(out var prior) || !prior.AllowTravel ||
+            !key.Follows(prior.Key) || prior.YieldId != _yieldId ||
+            prior.Kind is not (BodyIntentKind.Yield or BodyIntentKind.ContinueYield) ||
+            (prior.Kind == BodyIntentKind.Yield) != request.Accepted || request.Accepted != b.Accepted ||
+            b.WalkingDirection != _direction || _goal < layout.MinCenter || _goal > layout.MaxCenter ||
+            (_goal - layout.Center) * _direction <= 0 ||
+            tick - (_yieldId - 1) >= (long)TickHz * MaxYieldSeconds ||
+            key.Now - _started >= MaxYieldSeconds || key.Now - _progress >= MaxStallSeconds)
+            return false;
+        if ((layout.Center - _bestCenter) * _direction > 0)
+        {
+            _progress = key.Now;
+            _bestCenter = layout.Center;
+        }
+        return true;
     }
 
     private static bool ValidTicket(ActivityDecision decision, BodyFacts body, CheckedReceipt prior)
