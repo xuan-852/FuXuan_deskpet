@@ -130,6 +130,12 @@ namespace FuXuanPet.Core.M4
             if (CeilingProbe.Mode=="C")
             {
                 float t=CeilingProbe.TimeSec;
+                // An external monitor, then activity on that monitor, then a return.
+                if (CeilingProbe.Scenario=="twoscreens" && t<28)
+                {
+                    if (t>=18 && t<23) fixtureTick++;
+                    return ObserveAway(t,fixtureTick);
+                }
                 CeilingProbe.Input(t,ref fixtureTick,out int fx,out int fy,out float caret,
                     out var windows,out var stage);
                 var sense=Observe(t,fixtureTick,fx,fy,stage,windows);

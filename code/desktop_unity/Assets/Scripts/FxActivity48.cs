@@ -8,6 +8,53 @@ using static FxActivity47;
 // change the value of free time and how an unavailable work surface is used.
 public static class FxActivity48
 {
+    // Only the independent continuity provider can authorize private activity.
+    // The original observation remains Away in the planner and workspace gate.
+    // Skills receive the avatar's stage measurements, never a desktop target.
+    public static bool PrivateFrame(FxRuntime.PlanFrame f,out FxRuntime.PlanFrame local)
+    {
+        local=f;
+        var o=f.Observation;
+        var d=o.Desktop;
+        // An off-stage input clock affects the shared desktop only. A local
+        // flow or a missing host permission cannot create this capability.
+        if (!f.Personal.Independent || !o.Away || (!f.Available && !o.Sense.Flow) || f.Minimal ||
+            !o.Free || o.Cancel || o.Revoked || o.Sense.Call || o.Sense.Strength!=0 ||
+            !d.Valid || !d.OnGround || f.Workspace.Valid || o.Walking) return false;
+        var body=f.Personal.Input;
+        body.Item=default;
+        body.Desktop=new DesktopDecisionSample(d.Now,d.Control,ResidentView.DesktopEmpty) {
+            LeftRoom=d.LeftRoom,RightRoom=d.RightRoom,Offset=d.Offset,Stature=d.Stature,
+            Valid=d.Valid,OnGround=d.OnGround,Declined=d.Declined,Operation=d.Operation
+        };
+        local=new FxRuntime.PlanFrame(default,f.Bid,body,body,M18Focus.None,f.Personal,
+            default,f.Stage,true,false,f.Stable,false,f.X,f.Ppm,f.Height,f.Yaw,f.Now);
+        return true;
+    }
+
+    public static bool KeepsHands(FxRuntime.PlanDraft d,bool away,bool independent,bool privateStage,bool reserved)
+    {
+        return away && independent && privateStage && !reserved && d.PersonalDrive &&
+            !d.Plan.Desktop && !d.Plan.Carrying && d.Plan.HoldTravel && d.Travel==0 &&
+            !d.RoomFacing.HasValue && d.Approach==0 && d.Plan.Step==0 && d.Plan.Turn==0 &&
+            (d.Plan.Focus==M18Focus.None || d.Plan.Focus==M18Focus.Hand) &&
+            (d.Plan.Look==M18Focus.None || PersonalActivity.CanLook(d.Plan));
+    }
+
+    public static FxRuntime.PlanDraft Stationary(FxRuntime.PlanDraft request)
+    {
+        var p=request.Plan;
+        if (p.Desktop || p.Carrying || (p.Look!=M18Focus.None && !PersonalActivity.CanLook(p)) ||
+            (p.Focus!=M18Focus.Hand && p.Focus!=M18Focus.None && p.Focus!=M18Focus.Horizon))
+            return default;
+        // A distant point in her own artwork is a gaze direction, never a wrist target.
+        if (p.Focus==M18Focus.Horizon && p.Reach<=0) p.Focus=M18Focus.None;
+        if (p.Reach>0 && p.Focus!=M18Focus.Hand) return default;
+        p.Step=p.Turn=0;
+        p.HoldTravel=true;
+        return new FxRuntime.PlanDraft { Plan=p,PersonalDrive=true };
+    }
+
     [FxExport("ability.stars48")]
     static FxUnit Studio() => Install("ability.stars48",new Entry(new Craft(),Channel.Studio));
     [FxExport("ability.ponder48")]

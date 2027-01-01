@@ -365,7 +365,7 @@ internal static class CeilingProbe
         // The later probe uses the same sampled window and input at the third
         // fixed epoch. No reference to the resident, chosen goal or artwork.
         bool delayedWork=Scenario=="r46work" && Burst(t,32f,64f) ||
-            Scenario=="r47work" && Burst(t,82f,114f);
+            (Scenario=="r47work" || Scenario=="twoscreens") && Burst(t,82f,114f);
         // Short input at a fixed column, without moving a window or cursor.
         // No internal trigger, ticket, target or progress dependency.
         bool pulse=Scenario=="r47pulse" && Burst(t,82f,83.75f);

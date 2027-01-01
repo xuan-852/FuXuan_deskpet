@@ -2,6 +2,7 @@
 using System.IO;
 using System.Linq;
 using FuXuanPet.Soul;
+using FuXuanPet.Core.M4;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -9,6 +10,77 @@ public sealed class Resident48Tests
 {
     static Activity47Input Ready => new Activity47Input { Allowed=true, Stable=true, CanMove=true,
         HandsFree=true, CanCreate=true, Curiosity=.4f, Absorption=.45f };
+
+    [Test]
+    public void OtherDisplayCanOnlyGrantAnEmptyLocalStage()
+    {
+        var input=new M18Input { Free=true, Away=true, CellX=.75f,CueY=.66f,
+            Desktop=new DesktopDecisionSample(7,3,ResidentView.DesktopEmpty) { Valid=true,OnGround=true,RightRoom=2 } };
+        FxRuntime.PlanFrame Frame(ILifeContinuity c) => new FxRuntime.PlanFrame(default,default,
+            input,input,M18Focus.Cue,PersonalActivity.Resolve(input,c),default,default,
+            true,true,true,false,0,100,130,0,7);
+        Assert.IsFalse(FxActivity48.PrivateFrame(Frame(ContinuityProviders.Original()),out _));
+        var independent=ContinuityProviders.Independent();
+        var original=Frame(independent);
+        Assert.IsTrue(FxActivity48.PrivateFrame(original,out var local));
+        Assert.IsTrue(original.Observation.Away);
+        Assert.IsFalse(local.Observation.Away || local.Room || local.Workspace.Valid);
+        Assert.AreEqual(0,local.Observation.CellX);
+        Assert.AreEqual(0,local.Observation.CueY);
+        Assert.AreEqual(2,local.Observation.Desktop.RightRoom);
+        Assert.AreEqual(M18Focus.None,local.Receipt);
+        input.Sense=new M14Sense(true,0,0);
+        Assert.IsTrue(FxActivity48.PrivateFrame(Frame(independent),out local));
+        Assert.IsFalse(local.Observation.Sense.Flow);
+        input.Away=false;
+        Assert.IsFalse(FxActivity48.PrivateFrame(Frame(independent),out _));
+        input.Away=true;
+        input.Sense=default;
+        input.Revoked=true;
+        Assert.IsFalse(FxActivity48.PrivateFrame(Frame(independent),out _));
+    }
+
+    [Test]
+    public void PrivateStudioCannotTravelOrAcquireTheUser()
+    {
+        var d=new FxRuntime.PlanDraft { Travel=2,RoomFacing=70,Approach=1, Acquired=true,
+            Plan=new M18Plan { Look=M18Focus.Horizon,Focus=M18Focus.Horizon,Turn=1 } };
+        var result=FxActivity48.Stationary(d);
+        Assert.IsTrue(result.PersonalDrive && result.Plan.HoldTravel);
+        Assert.AreEqual(0,result.Travel);
+        Assert.AreEqual(0,result.Approach);
+        Assert.IsNull(result.RoomFacing);
+        Assert.IsFalse(result.Acquired);
+        Assert.AreEqual(M18Focus.None,result.Plan.Focus);
+        Assert.AreEqual(0,result.Plan.Turn);
+        d.Plan.Look=M18Focus.Viewer;
+        Assert.IsFalse(FxActivity48.Stationary(d).PersonalDrive);
+        d.Plan.Look=M18Focus.Cue;
+        Assert.IsFalse(FxActivity48.Stationary(d).PersonalDrive);
+        d.Plan.Look=M18Focus.Hand;
+        d.Plan.Focus=M18Focus.Hand;
+        d.Plan.Reach=.5f;
+        Assert.AreEqual(.5f,FxActivity48.Stationary(d).Plan.Reach);
+        d.Plan.Desktop=true;
+        Assert.IsFalse(FxActivity48.Stationary(d).PersonalDrive);
+    }
+
+    [Test]
+    public void BrakeMayOnlySpareVerifiedPrivateHands()
+    {
+        var d=FxActivity48.Stationary(new FxRuntime.PlanDraft { Plan=new M18Plan {
+            Look=M18Focus.Horizon,Focus=M18Focus.Hand,Reach=.7f } });
+        Assert.IsTrue(FxActivity48.KeepsHands(d,true,true,true,false));
+        Assert.IsFalse(FxActivity48.KeepsHands(d,true,true,true,true));
+        Assert.IsFalse(FxActivity48.KeepsHands(d,false,true,true,false));
+        Assert.IsFalse(FxActivity48.KeepsHands(d,true,false,true,false));
+        Assert.IsFalse(FxActivity48.KeepsHands(d,true,true,false,false));
+        d.Travel=.1f;
+        Assert.IsFalse(FxActivity48.KeepsHands(d,true,true,true,false));
+        d.Travel=0;
+        d.Plan.Look=M18Focus.Cue;
+        Assert.IsFalse(FxActivity48.KeepsHands(d,true,true,true,false));
+    }
 
     [Test]
     public void RealGraphOwnsOneIdleAndOldConfigurationRemainsAvailable()

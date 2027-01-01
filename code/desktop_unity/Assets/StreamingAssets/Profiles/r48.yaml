@@ -89,7 +89,7 @@ components:
 
   # Resident sensing and decision
   - sensor.m15dyn
-  - continuity.r33
+  - continuity.independent
   - hands.r33
   - sense.desktop
   - attention.context45

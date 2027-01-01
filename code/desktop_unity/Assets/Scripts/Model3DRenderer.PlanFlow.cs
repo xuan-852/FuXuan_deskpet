@@ -118,7 +118,11 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
             // to travel, reach or turn can be inferred from that exception.
             bool eyesOnly = _actor47.Gaze && d.Plan.Look!=M18Focus.None && d.Plan.Reach<=0 &&
                 d.Travel==0 && d.Plan.Step==0 && d.Plan.Turn==0;
-            _actor47.Vetoed = decision.Clearing || (decision.Brake || _reserved37) && !eyesOnly;
+            // No workspace sample on the other monitor always brakes the feet.
+            // A private stationary hand task can still receive its actual result.
+            bool handsOnly=FxActivity48.KeepsHands(d,f.Observation.Away,f.Personal.Independent,
+                f.Input.Context47.Private,_reserved37);
+            _actor47.Vetoed = decision.Clearing || (decision.Brake || _reserved37) && !eyesOnly && !handsOnly;
         }
         CeilingStage(CeilingStep.Workspace, d);
         _m18Cancel = false;

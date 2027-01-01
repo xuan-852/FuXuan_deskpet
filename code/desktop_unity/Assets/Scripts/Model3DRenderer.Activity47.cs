@@ -118,7 +118,8 @@ public partial class Model3DRenderer : IActivityBody47
         var d=o.Desktop;
         var view=d.View;
         var prev=a.Studio;
-        var studio=a.Studio=InspectStudio47(f);
+        bool independent=FxActivity48.PrivateFrame(f,out var local);
+        var studio=a.Studio=InspectStudio47(local);
         var receipt=a.Receipt;
         a.Receipt=default;
         if (a.Last.Active && a.Last.Id==Id47.Starlight && a.Grant && studio.Active)
@@ -136,7 +137,7 @@ public partial class Model3DRenderer : IActivityBody47
             _screenAttention.Observing || _m17.Suspended || M17Degraded || _seatModeActive ||
             _motion.HasPhysicalControl || _motionDirector.IsPlayingAction || DialogueActive;
         var ws=f.Workspace;
-        bool flow=o.Sense.Flow || ws.Busy;
+        bool flow=(!independent && o.Sense.Flow) || ws.Busy;
         bool pointer=o.Sense.Strength>.02f && !ws.MutePointer && !flow;
         bool locus=ws.Valid && ws.HasCaret && ws.Busy && LifeReminder.CanObserveWindows &&
             _m17Sense!=null && _m17Sense.ObserveWindows;
@@ -194,11 +195,11 @@ public partial class Model3DRenderer : IActivityBody47
         float margin=Mathf.Min(d.LeftRoom,d.RightRoom);
         float spaceNeed=Mathf.InverseLerp(.90f,.38f,margin);
         return new ActivityContext47 {
-            Prior=receipt, WorkshopId=StudioId47, Blocked=blocked, Flow=flow, Hands=ready && o.SupportSide==0,
+            Private=independent, Prior=receipt, WorkshopId=StudioId47, Blocked=blocked, Flow=flow, Hands=ready && o.SupportSide==0,
             PostureBlocked=Mathf.Abs(o.Facing)>=.62f || Mathf.Max(o.LeftProgress,o.RightProgress)>.43f, Attentive=attentive,
             Create=studio.Available && !LifeReminder.HideLight, Move=f.Room && ready && !LifeReminder.StayNearby &&
                 Mathf.Max(d.LeftRoom,d.RightRoom)>.70f, Target=target, Salience=Mathf.Clamp01(salience),
-            WorkshopStep=studio.Clearance && ready && f.Room && !blocked && !LifeReminder.HideLight &&
+            WorkshopStep=!independent && studio.Clearance && ready && f.Room && !blocked && !LifeReminder.HideLight &&
                 a.Room!=null && f.Ppm>0 && o.SupportSide==0 ?
                 a.Room.LeftwardMetres((StageCenter-f.Stage.Left)/f.Ppm,(f.Stage.Right-StageCenter)/f.Ppm) : 0,
             SpaceNeed=spaceNeed
@@ -206,6 +207,29 @@ public partial class Model3DRenderer : IActivityBody47
     }
 
     Draft47 IActivityBody47.Execute47(Frame47 f)
+    {
+        if (!f.Input.Context47.Private) return Perform47(f);
+        var g=f.Bid.Decision47.Choice;
+        if (!FxActivity48.PrivateFrame(f,out var local) ||
+            g.Active && (g.Id==Id47.Move || g.Id==null ||
+                !_actor47.Entries.TryGetValue(g.Id,out var entry) ||
+                entry.Kind==Channel47.Watch || entry.Kind==Channel47.External))
+        {
+            // Retire a previously granted shared ticket. A default body
+            // submission must never be credited as a private continuation.
+            CancelActivity47();
+            if (g.Active) _actor47.Receipt=new Activity47Receipt { Ticket=g.Ticket, Failed=true };
+            return default;
+        }
+        var draft=Perform47(local);
+        if (!g.Active) return draft;
+        var result=FxActivity48.Stationary(draft);
+        if (!result.PersonalDrive)
+            _actor47.Receipt=new Activity47Receipt { Ticket=g.Ticket, Failed=true };
+        return result;
+    }
+
+    Draft47 Perform47(Frame47 f)
     {
         var a=_actor47;
         var b=f.Bid.Decision47;

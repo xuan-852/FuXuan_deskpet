@@ -116,7 +116,7 @@ public partial class Model3DRenderer
         // Only pass a live, admitted motor goal. Do not claim the hand on a
         // declined proposal, a turn, or when work has reclaimed the pose.
         bool still=f.PoiseFree37 && _actor47!=null && _actor47.Grant && !_actor47.Vetoed &&
-            !_reserved37 && !_m18Flow && !M17Walking && !_m17Drive.Walking && !_m17.Carrying &&
+            !_reserved37 && (!_m18Flow || _personalDrive) && !M17Walking && !_m17Drive.Walking && !_m17.Carrying &&
             !_m17Drive.Engaged && _m17Drive.Command==null && !_motion.HasPhysicalControl &&
             _m17.Operation=="hold" && _m17.Feedback.Stable && _m18Plan.Turn==0 && _m18Plan.Step==0 &&
             _screenAttention.CurrentControl.Epoch==_m17.ControlEpoch;

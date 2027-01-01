@@ -23,7 +23,7 @@ namespace FuXuanPet.Core.M4
 
 internal struct ActivityContext47
 {
-    internal bool Move, Create, Hands, Blocked, Attentive, Flow, PostureBlocked;
+    internal bool Move, Create, Hands, Blocked, Attentive, Flow, PostureBlocked, Private;
     internal float SpaceNeed, Salience, WorkshopStep;
     internal long Target, WorkshopId;
     internal Activity47Receipt Prior;
@@ -122,14 +122,15 @@ public static class FxActivity47
         var d = s.Desktop;
         var c = s.Context47;
         bool invalid = s.Revoked || !d.Valid || !d.OnGround;
-        bool permitted = !invalid && s.Free && !s.Cancel && !s.Away && !s.Sense.Call && !c.Blocked;
-        bool flow = s.Sense.Flow || c.Flow;
+        bool permitted = !invalid && s.Free && !s.Cancel && (!s.Away || c.Private) && !s.Sense.Call && !c.Blocked;
+        bool shared = permitted && !s.Away;
+        bool flow = (s.Sense.Flow && !(s.Away && c.Private)) || c.Flow;
         var i = new Activity47Input {
             Now=d.Now, Epoch=d.Control, Allowed=permitted && !flow, Revoked=invalid,
             Stable=s.Stable, HandsFree=permitted && c.Hands, Walking=s.Walking, PostureBlocked=c.PostureBlocked,
-            CanMove=permitted && c.Move, CanCreate=permitted && c.Create, WorkshopId=c.WorkshopId,
-            CanObserve=permitted && c.Attentive && c.Target>0, Flow=flow,
-            Target=permitted ? c.Target : 0, Salience=permitted ? c.Salience : 0,
+            CanMove=shared && c.Move, CanCreate=permitted && c.Create, WorkshopId=c.WorkshopId,
+            CanObserve=shared && c.Attentive && c.Target>0, Flow=flow,
+            Target=shared ? c.Target : 0, Salience=shared ? c.Salience : 0,
             Curiosity=s.Drives.Curiosity, Absorption=s.Drives.Absorption,
             RestDrive=s.Drives.RestDrive, SpaceNeed=c.SpaceNeed, WorkshopStep=c.WorkshopStep,
             Load=UnityEngine.Mathf.Clamp01(Math.Max(s.LeftProgress,s.RightProgress))
