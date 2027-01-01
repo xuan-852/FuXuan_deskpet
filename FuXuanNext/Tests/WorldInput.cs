@@ -34,6 +34,7 @@ public sealed class WorldInput : Component
         switch (Instance)
         {
             case "window": break;
+            case "stay_local": b.StayNearby = true; break;
             case "gone": if (tick == 1) d.Subject = default; break;
             case "epoch":
                 if (tick > 0) b.Key = d.Key = k with { Epoch = 5 };

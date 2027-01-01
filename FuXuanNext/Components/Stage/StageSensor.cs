@@ -8,27 +8,36 @@ namespace Next.Stage;
 // One join owns the time base. A missing publication revokes the previous observation
 // immediately, even though both adapters are required when assembling the machine.
 [Export("sensor.stage49")]
-public sealed class StageSensor : Component
+public sealed class StageSensor() : StagePolicy(false);
+
+[Export("sensor.confirmed")]
+public sealed class ConfirmedSensor() : StagePolicy(true);
+
+public abstract class StagePolicy : Component
 {
+    private readonly Input<BodyIntent>? _dispatch;
     private readonly Input<DesktopFacts> _desktop;
     private readonly Input<BodyFacts> _body;
     private readonly Output<StageSense> _sense;
-    private readonly Output<BodyFacts> _measured;
+    private readonly Output<MeasuredBody> _measured;
     private readonly Output<WorkRequest> _work;
     private readonly Queue<double> _moves = new(), _keys = new();
     private ObservationKey _last;
     private bool _active, _far, _hasCaret;
     private long _step = -1;
     private uint _clock;
-    private int _column, _row, _edits;
+    private PointerCell _cell;
+    private StagePoint _caret;
+    private int _edits;
     private double _moved, _lastChange, _flowUntil, _pulseAt, _edited;
-    private float _pulse, _bearing, _caretX, _caretY;
+    private float _pulse, _bearing;
 
-    public StageSensor()
+    protected StagePolicy(bool requireDispatch)
     {
+        if (requireDispatch) _dispatch = Dispatched<BodyIntent>("dispatched", "/boundary/body");
         _desktop = In<DesktopFacts>("desktop", "/source/desktop", optional: true, requireSource: true);
         _body = In<BodyFacts>("body", "/source/body", optional: true, requireSource: true);
-        _measured = Out<BodyFacts>("measured", "/world/body");
+        _measured = Out<MeasuredBody>("measured", "/world/body");
         _sense = Out<StageSense>("sense", "/world/sense");
         _work = Out<WorkRequest>("request", "/world/work-request");
     }
@@ -49,8 +58,22 @@ public sealed class StageSensor : Component
         bool continuous = _active && key.Follows(_last) && tick - _step == Period && d.OffStage == _far;
         _last = key;
         _step = tick;
-        if (!seen || d.Key != key || !d.Granted || !b.Valid || !b.OnGround || !Sane(b) ||
-            !d.OffStage && (d.Column is < 0 or >= 64 || d.Row is < 0 or >= 36))
+        if (_dispatch != null)
+        {
+            // Preserve measured positions even when the operator or another system moved
+            // the body. Only credit this graph for requests it actually delivered.
+            bool sent = _dispatch.TryRead(out var prior) && key.Follows(prior.Key);
+            b.Accepted &= sent && prior.Kind == BodyIntentKind.Yield && prior.RequestPixels != 0;
+            if (!sent || prior.Kind != BodyIntentKind.Activity ||
+                b.PresentedTicket != prior.Choice.Ticket || b.PresentedTarget != prior.Choice.Target)
+            {
+                b.PresentedTicket = b.PresentedTarget = 0;
+                b.PrivateTravel = false;
+            }
+            b.PrivateTravel &= prior.Private && prior.AllowTravel;
+        }
+        if (!seen || d.Key != key || !d.Granted || !MeasuredBody.TryMeasure(b, out var body) ||
+            !d.OffStage && !d.Cell.Valid)
         {
             Revoke(key);
             return;
@@ -60,7 +83,7 @@ public sealed class StageSensor : Component
         _far = d.OffStage;
         bool changed = continuous && _clock != d.InputClock;
         _clock = d.InputClock;
-        bool caret = b.CanSample && d.Windows && d.HasCaret && Point(d.CaretX, d.CaretY);
+        bool caret = b.CanSample && d.Windows && d.HasCaret && d.Caret.Valid;
         WorkSample work;
         bool flow;
         float strength = 0;
@@ -78,10 +101,9 @@ public sealed class StageSensor : Component
 
         Subject subject = _far ? default : Authorize(d);
         bool matched = subject.Kind != SubjectKind.Window || !d.HasWindowPulse ||
-            Point(d.PulseX, d.PulseY) && Math.Abs(d.PulseX - subject.X) <= 1f / 63 &&
-            Math.Abs(d.PulseY - subject.Y) <= 1f / 36;
+            subject.Position.MatchesPulse(d.Pulse);
         bool away = _far && !work.Valid;
-        _measured.Write(b);
+        _measured.Write(body);
         _sense.Write(new StageSense(key, false, away, flow, work, strength,
             strength > 0 ? _bearing : 0, subject, matched, d.Windows, d.Windows && d.Region));
 
@@ -94,13 +116,6 @@ public sealed class StageSensor : Component
             b.ProposedPixels, settled, b.Accepted && continuous));
     }
 
-    private static bool Point(float x, float y) => x >= 0 && x <= 1 && y >= 0 && y <= 1;
-
-    private static bool Sane(BodyFacts b) =>
-        float.IsFinite(b.Yaw) && float.IsFinite(b.LeftProgress) && float.IsFinite(b.RightProgress) &&
-        float.IsFinite(b.LeftRoom) && float.IsFinite(b.RightRoom) && b.WorkshopId >= 0 &&
-        Point(b.Curiosity, b.Absorption) && b.RestDrive >= 0 && b.RestDrive <= 1;
-
     private static Subject Authorize(DesktopFacts d)
     {
         var s = d.Subject;
@@ -111,7 +126,7 @@ public sealed class StageSensor : Component
             SubjectKind.Ambient => d.Ambient,
             _ => false
         };
-        return grant && Point(s.X, s.Y) && s.Change > .02f && s.Change <= 1 ? s : default;
+        return grant && s.Position.Valid && s.Change > .02f && s.Change <= 1 ? s : default;
     }
 
     private WorkSample Away(DesktopFacts d, bool caret, bool changed)
@@ -120,30 +135,28 @@ public sealed class StageSensor : Component
         {
             _edits = 0;
             _hasCaret = false;
-            _caretX = _caretY = 0;
+            _caret = default;
             return default;
         }
         double now = d.Key.Now;
-        bool edit = changed && _hasCaret && (_caretX != d.CaretX || _caretY != d.CaretY);
+        bool edit = changed && _hasCaret && _caret != d.Caret;
         _hasCaret = true;
-        _caretX = d.CaretX;
-        _caretY = d.CaretY;
+        _caret = d.Caret;
         if (now - _edited > 1.5) _edits = 0;
         if (edit)
         {
             _edited = now;
             _edits = Math.Min(2, _edits + 1);
         }
-        return _edits == 0 ? default : new WorkSample(_caretX, _caretY, 0, _edits, 0, true, _caretX, _caretY, edit);
+        return _edits == 0 ? default : new WorkSample(_caret, 0, _edits, 0, true, _caret, edit);
     }
 
     private WorkSample Local(DesktopFacts d, bool continuous, bool changed, bool caret,
         out bool flow, out float strength)
     {
         double now = d.Key.Now;
-        int distance = continuous ? Math.Max(Math.Abs(d.Column - _column), Math.Abs(d.Row - _row)) : 0;
-        _column = d.Column;
-        _row = d.Row;
+        int distance = continuous ? d.Cell.DistanceTo(_cell) : 0;
+        _cell = d.Cell;
         if (distance > 0)
         {
             _moves.Enqueue(now);
@@ -160,12 +173,12 @@ public sealed class StageSensor : Component
         {
             _pulse = Math.Min(1, distance / 10f);
             _pulseAt = now;
-            _bearing = 1 - 2f * _column / 63;
+            _bearing = 1 - 2f * _cell.Column / (PointerCell.Columns - 1);
         }
         strength = _pulse * Math.Max(0, 1 - (float)(now - _pulseAt) / 1.25f);
-        return new WorkSample((_column + .5f) / 64, (_row + .5f) / 36,
+        return new WorkSample(_cell.Center(),
             (int)Math.Min(600000, (now - _moved) * 1000), _keys.Count, _moves.Count,
-            flow, caret ? d.CaretX : -1, caret ? d.CaretY : -1, changed && distance == 0);
+            flow, caret ? d.Caret : null, changed && distance == 0);
     }
 
     private void Reset(double now)
@@ -174,8 +187,10 @@ public sealed class StageSensor : Component
         _keys.Clear();
         _moved = _lastChange = now;
         _flowUntil = _pulseAt = _edited = 0;
-        _pulse = _bearing = _caretX = _caretY = 0;
-        _column = _row = _edits = 0;
+        _pulse = _bearing = 0;
+        _cell = default;
+        _caret = default;
+        _edits = 0;
         _clock = 0;
         _active = _hasCaret = false;
     }
@@ -183,7 +198,7 @@ public sealed class StageSensor : Component
     private void Revoke(ObservationKey key)
     {
         Reset(key.Now);
-        _measured.Write(new BodyFacts { Key = key });
+        _measured.Write(MeasuredBody.Revoked(key));
         _sense.Write(new StageSense(key, true, false, false, default, 0, 0, default, false));
         _work.Write(new WorkRequest(key, default, default, false, false, 0, 0, false, false));
     }

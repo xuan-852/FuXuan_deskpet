@@ -10,7 +10,7 @@ namespace Next.Attention;
 public sealed class Attention : Component
 {
     private readonly Input<LocalContext> _context;
-    private readonly Input<BodyFacts> _body;
+    private readonly Input<MeasuredBody> _body;
     private readonly Input<StageSense> _sense;
     private readonly Input<ActivityDecision> _prior;
     private readonly Output<AttentionTarget> _focus;
@@ -19,7 +19,7 @@ public sealed class Attention : Component
     private SubjectKind _kind;
     private long _next, _track, _episode;
     private double _start, _change, _clusterAt, _typingAt, _caretAt, _visualAt, _windowAt;
-    private float _cx, _cy, _lx, _ly, _vx, _vy;
+    private StagePoint _clusterPoint, _lastLocus, _lastVisual;
     private bool _cluster, _returning, _windows, _region;
     private long _consumed;
     private double _until;
@@ -27,7 +27,7 @@ public sealed class Attention : Component
     public Attention()
     {
         _context = In<LocalContext>("context", "/world/context");
-        _body = In<BodyFacts>("body", "/world/body");
+        _body = In<MeasuredBody>("body", "/world/body");
         _sense = In<StageSense>("sense", "/world/sense");
         _prior = In<ActivityDecision>("prior", "/activities/decision", 1, optional: true, previous: true, requireSource: true);
         _focus = Out<AttentionTarget>("focus", "/world/focus");
@@ -35,7 +35,7 @@ public sealed class Attention : Component
 
     public override void Tick(long tick)
     {
-        var b = _body.Read();
+        var b = _body.Read().Facts;
         var s = _sense.Read();
         var c = _context.Read();
         var k = b.Key;
@@ -60,12 +60,12 @@ public sealed class Attention : Component
         if (typing)
         {
             if (!_cluster) _returning = k.Now - _typingAt >= 60;
-            if (!_cluster || Far(w.CaretX, w.CaretY, _cx, _cy, .04f))
-                (_cx, _cy, _clusterAt) = (w.CaretX, w.CaretY, k.Now);
+            if (!_cluster || w.Caret.AtLeast(_clusterPoint, .04f))
+                (_clusterPoint, _clusterAt) = (w.Caret, k.Now);
             _typingAt = k.Now;
         }
         _cluster = typing;
-        if (!typing) _cx = _cy = 0;
+        if (!typing) _clusterPoint = default;
 
         var result = new AttentionTarget(k, default, 0, 0, 0, 0, false);
         if (c.ReadyToLook && c.Shared && !c.Blocked)
@@ -74,11 +74,11 @@ public sealed class Attention : Component
             bool preview = b.GlanceReady && b.WithinView && b.Stable && !b.HasCommand && !b.Engaged &&
                 !b.SuspendedTravel && !b.Viewing && k.Now - _start >= 2;
             bool locus = preview && typing && c.Flow && k.Now - _clusterAt >= .75 &&
-                (_caretAt < 0 || (Far(_cx, _cy, _lx, _ly, .16f) ? k.Now - _caretAt >= 14 : _returning));
+                (_caretAt < 0 || (_clusterPoint.AtLeast(_lastLocus, .16f) ? k.Now - _caretAt >= 14 : _returning));
             bool region = subject.Kind == SubjectKind.Region;
             bool glance = preview && _track > 0 && s.PulseMatches &&
                 (region ? subject.Change >= .22f && k.Now - _change <= .8 &&
-                    k.Now - _visualAt >= (Far(subject.X, subject.Y, _vx, _vy, .12f) ? 8 : 26) :
+                    k.Now - _visualAt >= (subject.Position.AtLeast(_lastVisual, .12f) ? 8 : 26) :
                 subject.Kind == SubjectKind.Window && k.Now - _change <= .45 && k.Now - _windowAt >= 1.5);
             float interest = subject.Change;
             float score = (region ? .38f + .45f * interest : .42f + .15f * interest) * drive;
@@ -88,15 +88,15 @@ public sealed class Attention : Component
             // Loss of the measured object or an editing-area transfer still wins immediately.
             bool continuing = preview && presented && _offered.Preview && k.Now < _until;
             if (continuing && _offered.Kind == SubjectKind.Caret && typing && c.Flow &&
-                !Far(_lx, _ly, w.CaretX, w.CaretY, .16f))
-                result = Pulse(k, SubjectKind.Caret, w.CaretX, w.CaretY, .46f * drive);
+                !_lastLocus.AtLeast(w.Caret, .16f))
+                result = Pulse(k, SubjectKind.Caret, w.Caret, .46f * drive);
             else if (continuing && _offered.Id == _track && s.PulseMatches)
                 result = new AttentionTarget(k, subject.Kind, _track, subject.X, subject.Y, interest, true);
             else if (locus && (!glance || .46f * drive + bonus > score))
-                result = Pulse(k, SubjectKind.Caret, w.CaretX, w.CaretY, .46f * drive);
+                result = Pulse(k, SubjectKind.Caret, w.Caret, .46f * drive);
             else if (!c.Flow && c.Pointer > .02f && (!desktop ||
                 !presented && c.Pointer > (subject.Fresh ? interest : .35f * interest)))
-                result = Pulse(k, SubjectKind.Pointer, w.X, w.Y, c.Pointer);
+                result = Pulse(k, SubjectKind.Pointer, w.Pointer, c.Pointer);
             else if (desktop)
                 result = new AttentionTarget(k, subject.Kind, _track, subject.X, subject.Y, interest, glance);
         }
@@ -119,11 +119,11 @@ public sealed class Attention : Component
         if (s.Fresh) _change = now;
     }
 
-    private AttentionTarget Pulse(ObservationKey k, SubjectKind kind, float x, float y, float strength)
+    private AttentionTarget Pulse(ObservationKey k, SubjectKind kind, StagePoint point, float strength)
     {
         if (_offered.Kind != kind || !k.Follows(_last, .65) ||
-            kind == SubjectKind.Caret && Far(x, y, _offered.X, _offered.Y, .16f)) ++_episode;
-        return new AttentionTarget(k, kind, (1L << 32) + _episode, x, y, strength, kind == SubjectKind.Caret);
+            kind == SubjectKind.Caret && point.AtLeast(_offered.Position, .16f)) ++_episode;
+        return new AttentionTarget(k, kind, (1L << 32) + _episode, point.X, point.Y, strength, kind == SubjectKind.Caret);
     }
 
     // Only the adapter's presentation of the previous winning ticket consumes cooldown.
@@ -143,16 +143,13 @@ public sealed class Attention : Component
                 _ => 1.50
             });
             if (_offered.Kind == SubjectKind.Caret)
-                (_lx, _ly, _caretAt, _returning) = (_offered.X, _offered.Y, b.Key.Now, false);
+                (_lastLocus, _caretAt, _returning) = (_offered.Position, b.Key.Now, false);
             else if (_offered.Kind == SubjectKind.Region)
-                (_vx, _vy, _visualAt) = (_offered.X, _offered.Y, b.Key.Now);
+                (_lastVisual, _visualAt) = (_offered.Position, b.Key.Now);
             else if (_offered.Kind == SubjectKind.Window) _windowAt = b.Key.Now;
         }
         return true;
     }
-
-    private static bool Far(float x, float y, float x0, float y0, float radius) =>
-        (x - x0) * (x - x0) + (y - y0) * (y - y0) >= radius * radius;
 
     private void Reset()
     {
@@ -162,7 +159,7 @@ public sealed class Attention : Component
         _track = _consumed = 0;
         _until = 0;
         _cluster = _returning = _windows = _region = false;
-        _cx = _cy = _lx = _ly = _vx = _vy = 0;
+        _clusterPoint = _lastLocus = _lastVisual = default;
         _typingAt = _caretAt = _visualAt = _windowAt = -100;
     }
 }

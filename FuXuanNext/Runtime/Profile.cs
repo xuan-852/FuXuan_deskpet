@@ -1,11 +1,21 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace Next.Runtime;
 
-public sealed record NodeSpec(string Type, string Name, int Period);
+public sealed record NodeSpec(string Type, string Name, int Period)
+{
+    // Omission keeps the original stop-on-fault behavior and disables timing limits.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string? Domain { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int BudgetUs { get; init; }
+}
+
 public sealed record LinkSpec(string From, string To);
 
 public sealed record Profile(int TickHz, IReadOnlyList<NodeSpec> Components, IReadOnlyList<LinkSpec> Connections)
@@ -82,8 +92,8 @@ public sealed record Profile(int TickHz, IReadOnlyList<NodeSpec> Components, IRe
         var first = rows.Peek();
         if (!first.Text.StartsWith("  - ", StringComparison.Ordinal))
             throw Error(first.Line, "Expected a component starting with '  - '.");
-        string? type = null, name = null;
-        int? period = null;
+        string? type = null, name = null, domain = null;
+        int? period = null, budgetUs = null;
         do
         {
             var row = rows.Dequeue();
@@ -93,12 +103,14 @@ public sealed record Profile(int TickHz, IReadOnlyList<NodeSpec> Components, IRe
                 case "type" when type is null && TypePattern.IsMatch(value): type = value; break;
                 case "name" when name is null && NamePattern.IsMatch(value): name = value; break;
                 case "period" when period is null: period = Positive(row.Line, value); break;
+                case "domain" when domain is null && IsName(value): domain = value; break;
+                case "budget_us" when budgetUs is null: budgetUs = Positive(row.Line, value); break;
                 default: throw Error(row.Line, "Invalid, unknown or duplicate component field.");
             }
         }
         while (rows.TryPeek(out var next) && next.Text.StartsWith("    ", StringComparison.Ordinal));
         if (type is null || name is null) throw Error(first.Line, "A component requires both type and name.");
-        return new NodeSpec(type, name, period ?? 1);
+        return new NodeSpec(type, name, period ?? 1) { Domain = domain, BudgetUs = budgetUs ?? 0 };
     }
 
     private static (string Key, string Value) Field(int line, string text)

@@ -44,8 +44,8 @@ public sealed class Workspace : Component
         _last = key;
         _lastTick = tick;
         bool valid = body.Valid && sample.Valid;
-        var pointer = valid ? new Zone(body, sample.X, sample.Y) : default;
-        var caret = valid && sample.HasCaret ? new Zone(body, sample.CaretX, sample.CaretY) : default;
+        var pointer = valid ? new Zone(body, sample.Pointer) : default;
+        var caret = valid && sample.HasCaret ? new Zone(body, sample.Caret) : default;
         var work = sample.HasCaret ? caret : pointer;
         bool covered = work.Covers(body.Center);
         if (!allowed || !valid || interrupted)
@@ -114,12 +114,13 @@ public sealed class Workspace : Component
     {
         private readonly float _x, _radius;
 
-        public Zone(StageLayout body, float column, float row)
+        public Zone(StageLayout body, StagePoint point)
         {
-            _x = column * body.Width;
-            float pad = Math.Max(body.Height / 36f, (body.Bottom - body.Top) * .08f);
-            _radius = row * body.Height >= body.Top - pad && row * body.Height <= body.Bottom + pad
-                ? body.HalfWidth + Math.Max(body.Width / 64f, pad) : 0;
+            PixelPoint contact = body.ToPixels(point);
+            _x = contact.X;
+            float pad = Math.Max(body.Height / (float)PointerCell.Rows, (body.Bottom - body.Top) * .08f);
+            _radius = contact.Y >= body.Top - pad && contact.Y <= body.Bottom + pad
+                ? body.HalfWidth + Math.Max(body.Width / (float)PointerCell.Columns, pad) : 0;
         }
 
         public bool Covers(int center) => _radius > 0 && Math.Abs(center - _x) <= _radius;
@@ -139,10 +140,14 @@ public sealed class Workspace : Component
     {
         float distance = work.Exit(body.Center, side);
         if (other.Covers(body.Center)) distance = Math.Max(distance, other.Exit(body.Center, side));
-        int pixels = (int)Math.Ceiling(Math.Max(.25f * body.PixelsPerMetre, distance + .16f * body.PixelsPerMetre));
-        int goal = body.Center + side * pixels;
-        if (goal < body.MinCenter || goal > body.MaxCenter || pixels > 1.55f * body.PixelsPerMetre ||
-            !other.Covers(body.Center) && other.Crosses(body.Center, goal)) return 0;
+        float minimum = body.ToPixels(new Metres(.25f)).Value;
+        float margin = body.ToPixels(new Metres(.16f)).Value;
+        double required = Math.Ceiling(Math.Max(minimum, distance + margin));
+        if (required > int.MaxValue || required > body.ToPixels(new Metres(1.55f)).Value) return 0;
+        int pixels = (int)required;
+        long goal = (long)body.Center + side * pixels;
+        if (goal < body.MinCenter || goal > body.MaxCenter ||
+            !other.Covers(body.Center) && other.Crosses(body.Center, (int)goal)) return 0;
         return pixels;
     }
 
@@ -170,7 +175,7 @@ public sealed class Workspace : Component
             }
             if (_state == ExitState.Moving && walkingDirection != 0)
             {
-                int next = center + walkingDirection * (int)Math.Ceiling(.31f * body.PixelsPerMetre);
+                int next = center + walkingDirection * (int)Math.Ceiling(body.ToPixels(new Metres(.31f)).Value);
                 if (covered && (other.Covers(center) || !other.Crosses(center, next)))
                     return new Decision(false, true);
             }
@@ -194,7 +199,7 @@ public sealed class Workspace : Component
             else if (key.Now >= _retryUntil) _state = ExitState.Blocked;
         }
         if (walkingDirection != 0)
-            proposedPixels = walkingDirection * (int)Math.Ceiling(.31f * body.PixelsPerMetre);
+            proposedPixels = walkingDirection * (int)Math.Ceiling(body.ToPixels(new Metres(.31f)).Value);
         if (sample.Busy || pointer.Crosses(center, center + proposedPixels) ||
             caret.Crosses(center, center + proposedPixels))
         {

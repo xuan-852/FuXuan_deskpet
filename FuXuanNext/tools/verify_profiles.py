@@ -80,6 +80,21 @@ def main(cli):
             require(not stats["Warnings"], "Unused input on full response path")
             require(any(frame["request"] for frame in timeline), "No workspace request")
         report[name] = {"sha256": digest(records), "timeline": timeline, "graph": stats}
+    # Async completion timing may vary. Verify authority and dry-run semantics, not a trace hash.
+    guarded = inspect("guarded")
+    require({n["Spec"]["Domain"] for n in guarded["Order"]} ==
+            {"feed", "vision", "perception", "focus", "mind", "body"}, "Unexpected failure domains")
+    require([o["Channel"] for n in guarded["Order"] for o in n["Outputs"] if o.get("Proposal")] ==
+            ["/boundary/body"], "Unexpected proposal topology")
+    require([i["Source"] for n in guarded["Order"] for i in n["Inputs"] if i.get("DispatchOnly")] ==
+            ["exit.intent"] * 3, "Missing dispatch feedback")
+    records = run("guarded", "--ticks", "40", "--trace")
+    stats = records.pop()
+    require(len(records) == 40 and not stats["Exits"] and not stats["Faults"] and
+            any("unbound proposal" in w for w in stats["Warnings"]), "Unreported dry run or degraded graph")
+    ports = {p["Port"] for f in records for p in f["Publications"]}
+    require("exit.intent" in ports and "source.measured" not in ports, "Unbound exit invented evidence")
+    report["guarded"] = {"graph": stats}
     print(json.dumps(report, indent=2))
 
 

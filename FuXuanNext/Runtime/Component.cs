@@ -53,6 +53,24 @@ public abstract class Component
         return port;
     }
 
+    // The adapter's successful handoff is visible on the following tick only.
+    // It proves dispatch; presentation must still be measured separately.
+    protected Input<T> Dispatched<T>(string name, string channel) where T : unmanaged
+    {
+        var input = In<T>(name, channel, 1, optional: true, previous: true, requireSource: true);
+        input.DispatchOnly = true;
+        return input;
+    }
+
+    // No adapter is reachable here. Only a host may consume the proposal after the step.
+    protected Output<T> Propose<T>(string name, string channel) where T : unmanaged
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(channel);
+        var port = Out<T>(name, channel);
+        port.Proposal = true;
+        return port;
+    }
+
     private void Declare(string name, string? channel)
     {
         if (Instance.Length != 0) throw new InvalidOperationException("Port declarations are closed.");
@@ -86,8 +104,7 @@ public abstract class Component
         _active = this;
         try { Tick(tick); }
         finally { _active = outer; }
-        // No output in this group is published if Tick throws.
-        foreach (var output in Outputs) output.Commit();
+        // RuntimeGraph checks the time budget before publishing these pending values.
     }
 
     public virtual void Start() { }
@@ -113,7 +130,7 @@ public abstract class InputPort : Port
     internal readonly bool Optional;
     internal readonly bool Previous;
     internal OutputPort? Source;
-    internal bool Explicit, RequireSource;
+    internal bool Explicit, RequireSource, DispatchOnly;
     internal long Reads, Misses, Expirations;
 
     private protected InputPort(Component owner, string name, string? channel, Type type,
@@ -162,6 +179,9 @@ public abstract class OutputPort : Port
 {
     internal long Stamp = -1, OlderStamp = -1, PublishedAt = -1;
     internal long Writes, Rejected;
+    internal bool Proposal;
+    internal long DeliveredAt = -1;
+    internal abstract void Retract();
     private protected OutputPort(Component owner, string name, string? channel, Type type)
         : base(owner, name, channel, type) { }
     internal abstract void Snapshot();
@@ -196,8 +216,18 @@ public sealed class Output<T> : OutputPort where T : unmanaged
         return true;
     }
 
-    internal override void Snapshot() => (Older, OlderStamp) = (Value, Stamp);
+    internal override void Snapshot()
+    {
+        (Older, OlderStamp) = Proposal && DeliveredAt != PublishedAt ? (default, -1) : (Value, Stamp);
+    }
     internal override object Box() => Value;
+    internal override void Retract()
+    {
+        // Earlier successfully sealed ticks stay frozen for previous inputs until the
+        // next snapshot, independent of which sibling group was scheduled first.
+        Stamp = PublishedAt = _pendingStamp = -1;
+        Value = _pending = default;
+    }
     internal override void Commit()
     {
         if (_pendingStamp < 0) return;

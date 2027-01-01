@@ -7,20 +7,31 @@ namespace Next.Evidence;
 // Only this adapter turns simulated presentation evidence into the previous interval's receipt.
 // The selector never receives a dispatch, a body reference or a raw event.
 [Export("evidence.witnessed")]
-public sealed class ReceiptGate : Component
+public sealed class ReceiptGate() : ReceiptPolicy(false);
+
+// The source measures the previous presentation now, instead of forecasting it
+// during the decision tick. Never treat dispatch alone as a reward.
+[Export("evidence.measured")]
+public sealed class MeasuredGate() : ReceiptPolicy(true);
+
+public abstract class ReceiptPolicy : Component
 {
     private readonly Input<ActivitySample> _sample;
     private readonly Input<ActivityDecision> _prior;
     private readonly Input<ActivityWitness> _witness;
+    private readonly Input<BodyIntent>? _dispatch;
     private readonly Output<ActivityFrame> _result;
     private long _resident, _epoch, _lastSequence;
     private int _generation = -1;
 
-    public ReceiptGate()
+    protected ReceiptPolicy(bool currentMeasurement)
     {
         _sample = In<ActivitySample>("sample", "/local/activity");
         _prior = In<ActivityDecision>("decision", "/activities/decision", 1, optional: true, previous: true, requireSource: true);
-        _witness = In<ActivityWitness>("witness", "/presentation/witness", 1, optional: true, previous: true, requireSource: true);
+        if (currentMeasurement) _dispatch = Dispatched<BodyIntent>("dispatched", "/boundary/body");
+        _witness = currentMeasurement
+            ? In<ActivityWitness>("witness", "/presentation/measured", optional: true, requireSource: true)
+            : In<ActivityWitness>("witness", "/presentation/witness", 1, optional: true, previous: true, requireSource: true);
         _result = Out<ActivityFrame>("frame", "/activities/frame");
     }
 
@@ -53,6 +64,10 @@ public sealed class ReceiptGate : Component
         var receipt = witness.Receipt;
         var choice = prior.Choice;
         if (input.Revoked) return Drop(EvidenceStatus.Revoked);
+        if (_dispatch != null && (!_dispatch.TryRead(out var sent) || sent.Kind != BodyIntentKind.Activity ||
+            sent.Key != new ObservationKey(prior.Resident, sample.Seed, prior.Epoch, prior.Now) ||
+            sent.Choice.Ticket != choice.Ticket || sent.Choice.Target != choice.Target ||
+            sent.Workshop != prior.Workshop)) return Drop(EvidenceStatus.Unseen);
         if (prior.Resident != _resident || witness.Resident != _resident ||
             prior.Epoch != _epoch || witness.Epoch != _epoch) return Drop(EvidenceStatus.OwnerMismatch);
         if (!choice.Active || receipt.Ticket <= 0 || receipt.Ticket != choice.Ticket)

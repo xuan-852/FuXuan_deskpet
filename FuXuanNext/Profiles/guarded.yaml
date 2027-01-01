@@ -1,0 +1,64 @@
+schema: 1
+tick_hz: 4
+components:
+  - type: scene.confirmed
+    name: source
+    domain: feed
+  - type: review.region
+    name: review
+    domain: vision
+    budget_us: 50000
+  - type: sensor.reviewed
+    name: ingress
+    domain: perception
+  - type: sensor.confirmed
+    name: sensor
+    domain: perception
+    budget_us: 50000
+  - type: workspace.priority37
+    name: workspace
+    domain: perception
+  - type: world.local49
+    name: local
+    domain: perception
+  - type: attention.local51
+    name: attention
+    domain: focus
+  - type: projection.activity51
+    name: world
+    domain: mind
+  - type: evidence.measured
+    name: gate
+    domain: mind
+  - type: planner.continuous51
+    name: planner
+    domain: mind
+    budget_us: 50000
+  - type: boundary.body
+    name: exit
+    domain: body
+    budget_us: 50000
+  - type: ability.quiet47
+    name: presence
+    domain: mind
+  - type: ability.rest47
+    name: rest
+    domain: mind
+  - type: ability.observe47
+    name: watch
+    domain: mind
+  - type: ability.room48
+    name: clearance
+    domain: mind
+  - type: ability.stars48
+    name: creation
+    domain: mind
+  - type: ability.stretch47
+    name: stretch
+    domain: mind
+  - type: ability.cover47
+    name: cover
+    domain: mind
+  - type: ability.ponder48
+    name: reflect
+    domain: mind

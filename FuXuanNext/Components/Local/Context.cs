@@ -8,7 +8,7 @@ namespace Next.Local;
 public sealed class Context : Component
 {
     private readonly Input<StageSense> _sense;
-    private readonly Input<BodyFacts> _body;
+    private readonly Input<MeasuredBody> _body;
     private readonly Input<WorkResult> _work;
     private readonly Input<ActivityDecision> _prior;
     private readonly Output<LocalContext> _context;
@@ -16,7 +16,7 @@ public sealed class Context : Component
     public Context()
     {
         _sense = In<StageSense>("sense", "/world/sense");
-        _body = In<BodyFacts>("body", "/world/body");
+        _body = In<MeasuredBody>("body", "/world/body");
         _work = In<WorkResult>("workspace", "/world/work-result");
         _prior = In<ActivityDecision>("prior", "/activities/decision", 1, optional: true, previous: true, requireSource: true);
         _context = Out<LocalContext>("context", "/world/context");
@@ -24,7 +24,7 @@ public sealed class Context : Component
 
     public override void Tick(long tick)
     {
-        var b = _body.Read();
+        var b = _body.Read().Facts;
         var s = _sense.Read();
         var w = _work.Read();
         var k = b.Key;

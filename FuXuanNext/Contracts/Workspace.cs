@@ -7,10 +7,16 @@ public readonly struct WorkSample
     public readonly float X, Y, CaretX, CaretY;
     public readonly int StillMs, Keys, Moves;
     public readonly bool Valid, Flow, FreshInput;
-    public bool HasCaret => Valid && CaretX >= 0 && CaretX <= 1 && CaretY >= 0 && CaretY <= 1;
+    [System.Text.Json.Serialization.JsonIgnore] public StagePoint Pointer => new(X, Y);
+    [System.Text.Json.Serialization.JsonIgnore] public StagePoint Caret => new(CaretX, CaretY);
+    public bool HasCaret => Valid && Caret.Valid;
     public bool Busy => Flow || Keys > 0 || Moves >= 2;
     public bool MutePointer => !Valid || Busy || StillMs >= 1000;
     public bool Typing => Keys >= 2 && (HasCaret || Flow && StillMs >= 500 && StillMs <= 12000);
+
+    public WorkSample(StagePoint pointer, int stillMs, int keys, int moves, bool flow,
+        StagePoint? caret, bool freshInput)
+        : this(pointer.X, pointer.Y, stillMs, keys, moves, flow, caret?.X ?? -1, caret?.Y ?? -1, freshInput) { }
 
     public WorkSample(float x, float y, int stillMs, int keys, int moves, bool flow,
         float caretX = -1, float caretY = -1, bool freshInput = true)
@@ -24,7 +30,7 @@ public readonly struct WorkSample
         CaretX = caretX;
         CaretY = caretY;
         FreshInput = freshInput;
-        Valid = x >= 0 && x <= 1 && y >= 0 && y <= 1 && stillMs >= 0 && keys >= 0 && moves >= 0;
+        Valid = new StagePoint(x, y).Valid && stillMs >= 0 && keys >= 0 && moves >= 0;
     }
 }
 
@@ -51,6 +57,29 @@ public struct StageLayout
     public readonly bool Valid => Width > 0 && Height > 0 && Center >= MinCenter && Center <= MaxCenter &&
         MinCenter >= 0 && MaxCenter < Width && Top >= 0 && Top < Bottom && Bottom <= Height &&
         HalfWidth > 0 && HalfWidth < Width && PixelsPerMetre > 0 && PixelsPerMetre < Width * 10f;
+
+    internal readonly bool IsEmpty => Width == 0 && Height == 0 && Center == 0 && MinCenter == 0 &&
+        MaxCenter == 0 && Top == 0 && Bottom == 0 && HalfWidth == 0 && PixelsPerMetre == 0;
+
+    public readonly PixelPoint ToPixels(StagePoint point)
+    {
+        if (!Valid || !point.Valid) throw new System.ArgumentException("Invalid stage or normalized point.");
+        return new PixelPoint(point.X * Width, point.Y * Height);
+    }
+
+    public readonly Pixels ToPixels(Metres distance)
+    {
+        float value = distance.Value * PixelsPerMetre;
+        if (!Valid || !float.IsFinite(value)) throw new System.ArgumentException("Invalid stage or distance.");
+        return new Pixels(value);
+    }
+
+    public readonly Metres ToMetres(Pixels distance)
+    {
+        float value = distance.Value / PixelsPerMetre;
+        if (!Valid || !float.IsFinite(value)) throw new System.ArgumentException("Invalid stage or distance.");
+        return new Metres(value);
+    }
 }
 
 public enum ExitState { Idle, Moving, Settling, Cleared, Recheck, Blocked, Lost }

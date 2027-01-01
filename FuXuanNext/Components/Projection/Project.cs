@@ -9,7 +9,7 @@ namespace Next.Projection;
 [Export("projection.activity51")]
 public sealed class Project : Component
 {
-    private readonly Input<BodyFacts> _body;
+    private readonly Input<MeasuredBody> _body;
     private readonly Input<LocalContext> _context;
     private readonly Input<StageSense> _sense;
     private readonly Input<AttentionTarget> _target;
@@ -17,7 +17,7 @@ public sealed class Project : Component
 
     public Project()
     {
-        _body = In<BodyFacts>("body", "/world/body");
+        _body = In<MeasuredBody>("body", "/world/body");
         _context = In<LocalContext>("context", "/world/context");
         _sense = In<StageSense>("sense", "/world/sense");
         _target = In<AttentionTarget>("focus", "/world/focus");
@@ -26,7 +26,8 @@ public sealed class Project : Component
 
     public override void Tick(long tick)
     {
-        var b = _body.Read();
+        var body = _body.Read();
+        var b = body.Facts;
         var c = _context.Read();
         var s = _sense.Read();
         var t = _target.Read();
@@ -49,9 +50,9 @@ public sealed class Project : Component
             b.CanSample && !b.Viewing && !b.Carrying && !b.Recall && !b.SuspendedTravel && !flow;
         bool exhibit = b.StudioAvailable && !b.HideLight;
         float load = Math.Max(b.LeftProgress, b.RightProgress);
-        float facing = MathF.Sin(Math.Clamp(b.Yaw, -90, 90) * (MathF.PI / 180f));
+        float facing = body.Yaw.Facing;
         bool attentive = shared && c.ReadyToLook && !b.Walking && (!flow || c.QuietClear) &&
-            t.Id > 0 && t.Salience is > 0 and <= 1 && Matches(t, s, c);
+            t.Id > 0 && t.Position.Valid && t.Salience is > 0 and <= 1 && Matches(t, s, c);
         i.Allowed = permitted && !flow;
         i.QuietClear51 = shared && flow && c.QuietClear && !b.GoalPending && b.Stable && !b.Walking && !attentive;
         i.Stable = b.Stable;
@@ -59,7 +60,7 @@ public sealed class Project : Component
         i.Walking = b.Walking;
         i.PostureBlocked = Math.Abs(facing) >= .62f || load > .43f;
         i.CanMove = permitted && room && ready && !b.StayNearby &&
-            Math.Max(b.LeftRoom, b.RightRoom) > .70f && (shared || privateMove);
+            Math.Max(body.LeftRoom.Value, body.RightRoom.Value) > .70f && (shared || privateMove);
         i.CanCreate = permitted && exhibit;
         i.WorkshopId = b.WorkshopId;
         i.CanObserve = attentive;
@@ -69,11 +70,11 @@ public sealed class Project : Component
         i.Curiosity = b.Curiosity;
         i.Absorption = b.Absorption;
         i.RestDrive = b.RestDrive;
-        i.SpaceNeed = Math.Clamp((.9f - Math.Min(b.LeftRoom, b.RightRoom)) / (.9f - .38f), 0, 1)
+        i.SpaceNeed = Math.Clamp((.9f - Math.Min(body.LeftRoom.Value, body.RightRoom.Value)) / (.9f - .38f), 0, 1)
             * (exhibit ? .18f : 1);
         if (permitted && (shared || privateMove) && b.StudioClearance && ready && room &&
             !b.HideLight && !b.Supported)
-            i.WorkshopStep = Clearance(b.Layout);
+            i.WorkshopStep = Clearance(b.Layout).Value;
         i.Load = Math.Clamp(load, 0, 1);
         _sample.Write(new ActivitySample(k.Resident, k.Seed, i, b.GoalPending));
     }
@@ -81,19 +82,19 @@ public sealed class Project : Component
     private static bool Matches(AttentionTarget t, StageSense s, LocalContext c) => t.Kind switch
     {
         SubjectKind.Caret => s.Work.Typing && s.Work.HasCaret && t.Preview &&
-            t.X == s.Work.CaretX && t.Y == s.Work.CaretY,
-        SubjectKind.Pointer => c.Pointer > .02f && !s.Work.MutePointer && t.X == s.Work.X && t.Y == s.Work.Y,
+            t.Position == s.Work.Caret,
+        SubjectKind.Pointer => c.Pointer > .02f && !s.Work.MutePointer && t.Position == s.Work.Pointer,
         SubjectKind.Region or SubjectKind.Window or SubjectKind.Ambient => t.Kind == s.Subject.Kind &&
-            t.X == s.Subject.X && t.Y == s.Subject.Y && (t.Preview || t.Kind != SubjectKind.Region && !c.Flow),
+            t.Position == s.Subject.Position && (t.Preview || t.Kind != SubjectKind.Region && !c.Flow),
         _ => false
     };
 
-    private static float Clearance(StageLayout stage)
+    private static Metres Clearance(StageLayout stage)
     {
-        float left = (stage.Center - stage.MinCenter) / stage.PixelsPerMetre;
-        float right = (stage.MaxCenter - stage.Center) / stage.PixelsPerMetre;
-        if (right > 1.91f || left <= 0) return 0;
-        float step = Math.Clamp(2.12f - right, .42f, 1.47f);
-        return left - step >= .66f && left + right >= 2.78f ? step : 0;
+        var left = stage.ToMetres(new Pixels(stage.Center - stage.MinCenter));
+        var right = stage.ToMetres(new Pixels(stage.MaxCenter - stage.Center));
+        if (right.Value > 1.91f || left.Value <= 0) return default;
+        var step = new Metres(Math.Clamp(2.12f - right.Value, .42f, 1.47f));
+        return left.Value - step.Value >= .66f && left.Value + right.Value >= 2.78f ? step : default;
     }
 }

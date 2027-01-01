@@ -39,7 +39,7 @@ public sealed class Windows : Component
         d.PulseX = d.PulseY = 0;
         var key = d.Key;
         if (!key.Valid || !d.Granted || d.OffStage ||
-            d.Column is < 0 or >= 64 || d.Row is < 0 or >= 36 ||
+            !d.Cell.Valid ||
             _last.Valid && key.Resident == _last.Resident && key.Seed == _last.Seed &&
             (key.Epoch < _last.Epoch || key.Epoch == _last.Epoch && key.Now <= _last.Now))
         {
@@ -76,8 +76,7 @@ public sealed class Windows : Component
             if (winner.Strength > 0)
             {
                 d.HasWindowPulse = true;
-                d.PulseX = CenterX(winner.Box) / _width;
-                d.PulseY = CenterY(winner.Box) / _height;
+                (d.PulseX, d.PulseY) = winner.Box.Center(_width, _height);
             }
         }
         else ClearBoxes();
@@ -93,8 +92,8 @@ public sealed class Windows : Component
         else if (selected.Strength > 0)
         {
             _tracked = selected.Box;
-            d.Subject = new Subject(SubjectKind.Window, CenterX(_tracked) / _width,
-                CenterY(_tracked) / _height, selected.Strength, true, follow.Strength > 0);
+            var point = _tracked.Center(_width, _height);
+            d.Subject = new Subject(SubjectKind.Window, point.X, point.Y, selected.Strength, true, follow.Strength > 0);
         }
         else if (_subject.Kind == SubjectKind.Window && ContainsTracked())
             d.Subject = _subject with { Fresh = false, Continuation = true };
@@ -108,9 +107,9 @@ public sealed class Windows : Component
     private bool AuthorizedHit(DesktopFacts d, Subject hit) =>
         (hit.Kind == SubjectKind.Region && d.Windows && d.Region ||
          hit.Kind == SubjectKind.Ambient && d.Ambient) &&
-        hit.X is >= 0 and <= 1 && hit.Y is >= 0 and <= 1 && hit.Change is > .02f and <= 1 &&
+        hit.Position.Valid && hit.Change is > .02f and <= 1 &&
         (hit.Fresh || hit.Continuation && _subject.Kind == hit.Kind &&
-         hit.X == _subject.X && hit.Y == _subject.Y && hit.Change == _subject.Change);
+         hit.Position == _subject.Position && hit.Change == _subject.Change);
 
     private void ClearBoxes()
     {

@@ -96,6 +96,8 @@ internal static class QueryAssembly
         {
             var component = node.Component;
             if (component.Function is not { } function) continue;
+            if (node.Spec.BudgetUs != 0)
+                throw new ArgumentException($"Query provider {node.Spec.Name} shares its consumer's budget.");
             if (node.Spec.Period != 1 || component.Inputs.Count + component.Outputs.Count + component.Queries.Count != 0)
                 throw new ArgumentException($"Query provider {node.Spec.Name} cannot own a period or signal ports.");
             if (!producers.TryGetValue(function.Channel, out var group))
@@ -111,6 +113,8 @@ internal static class QueryAssembly
                 throw new ArgumentException($"Missing query providers for {node.Spec.Name} on {port.Channel}.");
             foreach (var provider in group.Values)
             {
+                if (provider.Spec.Domain != node.Spec.Domain)
+                    throw new ArgumentException($"Query provider {provider.Spec.Name} must share the domain of {node.Spec.Name}.");
                 port.Bind(provider);
                 node.Dependencies.Add(provider);
             }

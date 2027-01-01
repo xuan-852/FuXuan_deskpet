@@ -9,7 +9,9 @@ internal sealed class Node(NodeSpec spec, Component component)
 {
     internal readonly NodeSpec Spec = spec;
     internal readonly Component Component = component;
-    internal long Executions, Skipped;
+    internal long Executions, Skipped, PeakUs;
+    internal IsolationGroup? Group;
+    internal bool Started;
     internal readonly HashSet<Node> Dependencies = new();
 }
 
@@ -43,6 +45,8 @@ internal static class AssemblyPlan
 
         foreach (var spec in profile.Components)
         {
+            if (spec.BudgetUs < 0 || spec.Domain != null && !Profile.IsName(spec.Domain))
+                throw new ArgumentException($"Invalid domain or budget for {spec.Name}.");
             if (!Profile.IsName(spec.Name) || spec.Period < 1 || nodes.ContainsKey(spec.Name))
                 throw new ArgumentException($"Invalid or duplicate instance '{spec.Name}', period={spec.Period}.");
             if (!exports.TryGetValue(spec.Type, out var type))
@@ -85,6 +89,8 @@ internal static class AssemblyPlan
                 throw new ArgumentException($"Missing producer for {key} ({input.Channel ?? "explicit link required"}).");
             }
             var output = outputs[from];
+            if (input.DispatchOnly != output.Proposal)
+                throw new ArgumentException($"Proposal requires a dispatched feedback port: {from} -> {key}.");
             if (input.DataType != output.DataType)
                 throw new ArgumentException($"Type mismatch: {from} ({output.DataType}) -> {key} ({input.DataType}).");
             // With all clocks phased at zero, the smallest positive tick separation
@@ -114,7 +120,7 @@ internal static class AssemblyPlan
                 throw new ArgumentException("Required feedback lacks a seed: " +
                     string.Join(", ", sorted.Except(seeded).Select(n => n.Spec.Name)));
         }
-        return sorted;
+        return IsolationGroup.Arrange(sorted, owner);
     }
 
     private static int Gcd(int a, int b)
