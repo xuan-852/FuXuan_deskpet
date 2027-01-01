@@ -1,5 +1,9 @@
 # 整机组件装配、替换与运行核验
 
+## Next 隔离整机
+
+[整机接线、复现与对照记录](../../FuXuanNext/architecture/host.md)。清单中选择 executor.phased 时，Next 编译端口和阶段拓扑，调度九个阶段，FxGraph 保留引擎绑定、写权和清理。nextcheck 在同一输入上比较两次选择，只让原策略进入执行链。next 把选择权交给新控制器，工作区仍可否决。r51 不装载新执行器。实际清单和运行报告必须对应同一份 Player，核对两类构建标识并验证装配、执行、提交与后续观测。
+
 ## R51 新组件如何进入整机
 
 用 [r50.yaml](../../code/desktop_unity/Assets/StreamingAssets/Profiles/r50.yaml) 与 [r51.yaml](../../code/desktop_unity/Assets/StreamingAssets/Profiles/r51.yaml) 比较。两份配置同属 schema 3，分别选择 113 和 115 个组件。装配顺序由具名端口依赖决定。相同输出只有一个提供者。一个活动集合可以有任意多个独立能力，各自提供唯一端口，由集合组件读入后交给一位规划器。

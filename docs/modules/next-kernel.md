@@ -4,6 +4,10 @@
 
 P0 固定 R51 基线并界定复用边界。P1 验证脱离 Unity 后的装配、调度、时效、运行报告及替换成本。入口见 [操作说明](../../FuXuanNext/README.md)、[实际 RMCS 对照](../../FuXuanNext/architecture/p0.md)、[盘点清单](../../FuXuanNext/architecture/inventory.md)和[验收记录](../../FuXuanNext/architecture/verification.md)。[P2](../../FuXuanNext/architecture/p2.md)迁移 R51 八项活动估价与选择器，使用合成闭环和既有隔离记录验证。当前日用产品沿用[原组件入口](component-runtime.md)。
 
+## 接入隔离 Player
+
+[九阶段与真实对照](../../FuXuanNext/architecture/host.md)记录完整入口、同拍旁观和逐帧查询。Unity 清单选 executor.phased，Next.Runtime.PhaseExecutor 负责具名类型接线和多时钟执行，ResidentController 为各角色创建独立的决策图。运行时不引用角色和引擎。M17 运动模型及表现后端复用原实现。工作区优先，身体最终写入仍经 BodyPoseCommit。以实际提交后的观测判断是否兑现，撤权和重建必须终止旧票。诊断只旁观，不提升权限。
+
 ## 架构
 
 - `Runtime` 管理导出、组图、端口、时钟、生命周期、隔离和宿主提交。`Contracts` 只声明领域值。两者分别编译，只依赖框架。各 `Components/<族>` 单独编译，引用这两层。`Cli` 通过构建时生成的名录载入组件，只引用运行时。
@@ -38,4 +42,4 @@ P0 固定 R51 基线并界定复用边界。P1 验证脱离 Unity 后的装配�
 
 ## 注意
 
-合成值和隔离记录回放都不能证明实机已应用。调度器不负责桌面捕获、授权、存储、网络、逐帧骨骼和回退入口。当前无进程间通信或不可信插件隔离。后台任务不能访问端口和宿主。旧版整机 YAML 和新内核格式独立。禁止把编译探针生成的 DLL 当成已迁移组件或放进日用目录。后续真实接入按[项目硬约束](../governance/AGENT_CONSTRAINTS.md)另行验证。
+合成值和隔离记录回放都不能证明实机已应用。调度器不负责桌面捕获、授权、存储、网络、逐帧骨骼和回退入口。当前无进程间通信或不可信插件隔离。后台任务不能访问端口和宿主。旧版整机 YAML 和新内核格式独立。禁止把编译探针生成的 DLL 当成已迁移组件或放进日用目录。隔离整机之外的发布、安装、换日用和真实服务接入按[项目硬约束](../governance/AGENT_CONSTRAINTS.md)分别核验。

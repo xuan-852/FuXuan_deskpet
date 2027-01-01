@@ -12,7 +12,11 @@
 
 Unity（团结引擎 Tuanjie 2022.3.62t7）+ Live2D 的 Windows 桌面 AI 伴侣「符玄」，具备感知-决策-执行-记忆闭环，内置 65 个工具（声明 65 / 注册 62；口径与命令：`git ls-tree -r --name-only HEAD -- code/desktop_unity/Assets/Scripts` 逐文件 `git show`，按正则 `public\s+(?:override\s+)?string\s+ToolName\s*=>\s*"([^"]+)"` 统计得 13 个工具文件、65 个唯一声明；注册数 = 65 − 3，扣除 `ToolRegistry.cs` 的 `DisabledToolReasons` 中与声明同时命中的 `generate_motion`/`play_action`/`self_review`），通过本地 Node.js 桥接调用 OpenClaw AI 与 Python 办公生成器。
 
-## Next 独立内核入口
+## Next 独立内核与整机入口
+
+涉及实机时先读 [接入与验收](FuXuanNext/architecture/host.md)。整机用 Assets/StreamingAssets/Profiles 内一份 schema 3 YAML。next 由新基座调度、规划和工作区准入，nextcheck 只交付原活动选择，r51 是保留对照。换实现写独立提供者，在同类目录注册，改清单选择。声明时钟、端口类型、写权、失效条件及反馈。不得从观察者或效果层追加运动写入。新活动的估价与执行键必须一致。跨动态阶段传冻结值。Bridge 的存储、审批边界和本地记忆沿用原规则。
+
+Next 整机用 [build-engine.ps1](FuXuanNext/Host/build-engine.ps1) 编译插件、调用原引擎构建并校验完整 Motion。核对 runtime-assembly.json 的 profile、build、kernel、executor、clocks 与组件实际证据。隔离录像用 next_trace.py 的 --film-seconds 查帧，分开报告提出、准入、呈现、下一拍见证和效果回执。禁止把装配通过当作体验通过。未单独获准不得切换日用。
 
 仅处理独立内核或迁移时读 [Next 开发规则](docs/modules/next-kernel.md)和[已验证边界](FuXuanNext/architecture/p0.md)。[P2 活动迁移](FuXuanNext/architecture/p2.md)复现选择器。[P3 桌面观测](FuXuanNext/architecture/p3.md)提供两套离线清单，整机仍由原日用版控制。新桌面适配器发布同拍的桌面与身体测量，使用 ObservationKey 核对角色、种子、控制代次与时刻。保留唯一活动输入发布者，禁止从窗口信号直接写动作。移动建议、身体接收、实测让开要分别验证。新增活动用独立查询组件。回执与观测要同源。区分隔离轨迹的选择对照、合成呈现回执及身体实机验证。区分 Next schema 1 和 R51 schema 3。组件声明具名强类型端口，YAML 选择实现，时钟和接线由内核管理。新实现优先新增独立组件族，禁止在宿主按版本派发、跨族直接引用、从内核读取角色或 Unity 状态。先验证旧配置、替换配置、错序和断流，再报告实际效果。
 
@@ -59,7 +63,7 @@ Unity（团结引擎 Tuanjie 2022.3.62t7）+ Live2D 的 Windows 桌面 AI 伴侣
 | 记忆人格 | [`docs/modules/memory-personality.md`](docs/modules/memory-personality.md) | 三层记忆、五维人格、知识库 |
 | 编码协议 | [`docs/modules/encoding-protocol.md`](docs/modules/encoding-protocol.md) | 全仓 UTF-8、BOM 坑、乱码排查 |
 | 办公工具 | [`docs/modules/office-tools.md`](docs/modules/office-tools.md) | PPT/Word/Excel 生成链路 |
-| Next 独立内核 | [开发与验证](docs/modules/next-kernel.md) | P0 迁移边界、P1 端口与调度、P2 活动选择、P3 桌面观测与工作区、P3.5 故障隔离与统一提交 |
+| Next 独立内核 | [开发与验证](docs/modules/next-kernel.md) | P0 迁移边界、P1 端口与调度、P2 活动选择、P3 桌面观测与工作区、P3.5 故障隔离与统一提交、Next 整机调度及追溯 |
 | 组件装配 | [`docs/modules/component-runtime.md`](docs/modules/component-runtime.md) | R33 配置、依赖图、多执行域、运行报告与回退 |
 | 运行时状态 | [`docs/modules/runtime-readiness.md`](docs/modules/runtime-readiness.md) | 启动自检、请求状态、停止恢复、云端保护 |
 | 多角色运行时 | [`docs/modules/character-pack-system6.md`](docs/modules/character-pack-system6.md) | 角色包导入、切换与记忆隔离 |

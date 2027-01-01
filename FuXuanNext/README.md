@@ -1,6 +1,8 @@
 # FuXuanNext · 独立组件内核
 
-**P3.5 已离线验证故障隔离、慢任务与统一提交。** [接入规则与对照结果](architecture/p35.md) · [P3 桌面与活动选择](architecture/p3.md) · [P2 八项估价与回执校验](architecture/p2.md)。目录独立于 Unity。当前程序从 YAML 选实例、按端口自动接线、运行固定逻辑时钟并报告真实读写。没有启动桌宠或接管身体、屏幕、服务和记忆。
+**Next 已通过符玄隔离整机对照。** [真实运行证据和复现步骤](architecture/host.md) · [整机构建](Host/build-engine.ps1) · [行为追溯](../scripts/test/next_trace.py)。在整机 YAML 中选择 executor.phased 和相应提供者。运行时独立，窗口、角色和身体经原引擎适配。没有安装到日用。
+
+**P3.5 已离线验证故障隔离、慢任务与统一提交。** [接入规则与对照结果](architecture/p35.md) · [P3 桌面与活动选择](architecture/p3.md) · [P2 八项估价与回执校验](architecture/p2.md)。目录独立于 Unity。独立 CLI 从 YAML 选实例、按端口自动接线、运行固定逻辑时钟并报告真实读写。独立 CLI 不启动桌宠或接管身体、屏幕、服务和记忆。
 
 [设计与 RMCS 对照](architecture/p0.md) · [R51 的 115 个配置项](architecture/inventory.md) · [模块开发规则](../docs/modules/next-kernel.md) · [离线验收记录](architecture/verification.md)
 

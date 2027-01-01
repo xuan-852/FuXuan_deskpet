@@ -6,6 +6,8 @@
 
 [Next 独立内核](FuXuanNext/README.md) · [R51 迁移盘点](FuXuanNext/architecture/inventory.md) · [离线验收](FuXuanNext/architecture/verification.md)。[P2 活动选择](FuXuanNext/architecture/p2.md)已完成同输入与历史隔离记录对照。[P3 桌面感知与工作区](FuXuanNext/architecture/p3.md)已在离线链路接入活动选择。[P3.5 故障隔离与统一提交](FuXuanNext/architecture/p35.md)已通过模拟身体对照。日用入口保持原样。
 
+**Next 已接到隔离整机。** [接入与真实对照](FuXuanNext/architecture/host.md) · [主控清单](code/desktop_unity/Assets/StreamingAssets/Profiles/next.yaml) · [同拍旁观](code/desktop_unity/Assets/StreamingAssets/Profiles/nextcheck.yaml)。同一 Player 可在启动时选择 R51 或 Next。Next 接管九阶段调度、活动选择和工作区，沿用 Unity 呈现、M17 与本地服务。可按录像秒数追到姿态层。日用仍为 R51。
+
 ## 春节《第一颗星》
 
 想象你把编辑器拖到她身后，开始写东西。她可以停下来看看，也可以继续自己的事。如果刚好挡住你在写的那一行，她要真正让开。等你忙完，先前吸引她的东西也许还在，也许已经消失了。她接下来做什么，取决于现在还能看到什么、刚才在做什么。
