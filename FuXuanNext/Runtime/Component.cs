@@ -14,6 +14,8 @@ public abstract class Component
 {
     internal readonly List<InputPort> Inputs = new();
     internal readonly List<OutputPort> Outputs = new();
+    internal readonly List<IQueryPort> Queries = new();
+    internal FunctionDefinition? Function;
     private readonly HashSet<string> _names = new(StringComparer.Ordinal);
     [ThreadStatic] private static Component? _active;
     internal long Now { get; private set; }
@@ -21,13 +23,24 @@ public abstract class Component
     protected int TickHz { get; private set; }
     protected int Period { get; private set; }
 
+    protected IReadOnlyList<FunctionBinding<TRequest, TResult>> Collect<TRequest, TResult>(string channel)
+        where TRequest : unmanaged where TResult : unmanaged
+    {
+        if (Instance.Length != 0 || string.IsNullOrWhiteSpace(channel) || Queries.Exists(q => q.Channel == channel))
+            throw new ArgumentException($"Invalid or duplicate query channel {channel}.");
+        var port = new QueryPort<TRequest, TResult>(this, channel);
+        Queries.Add(port);
+        return port.Items.AsReadOnly();
+    }
+
     protected Input<T> In<T>(string name, string? channel = null, int maxAge = 0,
-        bool optional = false, bool previous = false) where T : unmanaged
+        bool optional = false, bool previous = false, bool requireSource = false) where T : unmanaged
     {
         Declare(name, channel);
         if (maxAge < 0 || (previous && maxAge == 0))
             throw new ArgumentException($"Invalid maxAge for {name} (previous needs at least one tick).");
         var port = new Input<T>(this, name, channel, maxAge, optional, previous);
+        port.RequireSource = requireSource || !optional;
         Inputs.Add(port);
         return port;
     }
@@ -51,6 +64,14 @@ public abstract class Component
 
     internal void Configure(NodeSpec spec, int tickHz) =>
         (Instance, Period, TickHz) = (spec.Name, spec.Period, tickHz);
+
+    internal TResult Evaluate<TRequest, TResult>(Func<TRequest, TResult> evaluate, TRequest request)
+    {
+        RequireTick();
+        _active = null;
+        try { return evaluate(request); }
+        finally { _active = this; }
+    }
 
     internal void RequireTick()
     {
@@ -92,7 +113,7 @@ public abstract class InputPort : Port
     internal readonly bool Optional;
     internal readonly bool Previous;
     internal OutputPort? Source;
-    internal bool Explicit;
+    internal bool Explicit, RequireSource;
     internal long Reads, Misses, Expirations;
 
     private protected InputPort(Component owner, string name, string? channel, Type type,

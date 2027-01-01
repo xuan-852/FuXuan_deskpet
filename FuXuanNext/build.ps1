@@ -2,6 +2,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$OutputRoot,
     [string]$Compiler,
+    [string[]]$ActivityTrace = @(),
     [switch]$AuditR51,
     [switch]$Verify
 )
@@ -9,9 +10,6 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 # Use only an initialized task directory. Never write binaries under Unity or the checkout.
 $task = (Resolve-Path -LiteralPath $OutputRoot).ProviderPath
-if (-not (Test-Path -LiteralPath "$task/MANIFEST.json" -PathType Leaf)) { throw "Missing task MANIFEST.json in $task" }
-$manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath "$task/MANIFEST.json" | ConvertFrom-Json
-if (-not ($manifest.owner -and $manifest.task -and $manifest.created -and $manifest.expires)) { throw "Invalid task manifest" }
 $task = $task.TrimEnd('\', '/')
 if ((Split-Path $task -Parent) -ne 'E:\FuXuanLab\scratch' -or (Split-Path $task -Leaf) -notmatch '^\d{8}-.+') {
     throw "OutputRoot must be a dated task directly under E:\FuXuanLab\scratch"
@@ -19,6 +17,9 @@ if ((Split-Path $task -Parent) -ne 'E:\FuXuanLab\scratch' -or (Split-Path $task 
 foreach ($path in @((Split-Path $task -Parent), $task, "$task/MANIFEST.json")) {
     if ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing link: $path" }
 }
+if (-not (Test-Path -LiteralPath "$task/MANIFEST.json" -PathType Leaf)) { throw "Missing task MANIFEST.json in $task" }
+$manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath "$task/MANIFEST.json" | ConvertFrom-Json
+if (-not ($manifest.owner -and $manifest.task -and $manifest.created -and $manifest.expires)) { throw "Invalid task manifest" }
 if ([datetime]$manifest.expires -le (Get-Date)) { throw "Expired task directory: $task" }
 
 # A build without COMPLETE is never a runnable release. Do not mix old and new assemblies.
@@ -121,11 +122,30 @@ try {
         Write-NextFile "$bin/replay.json" ($profiles -join [Environment]::NewLine)
         Write-Host "CLI verification passed. See $bin/replay.json"
     }
-    if ($AuditR51) {
+    if ($AuditR51 -or $ActivityTrace.Count) {
         & python -B "$PSScriptRoot/tools/inventory.py" --check
         if ($LASTEXITCODE) { throw "R51 inventory check failed" }
         & python -B "$PSScriptRoot/tools/probe_r51.py" $bin $Compiler | Out-Host
         if ($LASTEXITCODE) { throw "R51 source probe differed from baseline" }
+        & python -B "$PSScriptRoot/tools/extract_oracle.py" $bin
+        if ($LASTEXITCODE) { throw "Cannot reconstruct R51 source baseline" }
+        Build-NextAssembly Next.Compare (@(Get-NextSources Compare) + $catalog + "$bin/R51Oracle.g.cs") $base -Executable
+        $cases = @("") + $ActivityTrace
+        for ($index = 0; $index -lt $cases.Count; $index++) {
+            $arguments = @("$bin/Next.Compare.dll", "$PSScriptRoot/Profiles/activity.yaml")
+            if ($index -gt 0) {
+                if ([string]::IsNullOrWhiteSpace($cases[$index])) { throw "Empty -ActivityTrace" }
+                $arguments += $cases[$index]
+            }
+            $comparison = & dotnet @arguments
+            $code = $LASTEXITCODE
+            if ($comparison) { Write-NextFile "$bin/compare-$index.json" ($comparison -join [Environment]::NewLine) }
+            if ($code -eq 2) { throw "Historical output diverged at capture $index, see $bin/compare-$index.json" }
+            if ($code) { throw "Decision comparison $index failed in $bin" }
+            $summary = $comparison | ConvertFrom-Json
+            Write-Host "R51 $index steps=$($summary.Frames) selector_differences=$($summary.R51SourceDiff.Frames)"
+            if ($index -gt 0) { Write-Host "Archive differences=$($summary.ArchiveDiff.Frames) (separate from source comparison)" }
+        }
     }
     Write-NextFile "$bin/COMPLETE" ("tests=" + [bool]$Verify)
     Write-Host "Built $bin/Next.Cli.dll"

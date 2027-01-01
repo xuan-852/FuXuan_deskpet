@@ -6,11 +6,11 @@ using System.Reflection;
 namespace Next.Runtime;
 
 public sealed record InputInfo(string Name, string Type, string? Channel, string? Source,
-    string? SourceChannel, bool Explicit, bool Optional, bool Previous, int MaxAge, long Reads, long Missing, long Expired);
+    string? SourceChannel, bool Explicit, bool RequireSource, bool Optional, bool Previous, int MaxAge, long Reads, long Missing, long Expired);
 public sealed record OutputInfo(string Name, string Type, string? Channel, long Stamp,
     long PublishedAt, long Writes, long Rejected);
 public sealed record InstanceInfo(NodeSpec Spec, string Implementation, long Executions, long Skipped,
-    InputInfo[] Inputs, OutputInfo[] Outputs);
+    InputInfo[] Inputs, OutputInfo[] Outputs, QueryInfo[] Queries, bool QueryOnly);
 public sealed record GraphInfo(int TickHz, long NextTick, string State, InstanceInfo[] Order)
 {
     // Observations over the measured interval. A short run may legitimately have no reads.
@@ -89,7 +89,7 @@ public sealed class RuntimeGraph : IDisposable
                 foreach (var port in node.Component.Outputs) port.Snapshot();
             foreach (var node in _order)
             {
-                if (NextTick % node.Spec.Period != 0) continue;
+                if (node.Component.Function != null || NextTick % node.Spec.Period != 0) continue;
                 active = node;
                 bool ready = true;
                 foreach (var input in node.Component.Inputs)
@@ -152,12 +152,13 @@ public sealed class RuntimeGraph : IDisposable
         RequireOwner();
         return new GraphInfo(TickHz, NextTick, _faulted ? "faulted" : _disposed ? "stopped" : _started > 0 ? "running" : "compiled",
             _order.Select(n => new InstanceInfo(n.Spec, n.Component.GetType().FullName!,
-                n.Executions, n.Skipped,
+                n.Component.Function?.Calls ?? n.Executions, n.Skipped,
                 n.Component.Inputs.Select(i => new InputInfo(i.Name, i.DataType.ToString(), i.Channel,
-                    i.Source == null ? null : Address(i.Source), i.Source?.Channel, i.Explicit, i.Optional, i.Previous, i.MaxAge,
+                    i.Source == null ? null : Address(i.Source), i.Source?.Channel, i.Explicit, i.RequireSource, i.Optional, i.Previous, i.MaxAge,
                     i.Reads, i.Misses, i.Expirations)).ToArray(),
                 n.Component.Outputs.Select(o => new OutputInfo(o.Name, o.DataType.ToString(), o.Channel,
-                    o.Stamp, o.PublishedAt, o.Writes, o.Rejected)).ToArray())).ToArray());
+                    o.Stamp, o.PublishedAt, o.Writes, o.Rejected)).ToArray(),
+                n.Component.Queries.SelectMany(q => q.Inspect()).ToArray(), n.Component.Function != null)).ToArray());
     }
 
     // Opt-in, for synthetic replay only. Inspect never copies payloads.

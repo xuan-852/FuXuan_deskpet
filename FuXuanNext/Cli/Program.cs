@@ -38,6 +38,7 @@ internal static class Program
                     default: throw new ArgumentException($"Invalid argument or tick count: {args[i]}");
                 }
             }
+            var traceOptions = new JsonSerializerOptions { IncludeFields = true };
             var profile = Profile.Parse(File.ReadAllText(args[0], new UTF8Encoding(false, true)));
             var libraries = Catalog.Names.Select(name => Assembly.Load(name)).ToArray();
             using var graph = RuntimeGraph.Compile(profile, libraries);
@@ -53,7 +54,7 @@ internal static class Program
                         if (delay > TimeSpan.Zero) Thread.Sleep(delay);
                     }
                     graph.Step();
-                    if (trace) Console.WriteLine(JsonSerializer.Serialize(new { Tick = i, Publications = graph.LastPublications() }));
+                    if (trace) Console.WriteLine(JsonSerializer.Serialize(new { Tick = i, Publications = graph.LastPublications() }, traceOptions));
                 }
                 graph.Dispose();
             }

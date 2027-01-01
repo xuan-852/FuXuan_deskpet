@@ -1,0 +1,27 @@
+schema: 1
+tick_hz: 4
+components:
+  - type: scene.retained
+    name: world
+  - type: evidence.witnessed
+    name: gate
+  - type: planner.continuous51
+    name: planner
+  - type: witness.simulated
+    name: monitor
+  - type: ability.quiet47
+    name: presence
+  - type: ability.rest47
+    name: rest
+  - type: ability.observe47
+    name: watch
+  - type: ability.room48
+    name: clearance
+  - type: ability.stars48
+    name: creation
+  - type: ability.stretch47
+    name: stretch
+  - type: ability.cover47
+    name: cover
+  - type: ability.ponder48
+    name: reflect

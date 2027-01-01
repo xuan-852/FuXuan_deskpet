@@ -81,7 +81,7 @@ internal static class AssemblyPlan
             if (!links.TryGetValue(key, out var from) &&
                 (input.Channel == null || !channels.TryGetValue(input.Channel, out from)))
             {
-                if (input.Optional) continue;
+                if (!input.RequireSource) continue;
                 throw new ArgumentException($"Missing producer for {key} ({input.Channel ?? "explicit link required"}).");
             }
             var output = outputs[from];
@@ -99,6 +99,7 @@ internal static class AssemblyPlan
             if (!input.Previous) owner[input.Owner].Dependencies.Add(owner[output.Owner]);
         }
 
+        QueryAssembly.Bind(nodes.Values);
         var sorted = Order(nodes, owner);
         // A delayed loop with no initial value on any edge can never run.
         var seeded = new HashSet<Node>();
