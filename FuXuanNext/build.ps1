@@ -146,6 +146,9 @@ try {
             Write-Host "R51 $index steps=$($summary.Frames) selector_differences=$($summary.R51SourceDiff.Frames)"
             if ($index -gt 0) { Write-Host "Archive differences=$($summary.ArchiveDiff.Frames) (separate from source comparison)" }
         }
+        $negative = & python -B "$PSScriptRoot/tools/verify_selector.py" "$bin/Next.Compare.dll"
+        if ($LASTEXITCODE) { throw "Selector negative control failed" }
+        Write-NextFile "$bin/negative-control.json" ($negative -join [Environment]::NewLine)
     }
     Write-NextFile "$bin/COMPLETE" ("tests=" + [bool]$Verify)
     Write-Host "Built $bin/Next.Cli.dll"
