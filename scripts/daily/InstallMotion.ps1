@@ -3,7 +3,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Source,
-    [Parameter(Mandatory)][string]$Destination
+    [Parameter(Mandatory)][string]$Destination,
+    [switch]$VerifiedRuntime
 )
 $ErrorActionPreference = 'Stop'
 
@@ -59,22 +60,26 @@ if ([IO.Path]::GetFileName($dst) -cne 'Motion' -or $dst.StartsWith($src+'\',[Str
     throw 'A new Motion folder outside the source package is required.'
 }
 Assert-MotionTree $src
+if ($VerifiedRuntime) { $worker = Get-LocalMotionPath "$src\worker" }
 Assert-MotionTree $worker
 Assert-MotionTree $parent
 if ([IO.Directory]::GetFileSystemEntries($parent,'Motion').Length -ne 0) { throw 'Destination already exists.' }
 
 $sha = [Security.Cryptography.SHA256]::Create()
 try {
-    $index = [IO.Path]::Combine([IO.Path]::GetDirectoryName($src),'files.sha256')
-    Assert-MotionNode $index $false
     $pins = @{}
     $scripts = @{}
-    foreach ($line in [IO.File]::ReadLines($index,[Text.Encoding]::UTF8)) {
-        if ($line -match '\A([0-9a-f]{64})  ((?:bundle|sample|deps|python)\\.+)\z') {
-            $pins.Add($Matches[2],$Matches[1].ToUpperInvariant())
+    $required = '742A0198B1B8D79001A645203620AE0E6F1DA9FBC632249DE14ABAD1994F5B8B'
+    if (!$VerifiedRuntime) {
+        $index = [IO.Path]::Combine([IO.Path]::GetDirectoryName($src),'files.sha256')
+        Assert-MotionNode $index $false
+        foreach ($line in [IO.File]::ReadLines($index,[Text.Encoding]::UTF8)) {
+            if ($line -match '\A([0-9a-f]{64})  ((?:bundle|sample|deps|python)\\.+)\z') {
+                $pins.Add($Matches[2],$Matches[1].ToUpperInvariant())
+            }
         }
+        Assert-MotionIndex $pins $required
     }
-    Assert-MotionIndex $pins '742A0198B1B8D79001A645203620AE0E6F1DA9FBC632249DE14ABAD1994F5B8B'
     $files = @{}
     foreach ($file in [IO.Directory]::GetFileSystemEntries($worker)) {
         Assert-MotionNode $file $false
@@ -95,12 +100,18 @@ try {
             if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Redirected entry $entry" }
             if ($entry -is [IO.DirectoryInfo]) { $todo.Push($entry); continue }
             $rel = $entry.FullName.Substring($src.Length + 1)
-            if (!$pins.ContainsKey($rel) -or (Get-MotionHash $entry.FullName) -cne $pins[$rel]) {
+            $digest = Get-MotionHash $entry.FullName
+            if ($VerifiedRuntime) { $pins.Add($rel,$digest) }
+            if (!$pins.ContainsKey($rel) -or $digest -cne $pins[$rel]) {
                 throw "Unknown or changed component $rel"
             }
             $files.Add($rel,$entry.FullName)
         }
     }
+    # Installed copies omit files.sha256. Bind their complete reconstructed
+    # tree to the SAME pinned digest before any output is created. Worker
+    # files must match the separate production index, never research probes.
+    Assert-MotionIndex $pins $required
     $pins += $scripts
     if ($files.Count -ne $pins.Count) { throw 'Motion installation is incomplete.' }
 

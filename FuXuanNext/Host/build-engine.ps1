@@ -2,12 +2,16 @@
 param(
     [Parameter(Mandatory=$true)][string]$OutputRoot,
     [ValidateSet("Portable","Quick","Tests","Player")][string]$Mode = "Portable",
+    [string]$MotionSource,
     [string]$UnityExe = "D:\Unity\editor\2022.3.62t7\Editor\Tuanjie.exe",
     [string]$Compiler = "C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\Roslyn\csc.exe"
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+if ($Mode -eq 'Player' -and (!$MotionSource -or !(Test-Path -LiteralPath $MotionSource -PathType Container))) {
+    throw 'Player requires -MotionSource with the pinned local runtime'
+}
 $task = (Resolve-Path -LiteralPath $OutputRoot).ProviderPath.TrimEnd('\')
 if ((Split-Path $task -Parent) -ne 'E:\FuXuanLab\scratch' -or (Split-Path $task -Leaf) -notmatch '^\d{8}-.+') {
     throw 'Choose a registered scratch task'
@@ -79,6 +83,8 @@ if ($Mode -ne 'Portable') {
         } elseif ($Mode -eq "Player") {
             $bundled = "$bin\Player\DesktopPet_Data\Managed\FuXuan.Next.dll"
             if (!(Test-Path $bundled)) { throw "Plugin missing in Player" }
+            & "$root\scripts\daily\InstallMotion.ps1" -VerifiedRuntime -Source $MotionSource -Destination "$bin\Player\Motion" | Out-Host
+            if (!(Test-Path "$bin\Player\Motion\worker")) { throw "Missing motor worker" }
         }
     }
     finally {
