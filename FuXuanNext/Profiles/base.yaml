@@ -1,0 +1,11 @@
+schema: 1
+tick_hz: 120
+components:
+  - type: display.simulated
+    name: display
+  - type: policy.step
+    name: policy
+    period: 2
+  - type: sensor.track
+    name: sensor
+    period: 4
