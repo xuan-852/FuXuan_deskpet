@@ -25,9 +25,9 @@ public sealed partial class RuntimeGraph
     public void BindSink<T>(string channel, ICommitSink<T> sink) where T : unmanaged
     {
         RequireOwner();
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        ArgumentNullException.ThrowIfNull(sink);
-        ArgumentException.ThrowIfNullOrWhiteSpace(channel);
+        if (_disposed) throw new ObjectDisposedException(nameof(RuntimeGraph));
+        if (sink == null) throw new ArgumentNullException(nameof(sink));
+        if (string.IsNullOrWhiteSpace(channel)) throw new ArgumentException(nameof(channel));
         if (_started != 0) throw new InvalidOperationException("Bind exits before the first step.");
         if (_exits.Any(x => x.Channel == channel || ReferenceEquals(x.Sink, sink)))
             throw new ArgumentException("Duplicate adapter or exit channel.");

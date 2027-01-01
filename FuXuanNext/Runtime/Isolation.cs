@@ -81,8 +81,9 @@ public sealed partial class RuntimeGraph
         if (node.Spec.BudgetUs > 0)
         {
             var elapsed = _clock.GetElapsedTime(start, _clock.GetTimestamp());
-            node.PeakUs = Math.Max(node.PeakUs, (long)Math.Ceiling(elapsed.TotalMicroseconds));
-            if (elapsed < TimeSpan.Zero || elapsed.TotalMicroseconds > node.Spec.BudgetUs)
+            double micros = elapsed.Ticks / 10d;
+            node.PeakUs = Math.Max(node.PeakUs, (long)Math.Ceiling(micros));
+            if (elapsed < TimeSpan.Zero || micros > node.Spec.BudgetUs)
                 throw new TimeoutException($"Tick exceeded {node.Spec.BudgetUs} us budget.");
         }
         foreach (var output in node.Component.Outputs) output.Commit();

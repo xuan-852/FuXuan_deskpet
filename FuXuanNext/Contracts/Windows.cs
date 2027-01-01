@@ -1,4 +1,4 @@
-﻿using System.Runtime.CompilerServices;
+﻿using System;
 
 namespace Next.Contracts;
 
@@ -22,8 +22,30 @@ public struct WindowBatch
 {
     public const int Limit = 5;
 
-    [InlineArray(Limit)]
-    public struct Buffer { private WindowBox _first; }
+    // The same five cells are usable on both .NET 8 and the engine Mono runtime.
+    public struct Buffer
+    {
+        private WindowBox _a, _b, _c, _d, _e;
+        public WindowBox this[int slot]
+        {
+            readonly get => slot switch
+            {
+                0 => _a, 1 => _b, 2 => _c, 3 => _d, 4 => _e, _ => throw new IndexOutOfRangeException()
+            };
+            set
+            {
+                switch (slot)
+                {
+                    case 0: _a = value; break;
+                    case 1: _b = value; break;
+                    case 2: _c = value; break;
+                    case 3: _d = value; break;
+                    case 4: _e = value; break;
+                    default: throw new IndexOutOfRangeException();
+                }
+            }
+        }
+    }
 
     public DesktopFacts Desktop;
     public int Width, Height, Count;

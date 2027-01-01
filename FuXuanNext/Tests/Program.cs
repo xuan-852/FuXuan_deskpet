@@ -36,6 +36,7 @@ internal static class Program
         SemanticsChecks.Run(Test, plugins, args[0]);
         GuardedChecks.Run(Test, plugins, args[0]);
         Profile Read(string name) => Profile.Parse(File.ReadAllText(Path.Combine(args[0], name + ".yaml")));
+        LiveChecks.Run(Test, plugins, Read("guarded"));
         var basic = Read("base");
         var direct = Read("direct");
         var outage = Read("outage");

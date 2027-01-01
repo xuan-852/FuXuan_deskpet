@@ -65,7 +65,7 @@ public abstract class Component
     // No adapter is reachable here. Only a host may consume the proposal after the step.
     protected Output<T> Propose<T>(string name, string channel) where T : unmanaged
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(channel);
+        if (string.IsNullOrWhiteSpace(channel)) throw new ArgumentException(nameof(channel));
         var port = Out<T>(name, channel);
         port.Proposal = true;
         return port;

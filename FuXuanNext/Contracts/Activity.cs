@@ -1,5 +1,5 @@
 ﻿using System;
-using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Next.Contracts;
@@ -34,8 +34,8 @@ public struct ActivityOffer
 // Keep identifiers lossless across the unmanaged boundary. Never hash an unknown action into an enum.
 internal struct Identifier
 {
-    [InlineArray(64)]
-    private struct Data { private byte _first; }
+    [StructLayout(LayoutKind.Sequential, Size = 64)]
+    private struct Data { }
     private Data _data;
     private byte _length;
 
@@ -44,14 +44,23 @@ internal struct Identifier
         if (text == null) return;
         if (text.Length > 64) throw new ArgumentException("Activity identifiers allow at most 64 ASCII characters.");
         _length = (byte)(text.Length + 1);
+        var bytes = MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref _data, 1));
         for (int i = 0; i < text.Length; i++)
         {
             if (text[i] > 127) throw new ArgumentException("Non-ASCII activity identifier.");
-            _data[i] = (byte)text[i];
+            bytes[i] = (byte)text[i];
         }
     }
 
-    public readonly string? Text => _length == 0 ? null : Encoding.ASCII.GetString(_data[..(_length - 1)]);
+    public readonly string? Text
+    {
+        get
+        {
+            if (_length == 0) return null;
+            var data = _data;
+            return Encoding.ASCII.GetString(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref data, 1)).Slice(0, _length - 1));
+        }
+    }
 }
 
 public struct ActivityChoice

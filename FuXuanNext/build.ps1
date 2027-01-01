@@ -99,6 +99,7 @@ try {
     Build-NextAssembly Next.Runtime (Get-NextSources Runtime) @()
     Build-NextAssembly Next.Contracts (Get-NextSources Contracts) @()
     $base = @("Next.Runtime", "Next.Contracts")
+    Build-NextAssembly Next.Host (Get-NextSources "Host/Core") $base
     # Every provider family is compiled separately. Never reference another family.
     $plugins = foreach ($folder in Get-ChildItem -LiteralPath "$PSScriptRoot/Components" -Directory | Sort-Object Name) {
         if ($folder.Name -cnotmatch '^[A-Za-z][A-Za-z0-9_]*$') { throw "Invalid component folder $folder" }
@@ -116,7 +117,7 @@ try {
         Confirm-NextBoundary "Next.Contracts" "Next.Runtime.Component" "CS0246|CS0234|CS0400"
         Confirm-NextBoundary "Next.Plugin.Policy" "Examples.Sensors.Track" "CS0246|CS0234|CS0400"
         Confirm-NextBoundary "Next.Plugin.Sensors" "UnityEngine.Transform" "CS0246|CS0234|CS0400"
-        Build-NextAssembly Next.Tests (@(Get-NextSources Tests) + $catalog) $base -Executable
+        Build-NextAssembly Next.Tests (@(Get-NextSources Tests) + $catalog) ($base + "Next.Host") -Executable
         & dotnet "$bin/Next.Tests.dll" "$PSScriptRoot/Profiles" | Tee-Object -FilePath "$bin/results.txt" | Out-Host
         if ($LASTEXITCODE) { throw "Test suite failed" }
         $profiles = & python -B "$PSScriptRoot/tools/verify_profiles.py" "$bin/Next.Cli.dll"

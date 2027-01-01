@@ -82,7 +82,7 @@ public abstract class ReceiptPolicy : Component
             input.Now <= prior.Now || witness.MeasuredAt < prior.Now || witness.MeasuredAt > input.Now ||
             input.Now - witness.MeasuredAt > (double)Period / TickHz + 1e-9)
             return Drop(EvidenceStatus.OutOfOrder);
-        if (!Enum.IsDefined(receipt.Status)) return Drop(EvidenceStatus.Invalid);
+        if (receipt.Status is < ReceiptStatus.Measured or > ReceiptStatus.Withheld) return Drop(EvidenceStatus.Invalid);
 
         if (witness.Requested < 0 || witness.Dispatched < 0 || witness.Requested < _generation ||
             witness.Dispatched < _generation)

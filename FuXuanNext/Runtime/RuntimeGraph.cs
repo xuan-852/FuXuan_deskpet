@@ -100,7 +100,7 @@ public sealed partial class RuntimeGraph : IDisposable
     public void Step()
     {
         RequireOwner();
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_disposed) throw new ObjectDisposedException(nameof(RuntimeGraph));
         _busy = true;
         Node? active = null;
         string phase = "Start";
