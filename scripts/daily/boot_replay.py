@@ -48,7 +48,7 @@ def verify(data):
         raise ValueError("R49 startup stall did not reproduce")
     if stalled or sig.get("motor") != "m17-presented" or sig.get("motor-owner") != "m17":
         raise ValueError(f"no live handoff, stale outputs {stalled}")
-    if result["profile"] in ("r50", "r51") and sig.get("startup-health") != "ready":
+    if result["profile"] in ("r50", "r51", "next", "nextcheck") and sig.get("startup-health") != "ready":
         raise ValueError("missing full runtime confirmation")
     if len({final["runs"][p] for p in ("body/goal", "body/submitted", "body/dispatch")}) != 1:
         raise ValueError("command/receipt mismatch")
@@ -126,7 +126,7 @@ def stop_test_worker(job, player, expected):
     return None
 
 
-def replay(proc, desktop, data, profile, scenario, duration, job):
+def replay(proc, desktop, data, profile, scenario, duration, job, *, player_root=None):
     if not ((data / '.test_mode').is_file() and (data / 'MANIFEST.json').is_file()
             and data.parent.parent == Path('E:/FuXuanLab/scratch') and data.resolve() == data):
         raise ValueError("isolated test account required")
@@ -164,7 +164,11 @@ def replay(proc, desktop, data, profile, scenario, duration, job):
     begin = clock()
     disrupted = None
     if scenario == "retry":
-        expected = data.parent / 'player' / 'Motion' / 'python' / 'python.exe'
+        build = player_root or data.parent / 'player'
+        if (build.resolve(strict=True) != build or not build.is_relative_to(data.parent)
+                or not (build / 'DesktopPet.exe').is_file()):
+            raise RuntimeError('unexpected recovery test installation')
+        expected = build / 'Motion' / 'python' / 'python.exe'
         while not disrupted and clock() - begin < 8:
             disrupted = stop_test_worker(job, proc.pid, expected)
             if not disrupted:

@@ -59,7 +59,7 @@ if position is not None and not (0<=position<=1):
     raise ValueError('invalid normalized position')
 boot=mode=='boot'
 if boot:
-    if (p not in ('r49','r50','r51') or scenario not in ('clean','gaps','after','retry')
+    if (p not in ('r49','r50','r51','next','nextcheck') or scenario not in ('clean','gaps','after','retry')
             or not label.isalnum() or not 15<=duration<=120 or seed<=0):
         raise ValueError('invalid startup test')
 elif not (mode in ('A','B','C','D','base') and 10<=duration<=165 and label.isalnum() and seed>0
@@ -145,7 +145,7 @@ if p in ('r47dragon', 'r47eyes'):
     env['FX_DRAGON47']='1'
 envblock=C.create_unicode_buffer('\0'.join(k+'='+v for k,v in sorted(env.items()))+'\0\0')
 cmd=[exe,'-h42resident','-r32daily','-r32stance','-r32facing','-r32talk','-r32vpet','--no-cloud','--ollama','-fx-profile',p,'-logFile',data/'player.log']
-if engine: cmd.append('-fx-trace')
+if engine and not boot: cmd.append('-fx-trace')
 name='R36Verify'+uuid.uuid4().hex
 desktop=U.CreateDesktopW(name,None,None,0,0xc3,None); require(desktop)
 job=K.CreateJobObjectW(None,None);require(job)
@@ -161,7 +161,7 @@ try:
     print('private desktop',label,p,proc.pid,flush=True)
     if boot:
         from boot_replay import replay
-        replay(proc,desktop,data,p,scenario,duration,job)
+        replay(proc,desktop,data,p,scenario,duration,job,player_root=build)
         sys.exit(0)
     start=time.monotonic()
     live=None
