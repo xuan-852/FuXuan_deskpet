@@ -25,7 +25,7 @@ build=root/('xpack' if os.environ.get('CEILING_XPACK')=='1' else 'checkpack' if 
 exe=build/'DesktopPet.exe'
 if not exe.is_file() or exe.resolve()!=exe: raise ValueError('isolated player required')
 p=sys.argv[7] if len(sys.argv)>7 else 'daily'
-if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff','r45','r46','r47','r47silent','r47pace','r47nostars','r47dragon','r47eyes',
+if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff','r45','r46','r47','r47silent','r48','r47pace','r47nostars','r47dragon','r47eyes',
              'r38a','r38fork','r38empty','r38b','r38rest','r38c','r39wing','r39moon','r40orbit','r41study','r41still','r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew','r44follow','r44float','r44silk','r44resume'):
     raise ValueError('unknown comparison profile')
 mode=sys.argv[2]
@@ -123,7 +123,13 @@ try:
     while K.WaitForSingleObject(H(proc.process),500)==258:
         now=time.monotonic()
         if live is None and report.is_file():
-            state=json.loads(report.read_text(encoding='utf-8-sig'))
+            # Windows may temporarily deny reads while the reporter atomically
+            # replaces the file. Keep the original deadline even if every read fails.
+            try:
+                state=json.loads(report.read_text(encoding='utf-8-sig'))
+            except (FileNotFoundError,PermissionError):
+                if now-start>55: raise
+                continue
             if state['signals'].get('motor',{}).get('status')=='m17-presented':
                 live=now
                 print('decision active',round(live-start,2),flush=True)

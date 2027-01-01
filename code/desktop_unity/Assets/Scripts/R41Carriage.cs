@@ -213,7 +213,7 @@ internal sealed class R41Carriage
             f.AddWorldRotation(wrist, bend.normalized, Mathf.Min(34, Vector3.Angle(current, goal)));
     }
 
-    static void Fingers(PoseFrame f, bool left, float fold, float mix)
+    internal static void Fingers(PoseFrame f, bool left, float fold, float mix)
     {
         H wrist = left ? H.LeftHand : H.RightHand;
         H index = left ? H.LeftIndexProximal : H.RightIndexProximal;

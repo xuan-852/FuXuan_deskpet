@@ -23,6 +23,7 @@ public partial class Model3DRenderer : IActivityBody47
         internal readonly Dictionary<string,FxActivity47.Entry> Entries;
         internal readonly Dictionary<string,IActivitySkill47> Extensions = new Dictionary<string,IActivitySkill47>();
         internal readonly int Seed;
+        internal readonly IWorkshopRoom Room;
         internal readonly string[] Candidates;
         internal Activity47Receipt Receipt;
         internal Activity47Choice Last;
@@ -41,6 +42,8 @@ public partial class Model3DRenderer : IActivityBody47
         {
             Entries=all.ToDictionary(e => e.Offer.Id,StringComparer.Ordinal);
             Seed=seed;
+            if (enabled && Entries.ContainsKey(Id47.Starlight) && Entries.TryGetValue(Id47.Move,out var move))
+                Room=move.Offer as IWorkshopRoom;
             Candidates=enabled ? all.Select(e => e.Offer.Id).ToArray() : Array.Empty<string>();
             foreach (var e in all)
                 if (e.Create!=null)
@@ -195,6 +198,9 @@ public partial class Model3DRenderer : IActivityBody47
             PostureBlocked=Mathf.Abs(o.Facing)>=.62f || Mathf.Max(o.LeftProgress,o.RightProgress)>.43f, Attentive=attentive,
             Create=studio.Available && !LifeReminder.HideLight, Move=f.Room && ready && !LifeReminder.StayNearby &&
                 Mathf.Max(d.LeftRoom,d.RightRoom)>.70f, Target=target, Salience=Mathf.Clamp01(salience),
+            WorkshopStep=studio.Clearance && ready && f.Room && !blocked && !LifeReminder.HideLight &&
+                a.Room!=null && f.Ppm>0 && o.SupportSide==0 ?
+                a.Room.LeftwardMetres((StageCenter-f.Stage.Left)/f.Ppm,(f.Stage.Right-StageCenter)/f.Ppm) : 0,
             SpaceNeed=spaceNeed
         };
     }
@@ -256,7 +262,10 @@ public partial class Model3DRenderer : IActivityBody47
             return new Draft47 { Plan=p, Travel=travel };
         }
         if (a.Skill.Ticket==g.Ticket) SampleSkill47(a.Skill,g.Id,f.Height);
-        var skill=a.Skill.Step(g,f.Observation,d.LeftRoom,d.RightRoom,b.Input.CanMove,b.State);
+        // Skill47 uses projected body heights, while the exhibit uses metres.
+        float leftward = g.Started && g.Id==Id47.Move && a.Room!=null && f.Height>0
+            ? b.Input.WorkshopStep*f.Ppm/f.Height : 0;
+        var skill=a.Skill.Step(g,f.Observation,d.LeftRoom,d.RightRoom,b.Input.CanMove,b.State,leftward);
         a.Receipt=skill.Receipt;
         if (skill.Receipt.Recovery>0) _lifeEase=Mathf.Clamp01(_lifeEase+.05f);
         return new Draft47 { Plan=skill.Plan, Travel=skill.Travel };

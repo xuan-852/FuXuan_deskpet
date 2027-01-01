@@ -24,7 +24,7 @@ namespace FuXuanPet.Core.M4
 internal struct ActivityContext47
 {
     internal bool Move, Create, Hands, Blocked, Attentive, Flow, PostureBlocked;
-    internal float SpaceNeed, Salience;
+    internal float SpaceNeed, Salience, WorkshopStep;
     internal long Target, WorkshopId;
     internal Activity47Receipt Prior;
 }
@@ -49,6 +49,11 @@ public interface IActivitySkill47
     void Reset();
 }
 
+public interface IWorkshopRoom
+{
+    float LeftwardMetres(float leftMetres, float rightMetres);
+}
+
 public static class FxActivity47
 {
     const string Prefix = "activity/offer/";
@@ -65,7 +70,7 @@ public static class FxActivity47
     internal static readonly FxPort<Entry[]> Catalog = new FxPort<Entry[]>("activity/abilities");
     internal static readonly FxPort<bool> Authority = new FxPort<bool>("activity/owner");
     internal static readonly FxPort<bool> Mode = new FxPort<bool>("activity/enabled");
-    static FxUnit Install(string id, Entry capability)
+    internal static FxUnit Install(string id, Entry capability)
     {
         if (string.IsNullOrWhiteSpace(capability.Offer.Id)) throw new ArgumentException("Missing activity ID");
         var port = new FxPort<Entry>(Prefix + capability.Offer.Id);
@@ -126,7 +131,7 @@ public static class FxActivity47
             CanObserve=permitted && c.Attentive && c.Target>0, Flow=flow,
             Target=permitted ? c.Target : 0, Salience=permitted ? c.Salience : 0,
             Curiosity=s.Drives.Curiosity, Absorption=s.Drives.Absorption,
-            RestDrive=s.Drives.RestDrive, SpaceNeed=c.SpaceNeed,
+            RestDrive=s.Drives.RestDrive, SpaceNeed=c.SpaceNeed, WorkshopStep=c.WorkshopStep,
             Load=UnityEngine.Mathf.Clamp01(Math.Max(s.LeftProgress,s.RightProgress))
         };
         var choice = self.Step(i,c.Prior);

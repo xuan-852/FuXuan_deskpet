@@ -164,6 +164,8 @@ internal sealed partial class R41Bloom
     sealed class Gallery47
     {
         readonly Func<byte[]> local;
+        readonly Func<Design47> newWork;
+        Design47 featured;
         readonly Motif47[] recent = new Motif47[5];
         Design47[] catalogue;
         int count, sequence, seed, ticket;
@@ -172,7 +174,11 @@ internal sealed partial class R41Bloom
         string accepted;
         bool prepared;
 
-        internal Gallery47(Func<byte[]> local) => this.local = local;
+        internal Gallery47(Func<byte[]> local, Func<Design47> newWork = null)
+        {
+            this.local = local;
+            this.newWork = newWork;
+        }
         static float Unit(float v) => float.IsNaN(v) ? .5f : Clamp01(v);
 
         internal void Prepare(int source, Activity47Choice grant, Activity47State state,
@@ -243,6 +249,14 @@ internal sealed partial class R41Bloom
             for (int i = 1; i < catalogue.Length; ++i) Consider(catalogue[i]);
             var imported = Parse47("local", local());
             Consider(imported);
+            if (newWork != null)
+            {
+                // Debut once per gallery. An accepted subject takes precedence.
+                // Later grants use the same effort, room and recency scores.
+                featured ??= newWork();
+                if (sequence == 1 && string.IsNullOrEmpty(accepted)) winner = featured;
+                else Consider(featured);
+            }
             if (imported == null || winner == imported) lastImport = imported?.Motif;
             accepted = null;
             var ink = winner.Make();
@@ -306,6 +320,7 @@ internal sealed partial class R41Bloom
         internal Vector3 Point;
         internal Color32 Hue;
         internal float Power;
+        internal float Scale; // Optional procedural accent. Packet sites keep their original size.
         internal bool Edge;
     }
 
@@ -394,6 +409,7 @@ internal sealed partial class R41Bloom
                     Looseness = pin ? 0 : Pow(Noise43(id, 7), 1.45f),
                     Patience = Noise43(id, 8)
                 };
+                if (site.Scale > 0) seeds[id].Size *= site.Scale;
             }
         }
         // 1,800 motes * 5 quads + the existing bounded wake fit the 12k mesh.

@@ -11,6 +11,9 @@
         // Zero means no live field. This is the original creation ticket,
         // independent of subsequent motor tickets and of the visual target.
         public long WorkshopId;
+        // Requested leftward clearance (metres) to fit a *new* exhibit.
+        // Never a command or permission to override a workspace veto.
+        public float WorkshopStep;
         public bool Allowed, Revoked, Stable, HandsFree, CanMove, CanCreate, CanObserve, Flow, Walking;
         // Some close-to-face motions require a clearer arm path. This must
         // never block watching, relaxing or working on an open object.

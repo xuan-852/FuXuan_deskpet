@@ -158,15 +158,16 @@ public partial class Model3DRenderer
 {
     internal readonly struct Studio47Status
     {
-        internal readonly bool Space, Available, Active, Paused, Finished, Blocked, HardStop, Failed;
+        internal readonly bool Clearance, Space, Available, Active, Paused, Finished, Blocked, HardStop, Failed;
         internal readonly float Progress, Opacity, ShowTime;
         internal readonly int Points, Total, Landings, Seen;
         internal readonly string Shape;
 
         internal Studio47Status(bool space, bool available, bool active, bool paused, bool finished,
             bool blocked, bool hardStop, bool failed, float progress, int points, int total, int landings, int seen,
-            float opacity, float showTime, string shape)
+            float opacity, float showTime, string shape, bool clearance = false)
         {
+            Clearance = clearance;
             Space = space;
             Available = available;
             Active = active;
@@ -287,7 +288,7 @@ public partial class Model3DRenderer
         bool occupied = Studio47Light.Occupied(f.Workspace, _workspace?.State ?? R32Workspace.ExitState.Idle,
             _reserved37, o.Sense.Flow);
         bool safe = !hard && !occupied && !o.Away && !o.Sense.Call && f.Available && o.Free &&
-            _stars47 != null && _think41 != null && !_fault47 && !_retiring47 && !exhausted && space &&
+            _stars47 != null && _think41 != null && !_fault47 && !_retiring47 && !exhausted &&
             _bodyPoseCommit && _animator && _overlayCamera && _meshRenderer &&
             _r32Left && _r32Right && _r32Blink >= 0 && _r42HeadAxis.sqrMagnitude >= .5f &&
             _lifeEnabled && _observer == null && !_lifeQuiet && !_seatModeActive && _pet.onGround &&
@@ -297,6 +298,11 @@ public partial class Model3DRenderer
             !StageReturnInProgress && _stageSide == StageSide.Inside &&
             !_screenAttention.Busy && !_screenAttention.Observing && !ViewingDesktop &&
             !DynamicGlanceActive && !_m17Drive.Recall;
+        // Space is the only gate a voluntary relocation can solve. It must
+        // never turn a hidden/disabled workshop into an excuse to patrol.
+        bool clearance = safe && !active && !space && !LifeReminder.StayNearby &&
+            f.Stable && !o.Walking && _m17.Settled && !_m17Drive.Engaged && _m17Drive.Command == null;
+        safe &= space;
         bool leased = active && _actor47 != null && _actor47.Grant &&
             _actor47.Last.Id == FuXuanPet.Soul.Activity47Ids.Starlight && _m18Plan.Motive == "study41";
         bool available = !finished && (safe && f.Stable && !o.Walking && _m17.Settled &&
@@ -306,7 +312,7 @@ public partial class Model3DRenderer
             !available && !finished && !hard, hard, exhausted || _fault47, l?.Attention47?.Progress ?? 0,
             l?.Art.Count ?? 0, l?.Art.Total ?? 0,
             l?.Pursuit?.State.Landings ?? 0, l?.Attention47?.Seen ?? 0,
-            l?.Opacity ?? 0, l?.ShowTime ?? 0, l?.Ink.StarKey47);
+            l?.Opacity ?? 0, l?.ShowTime ?? 0, l?.Ink.StarKey47, clearance);
     }
 
     internal bool TryStepStudio47(Frame47 f, out Draft47 proposal)

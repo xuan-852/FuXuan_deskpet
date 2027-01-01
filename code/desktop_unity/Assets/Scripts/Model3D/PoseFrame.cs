@@ -10,6 +10,9 @@ public sealed class PoseFrame
     internal bool PoiseGlance45, PoiseRelease45;
     internal float PoiseWeight37;
 #if UNITY_EDITOR || FX_DAILY
+    // Current measured arm request, consumed by the optional poise layer.
+    internal int ChinSide48;
+    internal bool Pensive48;
     internal int StudioTick38 = -1;
     internal bool StudioHold38, StudioEdit38;
     internal float StudioTurn38;

@@ -113,6 +113,17 @@ public partial class Model3DRenderer
             (_screenAttention.Busy && !_screenAttention.PinsFeet));
         if (ScreenOwnsPose)
             f.PoiseFree37=f.PoiseHandsFree37=f.PoiseRest37=false;
+        // Only pass a live, admitted motor goal. Do not claim the hand on a
+        // declined proposal, a turn, or when work has reclaimed the pose.
+        bool still=f.PoiseFree37 && _actor47!=null && _actor47.Grant && !_actor47.Vetoed &&
+            !_reserved37 && !_m18Flow && !M17Walking && !_m17Drive.Walking && !_m17.Carrying &&
+            !_m17Drive.Engaged && _m17Drive.Command==null && !_motion.HasPhysicalControl &&
+            _m17.Operation=="hold" && _m17.Feedback.Stable && _m18Plan.Turn==0 && _m18Plan.Step==0 &&
+            _screenAttention.CurrentControl.Epoch==_m17.ControlEpoch;
+        f.ChinSide48=still && _m18Plan.Motive=="ponder" && _m18Plan.Brace>0 && _m18Plan.Reach>0 &&
+            !_m18Plan.Carrying && _actor47.Skill.Side==_m18Plan.Side ? _m18Plan.Side : 0;
+        f.Pensive48=still && f.PoiseRest37 && _m18Plan.Look==M18Focus.None &&
+            (_m18Plan.Motive=="rest" || _m18Plan.Motive=="quiet");
     }
 
     void RestBearing37(FxRuntime.PlanFrame f, M18Plan p, R32Workspace.Decision decision)

@@ -98,7 +98,7 @@ namespace FuXuanPet.Core.M4
 
         /// <summary>接收一次有时钟的实际观测。不选择活动，不反复发送行走请求。</summary>
         public Skill47Result Step(Activity47Choice choice, M18Input body, float leftRoom, float rightRoom,
-            bool canTravel, Activity47State state = default)
+            bool canTravel, Activity47State state = default, float leftward = 0)
         {
             bool fresh = Ticket != choice.Ticket || Ticket == 0;
             bool near = !fresh && faceSeen;
@@ -133,7 +133,7 @@ namespace FuXuanPet.Core.M4
                 body.LeftProgress >= 0 && body.LeftProgress <= 1 && body.RightProgress >= 0 && body.RightProgress <= 1))
                 return End(false);
 
-            if (id == Id.Move) return Move(body, leftRoom, rightRoom, fresh, canTravel);
+            if (id == Id.Move) return Move(body, leftRoom, rightRoom, fresh, canTravel, leftward);
             bool supportedAttention = id == Id.Support && !fresh && Supported;
             if (body.Walking || body.SupportSide != 0 && (fresh || body.SupportSide != Side) ||
                 (!supportedAttention && (body.Sense.Flow || body.Sense.Strength > .02f))) return End(false);
@@ -300,20 +300,21 @@ namespace FuXuanPet.Core.M4
             return Offer(p, dt > 0 ? .20f * Mathf.InverseLerp(initialLow, 1, low) + .65f * credit / 1.35f : progress);
         }
 
-        Skill47Result Move(M18Input s, float left, float right, bool fresh, bool canTravel)
+        Skill47Result Move(M18Input s, float left, float right, bool fresh, bool canTravel, float leftward)
         {
             if (s.Sense.Flow || s.Sense.Strength > .02f || s.SupportSide != 0) return End(false);
             var p = Still("relocate");
             if (fresh)
             {
                 if (!canTravel || s.Walking || !s.Stable || s.GoalPending) return End(false);
-                float direction = right - left + .38f * s.Facing;
+                if (!(leftward >= 0 && leftward < float.PositiveInfinity)) return End(false);
+                float direction = leftward > 0 ? -1 : right - left + .38f * s.Facing;
                 if (Mathf.Abs(direction) < .02f) return End(false);
                 float available = (direction > 0 ? right : left) - .39f;
                 if (available < .30f) return End(false);
                 originLeft = left;
                 originRight = right;
-                request = Mathf.Sign(direction) * Mathf.Min(available, .36f + .31f * Mathf.Clamp01(Mathf.Abs(direction)));
+                request = Mathf.Sign(direction) * Mathf.Min(available, leftward > 0 ? Mathf.Max(.30f, leftward) : .36f + .31f * Mathf.Clamp01(Mathf.Abs(direction)));
                 return Offer(p, travel: request);
             }
             // 只给行走中的同向位移记功。转身、边界变化或迟到的历史票不能替代位移。
