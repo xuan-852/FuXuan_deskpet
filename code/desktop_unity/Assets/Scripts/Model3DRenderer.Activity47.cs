@@ -27,6 +27,7 @@ public partial class Model3DRenderer : IActivityBody47
         internal readonly string[] Candidates;
         internal Activity47Receipt Receipt;
         internal Activity47Choice Last;
+        internal FxActivity49.Trip Trip;
         internal IActivitySkill47 Extension;
         internal Studio47Status Studio;
         internal bool Gaze, Grant, DidMove, Vetoed;
@@ -56,6 +57,7 @@ public partial class Model3DRenderer : IActivityBody47
             Extension?.Reset();
             Extension=null;
             Last=default;
+            Trip=default;
             Receipt=default;
             LastPulse=-1;
             GlanceTicket=0;
@@ -118,7 +120,8 @@ public partial class Model3DRenderer : IActivityBody47
         var d=o.Desktop;
         var view=d.View;
         var prev=a.Studio;
-        bool independent=FxActivity48.PrivateFrame(f,out var local);
+        var trip=_continuity is FxActivity49 && a.Grant ? a.Trip : default;
+        bool independent=FxActivity49.PrivateFrame(f,trip,a.Last,out var local);
         var studio=a.Studio=InspectStudio47(local);
         var receipt=a.Receipt;
         a.Receipt=default;
@@ -194,12 +197,17 @@ public partial class Model3DRenderer : IActivityBody47
             !ViewingDesktop && _m17Drive.Command==null && !pointer && !flow;
         float margin=Mathf.Min(d.LeftRoom,d.RightRoom);
         float spaceNeed=Mathf.InverseLerp(.90f,.38f,margin);
+        bool privateMove=independent && _continuity is FxActivity49 && !blocked && !flow &&
+            !LifeReminder.StayNearby && R32CanSample && !ViewingDesktop &&
+            !_m17.Carrying && !_m17Drive.Recall && !_m17Drive.HasSuspendedTravel && FxActivity49.Clear(f);
+        if (_continuity is FxActivity49)
+            spaceNeed=FxActivity49.SpaceNeed(spaceNeed,studio.Available && !LifeReminder.HideLight);
         return new ActivityContext47 {
-            Private=independent, Prior=receipt, WorkshopId=StudioId47, Blocked=blocked, Flow=flow, Hands=ready && o.SupportSide==0,
+            PrivateMove=privateMove, Private=independent, Prior=receipt, WorkshopId=StudioId47, Blocked=blocked, Flow=flow, Hands=ready && o.SupportSide==0,
             PostureBlocked=Mathf.Abs(o.Facing)>=.62f || Mathf.Max(o.LeftProgress,o.RightProgress)>.43f, Attentive=attentive,
             Create=studio.Available && !LifeReminder.HideLight, Move=f.Room && ready && !LifeReminder.StayNearby &&
                 Mathf.Max(d.LeftRoom,d.RightRoom)>.70f, Target=target, Salience=Mathf.Clamp01(salience),
-            WorkshopStep=!independent && studio.Clearance && ready && f.Room && !blocked && !LifeReminder.HideLight &&
+            WorkshopStep=(!independent || privateMove) && studio.Clearance && ready && f.Room && !blocked && !LifeReminder.HideLight &&
                 a.Room!=null && f.Ppm>0 && o.SupportSide==0 ?
                 a.Room.LeftwardMetres((StageCenter-f.Stage.Left)/f.Ppm,(f.Stage.Right-StageCenter)/f.Ppm) : 0,
             SpaceNeed=spaceNeed
@@ -210,8 +218,10 @@ public partial class Model3DRenderer : IActivityBody47
     {
         if (!f.Input.Context47.Private) return Perform47(f);
         var g=f.Bid.Decision47.Choice;
-        if (!FxActivity48.PrivateFrame(f,out var local) ||
-            g.Active && (g.Id==Id47.Move || g.Id==null ||
+        bool privateMove=f.Input.Context47.PrivateMove;
+        var trip=privateMove && _actor47.Grant ? _actor47.Trip : default;
+        if (!FxActivity49.PrivateFrame(f,trip,g,out var local) ||
+            g.Active && (g.Id==Id47.Move && !privateMove || g.Id==null ||
                 !_actor47.Entries.TryGetValue(g.Id,out var entry) ||
                 entry.Kind==Channel47.Watch || entry.Kind==Channel47.External))
         {
@@ -223,7 +233,9 @@ public partial class Model3DRenderer : IActivityBody47
         }
         var draft=Perform47(local);
         if (!g.Active) return draft;
-        var result=FxActivity48.Stationary(draft);
+        var result=privateMove
+            ? FxActivity49.PrivateDraft(draft,g,f.Stable || trip.Owns(g,f))
+            : FxActivity48.Stationary(draft);
         if (!result.PersonalDrive)
             _actor47.Receipt=new Activity47Receipt { Ticket=g.Ticket, Failed=true };
         return result;

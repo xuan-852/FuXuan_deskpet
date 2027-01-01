@@ -52,7 +52,7 @@ namespace FuXuanPet.Core.M4
 
     // Reuse the original movement costs and posture evidence. Remote input
     // activity has no local cursor target and cannot occupy a resident's body.
-    public sealed class IndependentContinuity : LifeContinuity
+    public class IndependentContinuity : LifeContinuity
     {
         public override M18Input LocalInput(M18Input input)
         {

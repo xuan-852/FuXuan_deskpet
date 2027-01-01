@@ -37,7 +37,8 @@ public partial class Model3DRenderer
         internal readonly R40Spill Light;
         internal readonly Vector3 Origin;
         internal readonly StreamWriter Log;
-        internal readonly bool Change,Interruption,Integrated;
+        internal readonly bool Change,Interruption,Integrated,Bilateral;
+        internal readonly int Side,SupportSide;
         internal float LostAt=-1;
         internal R41Swivel Rotation;
         internal bool Permit,Stable,StopTrip,Hidden,Pause,Request;
@@ -52,18 +53,31 @@ public partial class Model3DRenderer
         internal Quaternion Q=>Rotation?.Rotation??Quaternion.identity;
         internal Vector3 At(int id)=>Mind.Position(id,Art.Centre,Art.Radius,Q);
         internal bool Offer=>Open && (Attention47==null?ShowTime<3.1f:!Attention47.Detached);
-        internal Studio41(Animator rig,Camera cam,Vector3 origin,R41Bloom ink,Func<Vector3[],R41Notice> brain,bool integrated=false)
+        internal Studio41(Animator rig,Camera cam,Vector3 origin,R41Bloom ink,Func<Vector3[],R41Notice> brain,bool integrated=false,int exhibitSide=0)
         {
             Origin=origin;
             Ink=ink;
             Mind=brain(ink.Details);
             Light=new R40Spill(rig,cam);
-            Brush=new R39Brush(rig);
+            Bilateral=integrated && exhibitSide!=0;
+            Side=Bilateral?exhibitSide:1;
+            // Screen right is anatomical left. Keep the supporting palm
+            // underneath the near edge and the pen on the opposite arm.
+            Brush=new R39Brush(rig,Side<0);
+            if(Side<0 && !Brush.Valid) Brush=new R39Brush(rig);
+            SupportSide=Brush.Left?-1:1;
             Integrated=integrated;
             var condition=integrated?null:Environment.GetEnvironmentVariable("FX_STUDY41");
             Interruption=condition=="interrupt";
             Change=Interruption || condition=="change";
-            Art=new R40Orbit(ink.Points,origin+new Vector3(.173f,.021f,-.212f),false);
+            var hub=new Vector3(.173f,.021f,-.212f);
+            if(Bilateral)
+            {
+                var eye=rig.GetBoneTransform(H.LeftEye);
+                float height=eye ? eye.position.y-origin.y : .27f;
+                hub=FxExhibit49.Hub(SupportSide,height);
+            }
+            Art=new R40Orbit(ink.Points,origin+hub,false,SupportSide,Bilateral?Side:0);
             if(integrated) return;
             var dir=DataPathConfig.DataRoot;
             using (var table=new StreamWriter(Path.Combine(dir,"features41.csv")))
@@ -89,7 +103,7 @@ public partial class Model3DRenderer
             var place=Change?new Vector3(.72f,.015f,-.35f):new Vector3(1.12f,.018f,-.32f);
             if(Change && t>=48 && t<101) place=new Vector3(1.49f,.143f,-.27f);
             if(Change && t>=101) place=new Vector3(.73f,-.066f,-.38f);
-            Exhibit=Origin+place;
+            Exhibit=Origin+(Bilateral?FxExhibit49.Centre(Side):place);
         }
         public void Dispose() { Pursuit?.Dispose();Log?.Dispose();Light.Dispose();Ink.Dispose(); }
     }
@@ -145,12 +159,12 @@ public partial class Model3DRenderer
         var r=Review38();
         return RunStudy41(f,r,follow,false);
     }
-    Draft41 RunStudy41(Frame41 f,Trial38 r,bool follow,bool integrated)
+    Draft41 RunStudy41(Frame41 f,Trial38 r,bool follow,bool integrated,int exhibitSide=0)
     {
         if(_ink41==null || _think41==null) throw new InvalidOperationException("Missing study provider");
         if(_study41==null)
         {
-            _study41=new Studio41(_animator,r.Camera,r.Origin,_ink41(),_think41,integrated);
+            _study41=new Studio41(_animator,r.Camera,r.Origin,_ink41(),_think41,integrated,exhibitSide);
             if(follow) _study41.Pursuit=new Pursuit44(_study41.Ink,integrated);
             _bodyPoseCommit.BeforeLayers37+=Prepare41;
             _bodyPoseCommit.PoseCommitted+=Measure41;
@@ -187,7 +201,10 @@ public partial class Model3DRenderer
         {
             var shift=Offset41;
             Eyes41(out var eye,out var ray);
-            float max=Min(2.16f,(Screen.width-r.RootX-.43f*f.Ppm)/Max(1,f.Ppm));
+            Vector2 limits=l.Bilateral
+                ? FxExhibit49.ViewBounds((r.RootX-f.Stage.Left)/f.Ppm,(f.Stage.Right-r.RootX)/f.Ppm,l.Side)
+                : new Vector2(Max(-.20f,(.44f*f.Ppm-r.RootX)/Max(1,f.Ppm)),
+                    Min(2.16f,(Screen.width-r.RootX-.43f*f.Ppm)/Max(1,f.Ppm)));
             if(m.Body!=null)
             {
                 m.Body.Left=SampleArm42(true,shift);
@@ -195,7 +212,7 @@ public partial class Model3DRenderer
             }
             m.Think(dt,l.Art.Centre,l.Art.Radius,l.Q,eye,ray,l.Origin.x+shift.x,
                 Palm38(true)+shift,Palm38(false)+shift,l.Stable,f.Yaw,o.Drives.Curiosity,o.Drives.RestDrive,
-                l.Origin.x+Max(-.20f,(.44f*f.Ppm-r.RootX)/Max(1,f.Ppm)),l.Origin.x+max,true);
+                l.Origin.x+limits.x,l.Origin.x+limits.y,true);
             if(m.Attending && m.Reaching<0 && (m.Move!=0 || Abs(Mathf.DeltaAngle(f.Yaw,m.Facing))>23))
             {
                 d.RoomFacing=m.Facing;
@@ -209,9 +226,12 @@ public partial class Model3DRenderer
         }
         var p=Screen38(Focus41());
         bool make=!l.Open || l.Offer;
-        d.Plan=new M18Plan { Look=(l.Attention47?.Viewer??l.Offer)?M18Focus.Viewer:M18Focus.Horizon,
+        // The private frame has already stripped the off-stage observation.
+        // Never reconstruct a viewer from that frame, even during a hand-off.
+        bool viewer=!(l.Bilateral && f.Personal.Independent) && (l.Attention47?.Viewer??l.Offer);
+        d.Plan=new M18Plan { Look=viewer?M18Focus.Viewer:M18Focus.Horizon,
             Focus=make?M18Focus.Hand:M18Focus.Horizon,FollowWithHead=true,
-            X=p.x,Y=p.y,Side=make?1:0,Reach=make?.87f:0,Lift=.14f,Spread=.70f,
+            X=p.x,Y=p.y,Side=make?l.SupportSide:0,Reach=make?.87f:0,Lift=.14f,Spread=.70f,
             Depth=.19f,Bend=.36f,Incline=.07f,HoldTravel=true,Motive="study41",Result="none" };
         return Publish38(d);
     }
@@ -250,7 +270,7 @@ public partial class Model3DRenderer
         f.Cast40=new R40Intent { Frame=Time.frameCount,Direction=1,
             Open=g.State==R40Orbit.Task.Open || l.Offer?1:0,
             Hand=new R39Request {Frame=Time.frameCount,Hold=make,Draw=make && g.WantsPen,
-                Anchor=g.Hub,Point=g.Goal,Offset=l.Brush.Offset} };
+                Anchor=g.Hub,Point=g.Goal,Offset=l.Brush.Offset,LeftPen=l.Brush.Left,Bilateral=l.Bilateral} };
         float yaw=DeltaAngle(_frontFacingYaw,_smoothYaw);
         // A valid, familiar subject can still be admired as a whole.
         // Losing a fine-detail bid never releases the body to neutral.
@@ -296,11 +316,11 @@ public partial class Model3DRenderer
         bool ok=l.Permit && !l.Hidden && !l.Pause && l.Epoch==_screenAttention.CurrentControl.Epoch;
         bool valid=ok && (open || free && f.Cast40.Hand.Hold);
         var shift=Offset41;
-        var lead=Palm38(true);
+        var lead=Palm38(l.SupportSide>0);
         var tip=l.Brush.Valid?l.Brush.Tip:Vector3.zero;
         bool solved=f.BrushSolved39==frame;
         var before=g.State;
-        g.Observe(frame,tip,lead,valid,solved,dt,l.Exhibit,.505f);
+        g.Observe(frame,tip,lead,valid,solved,dt,l.Exhibit,FxExhibit49.Radius);
         if(l.Open && l.Rotation==null) l.Rotation=new R41Swivel(g.Spin);
         int id=m.Reaching,side=m.Side;
         bool fresh=ok && free && open && id>=0 && f.Touched41==frame && f.Study41.Free && gap<=.06f;
@@ -371,13 +391,14 @@ public partial class Model3DRenderer
         var l=_study41;
         if (DrawRelease47(camera,l)) return;
         if(l.Last!=Time.frameCount || l.Opacity<=0 || (l.Integrated && !l.Permit))
-        {l.Light.Hide();l.Ink.Hide();return;}
+        {l.Light.Hide();l.Ink.Hide();ReportExhibit49(null,null,0);return;}
         var g=l.Art;
         var centre=g.Centre-Offset41;
-        var glow=centre+l.Q*new Vector3(-.15f,.15f,-.12f)*g.Radius;
+        var glow=centre+l.Q*new Vector3(-.15f*l.Side,.15f,-.12f)*g.Radius;
         Color tint=Color.Lerp(new Color(.76f,.54f,1),new Color(1,.58f,.29f),.35f+.56f*l.Heat);
         l.Light.Present(glow,g.Radius,tint,l.Intensity);
         l.Ink.Present(camera,centre,g.Radius,l.Q,g.Lit,l.Tip,l.Heat>.62f,Clamp01(g.Energy+.17f*l.Heat),l.Opacity,Time.unscaledDeltaTime);
+        ReportExhibit49(l,camera,l.Opacity);
     }
     void Close41()
     {

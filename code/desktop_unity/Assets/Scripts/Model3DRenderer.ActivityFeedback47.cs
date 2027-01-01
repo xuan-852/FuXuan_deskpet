@@ -100,7 +100,7 @@ public partial class Model3DRenderer
                 extension=a.Skill.Extension?.Status, unwind=a.Skill.Unwind, credit=a.Skill.Extension?.Credit,
                 visible=art.Opacity>.001f, finishing=art.Finished, smile=_lifeExpression.Smile,
                 art.Shape, art.Points, art.Total, art.Seen, art.Landings, art.Progress, art.Paused, art.Failed,
-                art.Space, art.Available, art.Opacity, art.ShowTime,
+                art.Space, art.Available, art.Opacity, art.ShowTime, exhibitSide=art.Side,
                 headYaw=_animator && _animator.GetBoneTransform(H.Head) ?
                     _animator.GetBoneTransform(H.Head).eulerAngles.y : 0
             }

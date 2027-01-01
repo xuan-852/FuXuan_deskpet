@@ -10,6 +10,7 @@ public sealed class R40Orbit
     public const float Small=.15f, Influence=.064f;
     const float Unit=R39Canvas.Radius/Influence;
     readonly int sign;
+    readonly int supportSide, exhibitSide;
     readonly R39Canvas ink;
     readonly int samples;
     Vector3 lastTip, omega, drift;
@@ -45,8 +46,14 @@ public sealed class R40Orbit
     public float Energy => Mathf.Clamp01(.15f+.62f*Mathf.Sqrt(Count/(float)samples)+quality);
     internal bool[] Lit => ink.Mask;
 
-    public R40Orbit(Vector3[] local,Vector3 hub,bool reverse)
+    public R40Orbit(Vector3[] local,Vector3 hub,bool reverse) : this(local,hub,reverse,1,0) { }
+
+    public R40Orbit(Vector3[] local,Vector3 hub,bool reverse,int supportSide,int exhibitSide)
     {
+        if(supportSide!=1 && supportSide!=-1) throw new ArgumentOutOfRangeException(nameof(supportSide));
+        if(exhibitSide < -1 || exhibitSide > 1) throw new ArgumentOutOfRangeException(nameof(exhibitSide));
+        this.supportSide=supportSide;
+        this.exhibitSide=exhibitSide;
         if (local==null || local.Length==0) throw new ArgumentException("Empty light volume");
         sign=reverse?-1:1;
         Centre=Hub=hub;
@@ -60,12 +67,12 @@ public sealed class R40Orbit
         ink=new R39Canvas(scaled);
     }
 
-    // Stroke along the near-left meridian. The moving target depends on the
+    // Stroke on the pen-side meridian. The moving target depends on the
     // measured angular travel, so a missed stroke cannot run ahead in time.
     Vector3 Rim(float angle)
     {
         float a=sign*(angle-.91f);
-        return Hub+new Vector3(-.130f*Mathf.Cos(a),.133f*Mathf.Sin(a),-.076f);
+        return Hub+new Vector3(-supportSide*.130f*Mathf.Cos(a),.133f*Mathf.Sin(a),-.076f);
     }
     public bool Working => State!=Task.Show && State!=Task.Rest;
     public bool WantsPen => Working && (State!=Task.Gather || ink.Target>=0);
@@ -78,7 +85,7 @@ public sealed class R40Orbit
                 case Task.Gather: return Hub+ink.Goal/Unit;
                 case Task.Approach: return Rim(0);
                 case Task.Stroke: return Rim(Mathf.Min(2.3f,arc+1.15f));
-                case Task.Open: return Hub+new Vector3(-.54f,.04f+sign*.075f,-.135f);
+                case Task.Open: return Hub+new Vector3(-supportSide*.54f,.04f+sign*.075f,-.135f);
                 default: return Centre;
             }
         }
@@ -127,16 +134,32 @@ public sealed class R40Orbit
             // Exhibit in the requested free space. No pose attachment and no
             // animation clock: only a validated cast releases this constraint.
             var delta=display-Hub;
-            if (!(delta.sqrMagnitude < 9) || !(displayRadius>=Small && displayRadius<=.84f))
+            if (!(delta.sqrMagnitude < 9) || !(displayRadius>=Small && displayRadius<=.84f) ||
+                exhibitSide!=0 && delta.x*exhibitSide<=0)
             { State=Task.Rest; return; }
             // Route a change of depth around the shoulder, never through
             // the head, before returning to the requested lateral position.
             var now=Centre-Hub;
             var waypoint=display;
+            int outward=exhibitSide!=0?exhibitSide:1;
+            if(exhibitSide!=0)
+            {
+                // Expand behind the advancing edge, not over the face.
+                // On rigs with only one calibrated pen, the field first
+                // crosses the chest as a compact, low, foreground light.
+                float lateral=exhibitSide*(Centre.x-Hub.x+.173f*supportSide);
+                float clear=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.25f,.84f,lateral));
+                displayRadius=Mathf.Lerp(.212f,displayRadius,clear);
+                if(exhibitSide!=supportSide)
+                {
+                    waypoint.y-=.094f*(1-clear);
+                    waypoint.z-=.12f*(1-clear);
+                }
+            }
             if(Mathf.Abs(delta.z-now.z)>.28f && Mathf.Max(delta.z,now.z)>.48f)
             {
-                waypoint.x=Hub.x+.78f;
-                if(now.x<.59f) waypoint.z=Centre.z;
+                waypoint.x=Hub.x+outward*.78f;
+                if(now.x*outward<.59f) waypoint.z=Centre.z;
             }
             Centre=Vector3.SmoothDamp(Centre,waypoint,ref drift,.95f,.72f,dt);
             Radius=Mathf.SmoothDamp(Radius,displayRadius,ref speed,.92f,.38f,dt);
@@ -183,7 +206,7 @@ public sealed class R40Orbit
                 if(lifted && continuous)
                     Opened=Mathf.Max(Opened,Mathf.InverseLerp(.28f,.54f,span));
                 Radius=Small+.062f*Opened;
-                if (Opened>.96f && lifted && tip.x<Hub.x-.32f && omega.magnitude>.1f)
+                if (Opened>.96f && lifted && supportSide*(tip.x-Hub.x)<-.32f && omega.magnitude>.1f)
                     State=Task.Show;
             }
             if (noWork>7) State=Task.Rest;
@@ -198,6 +221,6 @@ public sealed class R40Orbit
             omega*=Mathf.Exp(-dt*(Working?.34f:.025f));
         }
     }
-    float Theta(Vector3 tip) => Mathf.Atan2(tip.y-Hub.y,Hub.x-tip.x)*Mathf.Rad2Deg;
+    float Theta(Vector3 tip) => Mathf.Atan2(tip.y-Hub.y,supportSide*(Hub.x-tip.x))*Mathf.Rad2Deg;
 }
 #endif

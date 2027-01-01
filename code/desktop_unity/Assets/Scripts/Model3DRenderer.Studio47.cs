@@ -148,6 +148,8 @@ internal sealed partial class R41Bloom
 {
     // Present starts with the measured field scale every frame. Apply the
     // release envelope once, after world-space fireflies have been projected.
+    internal bool Presented49 => root && root.activeSelf && mesh && count > 0;
+
     internal void Retract47(float radius,float ratio)
     {
         if (root) root.transform.localScale = Vector3.one * (radius * ratio);
@@ -160,14 +162,15 @@ public partial class Model3DRenderer
     {
         internal readonly bool Clearance, Space, Available, Active, Paused, Finished, Blocked, HardStop, Failed;
         internal readonly float Progress, Opacity, ShowTime;
-        internal readonly int Points, Total, Landings, Seen;
+        internal readonly int Points, Total, Landings, Seen, Side;
         internal readonly string Shape;
 
         internal Studio47Status(bool space, bool available, bool active, bool paused, bool finished,
             bool blocked, bool hardStop, bool failed, float progress, int points, int total, int landings, int seen,
-            float opacity, float showTime, string shape, bool clearance = false)
+            float opacity, float showTime, string shape, bool clearance = false, int side = 0)
         {
             Clearance = clearance;
+            Side = side;
             Space = space;
             Available = available;
             Active = active;
@@ -188,6 +191,29 @@ public partial class Model3DRenderer
     }
 
     Func<R41Bloom> _stars47;
+    Func<float,float,int,int> _selectSide49;
+    Action _placed49;
+    string _exhibitStatus49;
+
+    // A submitted mesh and its lit stage-space centre provide rendering
+    // evidence. This cannot verify OS composition or pixel-level occlusion.
+    void ReportExhibit49(Studio41 studio, Camera camera, float opacity)
+    {
+        if (_selectSide49 == null) return;
+        string next = "dim";
+        if (studio != null && studio.Bilateral && camera && opacity > .04f &&
+            studio.Art.Count > 0 && studio.Ink.Presented49)
+        {
+            var centre = studio.Art.Centre;
+            var view = camera.WorldToViewportPoint(centre - Offset41);
+            if (view.z > 0 && view.x > 0 && view.x < 1 && view.y > 0 && view.y < 1)
+                next = studio.Open && (centre.x - studio.Origin.x) * studio.Side > .42f ?
+                    (studio.Side < 0 ? "left-visible" : "right-visible") : "forming";
+        }
+        if (next == _exhibitStatus49) return;
+        _exhibitStatus49 = next;
+        FxRuntime.Report("exhibit", next);
+    }
     bool _paused47, _retiring47, _fault47;
     double _pausedAt47;
     long _fieldTicket47;
@@ -202,7 +228,8 @@ public partial class Model3DRenderer
         var m = l.Mind;
         bool engaged = m.Reaching >= 0 || l.Pursuit.State.Following || l.Request ||
             m.Interrupted?.Pending == true || (m.Attending && m.Id >= 0 && m.Id != m.Confirmed);
-        bool near = Studio47Attention.Near(f.Workspace, f.Observation, Screen38(g.Centre - Offset41));
+        bool near = !(l.Bilateral && f.Personal.Independent) &&
+            Studio47Attention.Near(f.Workspace, f.Observation, Screen38(g.Centre - Offset41));
         bool prior = attention.Viewer;
         attention.Decide(Time.realtimeSinceStartupAsDouble, g.Count == g.Total && l.Opacity > .5f,
             (g.Centre - g.Hub).magnitude, g.Radius, near, engaged || !l.Stable);
@@ -234,6 +261,10 @@ public partial class Model3DRenderer
         // Read the factories only at startup. A grant creates exactly one field
         // in RunStudy41. Inspecting, pausing and resuming never sample a new one.
         _stars47 = graph.Read(FxRuntime.Ink41);
+        _selectSide49 = graph.HasPort(FxExhibit49.Layout) ? graph.Read(FxExhibit49.Layout) : null;
+        _placed49 = _selectSide49 != null ? graph.Usage(FxExhibit49.Layout) : null;
+        _exhibitStatus49 = null;
+        ReportExhibit49(null, null, 0);
         _think41 = graph.Read(FxRuntime.Think41);
         _ink41 = null;
         _fault47 = _paused47 = _retiring47 = false;
@@ -244,6 +275,8 @@ public partial class Model3DRenderer
         if (_stars47 == null) return;
         DropStudio47();
         _stars47 = null;
+        _selectSide49 = null;
+        _placed49 = null;
         _think41 = null;
     }
 
@@ -254,6 +287,7 @@ public partial class Model3DRenderer
         if (l != null && _stage46 != null)
             R41Bloom.Conclude47(_stars47, l.Ink, l.Attention47?.Progress ?? 0,
                 _surveyed47, _exhausted47 || _fault47 || !l.Brush.Valid);
+        ReportExhibit49(null, null, 0);
         _fieldTicket47 = 0;
         _surveyed47 = _exhausted47 = false;
         _paused47 = _retiring47 = false;
@@ -275,7 +309,11 @@ public partial class Model3DRenderer
         bool active = l != null;
         var o = f.Observation;
         float anchor = active ? _stage46.RootX : StageCenter;
-        bool space = Studio47Light.Fits(f.Stage, anchor, StageCenter, f.Ppm, f.Height);
+        int side = active ? l.Side : _selectSide49 == null ? 1 : f.Ppm > 0 ?
+            _selectSide49((anchor-f.Stage.Left)/f.Ppm, (f.Stage.Right-anchor)/f.Ppm, 0) : 0;
+        bool space = _selectSide49 == null
+            ? Studio47Light.Fits(f.Stage, anchor, StageCenter, f.Ppm, f.Height)
+            : FxExhibit49.Fits(f.Stage, anchor, StageCenter, f.Ppm, f.Height, side);
         bool hard = o.Revoked || o.Cancel || RevokedStudio47(l);
         bool exhausted = active && (!l.Brush.Valid || l.Art.State == R40Orbit.Task.Rest);
         // A failed cast is never a completed exhibit. Conclude after a real
@@ -312,7 +350,7 @@ public partial class Model3DRenderer
             !available && !finished && !hard, hard, exhausted || _fault47, l?.Attention47?.Progress ?? 0,
             l?.Art.Count ?? 0, l?.Art.Total ?? 0,
             l?.Pursuit?.State.Landings ?? 0, l?.Attention47?.Seen ?? 0,
-            l?.Opacity ?? 0, l?.ShowTime ?? 0, l?.Ink.StarKey47, clearance);
+            l?.Opacity ?? 0, l?.ShowTime ?? 0, l?.Ink.StarKey47, clearance, side);
     }
 
     internal bool TryStepStudio47(Frame47 f, out Draft47 proposal)
@@ -339,12 +377,17 @@ public partial class Model3DRenderer
                 if (!CanBuild46()) return false;
                 _began46 = Time.realtimeSinceStartup;
                 _stage46 = new Trial38(Joint38(HumanBodyBones.Chest), _overlayCamera, StageCenter, null);
-                var space = Mathf.InverseLerp(1.91f, 3.25f, (f.Stage.Right - StageCenter) / f.Ppm);
+                float extent = state.Side < 0 ? StageCenter - f.Stage.Left : f.Stage.Right - StageCenter;
+                var space = Mathf.InverseLerp(FxExhibit49.Clearance, 3.25f, extent / f.Ppm);
                 R41Bloom.Prepare47(_stars47, _actor47.Seed, grant, f.Bid.Decision47.State, space);
                 _ink41 = _stars47;
             }
-            var candidate = RunStudy41(f, _stage46, true, true);
-            if (!state.Active && _study41 != null) _fieldTicket47 = grant.Ticket;
+            var candidate = RunStudy41(f, _stage46, true, true, _selectSide49 == null ? 0 : state.Side);
+            if (!state.Active && _study41 != null)
+            {
+                _fieldTicket47 = grant.Ticket;
+                if (_study41.Bilateral && _study41.Brush.Valid) _placed49?.Invoke();
+            }
             if (_study41.Permit && _study41.Brush.Valid)
             {
                 _paused47 = false;
@@ -409,19 +452,21 @@ public partial class Model3DRenderer
         {
             l.Ink.Hide();
             l.Light.Hide();
+            ReportExhibit49(null, null, 0);
             if (_retiring47 && l.Opacity <= .001f) DropStudio47();
             return true;
         }
 
         var g = l.Art;
         var centre = g.Centre - Offset41;
-        var glow = centre + l.Q * new Vector3(-.15f, .15f, -.12f) * g.Radius;
+        var glow = centre + l.Q * new Vector3(-.15f * l.Side, .15f, -.12f) * g.Radius;
         var tint = Color.Lerp(new Color(.76f, .54f, 1), new Color(1, .58f, .29f), .35f + .56f * l.Heat);
         float remaining = Studio47Light.RemainingRadius(opacity);
         l.Light.Present(Vector3.Lerp(centre,glow,remaining), g.Radius * remaining, tint, l.Intensity);
         l.Ink.Present(camera, centre, g.Radius, l.Q, g.Lit, l.Tip, false,
             Mathf.Clamp01(g.Energy + .17f * l.Heat), opacity, Time.unscaledDeltaTime);
         l.Ink.Retract47(g.Radius,remaining);
+        ReportExhibit49(l, camera, opacity);
         return true;
     }
 }

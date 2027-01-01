@@ -12,6 +12,9 @@ public static class FxActivity48
     // The original observation remains Away in the planner and workspace gate.
     // Skills receive the avatar's stage measurements, never a desktop target.
     public static bool PrivateFrame(FxRuntime.PlanFrame f,out FxRuntime.PlanFrame local)
+        => PrivateFrame(f,false,out local);
+
+    internal static bool PrivateFrame(FxRuntime.PlanFrame f,bool ownsWalk,out FxRuntime.PlanFrame local)
     {
         local=f;
         var o=f.Observation;
@@ -20,7 +23,7 @@ public static class FxActivity48
         // flow or a missing host permission cannot create this capability.
         if (!f.Personal.Independent || !o.Away || (!f.Available && !o.Sense.Flow) || f.Minimal ||
             !o.Free || o.Cancel || o.Revoked || o.Sense.Call || o.Sense.Strength!=0 ||
-            !d.Valid || !d.OnGround || f.Workspace.Valid || o.Walking) return false;
+            !d.Valid || !d.OnGround || f.Workspace.Valid || o.Walking && !ownsWalk) return false;
         var body=f.Personal.Input;
         body.Item=default;
         body.Desktop=new DesktopDecisionSample(d.Now,d.Control,ResidentView.DesktopEmpty) {

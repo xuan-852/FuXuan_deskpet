@@ -28,6 +28,7 @@ namespace FuXuanPet.Core.M4
         // The native desktop review can receive input on a second display.
         // Use only a change in last-input time, never a bearing off stage.
         internal bool ActivityOutsideStage { get; set; }
+        internal StageSense49 StageWork { get; set; }
         internal bool WorkspaceEnabled { get; set; }
         // Opt-in for context37 only. Default false keeps baseline window pulses
         // identical; true retains coarse appear/resize/Gone geometry events.
@@ -131,6 +132,11 @@ namespace FuXuanPet.Core.M4
             {
                 float t=CeilingProbe.TimeSec;
                 // An external monitor, then activity on that monitor, then a return.
+                if (CeilingProbe.Scenario=="secondwork" && t<82)
+                {
+                    ++fixtureTick;
+                    return ObserveAway(t,fixtureTick);
+                }
                 if (CeilingProbe.Scenario=="twoscreens" && t<28)
                 {
                     if (t>=18 && t<23) fixtureTick++;
@@ -187,7 +193,13 @@ namespace FuXuanPet.Core.M4
                 {
                     if (!ActivityOutsideStage || !desktop.VirtualDesktop.Contains(cursor.X,cursor.Y))
                         return Suppress("unavailable");
-                    return ObserveAway(clock.Elapsed.TotalSeconds,input.Ticks);
+                    float caretX=-1, caretY=-1;
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+                    if (StageWork!=null && WorkspaceEnabled && dpi!=IntPtr.Zero &&
+                        desktop.App.HasValue && ObserveWindows && desktop.ForegroundWindow!=IntPtr.Zero)
+                        ReadCaretCell(desktop.ForegroundWindow,bounds,out caretX,out caretY);
+#endif
+                    return ObserveAway(clock.Elapsed.TotalSeconds,input.Ticks,caretX,caretY);
                 }
                 int x = (cursor.X - bounds.Left) * Columns / bounds.Width;
                 int y = (cursor.Y - bounds.Top) * Rows / bounds.Height;
@@ -239,7 +251,7 @@ namespace FuXuanPet.Core.M4
         }
 #endif
 
-        M14Sense ObserveAway(double now, uint tick)
+        M14Sense ObserveAway(double now, uint tick,float caretX=-1,float caretY=-1)
         {
             workspace=default;
             // A transition between monitors never creates a synthetic sweep.
@@ -257,6 +269,15 @@ namespace FuXuanPet.Core.M4
             remote = true;
             previousTick = tick;
             previousTime = now;
+            if (StageWork!=null)
+            {
+                workspace=StageWork.Measure(now,tick,caretX,caretY);
+                if (workspace.Valid)
+                {
+                    Status="flow";
+                    return new M14Sense(true,0,0);
+                }
+            }
             bool busy = now - lastChange < 2;
             Status = busy ? "away-busy" : "away-quiet";
             return new M14Sense(busy,0,0);
@@ -265,6 +286,7 @@ namespace FuXuanPet.Core.M4
         M14Sense Observe(double now, uint tick, int x, int y, DesktopGeometry geometry,
             VisibleDesktopWindow[] windows, IntPtr foreground = default)
         {
+            StageWork?.Clear();
             remote = false;
             ValidSamples++;
             // Do not connect two observations across a pause, lost focus or sleep.
@@ -323,6 +345,7 @@ namespace FuXuanPet.Core.M4
             ClearWindows();
             remote = false;
             workspace=default;
+            StageWork?.Clear();
             Status = reason;
             meter = null;
             previousX = previousY = 0;

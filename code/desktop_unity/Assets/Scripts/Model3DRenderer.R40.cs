@@ -32,7 +32,9 @@ internal sealed class R40Gesture : IPoseLayer
     [FxExport("pose.cast40")]
     static FxUnit Create()=>FxPose.Extra("pose.cast40","brush39",()=>new R40Gesture());
     public int Order=>20;
-    readonly R39Hand pen=new R39Hand();
+    R39Hand pen=new R39Hand();
+    int lastCast=-1;
+    bool leftPen;
     float bias, spread, precision;
     static Vector3 At(PoseFrame f,H h)=>f.WorldMatrix(h).GetColumn(3);
     public void ApplyPose(PoseFrame f)
@@ -42,16 +44,27 @@ internal sealed class R40Gesture : IPoseLayer
             f.LeftHandSupport.Weight>0 || f.RightHandSupport.Weight>0)
         { bias=spread=precision=0;return; }
         var h=v.Hand;
+        if(h.Bilateral && (lastCast!=v.Frame-1 || h.LeftPen!=leftPen))
+        {
+            // A new cast cannot inherit a cursor or pressure from the other hand.
+            bias=spread=precision=0;
+            pen=new R39Hand();
+        }
+        lastCast=v.Frame;
+        leftPen=h.LeftPen;
+        var writing=new R39Arm(h.LeftPen);
+        var holding=new R39Arm(!h.LeftPen);
+        float side=h.LeftPen?-1:1;
         float dt=Mathf.Min(.06f,Time.unscaledDeltaTime);
-        float reach=h.Hold?Mathf.Clamp((h.Point.x-h.Anchor.x)*1.65f+.55f,-.52f,.8f):0;
+        float reach=h.Hold?Mathf.Clamp(side*(h.Point.x-h.Anchor.x)*1.65f+.55f,-.52f,.8f):0;
         bias=Mathf.MoveTowards(bias,reach,dt*1.45f);
         spread=Mathf.MoveTowards(spread,h.Hold?v.Open:0,dt*1.6f);
-        f.AddWorldRotation(H.Spine,Vector3.up,-7*bias);
-        f.AddWorldRotation(H.Chest,Vector3.up,-12*bias);
-        f.AddWorldRotation(H.Chest,Vector3.forward,-4*bias+3*spread*v.Direction);
-        f.AddWorldRotation(H.RightShoulder,Vector3.up,-5*bias);
-        f.AddWorldRotation(H.LeftShoulder,Vector3.forward,5*spread);
-        h.Anchor+=spread*new Vector3(.190f,.104f,.022f);
+        f.AddWorldRotation(H.Spine,Vector3.up,-7*bias*side);
+        f.AddWorldRotation(H.Chest,Vector3.up,-12*bias*side);
+        f.AddWorldRotation(H.Chest,Vector3.forward,(-4*bias+3*spread*v.Direction)*side);
+        f.AddWorldRotation(writing.Shoulder,Vector3.up,-5*bias*side);
+        f.AddWorldRotation(holding.Shoulder,Vector3.forward,5*spread*side);
+        h.Anchor+=spread*new Vector3(side*(h.Bilateral?.143f:.190f),.104f,.022f);
         if(v.Block)
         {
             // Interfere with the arm after the proposal, not with the hit mask.
@@ -61,17 +74,17 @@ internal sealed class R40Gesture : IPoseLayer
         f.Brush39=h;
         pen.ApplyPose(f);
         precision=Mathf.MoveTowards(precision,h.Draw?1:0,dt*3.4f);
-        if(precision>0 && f.HasBone(H.RightLittleProximal) && f.HasBone(H.RightMiddleProximal) &&
-            f.HasBone(H.RightIndexProximal))
+        if(precision>0 && f.HasBone(writing.Little) && f.HasBone(writing.Middle) &&
+            f.HasBone(writing.Index))
         {
             // Keep the index free. The two trailing fingers close as the
             // sleeve opens, retaining a narrow, legible pointing silhouette.
-            var across=(At(f,H.RightLittleProximal)-At(f,H.RightIndexProximal)).normalized;
+            var across=side*(At(f,writing.Little)-At(f,writing.Index)).normalized;
             float w=precision*(.65f+.35f*spread);
-            f.AddWorldRotation(H.RightRingProximal,across,17*w);
-            f.AddWorldRotation(H.RightRingIntermediate,across,20*w);
-            f.AddWorldRotation(H.RightLittleProximal,across,19*w);
-            f.AddWorldRotation(H.RightLittleIntermediate,across,23*w);
+            f.AddWorldRotation(writing.Ring,across,17*w);
+            f.AddWorldRotation(writing.RingJoint,across,20*w);
+            f.AddWorldRotation(writing.Little,across,19*w);
+            f.AddWorldRotation(writing.LittleJoint,across,23*w);
         }
     }
 }

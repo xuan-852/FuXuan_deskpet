@@ -1,6 +1,6 @@
-"""Read isolated R46/R47/R48 comparisons, e.g. python -B scripts/daily/r48_review.py Old New.
+"""Read isolated R46/R47/R48/R49 comparisons, e.g. python -B scripts/daily/r48_review.py Old New.
 
-Labels are alphanumeric children of the R48 task directory. No files are written.
+Labels are alphanumeric children of a selected scratch task. No files are written.
 Times are seconds on the recording clock, using the interval to the next sample.
 """
 import argparse
@@ -116,14 +116,14 @@ def review(label):
     runtime = load(folder, "runtime-assembly.json")
     profile = case["profile"]
     check(case["mode"] == "C" and profile == runtime["profile"] and
-          (profile == "r46" or profile.startswith(("r47", "r48"))), "unexpected mode or profile")
+          (profile == "r46" or profile.startswith(("r47", "r48", "r49"))), "unexpected mode or profile")
     legacy = profile == "r46"
     trace = (folder / "trace.csv").exists()
     if trace:
         with read(folder, "trace.csv") as stream:
             rows = list(csv.DictReader(stream))
     else:
-        check(legacy, "R47/R48 require trace.csv")
+        check(legacy, "R47 and later require trace.csv")
         rows = plan_only(folder)
     check(len(rows) >= 2, "insufficient samples")
     packets = None if legacy else activity(folder, rows, case["seed"])
@@ -137,6 +137,7 @@ def review(label):
     durations, signals, studio_ends = Counter(), Counter(), Counter()
     if not legacy:
         signals["ungranted"] = 0
+    separate = Counter(samples=0, lit=0, walking=0, external=0, left=0, right=0)
     all_gaps, without_rest, shapes, changes, paused = [], [], {}, [], {}
     for i, (row, t) in enumerate(zip(rows, times)):
         if t >= stop:
@@ -176,6 +177,16 @@ def review(label):
         reach = sent and num(row, "goalReach") > 0
         walking = row["walking"] == "1"
         rest = (granted if not legacy else row["move_motive"]) == "rest"
+        if row.get("away") == "1" and packets is not None:
+            separate["samples"] += 1
+            remote = packet["input"]
+            side = app.get("exhibitSide", 0)
+            separate["external"] += int(bool(remote["Target"] or remote["CanObserve"] or
+                                              app["gaze"] in ("Viewer", "Cue") or row["move_desktop"] == "1"))
+            for key, active in (("lit", lit), ("walking", walking),
+                                ("left", lit and side == -1), ("right", lit and side == 1)):
+                if active:
+                    separate[key] += dt
         blank = not (lit or gaze or reach or walking)
         all_gaps.append((t, dt, blank))
         without_rest.append((t, dt, blank and not rest))
@@ -198,6 +209,7 @@ def review(label):
                 admitted=None if legacy else {k: rnd(v) for k, v in durations.items()},
                 legacyMotives={k: rnd(v) for k, v in durations.items()} if legacy else None,
                 signals={k: rnd(v) if v is not None else None for k, v in signals.items()},
+                independent={k: v if k in ("samples", "external") else rnd(v) for k, v in separate.items()},
                 noSignals=gaps(all_gaps), noSignalsExcludingRest=gaps(without_rest),
                 shapes=shapes if not legacy or old_art else None,
                 studioEnds=None if legacy else studio_ends,
@@ -207,7 +219,12 @@ def review(label):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("labels", nargs="+")
+    parser.add_argument("--root", type=Path, default=ROOT)
     args = parser.parse_args()
+    if (args.root.parent != ROOT.parent or args.root.resolve() != args.root or
+            not (args.root / "MANIFEST.json").is_file()):
+        parser.error("expected a direct, local scratch task with a manifest")
+    ROOT = args.root
     try:
         print(json.dumps(dict(
             scope="Isolated Player, seconds. Human review of original-speed video required.",

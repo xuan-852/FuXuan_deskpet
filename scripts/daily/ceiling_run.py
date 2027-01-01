@@ -1,4 +1,4 @@
-"""R36 ceiling test. python ceiling_run.py ROOT A|B|C|D seconds label quiet|work|r46work|r47work|r47pulse|twoscreens|far|window|fallback|cross [seed] [profile]. Private Win32 desktop. No desktop switching or screenshot access."""
+"""R36 ceiling test. python ceiling_run.py ROOT A|B|C|D seconds label quiet|work|r46work|r47work|r47pulse|twoscreens|secondwork|far|window|fallback|cross [seed] [profile] [normalizedX]. Private Win32 desktop. No desktop switching or screenshot access."""
 import os, sys, time, json, subprocess, uuid, socket
 from pathlib import Path
 import ctypes as C
@@ -21,11 +21,20 @@ root=Path(sys.argv[1]).resolve(strict=True)
 if root.parent!=Path('E:/FuXuanLab/scratch') or not (root/'MANIFEST.json').is_file():
     raise ValueError('require isolated task root and manifest')
 if shutil.disk_usage(root).free < 40*2**30: raise OSError('insufficient disk space')
-build=root/('xpack' if os.environ.get('CEILING_XPACK')=='1' else 'checkpack' if os.environ.get('CEILING_CHECKPACK')=='1' else 'player')
+source=root
+# A previous isolated Player can be used without copying another installation.
+if 'CEILING_PLAYER_TASK' in os.environ:
+    label_source=os.environ['CEILING_PLAYER_TASK']
+    if not label_source or any(not (ch.isalnum() or ch in '-_') for ch in label_source):
+        raise ValueError('expected a bare scratch task name')
+    source=root.parent/label_source
+    if source.resolve(strict=True)!=source or not (source/'MANIFEST.json').is_file():
+        raise ValueError('expected an isolated build with manifest')
+build=source/('xpack' if os.environ.get('CEILING_XPACK')=='1' else 'checkpack' if os.environ.get('CEILING_CHECKPACK')=='1' else 'player')
 exe=build/'DesktopPet.exe'
 if not exe.is_file() or exe.resolve()!=exe: raise ValueError('isolated player required')
 p=sys.argv[7] if len(sys.argv)>7 else 'daily'
-if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff','r45','r46','r47','r47silent','r48','r47pace','r47nostars','r47dragon','r47eyes',
+if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff','r45','r46','r47','r47silent','r48','r49','r47pace','r47nostars','r47dragon','r47eyes',
              'r38a','r38fork','r38empty','r38b','r38rest','r38c','r39wing','r39moon','r40orbit','r41study','r41still','r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew','r44follow','r44float','r44silk','r44resume'):
     raise ValueError('unknown comparison profile')
 mode=sys.argv[2]
@@ -33,8 +42,11 @@ duration=int(sys.argv[3])
 label=sys.argv[4]
 scenario=sys.argv[5]
 seed=int(sys.argv[6]) if len(sys.argv)>6 else 247
+position=float(sys.argv[8]) if len(sys.argv)>8 else None
+if position is not None and not (0<=position<=1):
+    raise ValueError('invalid normalized position')
 if not (mode in ('A','B','C','D','base') and 10<=duration<=165 and label.isalnum() and seed>0
-        and scenario in ('work','r46work','r47work','r47pulse','twoscreens','quiet','window','fallback','far','cross','fixedwork','transfer','events','disjoint','visualonly','pixchange','pixheld','pixsep','pixtrail','dirprobe') and (mode=='C' or scenario=='quiet')):
+        and scenario in ('work','r46work','r47work','r47pulse','twoscreens','secondwork','quiet','window','fallback','far','cross','fixedwork','transfer','events','disjoint','visualonly','pixchange','pixheld','pixsep','pixtrail','dirprobe') and (mode=='C' or scenario=='quiet')):
     raise ValueError('invalid experiment')
 if p.startswith(('r38','r39','r40','r41','r42','r43','r44')) and (mode != 'C' or scenario != 'quiet'):
     raise ValueError('R38/R39/R40/R41/R42/R43/R44 requires the private empty stage')
@@ -42,7 +54,14 @@ data=root/label;data.mkdir()
 (data/'.test_mode').touch()
 (data/'MANIFEST.json').write_bytes((root/'MANIFEST.json').read_bytes())
 (data/'.ceiling-opt-in').touch()
-(data/'case.json').write_text(json.dumps(dict(mode=mode,seconds=duration,scenario=scenario,seed=seed,profile=p)))
+case=dict(mode=mode,seconds=duration,scenario=scenario,seed=seed,profile=p)
+if position is not None:
+    # Use the same startup restore path as daily. No pose or travel is requested.
+    case['normalizedX']=position
+    (data/'pet_position.json').write_text(json.dumps(dict(version=2,normalizedX=position)))
+if source!=root:
+    case['playerTask']=source.name
+(data/'case.json').write_text(json.dumps(case))
 if os.environ.get('FX_TEST_MUTE_WINDOWS')=='1':
     (data/'life-focus.json').write_text(json.dumps(dict(startUtc=0,dueUtc=0,hideLight=False,stayNearby=False,muteWindows=True,dismissed=False,localDay=0,minutes=0)))
 sockets=[]

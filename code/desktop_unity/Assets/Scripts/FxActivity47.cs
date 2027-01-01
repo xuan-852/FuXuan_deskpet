@@ -23,7 +23,7 @@ namespace FuXuanPet.Core.M4
 
 internal struct ActivityContext47
 {
-    internal bool Move, Create, Hands, Blocked, Attentive, Flow, PostureBlocked, Private;
+    internal bool Move, Create, Hands, Blocked, Attentive, Flow, PostureBlocked, Private, PrivateMove;
     internal float SpaceNeed, Salience, WorkshopStep;
     internal long Target, WorkshopId;
     internal Activity47Receipt Prior;
@@ -128,7 +128,7 @@ public static class FxActivity47
         var i = new Activity47Input {
             Now=d.Now, Epoch=d.Control, Allowed=permitted && !flow, Revoked=invalid,
             Stable=s.Stable, HandsFree=permitted && c.Hands, Walking=s.Walking, PostureBlocked=c.PostureBlocked,
-            CanMove=shared && c.Move, CanCreate=permitted && c.Create, WorkshopId=c.WorkshopId,
+            CanMove=permitted && c.Move && (shared || c.PrivateMove && c.Private), CanCreate=permitted && c.Create, WorkshopId=c.WorkshopId,
             CanObserve=shared && c.Attentive && c.Target>0, Flow=flow,
             Target=shared ? c.Target : 0, Salience=shared ? c.Salience : 0,
             Curiosity=s.Drives.Curiosity, Absorption=s.Drives.Absorption,

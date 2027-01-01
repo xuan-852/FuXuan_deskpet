@@ -793,6 +793,8 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         if (projection)
         {
             cropWidthPx = Mathf.Max(cropWidthPx, targetHeightPx * 2.32f);
+            // Leave space for the observer on the far side, even on a short rig.
+            if (_study41?.Bilateral == true) cropWidthPx = Mathf.Max(cropWidthPx, 3.52f * pixelsPerMeter);
             cropHeightPx = Mathf.Max(cropHeightPx, targetHeightPx * 1.47f);
         }
 #endif
@@ -854,7 +856,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
         float drawX = Mathf.Clamp(footScreenX - actualCropW * 0.5f, 0f, Mathf.Max(0f, Screen.width - actualCropW));
 #if UNITY_EDITOR || FX_DAILY
         if (projection)
-            drawX = Mathf.Clamp((_stage46?.RootX ?? (_study41 != null && _trial38 != null ? _trial38.RootX : footScreenX)) - actualCropW * .254f,
+            drawX = Mathf.Clamp((_stage46?.RootX ?? (_study41 != null && _trial38 != null ? _trial38.RootX : footScreenX)) - actualCropW * FxExhibit49.CropAnchor(_study41?.Side ?? 1),
                 0, Mathf.Max(0, Screen.width-actualCropW));
 #endif
         float footBottomMargin = fullBodyInspection ? targetHeightPx * 0.15f : FootBottomMarginPx;

@@ -3,21 +3,43 @@ using System;
 using UnityEngine;
 using H = UnityEngine.HumanBodyBones;
 
+// Anatomical hands, independent of world X after the actor turns.
+internal readonly struct R39Arm
+{
+    internal readonly bool Left;
+    internal R39Arm(bool left) => Left=left;
+    internal H Shoulder => Left?H.LeftShoulder:H.RightShoulder;
+    internal H Upper => Left?H.LeftUpperArm:H.RightUpperArm;
+    internal H Lower => Left?H.LeftLowerArm:H.RightLowerArm;
+    internal H Wrist => Left?H.LeftHand:H.RightHand;
+    internal H Index => Left?H.LeftIndexProximal:H.RightIndexProximal;
+    internal H Joint => Left?H.LeftIndexIntermediate:H.RightIndexIntermediate;
+    internal H Tip => Left?H.LeftIndexDistal:H.RightIndexDistal;
+    internal H Middle => Left?H.LeftMiddleProximal:H.RightMiddleProximal;
+    internal H Ring => Left?H.LeftRingProximal:H.RightRingProximal;
+    internal H RingJoint => Left?H.LeftRingIntermediate:H.RightRingIntermediate;
+    internal H Little => Left?H.LeftLittleProximal:H.RightLittleProximal;
+    internal H LittleJoint => Left?H.LeftLittleIntermediate:H.RightLittleIntermediate;
+}
+
 // A probe attached to a vertex bound to distal phalanx 3. Calibrate once,
 // then recompute after every commit. Never use the requested IK position.
 internal sealed class R39Brush
 {
     readonly Transform distal;
     internal readonly Vector3 Offset;
+    internal readonly bool Left;
     internal readonly int Vertex;
     internal bool Valid => distal && Vertex >= 0;
     internal Vector3 Tip => distal.TransformPoint(Offset);
 
-    internal R39Brush(Animator rig)
+    internal R39Brush(Animator rig,bool left=false)
     {
+        Left=left;
         Vertex=-1;
-        distal=rig.GetBoneTransform(H.RightIndexDistal);
-        var joint=rig.GetBoneTransform(H.RightIndexIntermediate);
+        var hand=new R39Arm(left);
+        distal=rig.GetBoneTransform(hand.Tip);
+        var joint=rig.GetBoneTransform(hand.Joint);
         if (!distal || !joint) return;
         float far=0;
         foreach(var skin in rig.GetComponentsInChildren<SkinnedMeshRenderer>())
@@ -60,7 +82,7 @@ internal sealed class R39Brush
 internal struct R39Request
 {
     internal int Frame;
-    internal bool Hold, Draw, Constrain;
+    internal bool Hold, Draw, Constrain, LeftPen, Bilateral;
     internal Vector3 Anchor, Point, Offset;
 }
 
@@ -77,12 +99,15 @@ internal sealed class R39Hand : IPoseLayer
     public void ApplyPose(PoseFrame f)
     {
         var request=f.Brush39;
+        var pen=new R39Arm(request.LeftPen);
+        var supportArm=new R39Arm(!request.LeftPen);
+        float side=request.LeftPen?-1:1;
         if(request.Frame!=Time.frameCount || f.PoiseTick37!=Time.frameCount ||
             !f.PoiseFree37 || f.LeftHandSupport.Weight>0 || f.RightHandSupport.Weight>0 ||
-            !f.HasBone(H.RightIndexDistal) || !f.HasBone(H.RightIndexIntermediate) ||
-            !f.HasBone(H.RightUpperArm) || !f.HasBone(H.RightLowerArm) || !f.HasBone(H.RightHand) ||
-            !f.HasBone(H.RightIndexProximal) || !f.HasBone(H.RightLittleProximal) ||
-            !f.HasBone(H.RightMiddleProximal))
+            !f.HasBone(pen.Tip) || !f.HasBone(pen.Joint) ||
+            !f.HasBone(pen.Upper) || !f.HasBone(pen.Lower) || !f.HasBone(pen.Wrist) ||
+            !f.HasBone(pen.Index) || !f.HasBone(pen.Little) ||
+            !f.HasBone(pen.Middle) || !f.HasBone(supportArm.Wrist))
         {
             lift=pressure=extend=0;
             tracking=false;
@@ -90,15 +115,18 @@ internal sealed class R39Hand : IPoseLayer
             return;
         }
         float dt=Mathf.Min(.06f,Time.unscaledDeltaTime);
-        float rise=P(f,H.LeftHand).y-P(f,H.Chest).y;
+        float rise=P(f,supportArm.Wrist).y-P(f,H.Chest).y;
         float support = request.Hold ? Mathf.InverseLerp(-.26f,-.14f,rise) : 0;
         lift=Mathf.MoveTowards(lift,support,dt*1.85f);
         bool draw=request.Draw && request.Hold && lift>.82f;
         pressure=Mathf.MoveTowards(pressure,draw?1:0,dt*1.45f);
         if(lift>0)
         {
-            // The inside of the left palm lies just under the field.
-            Hold(f,request.Anchor+new Vector3(-.036f,-.157f,.025f),Eased(lift));
+            // Keep the supporting wrist low and outside the tracing hand.
+            // The actual palm, not this goal, must still satisfy the hold test.
+            var rest=request.Bilateral ? new Vector3(side*.043f,-.177f,.032f)
+                : new Vector3(-.036f,-.157f,.025f);
+            Hold(f,supportArm,request.Anchor+rest,Eased(lift),request.Bilateral);
         }
         if (pressure<=0)
         {
@@ -106,7 +134,7 @@ internal sealed class R39Hand : IPoseLayer
             proximal=middle=distalBend=spread=0;
             return;
         }
-        var distal=f.WorldMatrix(H.RightIndexDistal);
+        var distal=f.WorldMatrix(pen.Tip);
         Vector3 tip=distal.MultiplyPoint3x4(request.Offset);
         if(!tracking) { cursor=tip; tracking=true; }
         float travel=Vector3.Distance(cursor,request.Point);
@@ -115,7 +143,7 @@ internal sealed class R39Hand : IPoseLayer
                 Mathf.Lerp(.036f,.72f,Mathf.InverseLerp(.035f,.26f,travel)));
         float closeness=1-Mathf.InverseLerp(.018f,.15f,travel);
         extend=Mathf.MoveTowards(extend,draw?closeness:0,dt*3);
-        Stroke(f,cursor,request.Offset,Eased(pressure),extend,request.Constrain,request.Point,dt);
+        Stroke(f,pen,cursor,request.Offset,Eased(pressure),extend,request.Constrain,request.Point,dt);
         f.BrushSolved39=Time.frameCount;
     }
 
@@ -134,40 +162,43 @@ internal sealed class R39Hand : IPoseLayer
             f.AddWorldRotation(bone,axis.normalized,Mathf.Min(limit,Vector3.Angle(from,to)));
     }
 
-    static void Hold(PoseFrame f, Vector3 wrist,float mix)
+    static void Hold(PoseFrame f,R39Arm support,Vector3 wrist,float mix,bool bilateral)
     {
-        const H a=H.LeftUpperArm,b=H.LeftLowerArm,h=H.LeftHand;
-        if(!f.HasBone(a)||!f.HasBone(b)||!f.HasBone(h)||!f.HasBone(H.LeftMiddleProximal)||
-            !f.HasBone(H.LeftIndexProximal)||!f.HasBone(H.LeftLittleProximal)) return;
+        H a=support.Upper,b=support.Lower,h=support.Wrist;
+        float side=support.Left?1:-1;
+        if(!f.HasBone(a)||!f.HasBone(b)||!f.HasBone(h)||!f.HasBone(support.Middle)||
+            !f.HasBone(support.Index)||!f.HasBone(support.Little)) return;
         var u=f.GetRotation(a);var l=f.GetRotation(b);var w=f.GetRotation(h);
-        f.SolveTwoBone(a,b,h,wrist,new Vector3(.84f,-1,.28f),1);
+        f.SolveTwoBone(a,b,h,wrist,new Vector3(side*.84f,-1,.28f),1);
         f.SetRotation(h,w);
         var arm=(P(f,h)-P(f,b)).normalized;
-        var roll=Vector3.SignedAngle(Vector3.ProjectOnPlane(Palm(f,true),arm),
+        var roll=Vector3.SignedAngle(Vector3.ProjectOnPlane(Palm(f,support.Left),arm),
             Vector3.ProjectOnPlane(Vector3.up,arm),arm);
         f.AddWorldRotation(b,arm,Mathf.Clamp(roll,-95,95));
-        var dir=Vector3.RotateTowards(arm,new Vector3(.9f,.15f,-.42f).normalized,.87f,0);
-        Align(f,h,P(f,H.LeftMiddleProximal)-P(f,h),dir,85);
+        var direction=bilateral?new Vector3(-.26f*side,.12f,-.71f):new Vector3(.9f,.15f,-.42f);
+        var dir=Vector3.RotateTowards(arm,direction.normalized,.87f,0);
+        Align(f,h,P(f,support.Middle)-P(f,h),dir,85);
         f.SetRotation(a,Quaternion.Slerp(u,f.GetRotation(a),mix));
         f.SetRotation(b,Quaternion.Slerp(l,f.GetRotation(b),mix));
         f.SetRotation(h,Quaternion.Slerp(w,f.GetRotation(h),mix));
     }
 
-    void Stroke(PoseFrame f,Vector3 target,Vector3 offset,float mix,float reach,bool clamp,Vector3 sample,float dt)
+    void Stroke(PoseFrame f,R39Arm pen,Vector3 target,Vector3 offset,float mix,float reach,bool clamp,Vector3 sample,float dt)
     {
-        const H a=H.RightUpperArm,b=H.RightLowerArm,h=H.RightHand;
-        const H kn=H.RightIndexProximal,mid=H.RightIndexIntermediate,end=H.RightIndexDistal;
+        H a=pen.Upper,b=pen.Lower,h=pen.Wrist;
+        H kn=pen.Index,mid=pen.Joint,end=pen.Tip;
+        float side=pen.Left?-1:1;
         if(!f.HasBone(a)||!f.HasBone(b)||!f.HasBone(h)||!f.HasBone(kn)||
-            !f.HasBone(H.RightLittleProximal)||!f.HasBone(H.RightMiddleProximal)) return;
+            !f.HasBone(pen.Little)||!f.HasBone(pen.Middle)) return;
         var u=f.GetRotation(a);var l=f.GetRotation(b);var w=f.GetRotation(h);
         Vector3 Tip()=>f.WorldMatrix(end).MultiplyPoint3x4(offset);
         Vector3 shoulder=P(f,a);
         var axis=(target-shoulder).normalized;
         float length=Vector3.Distance(shoulder,P(f,b))+Vector3.Distance(P(f,b),P(f,h));
-        Vector3 pole=new Vector3(-.58f,-1,.04f);
+        Vector3 pole=new Vector3(-.58f*side,-1,.04f);
         // Aim along the metacarpals, letting the tip follow on approach.
-        var normal=Palm(f,false);
-        Vector3 forward=(P(f,H.RightMiddleProximal)-P(f,h)).normalized;
+        var normal=Palm(f,pen.Left);
+        Vector3 forward=(P(f,pen.Middle)-P(f,h)).normalized;
         var curl=Vector3.Cross(forward,normal).normalized;
         var p1=(P(f,mid)-P(f,kn)).normalized;
         var p2=(P(f,end)-P(f,mid)).normalized;
@@ -183,7 +214,7 @@ internal sealed class R39Hand : IPoseLayer
             f.AddWorldRotation(finger,curl,mix*reach*(8+3*i));
             f.AddWorldRotation((H)((int)finger+1),curl,mix*reach*(12+3*i));
         }
-        var wish=(axis+new Vector3(.24f,.56f,.08f)).normalized;
+        var wish=(axis+new Vector3(.24f*side,.56f,.08f)).normalized;
         var wrist=target-wish*Vector3.Distance(Tip(),P(f,h));
         for(int iter=0;iter<3;iter++)
         {
@@ -193,8 +224,8 @@ internal sealed class R39Hand : IPoseLayer
             {
                 f.SetRotation(h,w);
                 Vector3 fore=(P(f,h)-P(f,b)).normalized;
-                float roll=Vector3.SignedAngle(Vector3.ProjectOnPlane(Palm(f,false),fore),
-                    Vector3.ProjectOnPlane(new Vector3(.15f,-1,.38f),fore),fore);
+                float roll=Vector3.SignedAngle(Vector3.ProjectOnPlane(Palm(f,pen.Left),fore),
+                    Vector3.ProjectOnPlane(new Vector3(.15f*side,-1,.38f),fore),fore);
                 f.AddWorldRotation(b,fore,Mathf.Clamp(roll,-85,85));
                 Align(f,h,Tip()-P(f,h),Vector3.RotateTowards(fore,wish,.75f,0),80);
             }
@@ -206,7 +237,7 @@ internal sealed class R39Hand : IPoseLayer
         // Save the no-fine-motion prediction before touching any of the joints.
         f.BrushCoarse39=Tip();
         f.BrushFine39=mix>=1 && !clamp;
-        var inward=Palm(f,false);
+        var inward=Palm(f,pen.Left);
         var hingeAxis=Vector3.Cross(P(f,mid)-P(f,kn),inward).normalized;
         var fine=Vector3.MoveTowards(target,sample,.012f*reach);
         void Correct(H joint,Vector3 hinge,ref float previous,float lo,float hi,float gain)
@@ -226,7 +257,7 @@ internal sealed class R39Hand : IPoseLayer
         // requested stroke. No change to the canvas, hit test or output mask.
         if(clamp)
         {
-            var hinge=Vector3.Cross(P(f,mid)-P(f,kn),Palm(f,false)).normalized;
+            var hinge=Vector3.Cross(P(f,mid)-P(f,kn),Palm(f,pen.Left)).normalized;
             f.AddWorldRotation(kn,hinge,39*mix);
             f.AddWorldRotation(mid,hinge,48*mix);
             f.AddWorldRotation(end,hinge,25*mix);

@@ -111,15 +111,31 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
         FxRuntime.Report("life", _personalDrive ? "independent" : f.Observation.Revoked ? "revoked" :
             f.Observation.Away ? "interrupted" : f.Available ? "available" : "occupied");
         CeilingStage(CeilingStep.Gate, d);
-        var decision = AssessWorkspace(f.Workspace, f.Observation, f.Now, f.Ppm, f.Height, ref d.Plan, ref d.Travel);
+        var grant = f.Bid.Decision47.Choice;
+        bool space49 = _actor47!=null && _continuity is FxActivity49;
+        bool continuing = space49 && _actor47.Grant && _actor47.Trip.Owns(grant,f);
+        bool privateRoute = space49 && f.Input.Context47.PrivateMove &&
+            FxActivity49.CanTravel(f,d,grant,continuing);
+        var decision = AssessWorkspace(f.Workspace, f.Observation, f.Now, f.Ppm, f.Height,
+            ref d.Plan, ref d.Travel, privateRoute);
+        // If the user returns or the activity changes, stop even when the
+        // new primary-monitor sample is quiet and away from the walking line.
+        if (space49 && _personalTrip && (!continuing || !privateRoute))
+        {
+            decision = new R32Workspace.Decision(true,decision.Clearing,decision.RequestPixels);
+            d.Travel=d.Approach=d.Plan.Step=d.Plan.Turn=0;
+            d.RoomFacing=null;
+            _actor47.Trip=default;
+        }
+        if (space49 && privateRoute && !decision.Brake && !decision.Clearing && continuing)
+            _actor47.Trip=new FxActivity49.Trip(grant,f.Observation.Desktop.Control,f.Now);
         if (_actor47 != null)
         {
             // Brake can coexist with an admitted, bounded look. No approval
             // to travel, reach or turn can be inferred from that exception.
             bool eyesOnly = _actor47.Gaze && d.Plan.Look!=M18Focus.None && d.Plan.Reach<=0 &&
                 d.Travel==0 && d.Plan.Step==0 && d.Plan.Turn==0;
-            // No workspace sample on the other monitor always brakes the feet.
-            // A private stationary hand task can still receive its actual result.
+            // Only a private stationary hand task can survive a brake.
             bool handsOnly=FxActivity48.KeepsHands(d,f.Observation.Away,f.Personal.Independent,
                 f.Input.Context47.Private,_reserved37);
             _actor47.Vetoed = decision.Clearing || (decision.Brake || _reserved37) && !eyesOnly && !handsOnly;
@@ -159,6 +175,7 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
         if (!_m17Drive.Walking || !_m17Drive.ForPurpose || workspaceDecision.Brake)
         {
             _personalTrip = false;
+            if (_actor47!=null && (!M17Walking || workspaceDecision.Brake)) _actor47.Trip=default;
             _r32Travel.Retire();
         }
         OfferWorkspaceExit(workspaceDecision,f.Workspace.HasCaret,ppm,x);
@@ -203,7 +220,8 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
         if (RoomListening && _m17Drive.Recall) _m17Drive.RebaseFacing(_listeningBearing);
         float? roomFacing = admitted.Draft.RoomFacing;
         float approach = admitted.Draft.Approach;
-        if (roomFacing.HasValue && !M17Walking && _m17.Settled && available &&
+        bool viewingOwnWork=_personalDrive && f.Input.Context47.PrivateMove && _continuity is FxActivity49;
+        if (roomFacing.HasValue && !M17Walking && _m17.Settled && (available || viewingOwnWork) &&
             !workspaceDecision.Brake && !workspaceDecision.Clearing)
         {
             if (approach!=0 && f.Stable && _m17Drive.Command==null)
@@ -212,7 +230,15 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
                 int bounded=stage.LimitWalk(StageCenter,desired,null,out _,false,M19Clearance);
                 if (_m17Drive.Approach(Mathf.Clamp((bounded-StageCenter)/ppm,-1.55f,1.55f),x,true))
                 {
-                    if (_stage46!=null && _study41!=null && p.Motive=="study41") _study41.Request=true;
+                    if (_stage46!=null && _study41!=null && p.Motive=="study41")
+                    {
+                        _study41.Request=true;
+                        if (viewingOwnWork)
+                        {
+                            _personalTrip=true;
+                            _actor47.Trip=new FxActivity49.Trip(f.Bid.Decision47.Choice,f.Observation.Desktop.Control,now);
+                        }
+                    }
                     if (_court?.Mind!=null && _court.Subject<0) _court.LeftPosition();
                 }
             }
@@ -230,6 +256,8 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
             {
                 if (_actor47 != null && !_actor47.Vetoed) _actor47.DidMove = true;
                 _personalTrip = _personalDrive;
+                if (_personalTrip && _actor47!=null && _continuity is FxActivity49)
+                    _actor47.Trip=new FxActivity49.Trip(f.Bid.Decision47.Choice,f.Observation.Desktop.Control,now);
                 if (R32TravelActive)
                     _r32Travel.Issue(attention.CurrentControl.Epoch,_m17.PublishedGeneration,StageCenter,
                         Screen.width,height,Math.Sign(bounded-StageCenter));
