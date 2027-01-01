@@ -16,6 +16,8 @@ Unity（团结引擎 Tuanjie 2022.3.62t7）+ Live2D 的 Windows 桌面 AI 伴侣
 
 仅处理独立内核或迁移时读 [Next 开发规则](docs/modules/next-kernel.md)和[已验证边界](FuXuanNext/architecture/p0.md)。[P2 活动迁移](FuXuanNext/architecture/p2.md)复现选择器。[P3 桌面观测](FuXuanNext/architecture/p3.md)提供两套离线清单，整机仍由原日用版控制。新桌面适配器发布同拍的桌面与身体测量，使用 ObservationKey 核对角色、种子、控制代次与时刻。保留唯一活动输入发布者，禁止从窗口信号直接写动作。移动建议、身体接收、实测让开要分别验证。新增活动用独立查询组件。回执与观测要同源。区分隔离轨迹的选择对照、合成呈现回执及身体实机验证。区分 Next schema 1 和 R51 schema 3。组件声明具名强类型端口，YAML 选择实现，时钟和接线由内核管理。新实现优先新增独立组件族，禁止在宿主按版本派发、跨族直接引用、从内核读取角色或 Unity 状态。先验证旧配置、替换配置、错序和断流，再报告实际效果。
 
+涉及 [P3.5 运行边界](FuXuanNext/architecture/p35.md)时，按 `guarded.yaml` 核对故障域、采样时刻与出口。原始测量经核对后才可作为身体观测。耗时工作放在有时限的独立任务里。组件只提案，宿主在整拍结束后统一提交。分别核对上一拍派发与实测回执。未绑定宿主、替换测量源和撤权均须验证不会记入虚假进度。
+
 仅改 FuXuanNext 下独立源码时使用该目录的 [build.ps1](FuXuanNext/build.ps1) 和独立验证流程。Unity 变更仍遵循原有引擎构建与实机验收规则。不得将离线步进结果填成日用验证。
 
 ## R51 整机开发入口
@@ -57,7 +59,7 @@ Unity（团结引擎 Tuanjie 2022.3.62t7）+ Live2D 的 Windows 桌面 AI 伴侣
 | 记忆人格 | [`docs/modules/memory-personality.md`](docs/modules/memory-personality.md) | 三层记忆、五维人格、知识库 |
 | 编码协议 | [`docs/modules/encoding-protocol.md`](docs/modules/encoding-protocol.md) | 全仓 UTF-8、BOM 坑、乱码排查 |
 | 办公工具 | [`docs/modules/office-tools.md`](docs/modules/office-tools.md) | PPT/Word/Excel 生成链路 |
-| Next 独立内核 | [开发与验证](docs/modules/next-kernel.md) | P0 迁移边界、P1 端口与调度、P2 活动选择、P3 桌面观测与工作区 |
+| Next 独立内核 | [开发与验证](docs/modules/next-kernel.md) | P0 迁移边界、P1 端口与调度、P2 活动选择、P3 桌面观测与工作区、P3.5 故障隔离与统一提交 |
 | 组件装配 | [`docs/modules/component-runtime.md`](docs/modules/component-runtime.md) | R33 配置、依赖图、多执行域、运行报告与回退 |
 | 运行时状态 | [`docs/modules/runtime-readiness.md`](docs/modules/runtime-readiness.md) | 启动自检、请求状态、停止恢复、云端保护 |
 | 多角色运行时 | [`docs/modules/character-pack-system6.md`](docs/modules/character-pack-system6.md) | 角色包导入、切换与记忆隔离 |

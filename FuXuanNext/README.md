@@ -1,6 +1,6 @@
 # FuXuanNext · 独立组件内核
 
-**P3 已接通桌面观测、工作区、注意力和活动选择的离线链路。** [查看组装方式、对照结果和实机边界](architecture/p3.md) · [P2 八项估价与回执校验](architecture/p2.md)。目录独立于 Unity。当前程序从 YAML 选实例、按端口自动接线、运行固定逻辑时钟并报告真实读写。没有启动桌宠或接管身体、屏幕、服务和记忆。
+**P3.5 已离线验证故障隔离、慢任务与统一提交。** [接入规则与对照结果](architecture/p35.md) · [P3 桌面与活动选择](architecture/p3.md) · [P2 八项估价与回执校验](architecture/p2.md)。目录独立于 Unity。当前程序从 YAML 选实例、按端口自动接线、运行固定逻辑时钟并报告真实读写。没有启动桌宠或接管身体、屏幕、服务和记忆。
 
 [设计与 RMCS 对照](architecture/p0.md) · [R51 的 115 个配置项](architecture/inventory.md) · [模块开发规则](../docs/modules/next-kernel.md) · [离线验收记录](architecture/verification.md)
 
@@ -10,8 +10,10 @@
 
 ```powershell
 # 改为当前任务已登记、未过期的 E 盘目录
-$task = 'E:\FuXuanLab\scratch\20270102-NextP3'
+$task = 'E:\FuXuanLab\scratch\20270102-NextP35'
 $bin = & .\build.ps1 -OutputRoot $task -Verify -AuditR51
+dotnet "$bin\Next.Cli.dll" .\Profiles\guarded.yaml --inspect
+dotnet "$bin\Next.Cli.dll" .\Profiles\guarded.yaml --ticks 40 --trace
 dotnet "$bin\Next.Cli.dll" .\Profiles\desktop.yaml --ticks 48 --trace
 dotnet "$bin\Next.Cli.dll" .\Profiles\geometry.yaml --ticks 48 --trace
 dotnet "$bin\Next.Cli.dll" .\Profiles\activity.yaml --ticks 24 --trace
@@ -19,11 +21,12 @@ dotnet "$bin\Next.Cli.dll" .\Profiles\base.yaml --inspect
 dotnet "$bin\Next.Cli.dll" .\Profiles\base.yaml --ticks 24 --trace
 dotnet "$bin\Next.Cli.dll" .\Profiles\direct.yaml --ticks 24 --trace
 dotnet "$bin\Next.Cli.dll" .\Profiles\outage.yaml --ticks 24 --trace
-Get-Content "$bin\results.txt"
+Get-Content "$bin\results.txt" -Tail 30
 ```
 
 新任务先按仓库规则在 `E:\FuXuanLab\scratch\<YYYYMMDD>-<任务>` 下写 MANIFEST.json，含 owner、task、created、expires。只使用本次成功返回且带 `COMPLETE` 的新输出目录。脚本不读旧输出，也不部署到日用版。
 
+- [guarded.yaml](Profiles/guarded.yaml) 采用具名故障域，CLI 只报告提案，未绑定真实出口。带模拟身体的正反对照由 `-Verify` 运行。从 `Faults`、`Budgets`、`Exits` 分别查故障、耗时和宿主接收情况。
 - 默认编译运行时、契约、目录中各组件族和命令行宿主。
 - `-Verify` 增加四个真实编译反例、内核测试和跨进程重放，结果在 `results.txt` 与 `replay.json`。
 - `-AuditR51` 独立核对固定基线和九组原始源码依赖，结果在 `legacy-probes/results.json`。同时编译独立的旧版对照程序，结果在 `compare-0.json`。按 [P2 说明](architecture/p2.md) 加 `-ActivityTrace` 可回放隔离轨迹。旧源码只作对照，不进入组件名录。按 [P3 说明](architecture/p3.md) 加 `-WithBodyTrace` 另核对同目录的五项身体字段。
@@ -50,7 +53,7 @@ display.actual ─────── /display/presented ─▶ policy.last  (上
 3. 保留旧清单，新 YAML 只替换相应 type。新源码需要重新编译，已在名录内的版本可直接改配置重启。无需在宿主注册类型、加分支或为每条线写调度代码。
 4. 检查连接、实际读写、错序、断流和复位。未读到有效样本时按职责等待、保持或撤回。持续可见的结果要单独测量。
 
-Schema 1 仅支持仓库示例采用的 YAML 子集。根键 schema、tick_hz、components 必填，connections 可省。实例的 type 和 name 必填，period 默认 1。频率和周期取正整数。使用两空格列表、四空格字段、ASCII 标识符与行注释。禁止任意标签、脚本、路径加载、锚点和任意嵌套对象。按通道自动接线，可用下述根级字段为指定输入显式重映射。类型检查和单一来源规则始终生效。
+Schema 1 仅支持仓库示例采用的 YAML 子集。根键 schema、tick_hz、components 必填，connections 可省。实例的 type 和 name 必填，period 默认 1。频率和周期取正整数。可选的 `domain` 指定共同停用的组件组，缺省按原规则严格停图。可选的 `budget_us` 指定 Tick 返回后、发布前核对的正整数微秒预算。使用两空格列表、四空格字段、ASCII 标识符与行注释。禁止任意标签、脚本、路径加载、锚点和任意嵌套对象。按通道自动接线，可用下述根级字段为指定输入显式重映射。类型检查和单一来源规则始终生效。
 
 ```yaml
 connections:
@@ -59,4 +62,4 @@ connections:
 
 ## 范围
 
-这是可信组件的单线程进程内运行时。装配限制和编译依赖检查不提供恶意代码沙箱。CLI 演示值全是合成数据，默认诊断不复制载荷。不要对生产画面、聊天、记忆或凭据启用载荷跟踪。R51 用原来的 schema 3 与原来的启动程序。
+组件图在单一线程内步进，后台任务只交换值。装配限制和编译依赖检查不提供恶意代码沙箱。CLI 演示值全是合成数据，默认诊断不复制载荷。不要对生产画面、聊天、记忆或凭据启用载荷跟踪。R51 用原来的 schema 3 与原来的启动程序。
