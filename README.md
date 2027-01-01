@@ -4,7 +4,7 @@
 
 [R51 配置](code/desktop_unity/Assets/StreamingAssets/Profiles/r51.yaml) · [R50 对照](code/desktop_unity/Assets/StreamingAssets/Profiles/r50.yaml) · [组件开发指南](docs/modules/component-runtime.md) · [运行核验脚本](scripts/test/component_runtime_report.py) · [文档索引](docs/README.md)
 
-[Next 独立内核](FuXuanNext/README.md) · [R51 迁移盘点](FuXuanNext/architecture/inventory.md) · [离线验收](FuXuanNext/architecture/verification.md)。[P2 活动选择](FuXuanNext/architecture/p2.md)已完成同输入与历史隔离记录对照，日用入口保持原样。
+[Next 独立内核](FuXuanNext/README.md) · [R51 迁移盘点](FuXuanNext/architecture/inventory.md) · [离线验收](FuXuanNext/architecture/verification.md)。[P2 活动选择](FuXuanNext/architecture/p2.md)已完成同输入与历史隔离记录对照。[P3 桌面感知与工作区](FuXuanNext/architecture/p3.md)已在离线链路接入活动选择，日用入口保持原样。
 
 ## 春节《第一颗星》
 
