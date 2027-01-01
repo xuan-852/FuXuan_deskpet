@@ -28,6 +28,8 @@ internal static class Program
         var plugins = Catalog.Names.Select(name => Assembly.Load(name)).ToArray();
         EvidenceChecks.Run(Test, plugins);
         ActivityChecks.Run(Test, plugins, args[0]);
+        WorkChecks.Run(Test, plugins, args[0]);
+        WorldChecks.Run(Test, plugins, args[0]);
         Profile Read(string name) => Profile.Parse(File.ReadAllText(Path.Combine(args[0], name + ".yaml")));
         var basic = Read("base");
         var direct = Read("direct");

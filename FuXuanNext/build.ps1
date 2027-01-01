@@ -4,10 +4,12 @@ param(
     [string]$Compiler,
     [string[]]$ActivityTrace = @(),
     [switch]$AuditR51,
+    [switch]$WithBodyTrace,
     [switch]$Verify
 )
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+if ($WithBodyTrace -and !$ActivityTrace.Count) { throw "-WithBodyTrace requires -ActivityTrace" }
 # Use only an initialized task directory. Never write binaries under Unity or the checkout.
 $task = (Resolve-Path -LiteralPath $OutputRoot).ProviderPath
 $task = $task.TrimEnd('\', '/')
@@ -129,13 +131,16 @@ try {
         if ($LASTEXITCODE) { throw "R51 source probe differed from baseline" }
         & python -B "$PSScriptRoot/tools/extract_oracle.py" $bin
         if ($LASTEXITCODE) { throw "Cannot reconstruct R51 source baseline" }
-        Build-NextAssembly Next.Compare (@(Get-NextSources Compare) + $catalog + "$bin/R51Oracle.g.cs") $base -Executable
+        & python -B "$PSScriptRoot/tools/extract_work.py" "$PSScriptRoot/../code/desktop_unity/Assets/Scripts" "$bin/WorkOracle.g.cs"
+        if ($LASTEXITCODE) { throw "Cannot reconstruct R51 workspace baseline" }
+        Build-NextAssembly Next.Compare (@(Get-NextSources Compare) + $catalog + "$bin/R51Oracle.g.cs" + "$bin/WorkOracle.g.cs") $base -Executable
         $cases = @("") + $ActivityTrace
         for ($index = 0; $index -lt $cases.Count; $index++) {
             $arguments = @("$bin/Next.Compare.dll", "$PSScriptRoot/Profiles/activity.yaml")
             if ($index -gt 0) {
                 if ([string]::IsNullOrWhiteSpace($cases[$index])) { throw "Empty -ActivityTrace" }
                 $arguments += $cases[$index]
+                if ($WithBodyTrace) { $arguments += "--with-body" }
             }
             $comparison = & dotnet @arguments
             $code = $LASTEXITCODE
@@ -144,6 +149,12 @@ try {
             if ($code) { throw "Decision comparison $index failed in $bin" }
             $summary = $comparison | ConvertFrom-Json
             Write-Host "R51 $index steps=$($summary.Frames) selector_differences=$($summary.R51SourceDiff.Frames)"
+            if ($index -eq 0) {
+                Write-Host "Stage cells=$($summary.Stage.Frames) differences=$($summary.Stage.UnexpectedDifferences)"
+                Write-Host "Workspace=$($summary.Workspace.Frames) explicit tightenings=$($summary.Workspace.MixedSourceSuppressed) unexpected=$($summary.Workspace.UnexpectedDifferences)"
+            } elseif ($WithBodyTrace) {
+                Write-Host "Body subset=$($summary.Body.Frames) differences=$($summary.Body.Mismatches)"
+            }
             if ($index -gt 0) { Write-Host "Archive differences=$($summary.ArchiveDiff.Frames) (separate from source comparison)" }
         }
         $negative = & python -B "$PSScriptRoot/tools/verify_selector.py" "$bin/Next.Compare.dll"

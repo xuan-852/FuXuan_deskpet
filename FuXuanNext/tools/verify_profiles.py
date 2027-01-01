@@ -55,6 +55,31 @@ def main(cli):
     require(policy["Skipped"] == 6 and display["Inputs"][0]["Expired"] == 12, "Missing expiry")
     require(outage["positions"][11:18] == [4, 4, 4, 4, 4, 3, 3], "Missing hold/recovery")
     require(len({item["sha256"] for item in report.values()}) == 3, "Identical traces")
+    # Real YAML files on both sides of the adapter seam, each in a fresh process.
+    for name in ("desktop", "geometry"):
+        records = run(name, "--ticks", "48", "--trace")
+        require(len(records) == 49 and records == run(name, "--ticks", "48", "--trace"),
+                f"Non-deterministic world replay: {name}")
+        stats = records.pop()
+        require(stats["State"] == "stopped" and stats["NextTick"] == 48, "Incomplete world replay")
+        require([n["Spec"] for n in stats["Order"]] == [n["Spec"] for n in inspect(name)["Order"]],
+                "World assembly changed after inspection")
+        require(all(n["Executions"] > 0 and not n["Skipped"] for n in stats["Order"]),
+                "World component is inert")
+        timeline = []
+        for i, frame in enumerate(records):
+            out = {p["Port"]: p["Value"] for p in frame["Publications"]}
+            require(i == frame["Tick"] and out["world.sample"]["Input"]["Now"] == i / 4, "Stale world")
+            require(out["world.sample"]["Input"]["Target"] == out["attention.focus"]["Id"],
+                    "Unexpected target change at activity boundary")
+            timeline.append({"tick": i, "work": out["workspace.result"]["State"],
+                             "request": out["workspace.result"]["RequestPixels"],
+                             "source": out["attention.focus"]["Kind"],
+                             "ticket": out["planner.decision"]["Choice"]["Ticket"]})
+        if name == "desktop":
+            require(not stats["Warnings"], "Unused input on full response path")
+            require(any(frame["request"] for frame in timeline), "No workspace request")
+        report[name] = {"sha256": digest(records), "timeline": timeline, "graph": stats}
     print(json.dumps(report, indent=2))
 
 

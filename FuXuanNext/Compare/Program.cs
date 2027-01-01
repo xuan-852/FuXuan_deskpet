@@ -68,8 +68,9 @@ internal static class Program
 
     private static int Main(string[] args)
     {
-        if (args.Length is not (1 or 2)) throw new ArgumentException("Expected a profile and optional isolated capture.");
-        bool capture = args.Length == 2;
+        if (args.Length is < 1 or > 3 || args.Length == 3 && args[2] != "--with-body")
+            throw new ArgumentException("Expected a profile and optional isolated capture [--with-body].");
+        bool capture = args.Length >= 2;
         Profile installed = Profile.Parse(File.ReadAllText(args[0]));
         var assembly = installed.Components
             .Where(n => n.Name == "planner" || n.Type.StartsWith("ability.", StringComparison.Ordinal))
@@ -129,6 +130,9 @@ internal static class Program
         Console.WriteLine(JsonSerializer.Serialize(new
         {
             Source = capture ? "isolated capture" : "generated",
+            Workspace = capture ? null : WorkParity.Run(libraries),
+            Stage = capture ? null : SenseParity.Run(libraries),
+            Body = args.Length == 3 ? BodyReplay.Run(libraries, Path.GetDirectoryName(Path.GetFullPath(args[0]))!, CapturePath()) : null,
             Frames = count, Queries = queries, Choices = choices, Starts = starts, Resumes = resumes, Ends = ends,
             R51SourceDiff = compare, ArchiveDiff = capture ? original : null
         }));
