@@ -32,6 +32,7 @@ docs/
 | 文档 | 定位 | 适用时机 |
 | --- | --- | --- |
 | [`../README.md`](../README.md) | 《第一颗星》目标、R36 结构、构建与隔离验证 | 首次了解项目 |
+| [`../FuXuanNext/README.md`](../FuXuanNext/README.md) | Next 独立内核与 R51 迁移盘点 | 复现 P0、P1 离线对照 |
 | [`modules/component-runtime.md`](modules/component-runtime.md) | R36 组件装配、版本替换与运行报告 | 看清日用版选了哪些组件、谁实际执行过 |
 | [`PROJECT_OVERVIEW.md`](PROJECT_OVERVIEW.md) | **核心架构、演进脉络与开发见解总览（2026-12-16）** | 回顾早期架构与 G4.2 路线 |
 | [`governance/AGENT_CONSTRAINTS.md`](governance/AGENT_CONSTRAINTS.md) | **最高优先级工程红线**（双轨隔离、双门禁、隐私与证据口径） | **任何开发、测试或 Git 操作前必读** |
@@ -85,6 +86,7 @@ docs/
 | 记忆人格 | [`modules/memory-personality.md`](modules/memory-personality.md) | 三层记忆、五维人格、本地知识库 |
 | 编码协议 | [`modules/encoding-protocol.md`](modules/encoding-protocol.md) | UTF-8、BOM 与乱码排查 |
 | 办公工具 | [`modules/office-tools.md`](modules/office-tools.md) | PPT / Word / Excel / LaTeX 生成链路 |
+| Next 独立内核 | [`modules/next-kernel.md`](modules/next-kernel.md) | 架构边界、替换组件、重放与依赖检查 |
 | 组件装配 | [`modules/component-runtime.md`](modules/component-runtime.md) | R36 整机 YAML、端口契约、实现替换与执行回执 |
 | 运行时状态 | [`modules/runtime-readiness.md`](modules/runtime-readiness.md) | 启动自检、请求状态、停止恢复与云端保护 |
 | 多角色运行时 | [`modules/character-pack-system6.md`](modules/character-pack-system6.md) | 角色包导入、切换与记忆隔离 |

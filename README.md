@@ -4,6 +4,8 @@
 
 [R51 配置](code/desktop_unity/Assets/StreamingAssets/Profiles/r51.yaml) · [R50 对照](code/desktop_unity/Assets/StreamingAssets/Profiles/r50.yaml) · [组件开发指南](docs/modules/component-runtime.md) · [运行核验脚本](scripts/test/component_runtime_report.py) · [文档索引](docs/README.md)
 
+[Next 独立内核](FuXuanNext/README.md) · [R51 迁移盘点](FuXuanNext/architecture/inventory.md) · [离线验收](FuXuanNext/architecture/verification.md)。P0、P1 已完成合成场景对照，日用入口保持原样。
+
 ## 春节《第一颗星》
 
 想象你把编辑器拖到她身后，开始写东西。她可以停下来看看，也可以继续自己的事。如果刚好挡住你在写的那一行，她要真正让开。等你忙完，先前吸引她的东西也许还在，也许已经消失了。她接下来做什么，取决于现在还能看到什么、刚才在做什么。
