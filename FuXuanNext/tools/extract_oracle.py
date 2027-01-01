@@ -3,9 +3,11 @@ import argparse
 from hashlib import sha256
 from pathlib import Path
 import re
+import subprocess
 
 
-ASSETS = Path(__file__).resolve().parents[2] / "code/desktop_unity/Assets"
+ROOT = Path(__file__).resolve().parents[2]
+R51_COMMIT = "03de2bf8c654c4170fbc7b6a30254c976b217999"
 PROFILE = "StreamingAssets/Profiles/r51.yaml"
 CORE = ("Scripts/Soul/Activity47.cs", "Scripts/Soul/Activity47Contracts.cs",
         "Scripts/Soul/Activity47Offers.cs")
@@ -37,7 +39,12 @@ OFFERS = {
 
 
 def original(name):
-    raw = (ASSETS / name).read_bytes()
+    # The host adapters evolve in this checkout. Never compare against a
+    # moving working tree, nor relax the independent file pins below.
+    if name not in SHA256:
+        raise ValueError("Unknown baseline file")
+    raw = subprocess.check_output(["git", "cat-file", "blob",
+        f"{R51_COMMIT}:code/desktop_unity/Assets/{name}"], cwd=ROOT)
     actual = sha256(raw).hexdigest()
     if actual != SHA256[name]:
         raise ValueError(f"R51 baseline changed in {name} (SHA256 {actual})")

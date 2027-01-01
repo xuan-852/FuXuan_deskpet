@@ -22,6 +22,7 @@ internal static class Program
         }
 
         ProfileChecks.Run(Test);
+        PhaseChecks.Run(Test);
         ContractChecks.Run(Test);
         FaultChecks.Run(Test);
         IsolationChecks.Run(Test);
