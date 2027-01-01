@@ -1,6 +1,7 @@
 ﻿#if UNITY_EDITOR || FX_DAILY
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using FuXuanPet.Core.M0;
 using FuXuanPet.Core.M4;
 using UnityEngine;
@@ -172,7 +173,12 @@ namespace FuXuanPet.Core.M4
                 throw new InvalidDataException("Unknown M17 worker stage");
             return reference / measured;
         }
-        readonly M13Link worker;
+        IM17Pipe worker;
+        readonly Func<IM17Pipe> connect;
+        readonly Func<double> startupClock;
+        internal Startup50 Startup { get; set; }
+        Task retiring;
+        Plan startupBind;
 
         readonly Func<Plan> receive;
         readonly Action<M13Link.Request> submit;
@@ -274,24 +280,27 @@ namespace FuXuanPet.Core.M4
         }
 
         public M17Backend(BodyPoseCommit body, float frontYaw, HumanBodyBones[] channels, string data, bool preparedRig = false)
-            : this(body,frontYaw,channels)
+            : this(body, frontYaw, channels, () => new M13Link(data), () => MotionBodyState.Now)
         {
             trialRig = TrialAvatar47.IsVerifiedRig(body);
             this.preparedRig = preparedRig || trialRig;
-            worker = new M13Link(data);
-            receive=worker.Poll;
-            submit=worker.Submit;
-            busy=()=>worker.Busy;
+        }
+
+        M17Backend(BodyPoseCommit body, float frontYaw, HumanBodyBones[] channels,
+            Func<IM17Pipe> connect, Func<double> clock) : this(body, frontYaw, channels)
+        {
+            this.connect = connect;
+            startupClock = clock;
+            worker = connect();
+            receive = () => worker.Poll();
+            submit = packet => worker.Submit(packet);
+            busy = () => worker.Busy;
         }
 
 #if UNITY_EDITOR
         internal M17Backend(BodyPoseCommit body, HumanBodyBones[] channels, M17TestChannel channel)
-            : this(body,0,channels)
-        {
-            receive=channel.Receive;
-            submit=channel.Send;
-            busy=()=>channel.InFlight;
-        }
+            : this(body, 0, channels, channel.Connect, () => channel.Now) { }
+        internal bool DrainForTest() => retiring?.Wait(5000) ?? true;
 #endif
 
         // Isolated decoded packets. Same calibration, timing, retarget and handoff.
@@ -315,24 +324,67 @@ namespace FuXuanPet.Core.M4
             h == HumanBodyBones.LeftLowerArm || h == HumanBodyBones.RightLowerArm ||
             h == HumanBodyBones.LeftHand || h == HumanBodyBones.RightHand;
 
+        // Only the transport can be replaced before the first handoff.
+        // Bindings, pose callbacks, the resident and the R48 budget stay put.
+        Plan PollStartup()
+        {
+            if (retiring != null)
+            {
+                if (!retiring.IsCompleted || !Startup.MayRestart(startupClock())) return null;
+                var finished = retiring;
+                retiring = null;
+                finished.GetAwaiter().GetResult(); // no replacement if shutdown failed
+                worker = connect();
+                sequence = 0;
+                Startup.Restarted();
+            }
+            try { return receive(); }
+            catch (Exception error)
+            {
+                if (worker == null || !Startup.Retry(error, startupClock())) throw;
+                var old = worker;
+                worker = null;
+                retiring = Task.Run(old.Dispose);
+                return null;
+            }
+        }
+
         public bool Warmup()
         {
+            if (Status == BackendStatus.Disposed) throw new ObjectDisposedException(nameof(M17Backend));
             if (Suspended) return false;
             if (active != null) return true;
-            var reply = receive();
+            var reply = Startup == null ? receive() : PollStartup();
             if (reply == null) return false;
             DecodeSample(reply,0,sample);
             if (reply.ready)
             {
+                // The rig was captured once before any M4 movement. A restarted
+                // worker must supply the exact same basis to reuse that mapping.
+                if (startupBind != null)
+                {
+                    if (startupBind.scale != reply.scale || startupBind.poses.Length != reply.poses.Length)
+                        throw new InvalidDataException("M17 startup bind changed");
+                    for (int i = 0; i < reply.poses.Length; ++i)
+                        if (startupBind.poses[i] != reply.poses[i])
+                            throw new InvalidDataException("M17 startup bind changed");
+                    Predict(0);
+                    Startup.Calibrated();
+                    return false;
+                }
                 bool calibrated = map.Calibrate(sample);
                 if (trialRig)
                     Debug.Log($"[Avatar47] M17 calibrated={calibrated} measured={map.Scale:R} reference={reply.scale:R}");
                 if (!calibrated) throw new InvalidDataException("M17 rig calibration");
                 toWorker = MetricRatio(map.Scale, reply.scale, preparedRig);
                 if (trialRig) Debug.Log($"[Avatar47] M17 toWorker={toWorker:R}");
+                if (Startup != null) startupBind = reply;
                 Predict(0);
+                Startup?.Calibrated();
                 return false;
             }
+            startupBind = null;
+            Startup?.Ready();
             active = reply;
             predictedPosition = Position = new Vector3(sample.x,0,sample.z)*map.Scale;
             return true;
@@ -856,6 +908,7 @@ namespace FuXuanPet.Core.M4
             Status=BackendStatus.Disposed;
             BodyState=default;
             worker?.Dispose();
+            retiring?.GetAwaiter().GetResult();
         }
     }
 
@@ -911,11 +964,43 @@ namespace FuXuanPet.Core.M4
         public int Recovered => source.Recovery.Recovered;
         public bool Presented() => source.BodyState.IsValid && source.Recovery.Presented();
 
-        public M17TestChannel(BodyPoseCommit body, HumanBodyBones[] channels, float[] bind)
+        readonly float[] bind;
+        internal double Now => now;
+        public int Connections { get; private set; }
+        int closed;
+        public int Closed => System.Threading.Volatile.Read(ref closed);
+        public Exception FailPoll { get; set; }
+        public bool Drain() => source.DrainForTest();
+        public int RequestedSequence => request.seq;
+        public M17TestChannel(BodyPoseCommit body, HumanBodyBones[] channels, float[] bind,
+            Startup50 startup = null)
         {
-            source=new M17Backend(body,channels,this);
-            source.MeasureChanges = true;
-            response=new Plan { ready=true, count=1, scale=1, poses=bind };
+            this.bind = bind;
+            source = new M17Backend(body, channels, this) { MeasureChanges = true, Startup = startup };
+        }
+        internal IM17Pipe Connect()
+        {
+            if (Connections != Closed) throw new InvalidOperationException("Overlapping workers");
+            Connections++;
+            request = null;
+            response = new Plan { ready = true, count = 1, scale = 1, poses = (float[])bind.Clone() };
+            return new Pipe(this);
+        }
+        sealed class Pipe : IM17Pipe
+        {
+            readonly M17TestChannel owner;
+            public Pipe(M17TestChannel channel) => owner = channel;
+            public bool Busy => owner.InFlight;
+            public double LastMs => 0;
+            public void Submit(M13Link.Request value) => owner.Send(value);
+            public Plan Poll()
+            {
+                var fault = owner.FailPoll;
+                owner.FailPoll = null;
+                if (fault != null) throw fault;
+                return owner.Receive();
+            }
+            public void Dispose() => System.Threading.Interlocked.Increment(ref owner.closed);
         }
         public bool Warmup() => source.Warmup();
         internal void Send(M13Link.Request value)

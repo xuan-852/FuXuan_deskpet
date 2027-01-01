@@ -250,6 +250,10 @@ public static partial class FxRuntime
                 ["build"]=typeof(FxRuntime).Module.ModuleVersionId.ToString("N"),
                 ["components"]=nodes, ["signals"]=signals };
             if (Application.isEditor) return;
+#if FX_DAILY
+            if (graph.HasPort(StartupHealth50.Port) && graph.Ready(graph.Provider(StartupHealth50.Port)))
+                graph.Read(StartupHealth50.Port).Sample(nodes,signals);
+#endif
             string path = Path.Combine(DataPathConfig.DataRoot,"runtime-assembly.json");
             File.WriteAllText(path+".tmp",report.ToString(Formatting.Indented),new UTF8Encoding(false));
             if (File.Exists(path)) File.Replace(path+".tmp",path,null);

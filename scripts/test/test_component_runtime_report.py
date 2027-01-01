@@ -115,6 +115,16 @@ class ActivityChecks(unittest.TestCase):
     def errors(self):
         return runtime.activity_errors(self.report, self.manifest)
 
+    def test_startup_check_requires_progress_even_if_counters_are_nonzero(self):
+        self.report["components"].append(node("freshness", ["health/startup"]))
+        error = "live startup check has not confirmed progress across the whole body"
+        self.assertIn(error, self.errors())
+        for state in ("stalled", "starting", "waiting-control", "degraded"):
+            self.report["signals"]["startup-health"] = {"status": state, "count": 7}
+            self.assertIn(error, self.errors())
+        self.report["signals"]["startup-health"] = {"status": "ready", "count": 8}
+        self.assertEqual([], self.errors())
+
     def test_custom_backend_and_renamed_terminals(self):
         self.assertEqual(runtime.validate(self.report, self.manifest), [])
         self.assertEqual(self.errors(), [])

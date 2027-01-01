@@ -154,8 +154,16 @@ public class DesktopPet : MonoBehaviour
     [System.NonSerialized]
     public bool onGround = false;
 
-    [System.NonSerialized]
-    public bool isPaused = false;
+    // 保留原非序列化读写接口。窗口和生命周期只能释放自己的暂停，
+    // 不能覆盖 Pause() 或 BallPanel 在恢复前/恢复期间写入的暂停。
+    private bool _explicitPause;
+    private double? _applicationPausedAt;
+    public bool isPaused
+    {
+        get => _explicitPause || _shutdownStarted || _applicationPausedAt.HasValue ||
+            (_windowOverlay != null && _windowOverlay.DisplaySuspended);
+        set => _explicitPause = value;
+    }
 
     [System.NonSerialized]
     public bool isDragging = false;
@@ -237,8 +245,8 @@ public class DesktopPet : MonoBehaviour
     // 所有路径必须共用幂等清理，不能手动调用 Unity 生命周期方法。
     private bool _shutdownStarted = false;
 
-    // 时间间隙检测：睡眠唤醒后 Time.realtimeSinceStartup 跳变 >10s 则触发重建
-    private float _lastUpdateRealtime = 0f;
+    private const double LongFrameSeconds = 10;
+    private double? _lastUpdateRealtime;
     private float _sessionStartedRealtime = 0f;
     private bool _stableSessionMarked = false;
     private bool _crashWatchdogEnabled = true;
@@ -742,9 +750,7 @@ public class DesktopPet : MonoBehaviour
         EnsurePhysicsInputCoordinator();
         ReleasePhysicsInputLease("frame-boundary");
 
-        // ★★★ 时间间隙检测：Windows 睡眠后 Update() 停止，唤醒后 Time.realtimeSinceStartup 有巨大跳变。
-        //     这是最可靠的睡眠检测方式。必须在最顶部执行，因为 Win32 操作（在 DragHandler.Update 等中）
-        //     可能在稍后触发处于 DWM 恢复期的窗口操作，导致 DWM 崩溃。
+        ObserveFrameTime(Time.realtimeSinceStartupAsDouble);
         float now = Time.realtimeSinceStartup;
         if (_crashWatchdogEnabled && !_stableSessionMarked && _sessionStartedRealtime > 0f
             && now - _sessionStartedRealtime >= STABLE_SESSION_SECONDS)
@@ -756,23 +762,6 @@ public class DesktopPet : MonoBehaviour
             SafePrefsSave();
             Debug.Log("[DesktopPet] ✅ 会话已稳定运行 60 秒，清除异常计数与 DWM 安全模式");
         }
-
-        if (_lastUpdateRealtime > 0f && (now - _lastUpdateRealtime) > 10f)
-        {
-            Debug.Log($"[DesktopPet] ⚠ 检测到时间间隙 {(now - _lastUpdateRealtime):F0}s，系统可能刚从睡眠恢复");
-            // 清空问候/闲话缓存，防止使用睡眠前生成的过时问候语
-            var idleGen = GetComponent<IdleChatGenerator>();
-            if (idleGen != null) idleGen.ClearCache();
-            // 通知 WindowOverlay 暂停 Win32 操作
-            var overlay = GetComponent<WindowOverlay>();
-            if (overlay != null)
-            {
-                overlay.OnResumeFromSleep();
-            }
-            // 暂停物理和渲染，等待重建完成
-            isPaused = true;
-        }
-        _lastUpdateRealtime = now;
 
         // ★ ESC → 隐藏到系统托盘（非编辑器模式）
 #if !UNITY_EDITOR
@@ -1273,58 +1262,58 @@ public class DesktopPet : MonoBehaviour
         BeginShutdown("Windows 会话结束");
     }
 
-    /// <summary>
-    /// 系统挂起（睡眠/休眠）时释放 D3D 资源和 Win32 句柄关联。
-    /// 唤醒后一切由 WindowOverlay.OnApplicationPause(false) 自动重建。
-    /// </summary>
+    // 冷启动加载也会让 Update 间隔超过 10 秒。长帧本身不拥有暂停权。
+    private void ObserveFrameTime(double now)
+    {
+        double gap = now - (_lastUpdateRealtime ?? now);
+        _lastUpdateRealtime = now;
+        if (gap <= LongFrameSeconds || _shutdownStarted) return;
+
+        // Unity 挂起通知后可能还多跑一帧。只有挂起本身也跨过长间隙时，
+        // 才把新一帧当作缺失唤醒回调的后备信号。
+        if (!_applicationPausedAt.HasValue || now - _applicationPausedAt.Value > LongFrameSeconds)
+        {
+            if (_windowOverlay != null) _windowOverlay.OnResumeFromSleep();
+            EndApplicationPause(now);
+        }
+        Debug.Log($"[R50] gap={gap:F1}s explicit={_explicitPause} app={_applicationPausedAt.HasValue} " +
+            $"display={_windowOverlay != null && _windowOverlay.DisplaySuspended} paused={isPaused}");
+        ClearIdleCache();
+    }
+
+    private void ClearIdleCache()
+    {
+        var idleGen = GetComponent<IdleChatGenerator>();
+        if (idleGen != null) idleGen.ClearCache();
+    }
+
     private void OnApplicationPause(bool pause)
     {
+        if (_shutdownStarted) return;
+        double now = Time.realtimeSinceStartupAsDouble;
         if (pause)
         {
+            _applicationPausedAt = now;
             ReleasePhysicsInputLease("application-paused");
-            CancelInvoke(nameof(Resume));
-            Debug.Log("[DesktopPet] ⏸ 系统挂起（睡眠），暂停活动");
-            isPaused = true;
-            // 记下暂停时间戳，唤醒后根据耗时判断是否真的睡了
-            SafePrefsSetString("_suspend_time", DateTime.Now.ToString("O"));
-            SafePrefsSave();
+            // 保留定时 Pause 的到期回调，应用/窗口暂停仍独立生效。
+            Debug.Log($"[R50] app=suspend explicit={_explicitPause}");
         }
-        else
+        else EndApplicationPause(now);
+    }
+
+    private void EndApplicationPause(double now)
+    {
+        // Unity 在初始化时也可能发送 false。只认本进程确实收到的挂起，
+        // 不把上次运行留下的时间戳或一次焦点变化当作唤醒。
+        if (!_applicationPausedAt.HasValue) return;
+        double elapsed = now - _applicationPausedAt.Value;
+        _applicationPausedAt = null;
+        if (elapsed >= 30)
         {
-            // 检查是否真的经历了睡眠（还是只是焦点切换）
-            string saved = DataPathConfig.IsTestMode ? "" : PlayerPrefs.GetString("_suspend_time", "");
-            bool wasSleep = true;
-            if (!string.IsNullOrEmpty(saved))
-            {
-                try
-                {
-                    var suspendTime = DateTime.Parse(saved);
-                    if ((DateTime.Now - suspendTime).TotalSeconds < 30)
-                        wasSleep = false; // <30s 可能是临时焦点切换，不是睡眠唤醒
-                }
-                catch
-                {
-                    // 保存的字符串格式异常，视为睡眠唤醒（安全侧）
-                }
-            }
-            if (wasSleep)
-            {
-                Debug.Log("[DesktopPet] ▶ 系统唤醒（睡眠后恢复）");
-                // 清空问候/闲话缓存，防止使用睡眠前生成的过时问候语
-                var idleGen = GetComponent<IdleChatGenerator>();
-                if (idleGen != null) idleGen.ClearCache();
-                // 唤醒后 Unity 会重建 D3D 设备和渲染上下文，所有老资源已释放
-                // WindowOverlay.OnApplicationPause(false) 已自动重建窗口样式/DWM 玻璃
-                // 这里只需要恢复物理状态
-                isPaused = false;
-                onGround = false; // 强制重新找地面
-            }
-            else
-            {
-                Debug.Log("[DesktopPet] ▶ 焦点恢复（短时切换，非睡眠）");
-                isPaused = false;
-            }
+            ClearIdleCache();
+            onGround = false; // 长时间睡眠后重新找地面
         }
+        Debug.Log($"[R50] app=resume elapsed={elapsed:F1}s explicit={_explicitPause} paused={isPaused}");
     }
 
     private void OnDestroy()
@@ -1432,6 +1421,7 @@ public class DesktopPet : MonoBehaviour
     {
         if (_shutdownStarted) return;
         isPaused = false;
+        if (isPaused) return; // 系统或窗口仍处于挂起期
         if (onGround)
         {
             if (currentTask == GroundTask.None || currentTask == GroundTask.StopTime)

@@ -608,6 +608,7 @@ public partial class Model3DRenderer : MonoBehaviour, IPetRenderer
             {
                 // No observations, inferred steps or offstage performance
                 // while hidden. The independent wall clock still runs.
+                ReportHiddenStartup50();
                 _lifeDisplayPaused = true;
                 CancelM18();
                 _life?.Pause(true);

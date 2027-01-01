@@ -1,4 +1,4 @@
-"""Read isolated R46/R47/R48/R49 comparisons, e.g. python -B scripts/daily/r48_review.py Old New.
+"""Read isolated R46/R47/R48/R49/R50 comparisons, e.g. python -B scripts/daily/r48_review.py Old New.
 
 Labels are alphanumeric children of a selected scratch task. No files are written.
 Times are seconds on the recording clock, using the interval to the next sample.
@@ -116,7 +116,7 @@ def review(label):
     runtime = load(folder, "runtime-assembly.json")
     profile = case["profile"]
     check(case["mode"] == "C" and profile == runtime["profile"] and
-          (profile == "r46" or profile.startswith(("r47", "r48", "r49"))), "unexpected mode or profile")
+          (profile == "r46" or profile.startswith(("r47", "r48", "r49", "r50"))), "unexpected mode or profile")
     legacy = profile == "r46"
     trace = (folder / "trace.csv").exists()
     if trace:

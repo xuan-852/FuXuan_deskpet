@@ -255,9 +255,10 @@ public class WindowOverlay : MonoBehaviour
     private IntPtr _hwnd = IntPtr.Zero;
     public System.IntPtr WindowHandle => _hwnd;
     private bool _applied = false;
-    public bool RecoveringDisplay => _suspended && _rebuildPending;
+    public bool RecoveringDisplay => _suspended && _rebuildAt.HasValue;
+    internal bool DisplaySuspended => _suspended;
     private bool _suspended = false;  // 睡眠挂起标记，阻止危险 Win32 调用
-    private bool _rebuildPending = false; // 延迟重建已调度，防重复
+    private double? _rebuildAt; // 再次挂起即撤销旧期限，不留上轮唤醒回调
     private int _origW;
     private int _origH;
     private WindowProcDelegate _windowProcDelegate;
@@ -385,9 +386,14 @@ public class WindowOverlay : MonoBehaviour
             return;
         }
 #endif
+        if (_suspended)
+        {
+            TryRebuildDisplay(Time.realtimeSinceStartupAsDouble);
+            return;
+        }
         if (System.Environment.GetEnvironmentVariable("FU_XUAN_SOUL_SILENT") == "1") return;
         if (_bootWaiting) return; // the watchdog must not reveal an unpainted surface
-        if (Application.isEditor || _suspended || SystemTrayManager.LifeHidden) return;
+        if (Application.isEditor || SystemTrayManager.LifeHidden) return;
 
         float now = Time.unscaledTime;
         if (now < _nextTopMostRefreshRealtime) return;
@@ -420,8 +426,7 @@ public class WindowOverlay : MonoBehaviour
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
         if (!ok)
             LogError($"置顶看门狗 SetWindowPos 失败, error={Marshal.GetLastWin32Error()}");
-        else
-            _applied = true;
+        // 置顶成功不能证明 DWM 透明层已恢复，失败时保留后台重试资格。
     }
 
     /// <summary>
@@ -435,6 +440,7 @@ public class WindowOverlay : MonoBehaviour
 
         while (backgroundRetryInterval > 0f)
         {
+            while (_suspended) yield return null;
             // 已成功就绪，且窗口句柄有效 → 不需要恢复
             if (_applied && _hwnd != IntPtr.Zero && IsWindow(_hwnd))
             {
@@ -487,6 +493,7 @@ public class WindowOverlay : MonoBehaviour
 
         for (int attempt = 1; attempt <= maxRetries; attempt++)
         {
+            while (_suspended) yield return null;
             Log($"第 {attempt}/{maxRetries} 次尝试...");
 
             // 每次重试前重新找窗口（窗口可能在延迟后才有正确标题）
@@ -509,6 +516,7 @@ public class WindowOverlay : MonoBehaviour
             yield return null;
         }
 
+        while (_suspended) yield return null;
         // Fail-safe: never leave the user with an invisible pet stuck off-screen.
         LogError($"❌ 经过 {maxRetries} 次尝试仍无法完成透明窗口设置，安全兜底显示主窗并交由后台重试");
         _bootWaiting = false;
@@ -571,6 +579,7 @@ public class WindowOverlay : MonoBehaviour
     /// </summary>
     public bool ApplyNow(bool fromBootRetry = false)
     {
+        if (_suspended) return false;
         // While a boot surface is hidden awaiting its first transparent frame, ONLY
         // RetryApply may reveal it. Watchdog / pause-resume / delayed rebuilds must wait.
         if (_bootWaiting && !fromBootRetry) return false;
@@ -1177,114 +1186,50 @@ public class WindowOverlay : MonoBehaviour
         if (pause)
         {
             _suspended = true;
-            UnityEngine.Debug.Log("[WindowOverlay] ⏸ 系统挂起（睡眠），暂停 Win32 操作");
+            _rebuildAt = null;
+            UnityEngine.Debug.Log("[R50] display=suspend");
         }
-        else
-        {
-            UnityEngine.Debug.Log("[WindowOverlay] ▶ 系统唤醒（OnApplicationPause），延迟2s重建窗口");
-
-            // ★ 安全模式检查：连续异常后延迟恢复 DWM，避免唤醒阶段直接操作 GPU
-            if (UnityEngine.PlayerPrefs.GetString("_skip_dwm_rebuild", "") == "1")
-            {
-                // 安全模式也必须走延迟重建。睡眠/显卡恢复后，分层窗口可能
-                // 保留 alpha=0；直接 return 会导致进程还在但桌宠完全不可见。
-                UnityEngine.Debug.Log("[WindowOverlay] 🛡 安全模式：延迟恢复 DWM 玻璃层（唤醒）");
-            }
-
-            // ★ 不立即恢复，走延迟重建路径（与 OnResumeFromSleep 一致）
-            //   保持 _suspended=true 防止 SetClickThrough 等在 DWM 未就绪时调用 Win32 API
-            RebuildAfterDelay();
-        }
+        else OnResumeFromSleep();
     }
 
     /// <summary>
-    /// 延迟 2 秒重建窗口设置（DWM 玻璃层 + 样式），等待 DWM/GPU 驱动完全恢复。
-    /// 重建完成后恢复 _suspended = false，允许正常 Win32 调用。
-    /// _rebuildPending 防止并发调度双重重建。
-    /// </summary>
-    private void RebuildAfterDelay()
-    {
-        if (_rebuildPending)
-        {
-            UnityEngine.Debug.Log("[WindowOverlay] 延迟重建已在调度中，跳过重复请求");
-            return;
-        }
-        _rebuildPending = true;
-
-        if (_hwnd != IntPtr.Zero)
-        {
-            RunAfterDelay(2f, () =>
-            {
-                _rebuildPending = false;
-                if (_hwnd == IntPtr.Zero) return;
-                UnityEngine.Debug.Log("[WindowOverlay] 延迟重建：验证窗口句柄");
-                if (!IsWindow(_hwnd))
-                {
-                    _hwnd = FindUnityWindow();
-                    if (_hwnd == IntPtr.Zero)
-                    {
-                        UnityEngine.Debug.LogError("[WindowOverlay] 重建时无法找到窗口");
-                        _applied = false;
-                        _suspended = false;
-                        return;
-                    }
-                }
-                ApplyNow(); // 重建 DWM 玻璃层
-                _suspended = false;
-
-                // ★ 恢复 DesktopPet 运行（只恢复暂停，不强制重置落地状态）
-                //   注意：DesktopPet.OnApplicationPause(false) 或 OnResumeFromSleep
-                //   已经（或即将）处理 onGround=false 和行走任务链。
-                //   这里如果强制 onGround=false 会打断已经开始的行走，导致唤醒后不走动。
-                DesktopPet pet = GetComponent<DesktopPet>();
-                if (pet != null)
-                {
-                    pet.isPaused = false;
-                    UnityEngine.Debug.Log("[WindowOverlay] ✅ 已恢复 DesktopPet 运行");
-                }
-
-                UnityEngine.Debug.Log("[WindowOverlay] ✅ 唤醒恢复完成，Win32 调用已恢复");
-            });
-        }
-        else
-        {
-            _rebuildPending = false;
-            _applied = false;
-            _suspended = false;
-        }
-    }
-
-    /// <summary>
-    /// 外部调用的唤醒恢复入口（由时间间隙检测触发，弥补 OnApplicationPause 不可靠问题）。
-    /// 委托给 RebuildAfterDelay 做延迟重建。
+    /// 生命周期回调和长帧后备信号共用此入口。没有真实挂起时不重建，
+    /// 也不改动桌宠的暂停状态。重复唤醒不能不断推迟恢复。
     /// </summary>
     public void OnResumeFromSleep()
     {
-        if (!_suspended) return; // 可能已被 OnApplicationPause 处理过
+        if (!_suspended || _rebuildAt.HasValue) return;
+        _rebuildAt = Time.realtimeSinceStartupAsDouble + 2;
+        // 安全模式也必须延迟重建，不能让分层窗口停留在全透明状态。
+        bool safe = UnityEngine.PlayerPrefs.GetString("_skip_dwm_rebuild", "") == "1";
+        UnityEngine.Debug.Log($"[R50] display=wait delay=2s safe={safe}");
+    }
 
-        // ★ 安全模式：延迟恢复 DWM 玻璃层，不让分层窗口停留在全透明状态
-        if (UnityEngine.PlayerPrefs.GetString("_skip_dwm_rebuild", "") == "1")
+    // 主线程使用真实时间等待 DWM/GPU 恢复。一次只保留一个期限，
+    // 即使窗口无句柄、重建失败或对象暂时停用也没有孤立的暂停回调。
+    private void TryRebuildDisplay(double now)
+    {
+        if (!_rebuildAt.HasValue || now < _rebuildAt.Value) return;
+        _rebuildAt = null;
+        _suspended = false;
+        _applied = false;
+        if (_hwnd == IntPtr.Zero)
         {
-            // 安全模式只调整重建时序，不跳过重建本身，避免透明层失效。
-            UnityEngine.Debug.Log("[WindowOverlay] 🛡 安全模式：延迟恢复 DWM 玻璃层");
+            UnityEngine.Debug.Log("[R50] display=no-handle");
+            return; // 由启动重试或置顶看门狗重新获取句柄
         }
 
-        UnityEngine.Debug.Log("[WindowOverlay] ▶ 时间间隙触发唤醒恢复，委托 RebuildAfterDelay");
-        RebuildAfterDelay();
-    }
-
-    /// <summary>
-    /// 协程延迟执行（Unity 主线程安全）
-    /// </summary>
-    private void RunAfterDelay(float seconds, Action action)
-    {
-        StartCoroutine(_DelayedAction(seconds, action));
-    }
-
-    private System.Collections.IEnumerator _DelayedAction(float seconds, Action action)
-    {
-        yield return new UnityEngine.WaitForSecondsRealtime(seconds);
-        action?.Invoke();
+        if (!IsWindow(_hwnd))
+        {
+            _hwnd = FindUnityWindow();
+            if (_hwnd == IntPtr.Zero)
+            {
+                UnityEngine.Debug.LogError("[R50] display=lost-handle");
+                return;
+            }
+        }
+        bool applied = ApplyNow();
+        UnityEngine.Debug.Log($"[R50] display=rebuild applied={applied}");
     }
 
     private void Log(string msg)

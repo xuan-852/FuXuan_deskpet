@@ -34,7 +34,7 @@ build=source/('xpack' if os.environ.get('CEILING_XPACK')=='1' else 'checkpack' i
 exe=build/'DesktopPet.exe'
 if not exe.is_file() or exe.resolve()!=exe: raise ValueError('isolated player required')
 p=sys.argv[7] if len(sys.argv)>7 else 'daily'
-if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff','r45','r46','r47','r47silent','r48','r49','r47pace','r47nostars','r47dragon','r47eyes',
+if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff','r45','r46','r47','r47silent','r48','r49','r50','r47pace','r47nostars','r47dragon','r47eyes',
              'r38a','r38fork','r38empty','r38b','r38rest','r38c','r39wing','r39moon','r40orbit','r41study','r41still','r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew','r44follow','r44float','r44silk','r44resume'):
     raise ValueError('unknown comparison profile')
 mode=sys.argv[2]
@@ -45,7 +45,12 @@ seed=int(sys.argv[6]) if len(sys.argv)>6 else 247
 position=float(sys.argv[8]) if len(sys.argv)>8 else None
 if position is not None and not (0<=position<=1):
     raise ValueError('invalid normalized position')
-if not (mode in ('A','B','C','D','base') and 10<=duration<=165 and label.isalnum() and seed>0
+boot=mode=='boot'
+if boot:
+    if (p not in ('r49','r50') or scenario not in ('clean','gaps','after','retry')
+            or not label.isalnum() or not 15<=duration<=120 or seed<=0):
+        raise ValueError('invalid startup test')
+elif not (mode in ('A','B','C','D','base') and 10<=duration<=165 and label.isalnum() and seed>0
         and scenario in ('work','r46work','r47work','r47pulse','twoscreens','secondwork','quiet','window','fallback','far','cross','fixedwork','transfer','events','disjoint','visualonly','pixchange','pixheld','pixsep','pixtrail','dirprobe') and (mode=='C' or scenario=='quiet')):
     raise ValueError('invalid experiment')
 if p.startswith(('r38','r39','r40','r41','r42','r43','r44')) and (mode != 'C' or scenario != 'quiet'):
@@ -53,7 +58,7 @@ if p.startswith(('r38','r39','r40','r41','r42','r43','r44')) and (mode != 'C' or
 data=root/label;data.mkdir()
 (data/'.test_mode').touch()
 (data/'MANIFEST.json').write_bytes((root/'MANIFEST.json').read_bytes())
-(data/'.ceiling-opt-in').touch()
+if not boot: (data/'.ceiling-opt-in').touch()
 case=dict(mode=mode,seconds=duration,scenario=scenario,seed=seed,profile=p)
 if position is not None:
     # Use the same startup restore path as daily. No pose or travel is requested.
@@ -81,6 +86,11 @@ env.update(FU_XUAN_DATA=str(data), FU_XUAN_NO_CLOUD='1', FU_XUAN_PHASE2_TEST_URL
     FX_R26_SEED='247',FX_R26_EMPTY='1', FX_R32_PROBE='1', FU_XUAN_VISUAL_CAPTURE='0',TEMP=str(data),TMP=str(data),
     LOCALAPPDATA=str(data),APPDATA=str(data),USERPROFILE=str(data),PYTHONDONTWRITEBYTECODE='1',NO_PROXY='localhost,127.0.0.1')
 env.update(FX_R26_SECONDS=str(duration),FX_R26_SEED=str(seed),FX_CEILING=mode,FX_CEILING_INPUT=scenario,FX_R32_GAIT='1')
+if boot:
+    # No scripted input, poses, camera or capture in a cold start replay.
+    for key in tuple(env):
+        if key.startswith(('FX_CEILING','FX_R26_','FX_R32_')):
+            del env[key]
 if p.startswith('r39') and os.environ.get('FX_TOUCH39_CONTROL')=='1':
     env['FX_TOUCH39_CONTROL']='1'
     (data/'touch39-control.txt').write_text('index restriction 7..15s, suspend 23..29s')
@@ -135,6 +145,10 @@ try:
         raise RuntimeError('could not isolate player')
     require(K.ResumeThread(H(proc.thread))!=-1)
     print('private desktop',label,p,proc.pid,flush=True)
+    if boot:
+        from boot_replay import replay
+        replay(proc,desktop,data,p,scenario,duration,job)
+        sys.exit(0)
     start=time.monotonic()
     live=None
     sent=set()

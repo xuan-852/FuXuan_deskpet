@@ -6,9 +6,17 @@ using System.Diagnostics;
 using System.Threading;
 using UnityEngine;
 
+internal interface IM17Pipe : IDisposable
+{
+    bool Busy { get; }
+    double LastMs { get; }
+    M13Link.Reply Poll();
+    void Submit(M13Link.Request request);
+}
+
 // Full-duplex local worker. The application selects the install, never a
 // scene, a user-authored character pack, IPC or an environment override.
-internal sealed class M13Link : IDisposable
+internal sealed class M13Link : IM17Pipe
 {
     [Serializable]
     internal sealed class Request
@@ -43,7 +51,8 @@ internal sealed class M13Link : IDisposable
     readonly AutoResetEvent work = new AutoResetEvent(false);
     readonly Stopwatch clock = Stopwatch.StartNew();
     volatile bool stopping;
-    volatile string send, incoming, fault;
+    volatile string send, incoming;
+    volatile Exception fault;
     Request flight;
     double submitted;
     public double LastMs { get; private set; }
@@ -144,9 +153,7 @@ internal sealed class M13Link : IDisposable
         }
         catch
         {
-            child.StandardInput.Close();
-            child.Dispose();
-            work.Dispose();
+            Dispose();
             throw;
         }
     }
@@ -176,7 +183,7 @@ internal sealed class M13Link : IDisposable
                 input.Flush();
             }
         }
-        catch (Exception e) { fault = e.GetType().Name + " " + e.Message; }
+        catch (Exception e) { fault = e; }
     }
 
     public void Submit(Request request)
@@ -193,7 +200,12 @@ internal sealed class M13Link : IDisposable
 
     public Reply Poll()
     {
-        if (fault != null) throw new IOException(fault);
+        var error = fault;
+        if (error != null)
+        {
+            if (error is IOException) throw new IOException("Motion channel closed", error);
+            throw new InvalidDataException("Invalid motion channel response", error);
+        }
         if (!Busy) return null;
         string payload = incoming;
         double elapsed = clock.Elapsed.TotalMilliseconds - submitted;
@@ -230,10 +242,22 @@ internal sealed class M13Link : IDisposable
         if (stopping) return;
         stopping = true;
         work.Set();
-        try { child.StandardInput.Close(); } catch (IOException) { }
-        if (!child.WaitForExit(3000) && !child.HasExited) child.Kill();
-        if (thread.Join(1000)) work.Dispose();
-        child.Dispose();
+        try
+        {
+            try { child.StandardInput.Close(); } catch (IOException) { }
+            if (!child.WaitForExit(3000) && !child.HasExited)
+            {
+                child.Kill();
+                if (!child.WaitForExit(2000)) throw new IOException("Motion worker still running");
+            }
+            if (thread != null && thread.IsAlive && !thread.Join(1000))
+                throw new IOException("Motion channel still running");
+        }
+        finally
+        {
+            child.Dispose();
+            work.Dispose();
+        }
     }
 }
 #endif

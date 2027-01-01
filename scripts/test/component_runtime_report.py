@@ -149,6 +149,10 @@ def activity_errors(report, manifest):
             errors.append("M17 was selected but is not presenting")
         return errors
 
+    if "health/startup" in writers or "health.startup50" in manifest["components"]:
+        check("health/startup")
+        if status("startup-health") != "ready":
+            errors.append("live startup check has not confirmed progress across the whole body")
     for port in ("motion/worker", "resident/observed", "body/measured", "world/observation"):
         check(port)
     worker = writers.get("motion/worker")

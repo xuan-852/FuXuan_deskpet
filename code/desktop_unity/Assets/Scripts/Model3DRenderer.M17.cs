@@ -42,6 +42,31 @@ public partial class Model3DRenderer
 
     private string _motorState, _motorOwner, _motorReason;
     private int _motorAttempts;
+    private Startup50 _startup50;
+    private string _startupPhase, _startupBlock;
+
+    private void ReportStartup50()
+    {
+        var startup = _startup50;
+        if (startup == null || (_startupPhase == startup.Phase && _startupBlock == startup.Block)) return;
+        _startupPhase = startup.Phase;
+        _startupBlock = startup.Block;
+        FxRuntime.Report("motor-startup", startup.Phase);
+        FxRuntime.Report("motor-startup-block", startup.Block);
+        FxRuntime.Report("motor-startup-last", startup.LastBlock);
+        FxRuntime.Report("motor-startup-failure", startup.Failure);
+        FxRuntime.Report("motor-startup-retries", startup.Retries.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (!startup.Acquired && startup.Phase != "failed")
+            ReportMotorState(startup.Block != "none" ? "waiting-control" :
+                startup.Phase == "retry-wait" ? "retry-wait" : "loading");
+    }
+
+    private void ReportHiddenStartup50()
+    {
+        if (_startup50 == null || _startup50.Acquired) return;
+        _startup50.ObserveBlock("hidden", MotionBodyState.Now);
+        ReportStartup50();
+    }
 
     // The configured backend, current locomotion source and most recent
     // presented pose have different lifetimes. Publish transitions only.
@@ -74,6 +99,8 @@ public partial class Model3DRenderer
         if (Application.isEditor || Application.isBatchMode || !DailyMotion.Enabled) return;
         _motorState = null;
         _m17Recovery = null;
+        _startup50 = null;
+        _startupPhase = _startupBlock = null;
         M17Unavailable = false;
         string root = Path.Combine(DailyMotion.Root, "sample");
         try
@@ -129,6 +156,8 @@ public partial class Model3DRenderer
             if (_brain==null || _brain.Source!=_matchingSource || _watchMotionModel ||
                 _l2Realtime!=null || _pet==null)
                 throw new InvalidOperationException("Unavailable or incompatible worker");
+            if (R32DailyActive && FxRuntime.Current?.HasPort(Startup50.Factory) == true)
+                _startup50 = FxRuntime.Current.Read(Startup50.Factory)();
             _m17DirectorIdle = _motionDirector.enableAutonomousIdle;
             _bodyReview = FirstStarBody.Open(_bodyPoseCommit, _frontFacingYaw, _brain.Source.Current.Bones);
             _m17 = FxRuntime.CreateMotor(_bodyPoseCommit, _frontFacingYaw, _brain.Source.Current.Bones, root, _bodyReview);
@@ -144,6 +173,8 @@ public partial class Model3DRenderer
                     Array.IndexOf(Environment.GetCommandLineArgs(),"-r32facing") >= 0;
                 if (EnhancedReview) setup.EaseFirstArms = true;
             }
+            if (_m17Recovery != null && _m17 is M17Backend backend) backend.Startup = _startup50;
+            else _startup50 = null;
             if (_bodyReview != null) _bodyPoseCommit.PoseCommitted += RecordBodyReview;
             _m21Fit = _avatar47Slots == null ? M21Garment.Fit(_bodyPoseCommit.Rig) : M21Garment.Fit(_bodyPoseCommit.Rig, _avatar47Slots);
             if (_m21Fit == null) throw new InvalidDataException("Missing garment binding");
@@ -165,6 +196,8 @@ public partial class Model3DRenderer
             _motionDirector.enableAutonomousIdle=false;
             _bodyPoseCommit.PoseCommitted+=ObserveM17;
             ReportMotorState("loading");
+            if (SystemTrayManager.LifeHidden) ReportHiddenStartup50();
+            else ReportStartup50();
             Debug.Log("[DailyMotion] MotionBricks loading, M4 ready");
             if (_m17Recovery != null) LogM17State("loading");
         }
@@ -183,7 +216,7 @@ public partial class Model3DRenderer
         return FxRuntime.Sample(_m17Sense);
     }
 
-    private bool M17Eligible()
+    private string M17Block(bool firstHandoff)
     {
         var gate=new BodyDriveGate {
             OverlayActive=_overlayOwnerActive, HasPet=_pet!=null,
@@ -197,9 +230,19 @@ public partial class Model3DRenderer
             LocomotionDemo=_m12Locomotion!=null, MicroLifeInspection=_microLifeInspection,
             StageReview=_stageReview, MaintainingPosture=_motion.MaintainsPosture
         };
-        return gate.AllowsDrive(out _) && !_pet.IsActionMovementLocked && _screenAttention!=null &&
-            !_debugYawOffsetDeg.HasValue && _m0AttentionProbe==null && BoundaryProfile!=null &&
-            !StageReturnInProgress && !_stageGoalX.HasValue;
+        bool clear = gate.AllowsDrive(out var blocks);
+        if (!clear && !firstHandoff) return "body";
+        if ((blocks & ~BodyDriveBlock.BrainMoving) != 0) return Startup50.BodyBlock(blocks);
+        if (_pet.IsActionMovementLocked) return "movement-lock";
+        if (_screenAttention == null) return "attention-missing";
+        if (firstHandoff && _screenAttention.CurrentControl.Authority != ControlAuthority.Autonomous)
+            return "user-control";
+        if (_debugYawOffsetDeg.HasValue || _m0AttentionProbe != null) return "inspection";
+        if (StageReturnInProgress || _stageGoalX.HasValue) return "stage-travel";
+        if (BoundaryProfile == null) return "boundary-missing";
+        if (firstHandoff && _brain.Source != _matchingSource) return "other-source";
+        if (firstHandoff && _bodyPoseCommit.PresentingSeed) return "seed";
+        return clear ? null : "m4-settling";
     }
 
     // A temporary loss of authority retires a prediction generation, not the
@@ -291,7 +334,14 @@ public partial class Model3DRenderer
             // own procedural rest pose until the measured worker can take it.
             bool trialWaiting = _avatar47Slots != null && !_m17Presented && !M17Active &&
                 !_desktopGrab && !_motion.HasPhysicalControl && _pet && _pet.onGround && !_pet.isDragging;
-            if (!M17Eligible())
+            bool firstHandoff = _startup50 != null && !_startup50.Acquired;
+            string block = M17Block(firstHandoff);
+            if (firstHandoff)
+            {
+                _startup50.ObserveBlock(block, MotionBodyState.Now);
+                ReportStartup50();
+            }
+            if (block != null)
             {
                 if (M17Active) SuspendM17();
                 return trialWaiting;
@@ -332,6 +382,11 @@ public partial class Model3DRenderer
                     _m17NextSense = 0;
                 }
                 _brain.SwitchTo(_m17,facing);
+                if (firstHandoff)
+                {
+                    _startup50.Handoff();
+                    ReportStartup50();
+                }
                 ReportMotorState("awaiting-pose");
                 if (_m18!=null && !resuming) ApplyM18Scale();
                 if (trialWaiting && !_motion.UsesLocomotion)
@@ -426,6 +481,12 @@ public partial class Model3DRenderer
         if (current && _m17Recovery?.Presented() == true && (restoring || M17RecoveredCount <= 3 || M17RecoveredCount % 100 == 0))
             LogM17State("recovered");
         ReportMotorState(current && !M17Degraded ? "presented" : "awaiting-pose");
+        if (_startup50 != null && current && !M17Degraded)
+        {
+            _startup50.Presented();
+            ReportStartup50();
+            _startup50 = null;
+        }
         _r32Stance?.Committed(Time.unscaledDeltaTime);
         var p=_animator.GetBoneTransform(HumanBodyBones.Hips).position;
         var position=_m17.Position;
@@ -453,6 +514,12 @@ public partial class Model3DRenderer
 
     private void EndM17(Exception error, bool quitting=false)
     {
+        if (error != null && !quitting && _startup50 != null)
+        {
+            _startup50.Failed(error);
+            ReportStartup50();
+        }
+        _startup50 = null;
         if (error != null && R32DailyActive && !quitting)
         {
             M17Unavailable = true;
