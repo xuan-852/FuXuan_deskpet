@@ -14,6 +14,9 @@ namespace FuXuanPet.Core.M4
     {
         readonly Func<double> now;
         readonly ResidentRecoveryPolicy policy;
+        // Optional, immutable request geometry from the same startup provider.
+        // Scheduling and presentation gates remain under the resident's control.
+        public IResidentResumeHeading Heading { get; }
         int branch = -1, generation;
         double submitted, nextProbe, healthySince;
         float waited;
@@ -33,6 +36,7 @@ namespace FuXuanPet.Core.M4
         {
             now = clock ?? throw new ArgumentNullException(nameof(clock));
             this.policy = policy ?? throw new ArgumentNullException(nameof(policy));
+            Heading = policy.Target as IResidentResumeHeading;
         }
 
         public void Submitted(int at, int epoch, bool resuming)
@@ -201,7 +205,8 @@ namespace FuXuanPet.Core.M4
         public bool Suspended { get; private set; }
         // Prediction offsets include preroll. Diagnostics and the slow drive
         // count only actual motion ticks, never a discarded forecast.
-        int skipped;
+        int skipped, unsettledProbes;
+        float resumePacketYaw;
         public int Tick => tick - skipped;
         public bool ExtendedHold { get; set; }
         public bool ReserveResponse { get; set; }
@@ -343,6 +348,7 @@ namespace FuXuanPet.Core.M4
                 throw new InvalidOperationException("M17 suspension without a live owner");
             Suspended = true;
             Recovery?.Interrupted();
+            unsettledProbes = 0;
             Status = BackendStatus.Unseeded;
             generation++;
             if (pending != null) Stale++;
@@ -413,7 +419,7 @@ namespace FuXuanPet.Core.M4
                     DeferRecovery(false, MotorRecoveryCause.Expired);
                     return false;
                 }
-                if (reply.epoch == generation && Mathf.Abs(Mathf.DeltaAngle(angle,desired)) <= 1f)
+                if (reply.epoch == generation && Mathf.Abs(Mathf.DeltaAngle(resumePacketYaw,desired)) <= 1f)
                 {
                     CheckBranch(reply);
                     int prefix = RestingPrefix(reply, desired);
@@ -424,7 +430,10 @@ namespace FuXuanPet.Core.M4
                         Stale++;
                         generation++;
                         if (Recovery != null && Recovery.TryDefer(false, MotorRecoveryCause.Unsettled))
+                        {
+                            unsettledProbes++;
                             return false;
+                        }
                         Status = BackendStatus.Faulted;
                         throw new InvalidDataException("M17 no settled re-entry in hold prediction");
                     }
@@ -445,8 +454,14 @@ namespace FuXuanPet.Core.M4
             {
                 int k = (tick-active.at)*174;
                 point = new Vector2(active.poses[k],active.poses[k+1])*map.Scale;
-                angle = desired;
-                Predict(tick);
+                // Always validate the reply against the visible pose, never
+                // against the worker's sign convention or a search offset.
+                if (Mathf.Abs(Mathf.DeltaAngle(resumePacketYaw, desired)) > 1f) unsettledProbes = 0;
+                resumePacketYaw = desired;
+                var heading = Recovery?.Heading;
+                float frozen = -active.poses[k+2] * Mathf.Rad2Deg;
+                angle = heading?.Request(-desired, frozen, 0) ?? desired;
+                Predict(tick, heading?.Request(-desired, frozen, unsettledProbes));
             }
             return false;
         }
@@ -500,7 +515,11 @@ namespace FuXuanPet.Core.M4
             if (token.Epoch != control.Epoch || token.Authority != control.Authority)
             {
                 control = token;
-                if (Suspended) generation++;
+                if (Suspended)
+                {
+                    generation++;
+                    unsettledProbes = 0;
+                }
                 else
                 {
                     goal=default;
@@ -558,7 +577,7 @@ namespace FuXuanPet.Core.M4
             dirty=true;
         }
 
-        void Predict(int at)
+        void Predict(int at, float? probeYaw = null)
         {
             // Changing the base motion preserves arm ownership, but does not
             // send planted stance constraints into a travelling prediction.
@@ -575,7 +594,7 @@ namespace FuXuanPet.Core.M4
             LastRequestSpeed = requestSpeed;
             submit(new M13Link.Request {
                 seq=++sequence, parent=PlanId, at=at, epoch=generation, op=Operation,
-                x=point.x*toWorker, z=point.y*toWorker, yaw=angle,
+                x=point.x*toWorker, z=point.y*toWorker, yaw=probeYaw ?? angle,
                 speed=toWorker == 1f ? requestSpeed : requestSpeed > 0 ? Mathf.Clamp(requestSpeed*toWorker,.1f,1.6f) : 0,
                 stay=Operation=="hold", shiftMetres=Mathf.Clamp(Balance.GoalMetres*toWorker,-.05f,.05f),
                 carry=goal.Portable,
