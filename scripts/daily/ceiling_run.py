@@ -34,7 +34,7 @@ build=source/('xpack' if os.environ.get('CEILING_XPACK')=='1' else 'checkpack' i
 exe=build/'DesktopPet.exe'
 if not exe.is_file() or exe.resolve()!=exe: raise ValueError('isolated player required')
 p=sys.argv[7] if len(sys.argv)>7 else 'daily'
-if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff','r45','r46','r47','r47silent','r48','r49','r50','r47pace','r47nostars','r47dragon','r47eyes',
+if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff','r45','r46','r47','r47silent','r48','r49','r50','r51','r47pace','r47nostars','r47dragon','r47eyes',
              'r38a','r38fork','r38empty','r38b','r38rest','r38c','r39wing','r39moon','r40orbit','r41study','r41still','r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew','r44follow','r44float','r44silk','r44resume'):
     raise ValueError('unknown comparison profile')
 mode=sys.argv[2]
@@ -47,7 +47,7 @@ if position is not None and not (0<=position<=1):
     raise ValueError('invalid normalized position')
 boot=mode=='boot'
 if boot:
-    if (p not in ('r49','r50') or scenario not in ('clean','gaps','after','retry')
+    if (p not in ('r49','r50','r51') or scenario not in ('clean','gaps','after','retry')
             or not label.isalnum() or not 15<=duration<=120 or seed<=0):
         raise ValueError('invalid startup test')
 elif not (mode in ('A','B','C','D','base') and 10<=duration<=165 and label.isalnum() and seed>0

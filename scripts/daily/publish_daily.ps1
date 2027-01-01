@@ -6,6 +6,7 @@ param(
     [Parameter(Mandatory=$true)][string]$Player,
     [Parameter(Mandatory=$true)][ValidateRange(50,9999999)][int]$Version,
     [Parameter(Mandatory=$true)][ValidatePattern('\A[0-9a-fA-F]{7,40}\z')][string]$Hash,
+    [ValidatePattern('\AR[0-9]+-[0-9a-f]{7,40}\z')][string]$QuietStartRelease,
     [switch]$Publish
 )
 Set-StrictMode -Version Latest
@@ -85,6 +86,16 @@ while ($pending.Count) {
         $files.Add($rel, $entry.FullName)
     }
 }
+# The Framework compiler emits distinct PE identities on each rebuild.
+# An explicitly selected, previously installed launcher must still pass the
+# exact same binary pin below. No fallback, PATH lookup or recompile here.
+if ($QuietStartRelease) {
+    $fromRelease = Join-Path $root $QuietStartRelease
+    Assert-LocalDirectory $fromRelease
+    $quiet = Join-Path $fromRelease 'FuXuan.QuietStart.exe'
+    Assert-RegularFile $quiet
+    $files['FuXuan.QuietStart.exe'] = $quiet
+}
 $files.Add('FuXuan.exe', $latest)
 $required = @(
     'DesktopPet.exe','FuXuan.exe','FuXuan.QuietStart.exe','TuanjiePlayer.dll','TuanjieCrashHandler32.exe',
@@ -106,10 +117,15 @@ foreach ($key in $required) {
 $files.Add($daily, $files[$profile])
 $yaml = [IO.File]::ReadAllText($files[$profile])
 foreach ($pattern in @('(?m)^schema:\s*3\s*$','(?m)^components:\s*$','(?m)^\s*-\s*pose\.contemplate48\s*$','(?m)^\s*-\s*plan\.activity47\s*$',
-    '(?m)^\s*-\s*sensor\.stage49\s*$','(?m)^\s*-\s*attention\.context45\s*$','(?m)^\s*-\s*motion\.m17\s*$','(?m)^\s*-\s*planner\.spaced47\s*$')) {
+    '(?m)^\s*-\s*sensor\.stage49\s*$')) {
     if ($yaml -notmatch $pattern) { throw "Unexpected daily profile: $pattern" }
 }
-foreach ($component in @('stage.exhibit49','continuity.space49','ink.stars48','ability.room48','ability.ponder48','ability.stars48','motion.recovery48','motion.startup50','health.startup50')) {
+$providers = if ($Version -eq 51) {
+    @('attention.context51','motion.flow51','planner.continuous51','body.coordinator51','body.commit51','services.authority51')
+} else {
+    @('attention.context45','motion.m17','planner.spaced47','body.commit')
+}
+foreach ($component in $providers + @('stage.exhibit49','continuity.space49','ink.stars48','ability.room48','ability.ponder48','ability.stars48','motion.recovery48','motion.startup50','health.startup50')) {
     if ($yaml -notmatch ('(?m)^\s*-\s*'+[regex]::Escape($component)+'\s*$')) { throw "Missing daily provider: $component" }
 }
 $motionPins = @{}

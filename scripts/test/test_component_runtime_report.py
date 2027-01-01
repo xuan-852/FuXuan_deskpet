@@ -115,6 +115,17 @@ class ActivityChecks(unittest.TestCase):
     def errors(self):
         return runtime.activity_errors(self.report, self.manifest)
 
+    def test_coordinator_needs_actual_pose_and_handoff_evidence(self):
+        for port in ("body/coordination","pose/extra/poise","pose/extra/brush39","pose/extra/fixation"):
+            entry = node("CUSTOM." + port.replace("/", "."), [port])
+            entry.update(applied=41, domain="Startup")
+            self.report["components"].append(entry)
+        self.assertIn("no committed arm handoff observation", self.errors())
+        self.report["signals"]["body-transition"] = {"status":"settled","count":1}
+        self.assertEqual([], self.errors())
+        entry["applied"] = 0
+        self.assertIn("pose/extra/fixation was not applied", self.errors())
+
     def test_startup_check_requires_progress_even_if_counters_are_nonzero(self):
         self.report["components"].append(node("freshness", ["health/startup"]))
         error = "live startup check has not confirmed progress across the whole body"

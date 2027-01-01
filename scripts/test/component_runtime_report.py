@@ -64,6 +64,7 @@ def outputs(node):
 
 # R36 stamps a boundary according to the contract, independent of its ID.
 BOUNDARIES = frozenset({
+    "body/coordination",
     "desktop/sense", "resident/observed", "plan/snapshot", "plan/workspace",
     "plan/locomotion", "plan/goal", "body/goal", "body/submitted", "body/dispatch",
 })
@@ -185,6 +186,13 @@ def activity_errors(report, manifest):
         errors.append("selected execution backend is not presenting")
     for port in ("plan/snapshot", "plan/life", "plan/workspace", "plan/locomotion", "plan/goal", *commands):
         check(port)
+    if "body/coordination" in writers:
+        for port in ("body/coordination", "pose/extra/poise", "pose/extra/brush39", "pose/extra/fixation"):
+            check(port)
+            if not writers.get(port, {}).get("applied"):
+                errors.append(f"{port} was not applied")
+        if status("body-transition") not in ("following", "settled"):
+            errors.append("no committed arm handoff observation")
     # Commands can include out-of-cycle cancellations. Compare only the
     # three synchronous command ports, never their count to the plan clock.
     if all(p in writers for p in commands) and len({writers[p]["runs"] for p in commands}) != 1:

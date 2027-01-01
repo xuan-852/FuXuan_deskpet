@@ -116,7 +116,7 @@ def review(label):
     runtime = load(folder, "runtime-assembly.json")
     profile = case["profile"]
     check(case["mode"] == "C" and profile == runtime["profile"] and
-          (profile == "r46" or profile.startswith(("r47", "r48", "r49", "r50"))), "unexpected mode or profile")
+          (profile == "r46" or profile.startswith(("r47", "r48", "r49", "r50", "r51"))), "unexpected mode or profile")
     legacy = profile == "r46"
     trace = (folder / "trace.csv").exists()
     if trace:
