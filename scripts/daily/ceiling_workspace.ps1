@@ -1,7 +1,10 @@
 ﻿param()
 # Pure R36 decision replay in a fresh PowerShell process. No game, UI or native hooks.
 $ErrorActionPreference = 'Stop'
-$assembly = Join-Path $env:LOCALAPPDATA 'Programs\FuXuanDaily\R36-9218b469\DesktopPet_Data\Managed\Assembly-CSharp.dll'
+$assembly = 'E:\FuXuanReleases\R36-9218b469\DesktopPet_Data\Managed\Assembly-CSharp.dll'
+if (-not (Test-Path -LiteralPath $assembly -PathType Leaf)) {
+    $assembly = Join-Path $env:LOCALAPPDATA 'Programs\FuXuanDaily\R36-9218b469\DesktopPet_Data\Managed\Assembly-CSharp.dll'
+}
 $lib = [Reflection.Assembly]::LoadFrom($assembly)
 $mvid = $lib.ManifestModule.ModuleVersionId.ToString('N')
 if ($mvid -ne '213986821f984e10a781b91e043149df') { throw 'Requires original R36 daily assembly.' }

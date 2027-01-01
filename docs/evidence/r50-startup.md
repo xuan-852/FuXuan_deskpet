@@ -36,3 +36,25 @@ python -B scripts/daily/ceiling_run.py $q boot 28 RetryAgain retry 247 r50 0.975
 Full50 是同构建的 155 秒双屏输入回放。固定机位，原速 30 fps，4650 帧全解码，4521 个原始采样。副屏有工作时，主屏角色左侧星盘可见 20.654 秒。88.615 秒出现遮挡，3.671 秒内移动 162 像素并确认 settledClear。另有蝴蝶与锦鲤。成片 film.mp4、输入 case.json、采样 trace.csv、plan.csv、timeline.csv 与 review48.json 一同留存。验证后释放原始帧，见 storage.json。
 
 Quick 与完整日用 Player 构建成功。EditMode 的 edit2-results.xml 修改时间为 23:21:58，2065 通过，6 跳过，0 失败。新增 27 项通过。运行报告单测 18 项通过。未重启 Windows、未实际休眠，双屏工作与遮挡均为隔离输入，不能据此推断每次真实登录的结果。
+
+## 2027-01-02 日用安装位置与启动选择
+
+本机当前用户的日用目录为 `E:\FuXuanDaily`。Windows 登录项 DesktopPet、个人桌面与开始菜单的“符玄（最新日用）”统一使用根目录的 FuXuanLatest.exe。正常启动时按合格包的版本号降序选择，同号按 Assembly-CSharp.dll 的修改时间排序。R50-de899dfb 为本次主用，R49-bb29af21 保留回退。更早的包存于独立的 `E:\FuXuanReleases`，不在选择范围内。日用账号继续使用原系统的 LocalApplicationData 下 FuXuan\DailyData。程序、运动环境和账号均使用真实目录。
+
+### 后续发布
+
+`scripts/daily/publish_daily.ps1` 面向本机现有的日用安装。输入为已验收的独立 Player、数字版本号和短提交哈希。默认只核对已安装包。显式传入 `-Publish` 才会创建新的版本目录。以下命令用于核对已有的 R50，前提是隔离构建仍在保留期内。
+
+```powershell
+.\scripts\daily\publish_daily.ps1 -Player 'E:\FuXuanLab\scratch\20270101-R50\player' -Version 50 -Hash de899dfb
+& 'E:\FuXuanDaily\FuXuanLatest.exe' --check | Out-String
+```
+
+安装脚本校验当前日用版配置、启动器、依赖及哈希，把文件放入选择器忽略的暂存目录，逐个复核后再改名，并检查新版本确实被选中。重复发布不会覆盖已有目录。若旧托盘开关把已启用的登录项指向某一版随包选择器，发布时归一到根入口。用户已关闭自启动时保持关闭。发布不结束正在使用的进程。更换日用组件、原生启动器或运动依赖时应一并检查发布脚本中与其关联的校验条件。
+
+### 本机验证
+
+- 迁移后通过根入口启动 R50，程序集修改时间仍为 2027-01-01 23:22:33。00:54 的三次日用采样中，113 个组件装配完成，感知、决策和下发均从 1485 增长到 1504、1523，startup-health 持续 ready。真实进程和唯一运动子进程均位于 E 盘。本次未重启 Windows。
+- 隔离选择器在上一级版本安装完成时转选新版本，跳过半成品和测试标记。隔离发布复用 R50 的已验证输入，重定向安装根和启动项读写后完成 7133 个文件的复制验证，拒绝重复发布。真实 E 盘的 R50 也通过了只读比对。
+- `scripts/daily/ceiling_workspace.ps1` 优先使用历史目录中的原 R36 程序集，保留旧安装路径兼容。C 盘副本移除后，回放输出仍与迁移前逐字一致。
+- 本次迁移记录位于 `E:\FuXuanLab\scratch\20270102-DailyMove`，按任务清单保留。
