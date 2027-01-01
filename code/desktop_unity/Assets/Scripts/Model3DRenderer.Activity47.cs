@@ -93,12 +93,16 @@ public partial class Model3DRenderer : IActivityBody47
         foreach (var e in a.Extensions.Values) (e as IDisposable)?.Dispose();
     }
 
-    void CancelActivity47()
+    void CancelActivity47(bool declined=false)
     {
         if (_actor47==null) return;
         var old=_actor47.Last;
+        _execution51=default;
+        _presented51=false;
+        var prior=_actor47.Receipt;
         _actor47.Stop();
-        if (old.Active) _actor47.Receipt=new Activity47Receipt { Ticket=old.Ticket, Failed=true };
+        if (old.Active) _actor47.Receipt=ActivityExecution51.Stop(old,true,declined);
+        else if (prior.Status!=Activity47Status.Measured) _actor47.Receipt=prior;
         if (_stage46!=null) DropStudio47();
     }
 
@@ -125,7 +129,10 @@ public partial class Model3DRenderer : IActivityBody47
         var studio=a.Studio=InspectStudio47(local);
         var receipt=a.Receipt;
         a.Receipt=default;
-        if (a.Last.Active && a.Last.Id==Id47.Starlight && a.Grant && studio.Active)
+        bool pending=a.Last.Continuous && a.Last.Active && a.Grant && o.GoalPending;
+        if (pending)
+            receipt=new Activity47Receipt { Ticket=a.Last.Ticket, Status=Activity47Status.Pending };
+        else if (a.Last.Active && a.Last.Id==Id47.Starlight && a.Grant && studio.Active)
         {
             receipt=new Activity47Receipt {
                 Ticket=a.Last.Ticket, Progress=studio.Progress,
@@ -144,8 +151,36 @@ public partial class Model3DRenderer : IActivityBody47
         bool pointer=o.Sense.Strength>.02f && !ws.MutePointer && !flow;
         bool locus=ws.Valid && ws.HasCaret && ws.Busy && LifeReminder.CanObserveWindows &&
             _m17Sense!=null && _m17Sense.ObserveWindows;
-        int source=view.VisualId>0 ? 1 : pointer ? 2 : locus ? 3 : 0;
         bool sameEpoch=a.Epoch==d.Control;
+        bool quietClear=false;
+        int source;
+        float salience;
+        if (_r37Attention is IFocusSelection51 selector)
+        {
+            bool shared=!blocked && !o.Revoked && !o.Cancel && !o.Away && !o.Sense.Call &&
+                o.Free && d.Valid && d.OnGround && !o.Walking;
+            if (shared && flow && R32CanSample)
+            {
+                var body=new R32Workspace.Layout(f.Stage,StageCenter,M19Clearance) {
+                    Width=Screen.width, Height=Screen.height, Top=_inputBounds.yMin, Bottom=_inputBounds.yMax,
+                    HalfWidth=_inputBounds.width*.5f, PixelsPerMetre=f.Ppm
+                };
+                quietClear=ActivityExecution51.ClearForWork(body,ws,exit);
+            }
+            bool readyToLook=shared && (!flow || quietClear);
+            bool sameCaret=sameEpoch && a.Source==3 && f.Now-a.LastPulse<=.65;
+            long caret=readyToLook && locus ? (1L<<32)+a.Episode+(sameCaret ? 0 : 1) : 0;
+            var context=CaptureDesktopContext(o,f.Yaw);
+            source=(int)selector.Select(in context,readyToLook ? view : ResidentView.DesktopEmpty,
+                _desktopSample.Visual && !_desktopAmbient,_desktopSample.Visual && _desktopAmbient,
+                flow,readyToLook && pointer ? o.Sense.Strength : 0,caret,out salience);
+        }
+        else
+        {
+            source=view.VisualId>0 ? 1 : pointer ? 2 : locus ? 3 : 0;
+            salience=source==1 ? Mathf.Max(view.Strength,view.Gain) :
+                pointer ? o.Sense.Strength : locus ? .25f : 0;
+        }
         // Private episode handles for pointer and work-locus pulses. Never
         // reconstruct a lost screen identity out of a spatial coincidence.
         if (a.Epoch!=d.Control || source!=a.Source || source!=0 && f.Now-a.LastPulse>.65)
@@ -156,8 +191,6 @@ public partial class Model3DRenderer : IActivityBody47
         }
         if(source!=0) a.LastPulse=f.Now;
         long target=source==1 ? view.VisualId : source!=0 ? (1L<<32)+a.Episode : 0;
-        float salience=source==1 ? Mathf.Max(view.Strength,view.Gain) :
-            pointer ? o.Sense.Strength : locus ? .25f : 0;
         bool pixel=source==1 && _desktopSample.Visual && !_desktopAmbient;
         a.GazeSource=source==1 ? pixel ? "pixel" : _desktopSample.Visual ? "ambient" : "window" :
             source==2 ? "pointer" : source==3 ? "caret" : "none";
@@ -168,7 +201,7 @@ public partial class Model3DRenderer : IActivityBody47
         // A peripheral glance is not point acquisition. Bound both by the actual
         // salience measured when the motor plan was admitted.
         a.ReceiptSource="none";
-        if (permitted && sameEpoch && a.Gaze && a.Grant && a.Last.Active && a.Last.Target==target &&
+        if (!pending && permitted && sameEpoch && a.Gaze && a.Grant && a.Last.Active && a.Last.Target==target &&
             _m18Plan.Look!=M18Focus.None)
         {
             if (_m18Plan.Motive=="glimpse")
@@ -182,7 +215,7 @@ public partial class Model3DRenderer : IActivityBody47
                     Information=Mathf.Clamp01(a.GazeSalience)*(a.ReceiptSource=="glance" ? .10f : .38f) };
         }
         a.GlanceTicket=0;
-        if (_r37Attention is IActivityAttention47 attention)
+        if (_r37Attention is IActivityAttention47 attention && !(attention is IFocusSelection51))
         {
             // One context update per decision, even without a candidate. A
             // preview never issues gaze or consumes a cooldown by itself.
@@ -203,6 +236,7 @@ public partial class Model3DRenderer : IActivityBody47
         if (_continuity is FxActivity49)
             spaceNeed=FxActivity49.SpaceNeed(spaceNeed,studio.Available && !LifeReminder.HideLight);
         return new ActivityContext47 {
+            QuietClear51=quietClear,
             PrivateMove=privateMove, Private=independent, Prior=receipt, WorkshopId=StudioId47, Blocked=blocked, Flow=flow, Hands=ready && o.SupportSide==0,
             PostureBlocked=Mathf.Abs(o.Facing)>=.62f || Mathf.Max(o.LeftProgress,o.RightProgress)>.43f, Attentive=attentive,
             Create=studio.Available && !LifeReminder.HideLight, Move=f.Room && ready && !LifeReminder.StayNearby &&
@@ -228,7 +262,7 @@ public partial class Model3DRenderer : IActivityBody47
             // Retire a previously granted shared ticket. A default body
             // submission must never be credited as a private continuation.
             CancelActivity47();
-            if (g.Active) _actor47.Receipt=new Activity47Receipt { Ticket=g.Ticket, Failed=true };
+            if (g.Active) _actor47.Receipt=ActivityExecution51.Stop(g,!g.Started,false);
             return default;
         }
         var draft=Perform47(local);
@@ -237,7 +271,7 @@ public partial class Model3DRenderer : IActivityBody47
             ? FxActivity49.PrivateDraft(draft,g,f.Stable || trip.Owns(g,f))
             : FxActivity48.Stationary(draft);
         if (!result.PersonalDrive)
-            _actor47.Receipt=new Activity47Receipt { Ticket=g.Ticket, Failed=true };
+            _actor47.Receipt=ActivityExecution51.Stop(g,!g.Started,false);
         return result;
     }
 
@@ -287,7 +321,7 @@ public partial class Model3DRenderer : IActivityBody47
         if (studio)
         {
             if (TryStepStudio47(f,out var draft)) return draft;
-            a.Receipt=new Activity47Receipt { Ticket=g.Ticket, Failed=true };
+            a.Receipt=ActivityExecution51.Stop(g,!g.Started,_fault47 || a.Studio.Failed);
             return default;
         }
         if (kind==Channel47.External)
@@ -297,13 +331,22 @@ public partial class Model3DRenderer : IActivityBody47
             if (a.Receipt.Ticket!=g.Ticket) a.Receipt=default;
             return new Draft47 { Plan=p, Travel=travel };
         }
-        if (a.Skill.Ticket==g.Ticket) SampleSkill47(a.Skill,g.Id,f.Height);
+        if (a.Skill.Ticket==g.Ticket && (!g.Continuous || _presented51))
+            SampleSkill47(a.Skill,g.Id,f.Height);
         // Skill47 uses projected body heights, while the exhibit uses metres.
         float leftward = g.Started && g.Id==Id47.Move && a.Room!=null && f.Height>0
             ? b.Input.WorkshopStep*f.Ppm/f.Height : 0;
-        var skill=a.Skill.Step(g,f.Observation,d.LeftRoom,d.RightRoom,b.Input.CanMove,b.State,leftward);
+        var observed=f.Observation;
+        if (g.Continuous && !g.Started && !_presented51) observed.GoalPending=true;
+        var skill=a.Skill.Step(g,observed,d.LeftRoom,d.RightRoom,b.Input.CanMove,b.State,leftward);
         a.Receipt=skill.Receipt;
-        if (skill.Receipt.Recovery>0) _lifeEase=Mathf.Clamp01(_lifeEase+.05f);
+        // A fresh cue may take the body away from a rest or a trip. An
+        // actual rejection by the motor remains a failure.
+        if (g.Continuous && a.Receipt.Failed && !d.Declined &&
+            (observed.Sense.Flow || observed.Sense.Strength>.02f || observed.Sense.Call ||
+             observed.Cancel || !observed.Free))
+            a.Receipt=ActivityExecution51.Stop(g,!g.Started,false);
+        if (!g.Continuous && skill.Receipt.Recovery>0) _lifeEase=Mathf.Clamp01(_lifeEase+.05f);
         return new Draft47 { Plan=skill.Plan, Travel=skill.Travel };
     }
 
@@ -315,7 +358,13 @@ public partial class Model3DRenderer : IActivityBody47
         // The outgoing gaze must be unclaimed when the context policy
         // evaluates its offer. Only the matching track can then request a turn.
         long track=g.Target==view.VisualId ? g.Target : 0;
-        if (_actor47.Source!=2) ObserveDesktop(ref p,o,f.Available,f.Yaw,f.Now,track);
+        if (_r37Attention is IFocusSelection51 selector && (_actor47.Source==3 || f.Input.Context47.Flow))
+        {
+            // No fallback from a work glance to an unrelated desktop turn.
+            if (g.Target==f.Input.Context47.Target && selector.Commit47(ref p,g.Target,f.Now))
+                FxRuntime.Report("context-look","offered");
+        }
+        else if (_actor47.Source!=2) ObserveDesktop(ref p,o,f.Available,f.Yaw,f.Now,track);
         if (p.Look==M18Focus.None && _actor47.Source==2 && o.Sense.Strength>.02f && !o.Sense.Flow)
         {
             p.X=Mathf.Clamp01((1-o.Sense.Cue)*.5f);

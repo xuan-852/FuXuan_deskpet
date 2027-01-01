@@ -102,6 +102,102 @@ public sealed class M17BackendTests
         pipe.Complete(packet);
     }
 
+    sealed class MeasuredLean51 : IPoseLayer
+    {
+        public float Lean = 9;
+        public int Order => 100;
+        public void ApplyPose(PoseFrame frame)
+        {
+            // Apply the same test disturbance to channels the motor must
+            // leave alone. These are avatar rotations, never worker samples.
+            var rotation = Quaternion.AngleAxis(Lean, Vector3.up);
+            foreach (var h in new[] { H.Spine, H.LeftShoulder, H.Head, H.LeftUpperArm, H.LeftHand, H.LeftFoot })
+                frame.SetRotation(h, rotation * frame.GetRotation(h));
+        }
+    }
+
+    [TestCase(false, 2f, "valid", 0f)]
+    [TestCase(true, 0f, "valid", 0f)]
+    [TestCase(true, 2f, "valid", 1.3f)]
+    [TestCase(true, 2f, "fixed-pair", .65f)]
+    [TestCase(true, -2f, "valid", -1.3f)]
+    [TestCase(true, 20f, "valid", 1.625f)]
+    [TestCase(true, 2f, "missing", 0f)]
+    [TestCase(true, 2f, "other-avatar", 0f)]
+    [TestCase(true, 2f, "invalid-owner", 0f)]
+    [TestCase(true, 2f, "interrupted", 1.3f)]
+    public void Flow51UsesOnlyConsecutiveCommitsOnceAtTheAcceptedBranch(
+        bool enabled, float change, string mode, float expected)
+    {
+        StartStream();
+        int frameNumber = 0;
+        if (enabled) pipe.EnableFlow51(body.Frame, () => frameNumber);
+        var layer = new MeasuredLean51();
+        body.RegisterLayer(layer);
+        var source = pipe.Source;
+        const float dt = 1f / 30;
+        void Present()
+        {
+            body.CommitPreparedFrame(bridge);
+            pipe.ObserveCommitted51(body.Frame);
+            frameNumber++;
+        }
+        for (int i = 0; i < 12; i++) { source.Advance(dt); Present(); }
+        pipe.SetGoal(new M18Goal(new M18Plan { Focus = M18Focus.Hand, Side = 1, Reach = .63f }));
+        source.Advance(dt);
+        Present();
+        int at = pipe.RequestedAt;
+        Reply();
+        for (int i = 0; i < 15 && pipe.Tick < at - 1; i++)
+        {
+            source.Advance(dt);
+            if (mode != "fixed-pair" || pipe.Tick != at - 1) Present();
+        }
+        Assert.AreEqual(at - 1, pipe.Tick);
+        layer.Lean += change;
+        source.Advance(dt);
+        body.CommitPreparedFrame(bridge);
+        if (mode != "missing")
+        {
+            var frame = mode == "other-avatar" ? new PoseFrame() : body.Frame;
+            pipe.ObserveCommitted51(frame, mode != "invalid-owner");
+            pipe.ObserveCommitted51(frame, mode != "invalid-owner"); // duplicate is not a second sample
+        }
+        frameNumber++;
+        var chunk = source.Current;
+        var prior = (Quaternion[])chunk.Rotations.Clone();
+        int spine = Array.IndexOf(chunk.Bones, H.Spine);
+        Assert.AreEqual(1, pipe.PlanId);
+        source.Advance(dt);
+        Assert.AreEqual(2, pipe.PlanId);
+        var target = Quaternion.AngleAxis(expected, Vector3.up) * prior[spine];
+        Assert.That(Quaternion.Angle(target, chunk.Rotations[spine]), Is.LessThan(.1f));
+        Assert.That(chunk.Translation.x, Is.EqualTo(.005f).Within(1e-5f));
+        for (int i = 0; i < chunk.Bones.Length; i++)
+        {
+            if (chunk.Bones[i] == H.Spine || chunk.Bones[i] == H.LeftShoulder) continue;
+            Assert.That(Quaternion.Angle(prior[i], chunk.Rotations[i]), Is.LessThan(.1f), chunk.Bones[i].ToString());
+        }
+        Present();
+        if (mode == "interrupted")
+        {
+            var authority = new BodyControl();
+            Assert.IsTrue(authority.TryTakeControl(ControlAuthority.UserDirectCall));
+            source.ObserveControl(authority.Current);
+            source.Advance(dt);
+            Assert.That(Quaternion.Angle(prior[spine], chunk.Rotations[spine]), Is.LessThan(.1f));
+            return;
+        }
+        for (int i = 0; i < 8; i++)
+        {
+            source.Advance(dt);
+            Present();
+            if (i >= 3)
+                Assert.That(Quaternion.Angle(prior[spine], chunk.Rotations[spine]), Is.LessThan(.1f));
+        }
+        Assert.AreEqual(2, pipe.PlanId);
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void ResumeNeverReplaysTheOldMovingPrefix(bool neverSettles)

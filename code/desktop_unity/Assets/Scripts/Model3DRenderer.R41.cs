@@ -314,6 +314,13 @@ public partial class Model3DRenderer
             f.LeftHandSupport.Weight<=0 && f.RightHandSupport.Weight<=0;
         bool open=l.Open;
         bool ok=l.Permit && !l.Hidden && !l.Pause && l.Epoch==_screenAttention.CurrentControl.Epoch;
+        // Retain the exhibit during publication latency. No point, turn,
+        // gaze or completion credit from a previous ticket or motor goal.
+        var actor = _actor47;
+        if (ok && l.Integrated && actor != null && actor.Last.Continuous &&
+            (!actor.Grant || _m17 == null || source != _motion ||
+             !_execution51.CanMeasure(actor.Last.Ticket,l.Epoch,
+                  _m17.RequestedGeneration,_m17.PublishedGeneration))) return;
         bool valid=ok && (open || free && f.Cast40.Hand.Hold);
         var shift=Offset41;
         var lead=Palm38(l.SupportSide>0);

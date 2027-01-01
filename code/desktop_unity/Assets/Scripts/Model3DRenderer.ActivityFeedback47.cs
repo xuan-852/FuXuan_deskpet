@@ -7,6 +7,44 @@ using Id47 = FuXuanPet.Soul.Activity47Ids;
 
 public partial class Model3DRenderer
 {
+    ActivityExecution51 _execution51;
+    bool _presented51, _available51;
+
+    // This runs after the pose source has committed, including the first
+    // frame of a newly published generation. No late result can reopen a ticket.
+    void ObserveActivity51(bool current)
+    {
+        var a = _actor47;
+        if (a == null || !a.Last.Continuous || !a.Grant) return;
+        if (!current || M17Degraded || _m17.Declined || _m17.Suspended || _m18Cancel ||
+            _screenAttention.CurrentControl.Authority != FuXuanPet.Core.M0.ControlAuthority.Autonomous)
+        {
+            _execution51 = default;
+            _m18Plan = default;
+            return;
+        }
+        bool first = _execution51.Witness(a.Last.Ticket, _m17.ControlEpoch,
+            _m17.RequestedGeneration, _m17.PublishedGeneration);
+        _m18Plan = _execution51.Presented;
+        if (!first) return;
+        _m19?.Assess(_m18Plan, _available51);
+        AppraiseM18(_m18Plan);
+    }
+
+    void CheckReceipt51(ref M18Input input)
+    {
+        var a = _actor47;
+        _presented51 = false;
+        if (!a.Last.Continuous || !a.Last.Active || !a.Grant) return;
+        _presented51 = _execution51.CanMeasure(a.Last.Ticket, input.Desktop.Control,
+            _m17.RequestedGeneration, _m17.PublishedGeneration);
+        if (_presented51) return;
+        a.ReceiptSource = "none";
+        input.Context47.Prior = new Activity47Receipt {
+            Ticket = a.Last.Ticket, Status = Activity47Status.Pending
+        };
+    }
+
     // Read the previous committed pose, never the requested endpoint.
     void SampleSkill47(Skill47 skill, string id, float height)
     {
@@ -68,15 +106,45 @@ public partial class Model3DRenderer
         var p = resolved.Motion.Plan;
         bool committed = submitted && !_m17.Declined && !resolved.Motion.Seated && !a.Vetoed;
         bool gazeRequested = g.Active && a.Gaze && a.Last.Ticket == g.Ticket;
-        bool denied = gazeRequested && p.Look == M18Focus.None ||
+        // M17 may silently release a planted goal on a turn. A portable
+        // request must already be carried by the worker to survive the step.
+        bool released = g.Continuous && resolved.Goal.Reach > 0 && _m17.Operation != "hold" &&
+            !(resolved.Goal.Portable && _m17.Carrying);
+        bool denied = released || gazeRequested && p.Look == M18Focus.None ||
                       g.Id == Id47.Move && g.Started && !a.DidMove ||
                       p.Reach > 0 && (!(resolved.Goal.Reach > 0) || resolved.Goal.Side != p.Side);
-        a.Grant = g.Active && a.Last.Ticket == g.Ticket && committed && !denied && !a.Receipt.Failed;
+        bool refused = g.Continuous && (a.Receipt.Status == Activity47Status.Interrupted ||
+            a.Receipt.Status == Activity47Status.Withheld);
+        a.Grant = g.Active && a.Last.Ticket == g.Ticket && committed && !denied && !a.Receipt.Failed && !refused;
         a.GazeSalience = gazeRequested && a.Grant ? b.Input.Salience : 0;
         if (gazeRequested && !a.Grant && _r37Attention is IActivityAttention47 attention)
             attention.Release47();
         if (g.Active && !a.Grant)
-            a.Receipt = new Activity47Receipt { Ticket=g.Ticket, Failed=true };
+        {
+            // A release of authority or an unavailable route carries no
+            // negative motor evidence. Only an actual decline or skill failure does.
+            bool failed = !a.Vetoed && !resolved.Motion.Seated && a.Last.Ticket == g.Ticket &&
+                (_m17.Declined || (a.Receipt.Failed && a.Receipt.Ticket == g.Ticket && !denied));
+            a.Receipt = ActivityExecution51.Stop(g, !g.Started, failed);
+        }
+        if (g.Continuous)
+        {
+            _available51 = input.Free && !input.Sense.Flow && !input.Revoked;
+            // A renewal of the same visible goal can keep the last committed
+            // expression until the next pose callback. Its evidence still expires.
+            bool renew = a.Grant && _presented51 && !g.Started &&
+                _execution51.Matches(g.Ticket, input.Desktop.Control, _m17.RequestedGeneration,
+                    _m17.PublishedGeneration) && p.Motive == _m18Plan.Motive &&
+                p.Look == _m18Plan.Look && p.Side == _m18Plan.Side;
+            _execution51 = a.Grant ? new ActivityExecution51(g.Ticket, input.Desktop.Control,
+                _m17.RequestedGeneration, resolved) : default;
+            if (!renew) _m18Plan = _execution51.Presented;
+            if (!a.Grant)
+            {
+                ClearHandGuide();
+                _m19?.Clear();
+            }
+        }
         string status = a.Grant ? g.Id : g.Active ? "withheld" : "none";
         if (status != a.Status)
         {
@@ -92,6 +160,8 @@ public partial class Model3DRenderer
             input=b.Input, receipt=input.Context47.Prior, receiptSource=a.ReceiptSource, choice=g, state=b.State, end=b.End,
             applied=new {
                 ticket=g.Ticket, WorkshopId=StudioId47, consumer=p.Motive, committed, admitted=a.Grant,
+                presented51=_presented51,
+                pending51=g.Continuous && a.Grant && _m17.RequestedGeneration!=_m17.PublishedGeneration,
                 gazeRequested, gazeDeferred=gazeRequested && !a.Grant, gazeEligible=b.Input.CanObserve,
                 gazeSource=a.GazeSource, gazeWitnessed=a.ReceiptSource!="none",
                 gazeWitnessTicket=a.ReceiptSource!="none" ? input.Context47.Prior.Ticket : 0L,

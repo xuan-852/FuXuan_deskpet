@@ -478,6 +478,8 @@ public partial class Model3DRenderer
         FxRuntime.Report("motor",_m17 is M17Backend ? "m17-presented" : "provider-presented");
         bool restoring = M17Degraded;
         bool current = _screenAttention != null && _screenAttention.CurrentControl.Epoch == _m17.ControlEpoch;
+        if (_m17 is M17Backend motor51)
+            motor51.ObserveCommitted51(_bodyPoseCommit.Frame, current && !M17Degraded && !_seatModeActive);
         if (current && _m17Recovery?.Presented() == true && (restoring || M17RecoveredCount <= 3 || M17RecoveredCount % 100 == 0))
             LogM17State("recovered");
         ReportMotorState(current && !M17Degraded ? "presented" : "awaiting-pose");
@@ -487,6 +489,7 @@ public partial class Model3DRenderer
             ReportStartup50();
             _startup50 = null;
         }
+        ObserveActivity51(current);
         _r32Stance?.Committed(Time.unscaledDeltaTime);
         var p=_animator.GetBoneTransform(HumanBodyBones.Hips).position;
         var position=_m17.Position;

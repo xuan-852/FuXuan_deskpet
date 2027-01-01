@@ -106,12 +106,26 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
 
     FxRuntime.WorkspacePlan IFxPlanBoundary.Admit(PlanFrame f, PlanDraft d)
     {
+        var grant = f.Bid.Decision47.Choice;
+        if (grant.Continuous)
+        {
+            // Credit belongs to the previous ticket, even if a different
+            // ability just won. A studio receipt is not a desktop observation.
+            var prior = f.Input.Context47.Prior;
+            var end = f.Bid.Decision47.End;
+            d.Acquired = _presented51 && prior.Information > 0 && prior.Finished &&
+                end.Ticket == prior.Ticket && end.Reason == "finished" &&
+                end.Id == FuXuanPet.Soul.Activity47Ids.Observe;
+            if (_presented51 && prior.Recovery > 0 && !prior.Failed &&
+                prior.Status == FuXuanPet.Soul.Activity47Status.Measured &&
+                (end.Ticket == prior.Ticket && end.Reason == "finished" || grant.Ticket == prior.Ticket))
+                _lifeEase = Mathf.Clamp01(_lifeEase + .05f);
+        }
         ConsumeAcquisition(ref d);
         _personalDrive = d.PersonalDrive;
         FxRuntime.Report("life", _personalDrive ? "independent" : f.Observation.Revoked ? "revoked" :
             f.Observation.Away ? "interrupted" : f.Available ? "available" : "occupied");
         CeilingStage(CeilingStep.Gate, d);
-        var grant = f.Bid.Decision47.Choice;
         bool space49 = _actor47!=null && _continuity is FxActivity49;
         bool continuing = space49 && _actor47.Grant && _actor47.Trip.Owns(grant,f);
         bool privateRoute = space49 && f.Input.Context47.PrivateMove &&
@@ -138,15 +152,34 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
             // Only a private stationary hand task can survive a brake.
             bool handsOnly=FxActivity48.KeepsHands(d,f.Observation.Away,f.Personal.Independent,
                 f.Input.Context47.Private,_reserved37);
-            _actor47.Vetoed = decision.Clearing || (decision.Brake || _reserved37) && !eyesOnly && !handsOnly;
+            if (grant.Continuous)
+            {
+                bool quiet = ActivityExecution51.QuietInFlow(grant,f.Bid.Decision47.Input,d,decision,_reserved37);
+                eyesOnly &= !d.Plan.Carrying && d.Plan.Brace == 0 && d.Plan.Pair == 0 &&
+                    !d.RoomFacing.HasValue && d.Approach == 0;
+                _actor47.Vetoed = decision.Clearing || _reserved37 || decision.RequestPixels != 0 ||
+                    decision.Brake && !eyesOnly && !handsOnly && !quiet;
+                if (_actor47.Vetoed)
+                {
+                    // Retire the voluntary draft, preserving the priority exit
+                    // and the independent stop request for the motor.
+                    d = default;
+                    d.Plan.HoldTravel = true;
+                    _personalDrive = false;
+                }
+            }
+            else _actor47.Vetoed = decision.Clearing || (decision.Brake || _reserved37) && !eyesOnly && !handsOnly;
         }
         CeilingStage(CeilingStep.Workspace, d);
         _m18Cancel = false;
         if (_lifeEnabled && d.Plan.Look == M18Focus.Hand && d.Plan.Focus == M18Focus.Hand && d.Plan.Lift > 0)
             ReserveSightline(ref d.Plan);
-        _m18Plan = d.Plan;
-        _m19?.Assess(d.Plan, f.Available);
-        AppraiseM18(d.Plan);
+        if (!grant.Continuous)
+        {
+            _m18Plan = d.Plan;
+            _m19?.Assess(d.Plan, f.Available);
+            AppraiseM18(d.Plan);
+        }
         CeilingStage(CeilingStep.Admit, d);
         return new FxRuntime.WorkspacePlan(d, decision);
     }
@@ -163,6 +196,8 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
         bool available = f.Available, away = f.Observation.Away;
         double now = f.Now;
         bool localTrip = _personalDrive && _personalTrip && _m17Drive.ForPurpose;
+        bool holdHeading = f.Bid.Decision47.Choice.Continuous &&
+            (workspaceDecision.Brake || workspaceDecision.Clearing || _reserved37);
         bool stopExhibit=_brake46;
         _brake46=false;
         var driveSense = localTrip ? f.Personal.Input.Sense : s;
@@ -181,7 +216,7 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
         OfferWorkspaceExit(workspaceDecision,f.Workspace.HasCaret,ppm,x);
         // Losing access erases the target immediately. Only return a
         // previously borrowed heading when no other activity has taken it.
-        if (_desktopLook?.NeedsNeutral==true)
+        if (!holdHeading && _desktopLook?.NeedsNeutral==true)
         {
             if (_m17Drive.Command!=null || _m17Drive.Walking || _m17Drive.Recall)
                 _desktopLook.YieldFacing();
@@ -245,7 +280,7 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
             _m17Drive.FacePoint(yaw,roomFacing.Value);
         }
 #endif
-        if (_desktopLook?.RequestedFacing is float desiredYaw && available && !M17Walking && _m17.Settled &&
+        if (!holdHeading && _desktopLook?.RequestedFacing is float desiredYaw && available && !M17Walking && _m17.Settled &&
             !R32WindowAlreadyTurning && _m17Drive.FacePoint(yaw,desiredYaw))
             _desktopLook.Committed(desiredYaw,now);
         if (travel != 0 && _m17Drive.Command == null && !M17Walking && f.Stable)
@@ -284,7 +319,12 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
         if (p.Turn != 0 && (available || _personalDrive) && (!_lifeQuiet || p.Motive == "remind") &&
             _m17.Operation == "hold" && f.Stable && !M17Walking)
             _m17Drive.Orient(yaw, p.Turn);
-        RestBearing37(f,p,workspaceDecision);
+        // Braking travel must not pin a settled body side-on indefinitely.
+        // Only the existing neutral bearing can recover here. A desktop target
+        // still has to win a later observation and pass the normal visual arc.
+        if (!holdHeading || ActivityExecution51.QuietInFlow(f.Bid.Decision47.Choice,
+            f.Bid.Decision47.Input,admitted.Draft,workspaceDecision,_reserved37))
+            RestBearing37(f,p,workspaceDecision);
         if (_m17Drive.Command != null) _m17Facing = _m17Drive.Facing;
         bool holding = _m17.Operation == "hold" && !_m17Drive.Walking && !_m17Drive.Engaged;
         bool offering = _lifeEnabled && _lifeWing.Receiving && p.Look == M18Focus.Wing && !M17Walking;

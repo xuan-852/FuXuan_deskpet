@@ -25,6 +25,21 @@ public partial class ChatManager
         }
     }
 
+    // Start at a user boundary, never in the middle of a tool exchange. The
+    // visible conversation can contain both local and cloud turns.
+    private int CloudHistoryStart()
+    {
+        if (ServiceAuthority == null) return 0;
+        int start = _history.Count;
+        for (int i = _history.Count - 1; i >= 0; --i)
+        {
+            var entry = _history[i];
+            if (entry.localOnly || entry.meeting != null || entry.r32 != null) break;
+            if (entry.role == "user") start = i;
+        }
+        return start;
+    }
+
     private string BuildRequestBodyCore()
     {
         var body = new JObject();
@@ -52,7 +67,7 @@ public partial class ChatManager
         }
 
         // history
-        for (int i = 0; i < _history.Count; i++)
+        for (int i = CloudHistoryStart(); i < _history.Count; i++)
         {
             var e = _history[i];
             var msg = new JObject { ["role"] = e.role };

@@ -23,6 +23,8 @@ using UnityEngine;
 /// </summary>
 public class ReminderManager : MonoBehaviour
 {
+    internal FxServiceAuthority51 ServiceAuthority;
+
     [System.Serializable]
     public class Reminder
     {
@@ -574,6 +576,11 @@ public class ReminderManager : MonoBehaviour
             FinishAction(r, "❌ 定时动作无效，未执行", false);
             yield break;
         }
+        if (ServiceAuthority != null && !ServiceAuthority.SelectsReminder(tool))
+        {
+            FinishAction(r, "当前配置未启用这项定时动作，未执行。", false);
+            yield break;
+        }
         var owner = CompanionOwnership.Capture();
         if (tool == "openclaw_task" && ApiClient.ShouldBlockCloudPublic())
         {
@@ -588,6 +595,12 @@ public class ReminderManager : MonoBehaviour
             if (!confirmed)
             {
                 FinishAction(r, "⏭️ 定时动作未获确认，未执行", false);
+                yield break;
+            }
+            // A selector can withdraw an action while the approval UI is open.
+            if (ServiceAuthority != null && !ServiceAuthority.SelectsReminder(tool))
+            {
+                FinishAction(r, "定时动作权限已变更，未执行。", false);
                 yield break;
             }
         }

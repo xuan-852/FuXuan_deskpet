@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Threading.Tasks;
@@ -18,6 +18,8 @@ using UnityEngine;
 /// </summary>
 public class ServerPollService : MonoBehaviour
 {
+    internal FxServiceAuthority51 ServiceAuthority;
+
     [Header("服务端配置")]
     [Tooltip("本地课表服务地址")]
     public string serverUrl = "http://localhost:3000";
@@ -333,12 +335,19 @@ public class ServerPollService : MonoBehaviour
 
     /// <summary>
     /// 处理来自服务端的对话消息（type=chat_message）。
-    /// 将消息直接喂给 ChatManager.SendMessage() 触发 AI 对话。
+    /// 远端消息仅作通知。未安装服务授权策略的旧配置保留原对话入口。
     /// payload 可选字段：
     ///   - autoTriggerTools (bool): 是否允许 AI 自主调用工具，默认 true
     /// </summary>
     private void HandleChatMessage(PollMessage msg)
     {
+        // A poll result has no explicit user turn. Keep it out of chat history,
+        // developer commands and tool planning even when autoTriggerTools is set.
+        if (ServiceAuthority?.RemoteNotificationsOnly == true)
+        {
+            ShowBubble($"📩 {msg.title}\n{msg.body}");
+            return;
+        }
         // 解析 payload
         bool autoTriggerTools = true;
         if (!string.IsNullOrEmpty(msg.payload))

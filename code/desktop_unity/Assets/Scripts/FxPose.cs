@@ -67,6 +67,9 @@ public static class FxPose
         foreach (var port in graph.Units.SelectMany(u => u.Outputs).OfType<FxPort<Func<IPoseLayer>>>()
             .Where(p => p.Name.StartsWith("pose/extra/", StringComparison.Ordinal)).OrderBy(p => p.Name,StringComparer.Ordinal))
         {
+#if UNITY_EDITOR || FX_DAILY
+            if (graph.HasPort(FxBody51.Coordinator) && FxBody51.Managed(port.Name)) continue;
+#endif
             var layer = graph.Read(port)() ?? throw new InvalidOperationException("Missing pose layer " + port.Name);
             yield return new ExtraLayer(layer,graph.Usage(port));
         }

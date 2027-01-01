@@ -38,12 +38,16 @@ namespace FuXuanPet.Soul
 
         public bool Spaced { get; }
 
-        public Activity47(int seed, IEnumerable<IActivity47> candidates, bool spaced = false)
-            : this(seed, candidates, Initial(seed), spaced) { }
+        public bool Continuous { get; }
 
-        public Activity47(int seed, IEnumerable<IActivity47> candidates, Activity47State initial, bool spaced = false)
+        public Activity47(int seed, IEnumerable<IActivity47> candidates, bool spaced = false, bool continuous = false)
+            : this(seed, candidates, Initial(seed), spaced, continuous) { }
+
+        public Activity47(int seed, IEnumerable<IActivity47> candidates, Activity47State initial,
+            bool spaced = false, bool continuous = false)
         {
             Spaced = spaced;
+            Continuous = continuous;
             if (candidates == null) throw new ArgumentNullException(nameof(candidates));
             var ids = new HashSet<string>(StringComparer.Ordinal);
             var list = new List<Slot>();
@@ -79,7 +83,7 @@ namespace FuXuanPet.Soul
             target == 0 || target > 0 && i.CanObserve && target == i.Target;
 
         Activity47Choice Empty(string reason) => new Activity47Choice {
-            Authoritative = true, Id = string.Empty, Reason = reason, Engagement = state.Engagement
+            Authoritative = true, Continuous = Continuous, Id = string.Empty, Reason = reason, Engagement = state.Engagement
         };
 
         void Integrate(Activity47Input i, float dt)
@@ -211,8 +215,16 @@ namespace FuXuanPet.Soul
             return Unit(offer.Appeal) + expected * (1 - .55f * risk) - cost - .24f * risk - repeat + commit;
         }
 
-        static bool Permitted(Activity47Input i, Activity47Offer offer)
-            => i.Allowed || i.Flow && offer.Target > 0 && Valid(offer.Target, i);
+        bool Permitted(Activity47Input i, Activity47Offer offer, Slot slot)
+        {
+            if (i.Allowed && (!Continuous || !i.Flow)) return true;
+            if (i.Flow && offer.Target > 0 && Valid(offer.Target, i)) return true;
+            // Only the built-in, stationary presence can use this permission.
+            // An extension sharing its ID cannot acquire the body in flow.
+            return Continuous && i.Flow && i.QuietClear51 && i.Stable && !i.Walking &&
+                i.Target == 0 && !i.CanObserve && offer.Target == 0 &&
+                ReferenceEquals(slot.Ability, Activity47Offers.Quiet);
+        }
 
         public Activity47Choice Step(Activity47Input input, Activity47Receipt receipt = default)
         {
@@ -253,9 +265,20 @@ namespace FuXuanPet.Soul
             input.Salience = input.Target > 0 && input.CanObserve ? Unit(input.Salience) : 0;
             Integrate(input, dt);
             if (owner != null && !Valid(evidence.Target, input)) End(now, "invalid");
+            // A retained work surface has its own identity across motor tickets.
+            // Losing it retires all results, including a delayed completion.
+            if (Continuous && owner != null && owner.Work > 0 && owner.Work != input.WorkshopId)
+                End(now, "invalid");
+            bool pendingMotor = false;
             if (owner != null && fresh && receipt.Ticket == evidence.Ticket)
             {
-                if (receipt.Failed) End(now, "failed");
+                if (Continuous && receipt.Status != Activity47Status.Measured)
+                {
+                    pendingMotor = receipt.Status == Activity47Status.Pending;
+                    if (!pendingMotor)
+                        End(now, receipt.Status == Activity47Status.Interrupted ? "interrupted" : "withheld");
+                }
+                else if (receipt.Failed) End(now, "failed");
                 else
                 {
                     Accept(receipt, now);
@@ -266,9 +289,11 @@ namespace FuXuanPet.Soul
             {
                 float stall = evidence.Progress >= 1 ? Math.Max(lease.StallSeconds,
                     lease.CompletionGraceSeconds) : lease.StallSeconds;
-                if (!Permitted(input, lease)) End(now, "interrupted");
-                else if (lease.BudgetSeconds > 0 && now - began >= lease.BudgetSeconds) End(now, "budget");
-                else if (stall > 0 && now - advanced >= stall) End(now, "stalled");
+                if (!Permitted(input, lease, owner)) End(now, "interrupted");
+                else if (lease.BudgetSeconds > 0 && now - began >= lease.BudgetSeconds)
+                    End(now, pendingMotor ? "withheld" : "budget");
+                else if (stall > 0 && now - advanced >= stall)
+                    End(now, pendingMotor ? "withheld" : "stalled");
             }
 
             Slot best = null;
@@ -284,7 +309,10 @@ namespace FuXuanPet.Soul
                     slot.Unanswered = 0;
                 bool continuing = slot == owner;
                 var offer = slot.Ability.Offer(input, state, continuing);
-                if (!offer.Available || !Valid(offer.Target, input) || !Permitted(input, offer)) continue;
+                if (!offer.Available || !Valid(offer.Target, input) || !Permitted(input, offer, slot)) continue;
+                // Never reissue a withheld command in the very pass that retired it.
+                if (Continuous && LastEnd.Id == slot.Ability.Id && LastEnd.Target == offer.Target &&
+                    (LastEnd.Reason == "withheld" || LastEnd.Reason == "invalid")) continue;
                 if (continuing && offer.Target != evidence.Target) continue;
                 if (offer.AwaitChangeOnMiss && offer.Target > 0 && slot.Unanswered == offer.Target) continue;
                 if (continuing) eligible = true;
@@ -318,7 +346,7 @@ namespace FuXuanPet.Soul
                 Id = evidence.Id, Ticket = evidence.Ticket, Target = evidence.Target,
                 Score = value, Engagement = state.Engagement, Progress = evidence.Progress,
                 Reason = resume ? "resume" : started ? "start" : "continue",
-                Authoritative = true, Active = true, Started = started, Resumed = resume
+                Authoritative = true, Continuous = Continuous, Active = true, Started = started, Resumed = resume
             };
         }
     }

@@ -7,12 +7,15 @@ using Section = FxServicePolicies.Section;
 /// </summary>
 public partial class ChatManager
 {
+    internal FxServiceAuthority51 ServiceAuthority;
     internal FxServicePolicies.ContextFilter ContextFilter = FxServicePolicies.Include;
 
     // Evaluate before retrieval. An excluded section cannot change access counts
     // or make a background lookup while preparing the prompt.
     private bool UsesContext(Section section)
     {
+        if (ServiceAuthority != null)
+            return ServiceAuthority.AllowsContext(section, LocalLLMClient.BaseUrl);
         try { return ContextFilter(section); }
         catch (Exception)
         {
@@ -149,7 +152,8 @@ public partial class ChatManager
 
 #if UNITY_EDITOR || FX_DAILY
         var m3Soul = ConversationActor;
-        if (m3Soul != null && m3Soul.SoulBridgeEnabled) prompt += "\n" + m3Soul.SoulPromptContextBlock();
+        if (ServiceAuthority == null && m3Soul != null && m3Soul.SoulBridgeEnabled)
+            prompt += "\n" + m3Soul.SoulPromptContextBlock();
 #endif
         return prompt;
     }

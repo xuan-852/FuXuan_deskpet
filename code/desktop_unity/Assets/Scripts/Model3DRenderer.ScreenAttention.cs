@@ -7,6 +7,8 @@ using UnityEngine;
 
 public partial class Model3DRenderer
 {
+    internal FxServiceAuthority51 ServiceAuthority;
+
     [SerializeField] private ScreenPerceptionProfile screenPerceptionProfile;
     private IScreenChangeDetector _screenChanges;
     private bool _pixelCapturePaused;
@@ -173,15 +175,21 @@ public partial class Model3DRenderer
 #if FX_DAILY && UNITY_STANDALONE_WIN && !UNITY_EDITOR
         if (_court?.Study==true) return CallInRoom();
 #endif
-        BridgeRuntime.Instance?.Control("recall");
+        if (ServiceAuthority == null) BridgeRuntime.Instance?.Control("recall");
         double now = Time.realtimeSinceStartupAsDouble;
         bool preempted = _screenAttention.Call(now, source);
         bool returningFromEdge = _stageSide != StageSide.Inside;
 #if UNITY_EDITOR || FX_DAILY
-        if (_m18 != null && M17Active) CancelM18();
+        if (ServiceAuthority == null && _m18 != null && M17Active) CancelM18();
 #endif
         bool dialogueStarted = BeginDialogueRecall(now, source, preempted, returningFromEdge);
-        if (!preempted && !dialogueStarted && !returningFromEdge) return false;
+        bool accepted = preempted || dialogueStarted || returningFromEdge;
+        if (!accepted) return false;
+        if (ServiceAuthority?.InterruptsSession(source, accepted) == true)
+            BridgeRuntime.Instance?.Control("recall");
+#if UNITY_EDITOR || FX_DAILY
+        if (ServiceAuthority != null && _m18 != null && M17Active) CancelM18();
+#endif
         _desktopPerception?.RequestAssistant();
         if (_brain != null) _pet.StartGroundTask(DesktopPet.GroundTask.StopTime);
         RequestStageReturn();

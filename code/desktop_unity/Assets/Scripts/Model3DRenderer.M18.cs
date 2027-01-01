@@ -207,7 +207,7 @@ public partial class Model3DRenderer
         _personalTrip = _personalDrive = false;
         _workspace?.Interrupt(_companionRuntime?.Focus,controlLost && R32DesktopPlacement);
         _r32Travel.Retire();
-        CancelActivity47();
+        CancelActivity47(declined: !controlLost && _m17?.Declined == true);
         if (_m18 == null) return;
         if (_lifeEnabled)
         {
@@ -463,8 +463,11 @@ public partial class Model3DRenderer
             observation.Desktop = SenseDesktopDecision(observation, available, height, now, attention.CurrentControl.Epoch);
             input.Desktop = observation.Desktop;
             if (_actor47 != null)
+            {
                 input.Context47 = SenseActivity47(new FxRuntime.PlanFrame(initial, bid, input, observation,
                     receipt, personal, workspace, stage, available, room, feedback.Stable, minimal, x, ppm, height, yaw, now));
+                CheckReceipt51(ref input);
+            }
             initial.Plan = bid = FxRuntime.Plan(input, _companionRuntime, PlanDesktopInput);
         }
         var resolved = FxRuntime.ResolvePlan(this, new FxRuntime.PlanFrame(initial, bid, input, observation,
@@ -641,7 +644,9 @@ public partial class Model3DRenderer
             user || _motion.ResponseWeight > .25f);
         if (_guideHands)
         {
-            bool owned = M17Active && !user && !_m18Cancel && !_m17Call &&
+            bool current = _actor47 == null || !_actor47.Last.Continuous ||
+                (_actor47.Grant && (_execution51.Witnessed || _presented51 && _m18Plan.Reach > 0));
+            bool owned = current && M17Active && !user && !_m18Cancel && !_m17Call &&
                 !ScreenOwnsPose && !_motion.HasPhysicalControl && !_bodyPoseCommit.PresentingSeed &&
                 _screenAttention.CurrentControl.Authority == ControlAuthority.Autonomous;
             bool visible = _m18Visible && _m18Item.InSight;

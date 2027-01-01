@@ -13,10 +13,12 @@ public class ToolCallInvoker : MonoBehaviour
 
     // The provider may narrow the schema and reject an already planned tool.
     // It cannot create a tool, widen an intent, issue approval, or modify args.
-    private bool Selected(string name)
+    private bool Selected(string name) => IsSelected(ToolFilter, name);
+
+    internal static bool IsSelected(FxServicePolicies.ToolFilter filter, string name)
     {
         if (string.IsNullOrEmpty(name)) return false;
-        try { return ToolFilter(name, ToolRegistry.GetRiskTier(name)); }
+        try { return filter(name, ToolRegistry.GetRiskTier(name)); }
         catch (Exception)
         {
             FxRuntime.Report("tool-selection", "failed");

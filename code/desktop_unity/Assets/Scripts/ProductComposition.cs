@@ -46,7 +46,11 @@ public static class ProductComposition
         Add<DragHandler>();
         Add<AttentionReactionAdapter>();
         Add<Live2DRenderer>(bind: (_,r) => FxSurface.Prepare(r));
-        Add<Model3DRenderer>(bind: (_,r) => FxSurface.Prepare(r));
+        Add<Model3DRenderer>(inputs: new FxPort[]{FxServiceAuthority51.Port}, bind: (i,r) =>
+        {
+            r.ServiceAuthority = FxServiceAuthority51.Read(i);
+            FxSurface.Prepare(r);
+        });
         Add<HybridRenderer>(inputs: new FxPort[]{Port<DragHandler>(), Port<AttentionReactionAdapter>(),
             new FxPort<Live2DRenderer>(Port<Live2DRenderer>().Name,true),
             new FxPort<Model3DRenderer>(Port<Model3DRenderer>().Name,true)},
@@ -60,12 +64,15 @@ public static class ProductComposition
         Add<RightPanel>(inputs: new FxPort[]{Port<HybridRenderer>(), FxServicePolicies.Readiness},
             bind: (i,m) => FxServicePolicies.Bind(i,m));
         Add<TimeWeatherController>();
-        Add<ReminderManager>();
+        Add<ReminderManager>(inputs: new FxPort[]{FxServiceAuthority51.Port},
+            bind: (i,m) => m.ServiceAuthority = FxServiceAuthority51.Read(i));
         Add<PreferencesManager>(current: _ => PreferencesManager.Instance);
         Add<TaskTemplateManager>(current: _ => TaskTemplateManager.Instance);
-        Add<ServerPollService>();
+        Add<ServerPollService>(inputs: new FxPort[]{FxServiceAuthority51.Port},
+            bind: (i,m) => m.ServiceAuthority = FxServiceAuthority51.Read(i));
         Add<ChatBubble>();
-        Add<IdleChatGenerator>(inputs: new FxPort[]{Port<ChatBubble>()});
+        Add<IdleChatGenerator>(inputs: new FxPort[]{Port<ChatBubble>(),FxServiceAuthority51.Port},
+            bind: (i,m) => m.ServiceAuthority = FxServiceAuthority51.Read(i));
         Add<ActivityTracker>(child: true, current: _ => ActivityTracker.Instance);
         Add<PetConfig>(child: true, current: _ => PetConfig.Instance);
         Add<PetMemory>(child: true, current: _ => PetMemory.Instance,
@@ -79,8 +86,12 @@ public static class ProductComposition
             Port<PersonalityManager>(),Port<KnowledgeBaseManager>(),Port<LocalLLMAgentService>(),
             Port<ChatBubble>(),Port<TaskTrajectoryManager>(),FxServicePolicies.Chat,
             Port<HybridRenderer>(),Port<PreferencesManager>(),Port<TaskTemplateManager>(),
-            Port<MotionMemoryManager>(),Port<MotionAgent>(),FxServicePolicies.Bridge},
-            bind: (i,m) => FxServicePolicies.Bind(i,m), before: () =>
+            Port<MotionMemoryManager>(),Port<MotionAgent>(),FxServicePolicies.Bridge,FxServiceAuthority51.Port},
+            bind: (i,m) =>
+            {
+                m.ServiceAuthority = FxServiceAuthority51.Read(i);
+                FxServicePolicies.Bind(i,m);
+            }, before: () =>
             {
                 foreach (var panel in Object.FindObjectsOfType<BallPanel>())
                 {
@@ -130,6 +141,12 @@ public static class ProductComposition
             FxServicePolicies.Tasks,FxServicePolicies.Readiness,FxServicePolicies.Bridge};
         if (Array.Exists(policies, graph.HasPort))
             foreach (var policy in policies) graph.RequireDomain(policy,FxDomain.Startup);
+        if (graph.HasPort(FxServiceAuthority51.Port))
+        {
+            graph.RequireDomain(FxServiceAuthority51.Port, FxDomain.Startup);
+            graph.RequirePath(FxServicePolicies.Tools, FxServiceAuthority51.Port);
+            graph.RequirePath(FxServicePolicies.Chat, FxServiceAuthority51.Port);
+        }
         foreach (var unit in graph.Units)
         {
             if (review && !reviewUnits.Contains(unit.Id))

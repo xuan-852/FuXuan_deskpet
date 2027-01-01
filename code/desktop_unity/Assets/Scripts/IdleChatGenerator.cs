@@ -19,6 +19,8 @@ using Newtonsoft.Json.Linq;
 /// </summary>
 public class IdleChatGenerator : MonoBehaviour
 {
+    internal FxServiceAuthority51 ServiceAuthority;
+
     [Header("API 设置")]
     public string apiUrl = "https://api.deepseek.com";
     public string model = "deepseek-v4-flash";
@@ -166,7 +168,7 @@ public class IdleChatGenerator : MonoBehaviour
         _isIdleGenerating = true;
         _lastIdleGenTime = Time.time;
 
-        string memories = BuildMemoryContext();
+        string memories = ServiceAuthority == null ? BuildMemoryContext() : "";
         string sysPrompt = string.Format(
             "你是符玄，仙舟「罗浮」太卜司之首。你会在独处时偶尔自言自语。\n" +
             "要求：\n" +
@@ -189,7 +191,7 @@ public class IdleChatGenerator : MonoBehaviour
         {
             bool localOk = false;
             string localText = "";
-            yield return LocalLLMClient.PromptAsync(sysPrompt, userPrompt,
+            yield return LocalLLMClient.PromptAsync(LocalPrompt(sysPrompt), userPrompt,
                 (ok, content) => { localOk = ok; localText = content ?? ""; }, 0.9f, 500);
             if (localOk && !string.IsNullOrWhiteSpace(localText))
             {
@@ -304,7 +306,7 @@ public class IdleChatGenerator : MonoBehaviour
         _isGreetingGenerating = true;
         _lastGreetingGenTime = Time.time;
 
-        string memories = BuildMemoryContext();
+        string memories = ServiceAuthority == null ? BuildMemoryContext() : "";
         string sysPrompt = string.Format(
             "你是符玄，仙舟「罗浮」太卜司之首。你正在对在电脑前的人说话，主动问候一句。\n" +
             "符玄的性格：自信耿直，略带傲气，以「本座」自称。说话文雅带古风，常用卜算比喻。但对待眼前这人，态度温柔关切，不摆架子。\n" +
@@ -330,7 +332,7 @@ public class IdleChatGenerator : MonoBehaviour
         {
             bool localOk = false;
             string localText = "";
-            yield return LocalLLMClient.PromptAsync(sysPrompt, userPrompt,
+            yield return LocalLLMClient.PromptAsync(LocalPrompt(sysPrompt), userPrompt,
                 (ok, content) => { localOk = ok; localText = content ?? ""; }, 0.9f, 500);
             if (localOk && !string.IsNullOrWhiteSpace(localText))
             {
@@ -418,6 +420,12 @@ public class IdleChatGenerator : MonoBehaviour
     // ==================================================================
     //  记忆注入 — 从 PetMemory 取忆境数据，增强闲话/问候的真实感
     // ==================================================================
+
+    // The fallback body is built before this local-only enrichment. A failed
+    // local generation must never hand its private prompt to the cloud.
+    private string LocalPrompt(string prompt) =>
+        ServiceAuthority?.AllowsContext(FxServicePolicies.Section.LocalMemory, LocalLLMClient.BaseUrl) == true
+            ? prompt + BuildMemoryContext() : prompt;
 
     /// <summary>
     /// 构建记忆上下文文本（最近3条），若无记忆则返回空

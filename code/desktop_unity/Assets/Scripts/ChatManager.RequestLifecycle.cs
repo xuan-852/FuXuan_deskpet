@@ -103,7 +103,8 @@ public partial class ChatManager
         _sawPrivateToolData = false;
         _readOnlyToolResults.Clear();
 
-        _history.Add(new Entry { role = "user", content = text.Trim() });
+        _history.Add(new Entry { role = "user", content = text.Trim(),
+            localOnly = ChatConfig.UseOllamaMode || LocalLLMClient.IsolatedArrival });
         TrimHistory(); // 裁剪旧历史，防止 token 无限增长
         _isWaiting = true;
         _lastReply = "";

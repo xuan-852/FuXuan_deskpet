@@ -15,7 +15,7 @@ namespace FuXuanPet.Core.M4
 
     // R37 owns admission, salience, cooldown, the detector and the pose receipt.
     // Only correct the destination of a glance that R37 has already admitted.
-    public sealed class R45Attention : IActivityAttention47
+    public class R45Attention : IActivityAttention47
     {
         [FxExport("attention.context45")]
         public static FxUnit Export() => FxUnit.Provide("attention.context45", FxDomain.Startup,
@@ -97,6 +97,32 @@ namespace FuXuanPet.Core.M4
             prepared47 = policy.Preview47(in c, target > 0, pixel, caret);
             if (!prepared47) until = -1;
             return prepared47;
+        }
+
+        protected ContextEventKind PreviewSources(in ContextObservation c, long track, bool pixel, long caret)
+        {
+            if (!Authorized(in c, true)) return ContextEventKind.None;
+            if (tick == c.Now)
+            {
+                if (!ContextGate.Open(in c) || target47 != track && target47 != caret) Release47();
+                return ContextEventKind.None;
+            }
+
+            // A window moving behind the current work locus must neither
+            // cancel that look nor inherit its receipt. Break the lease on
+            // transfer to another editing area even during continuous typing.
+            bool work = ActiveKind == ContextEventKind.WorkLocus;
+            if (target47 > 0 && (work
+                ? target47 != caret || Vector2.Distance(source,new Vector2(c.CaretX,c.CaretY)) > ContextWorth.LocusTransferDistance
+                : target47 != track || (ActiveKind == ContextEventKind.VisualChange) != pixel))
+                Release47();
+            Remember(in c);
+            frame47 = c;
+            var kind = policy.Preview51(in c,track > 0 && !pixel,track > 0 && pixel,caret > 0);
+            prepared47 = kind != ContextEventKind.None;
+            target47 = !prepared47 ? 0 : kind == ContextEventKind.WorkLocus ? caret : track;
+            if (!prepared47) until = -1;
+            return kind;
         }
 
         public bool Commit47(ref M18Plan plan, long target, double now)

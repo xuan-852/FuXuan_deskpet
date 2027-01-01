@@ -18,6 +18,8 @@
         // Some close-to-face motions require a clearer arm path. This must
         // never block watching, relaxing or working on an open object.
         public bool PostureBlocked;
+        // A measured free work area allows quiet presence during flow only.
+        public bool QuietClear51;
         public float Curiosity, RestDrive, Absorption, Load, Salience, SpaceNeed;
     }
 
@@ -26,6 +28,10 @@
     {
         public float Energy, Sleepiness, Stiffness, Interest, Engagement, Fatigue;
     }
+
+    // Only Measured may convey a result. Pending retains the ticket, while an
+    // interruption or an admission veto releases it without teaching failure.
+    public enum Activity47Status { Measured, Pending, Interrupted, Withheld }
 
     // Receipt for the PREVIOUS decision, submitted once per new sample.
     // Progress is cumulative motor progress [0,1] for this ticket.
@@ -38,6 +44,7 @@
         public long Ticket;
         public float Progress, Recovery, Information, Relief;
         public bool Finished, Failed;
+        public Activity47Status Status;
     }
 
     public struct Activity47Choice
@@ -45,7 +52,7 @@
         public string Id, Reason;
         public long Ticket, Target;
         public float Score, Progress, Engagement;
-        public bool Active, Started, Resumed, Authoritative;
+        public bool Active, Started, Resumed, Authoritative, Continuous;
     }
 
     // One terminal event per Step. Ticket == 0 means no transition this sample.

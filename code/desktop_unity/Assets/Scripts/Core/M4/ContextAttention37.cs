@@ -361,8 +361,20 @@ namespace FuXuanPet.Core.M4
             return true;
         }
 
+        // R51 ranks currently permitted sources in one pass. Preview carries
+        // no action authority and shares the same gaze budget as R45.
+        internal ContextEventKind Preview51(in ContextObservation c, bool window, bool pixel, bool caret)
+        {
+            proposed47 = ContextEventKind.None;
+            if (!window) pendingDiscrete = false;
+            if (!pixel) pendingVisual = false;
+            if (!TickCore(in c, window || pixel || caret, true, pixel, caret, true, window))
+                return ContextEventKind.None;
+            return looking ? activeKind : proposed47;
+        }
+
         bool TickCore(in ContextObservation c, bool canBorrow, bool preview47 = false,
-            bool pixel = false, bool caret = false)
+            bool pixel = false, bool caret = false, bool compare = false, bool window = false)
         {
             if (!IsFiniteContext(in c) || c.Epoch < 0 ||
                 (lastCore > 0 && (c.Now < lastCore || c.Now - lastCore > 1)))
@@ -398,7 +410,7 @@ namespace FuXuanPet.Core.M4
             // Long typing absence is measured on the rising edge BEFORE
             // refreshing lastLocusTypingAt and latched until consumed by one
             // glance, so the .75s stable-window wait never loses eligibility.
-            bool locusTypingNow = c.Flow && c.Typing;
+            bool locusTypingNow = c.Typing && (compare ? c.HasCaret : c.Flow);
             double sinceTyping = lastLocusTypingAt < -50 ? c.Now - ownerStart : c.Now - lastLocusTypingAt;
             bool resumedLongAbsence = locusTypingNow && !prevTyping && sinceTyping >= ContextWorth.LocusSameReturnAbsence;
             if (locusTypingNow)
@@ -418,7 +430,7 @@ namespace FuXuanPet.Core.M4
             else
             {
                 if (locusAbsentSince < 0) locusAbsentSince = c.Now;
-                if (c.Now - locusAbsentSince >= ContextWorth.LocusAbsentBreakSeconds)
+                if (compare || c.Now - locusAbsentSince >= ContextWorth.LocusAbsentBreakSeconds)
                 {
                     clusterValid = false;
                     resumeAfterLongAbsence = false;
@@ -426,7 +438,7 @@ namespace FuXuanPet.Core.M4
             }
             prevTyping = locusTypingNow;
 
-            if (ContextGate.Open(in c) && canBorrow && c.Now - ownerStart >= ContextWorth.WarmupSeconds &&
+            if ((!compare || window) && ContextGate.Open(in c) && canBorrow && c.Now - ownerStart >= ContextWorth.WarmupSeconds &&
                 c.HasWindowTarget &&
                 (c.WindowKind == ContextEventKind.WindowOpen || c.WindowKind == ContextEventKind.WindowResize) &&
                 c.WStrength > .3f)
@@ -464,7 +476,7 @@ namespace FuXuanPet.Core.M4
                     return false;
                 }
             }
-            else if (c.HasVisualChange && c.VisualStrength >= ContextWorth.VisualMinStrength)
+            else if ((!compare || pixel) && c.HasVisualChange && c.VisualStrength >= ContextWorth.VisualMinStrength)
             {
                 pendingVisual = true;
                 pendingVisualAim = new Vector2(c.VisualX, c.VisualY);
@@ -512,7 +524,7 @@ namespace FuXuanPet.Core.M4
             float bestScore = 0f;
             bool rejectedArc = false;
 
-            bool allowWindow = !preview47 || !pixel && !caret;
+            bool allowWindow = compare ? window : !preview47 || !pixel && !caret;
             if (allowWindow && pendingDiscrete && c.Now <= pendingUntil)
             {
                 bool duplicate = hasLastDiscrete && lastDiscreteKind == pendingKind &&
@@ -540,7 +552,7 @@ namespace FuXuanPet.Core.M4
                 }
             }
 
-            if ((!preview47 || caret) && clusterValid && c.Flow && c.Typing && c.HasCaret &&
+            if ((!preview47 || caret) && clusterValid && locusTypingNow && c.HasCaret &&
                 c.Now - clusterSince >= ContextWorth.LocusStableSeconds)
             {
                 float dist = hasLastLocusLook ? Vector2.Distance(clusterPoint, lastLocusAim) : float.MaxValue;
@@ -548,13 +560,16 @@ namespace FuXuanPet.Core.M4
                 bool okLocus = newRegion
                     ? c.Now - lastLocusLookAt >= ContextWorth.LocusTransferCooldown
                     : resumeAfterLongAbsence;
-                bool withinWindow = c.Now - clusterSince <= 6f;
+                // A continuously re-observed native caret is current evidence,
+                // even if a different target occupied the first six seconds.
+                bool withinWindow = compare || c.Now - clusterSince <= 6f;
                 if (okLocus && withinWindow)
                 {
                     if (!Reachable(in c, clusterPoint)) rejectedArc = true;
                     else
                     {
                         float score = ContextWorth.LocusScore(drive);
+                        if (compare) score += .16f * drive * Mathf.Clamp01(c.Absorption + (c.Flow ? .75f : 0));
                         if (score > bestScore)
                         {
                             bestScore = score;
@@ -572,7 +587,7 @@ namespace FuXuanPet.Core.M4
                 bool vok = !hasLastVisualLook || (vdist < ContextWorth.VisualSameSpotRadius
                     ? c.Now - lastVisualAt >= ContextWorth.VisualSameSpotCooldown
                     : c.Now - lastVisualAt >= ContextWorth.VisualNewSpotCooldown);
-                if (!vok && preview47)
+                if (!vok && preview47 && !compare)
                 {
                     Reason = "visual-cooldown";
                     return false;

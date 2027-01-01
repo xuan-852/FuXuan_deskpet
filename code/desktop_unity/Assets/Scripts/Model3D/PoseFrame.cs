@@ -11,6 +11,9 @@ public sealed class PoseFrame
     internal float PoiseWeight37;
 #if UNITY_EDITOR || FX_DAILY
     // Current measured arm request, consumed by the optional poise layer.
+    internal int MotionTick51 = -1;
+    internal long MotionEpoch51;
+    internal bool Transfer51;
     internal int ChinSide48;
     internal bool Pensive48;
     internal int StudioTick38 = -1;
@@ -23,6 +26,24 @@ public sealed class PoseFrame
     internal int BrushSolved39 = -1;
     internal Vector3 BrushCoarse39;
     internal bool BrushFine39;
+
+    // Proposal storage is never shared with a subsequent frame or the committed skeleton.
+    internal void CopyPresentation51(PoseFrame src)
+    {
+        CopyFrom(src);
+        Transfer51 = src.Transfer51;
+        PoiseTick37 = src.PoiseTick37; PoiseFree37 = src.PoiseFree37;
+        PoiseRest37 = src.PoiseRest37; PoiseHandsFree37 = src.PoiseHandsFree37;
+        PoiseGlance45 = src.PoiseGlance45; PoiseRelease45 = src.PoiseRelease45;
+        PoiseWeight37 = src.PoiseWeight37;
+        MotionTick51 = src.MotionTick51; MotionEpoch51 = src.MotionEpoch51;
+        ChinSide48 = src.ChinSide48; Pensive48 = src.Pensive48;
+        StudioTick38 = src.StudioTick38; StudioHold38 = src.StudioHold38;
+        StudioEdit38 = src.StudioEdit38; StudioTurn38 = src.StudioTurn38;
+        Brush39 = src.Brush39; Cast40 = src.Cast40; Study41 = src.Study41;
+        Touched41 = src.Touched41; BrushSolved39 = src.BrushSolved39;
+        BrushCoarse39 = src.BrushCoarse39; BrushFine39 = src.BrushFine39;
+    }
 #endif
 
     public const int BoneCount = (int)HumanBodyBones.LastBone;

@@ -81,6 +81,17 @@ public partial class Model3DRenderer
     void ObservePoise37(PoseFrame f)
     {
         f.PoiseTick37=Time.frameCount;
+        // A change from observation to walking or speaking releases the old
+        // target, but can keep physical continuity under the same authority.
+        if (M17Active && _screenAttention!=null && _pet!=null && _pet.onGround &&
+            !_pet.isDragging && !_pet.isPaused && !_desktopGrab && !_seatModeActive &&
+            !_m17.Suspended && !M17Degraded && !SystemTrayManager.LifeHidden &&
+            _screenAttention.CurrentControl.Authority==ControlAuthority.Autonomous &&
+            _screenAttention.CurrentControl.Epoch==_m17.ControlEpoch)
+        {
+            f.MotionTick51=Time.frameCount;
+            f.MotionEpoch51=_m17.ControlEpoch;
+        }
         bool ok=M17Active && !_seatModeActive && _lifeEnabled && _stageSide==StageSide.Inside && _pet!=null &&
             _pet.onGround && !_pet.isDragging && !_desktopGrab && !_pet.isPaused &&
             !_pet.IsActionMovementLocked && _screenAttention!=null &&
@@ -103,6 +114,10 @@ public partial class Model3DRenderer
             !_m17Drive.Walking && !_m17Drive.Engaged && _m17Drive.Command==null &&
             !_m17Drive.HasSuspendedTravel && !_m17Drive.Recall && !_motion.HasPhysicalControl;
         f.PoiseRest37=supported && !anticipating;
+        f.Transfer51=ok && !_reserved37 && !M17Walking && !_m17Drive.Walking &&
+            !_m17.SuppressFootLock && !_m17.Carrying && _m17.Operation=="hold" &&
+            _m17.Feedback.Stable && _m18Plan.Step==0 && _m18Plan.Turn==0 &&
+            _screenAttention.CurrentControl.Epoch==_m17.ControlEpoch;
         f.PoiseRelease45=supported && anticipating && !ScreenOwnsPose && !_m17.Carrying &&
             !_m17.SuppressFootLock && _m18Plan.Pair<=0 && _m18Plan.Step==0 && _m18Plan.Turn==0 &&
             _screenAttention.CurrentControl.Epoch==_m17.ControlEpoch;

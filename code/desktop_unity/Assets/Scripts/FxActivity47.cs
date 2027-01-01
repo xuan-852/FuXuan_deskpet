@@ -26,6 +26,7 @@ internal struct ActivityContext47
     internal bool Move, Create, Hands, Blocked, Attentive, Flow, PostureBlocked, Private, PrivateMove;
     internal float SpaceNeed, Salience, WorkshopStep;
     internal long Target, WorkshopId;
+    internal bool QuietClear51;
     internal Activity47Receipt Prior;
 }
 
@@ -100,16 +101,17 @@ public static class FxActivity47
         FxUnit.Collect<Entry>("opportunity.collect47",FxDomain.Startup,Prefix,Catalog);
     [FxExport("planner.soul47")] static FxUnit Plan() => Controller("planner.soul47",true);
     [FxExport("planner.spaced47")] static FxUnit Spaced() => Controller("planner.spaced47",true,true);
+    [FxExport("planner.continuous51")] static FxUnit Continuous() => Controller("planner.continuous51",true,true,true);
     [FxExport("planner.silent47")] static FxUnit None() => Controller("planner.silent47",false);
 
-    static FxUnit Controller(string id, bool active, bool spaced=false) =>
+    static FxUnit Controller(string id, bool active, bool spaced=false, bool continuous=false) =>
         FxUnit.Define(id,FxDomain.Startup,new FxPort[]{Catalog},
             new FxPort[]{Brain,FxMind.SoulOwner,Authority,Mode},(data,publish) =>
         {
             var choices = active ? data.Read(Catalog).Select(e => e.Offer).ToArray() : Array.Empty<IActivity47>();
             publish.Write(Brain,new ResidentStrategy(ResidentPolicy.A, resident =>
             {
-                var self = new Activity47(resident.Seed,choices,spaced);
+                var self = new Activity47(resident.Seed,choices,spaced,continuous);
                 return input => Decide(self,input);
             }));
             publish.Write(FxMind.SoulOwner,true);
@@ -127,6 +129,8 @@ public static class FxActivity47
         bool flow = (s.Sense.Flow && !(s.Away && c.Private)) || c.Flow;
         var i = new Activity47Input {
             Now=d.Now, Epoch=d.Control, Allowed=permitted && !flow, Revoked=invalid,
+            QuietClear51=self.Continuous && shared && flow && c.QuietClear51 && !s.GoalPending &&
+                s.Stable && !s.Walking && c.Target==0 && !c.Attentive,
             Stable=s.Stable, HandsFree=permitted && c.Hands, Walking=s.Walking, PostureBlocked=c.PostureBlocked,
             CanMove=permitted && c.Move && (shared || c.PrivateMove && c.Private), CanCreate=permitted && c.Create, WorkshopId=c.WorkshopId,
             CanObserve=shared && c.Attentive && c.Target>0, Flow=flow,
@@ -135,7 +139,10 @@ public static class FxActivity47
             RestDrive=s.Drives.RestDrive, SpaceNeed=c.SpaceNeed, WorkshopStep=c.WorkshopStep,
             Load=UnityEngine.Mathf.Clamp01(Math.Max(s.LeftProgress,s.RightProgress))
         };
-        var choice = self.Step(i,c.Prior);
+        var receipt = c.Prior;
+        if (self.Continuous && s.GoalPending && receipt.Status == Activity47Status.Measured && !receipt.Failed)
+            receipt = new Activity47Receipt { Ticket=receipt.Ticket, Status=Activity47Status.Pending };
+        var choice = self.Step(i,receipt);
         return new M18Plan { Motive="activity", Result="none",
             Decision47=new ActivityDecision47(i,choice,self) };
     }

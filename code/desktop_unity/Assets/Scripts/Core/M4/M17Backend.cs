@@ -202,6 +202,20 @@ namespace FuXuanPet.Core.M4
         bool dirty;
         ControlToken control;
         long published;
+        FxMotor51 flow51;
+        internal void EnableFlow51(PoseFrame owner, Func<int> renderFrame = null) =>
+            flow51 = new FxMotor51(owner, Current, renderFrame ?? (() => Time.frameCount));
+        bool CanJoin51 => control.Authority == ControlAuthority.Autonomous && !SuppressFootLock &&
+            Recovery?.Degraded != true && blendAge >= Mathf.Max(.35f, firstArmDuration);
+
+        internal void ObserveCommitted51(PoseFrame frame, bool current)
+        {
+            if (flow51 == null) return;
+            if (current && CanJoin51 && Status == BackendStatus.Ready && Current.ControlEpoch == control.Epoch)
+                flow51.Observe(frame, BodyState);
+            else flow51.Reset();
+        }
+
         public M15Balance Balance { get; } = new M15Balance();
         long IResidentMotorState.ControlEpoch => Current.ControlEpoch;
         IResidentGaitTrace IResidentMotor.GaitTrace => this;
@@ -399,6 +413,7 @@ namespace FuXuanPet.Core.M4
             if (Status != BackendStatus.Ready || active == null)
                 throw new InvalidOperationException("M17 suspension without a live owner");
             Suspended = true;
+            flow51?.Reset();
             Recovery?.Interrupted();
             unsettledProbes = 0;
             Status = BackendStatus.Unseeded;
@@ -533,6 +548,7 @@ namespace FuXuanPet.Core.M4
             Current.Yaw = seedYaw = facing;
             Current.Translation = Vector3.zero;
             Current.YawDelta = blendAge = 0;
+            flow51?.Reset();
             firstArmDuration = 0;
             Current.ControlEpoch = control.Epoch;
             // Direct SOMA packets carry no measured contact forces. No foot
@@ -566,6 +582,7 @@ namespace FuXuanPet.Core.M4
             if (token.Epoch < control.Epoch) throw new InvalidDataException("M17 stale authority");
             if (token.Epoch != control.Epoch || token.Authority != control.Authority)
             {
+                flow51?.Reset();
                 control = token;
                 if (Suspended)
                 {
@@ -900,6 +917,11 @@ namespace FuXuanPet.Core.M4
             Position=stage;
             predictedPosition=next;
             BodyState=new MotionBodyState(MotionBodyState.Now,++published,MotionSpace.Locomotion,next,step/dt);
+            if (flow51 != null)
+            {
+                if (CanJoin51) flow51.Publish(PlanId, BodyState, dt);
+                else flow51.Reset();
+            }
         }
 
         public void Dispose()
@@ -948,6 +970,8 @@ namespace FuXuanPet.Core.M4
         public void SetGoal(M18Goal goal) => source.SetGoal(goal);
         public bool InFlight => request!=null;
         public void EnableResponseReserve() { source.ExtendedHold = source.ReserveResponse = true; }
+        public void EnableFlow51(PoseFrame owner, Func<int> frame) => source.EnableFlow51(owner, frame);
+        public void ObserveCommitted51(PoseFrame frame, bool current = true) => source.ObserveCommitted51(frame, current);
         double now;
         public void EnableDailyRecovery() => EnableDailyRecovery(ResidentRecovery.Bounded);
         public void EnableDailyRecovery(ResidentRecoveryPolicy policy)

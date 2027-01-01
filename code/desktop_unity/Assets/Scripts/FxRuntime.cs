@@ -132,6 +132,7 @@ public static partial class FxRuntime
         }
 #if UNITY_EDITOR || FX_DAILY
         ValidateDaily(compiled,daily);
+        FxBody51.Validate(compiled);
 #endif
     }
 
@@ -164,7 +165,7 @@ public static partial class FxRuntime
             var motor = graph.Provider(Worker);
             Report("motor-provider",motor);
             Report("motor-request",UseWorker ? "execute" : "observe-only");
-            if (motor == "motion.m17" || motor == "motion.m4")
+            if (motor == "motion.m17" || motor == "motion.flow51" || motor == "motion.m4")
                 Report("motor", UseWorker ? "m17-requested" : "m4-requested");
             else Report("motor","provider-requested");
             Report("decision","pending");

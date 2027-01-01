@@ -122,6 +122,7 @@ public partial class ChatManager : MonoBehaviour
         public string name;          // tool 角色的函数名
         [System.NonSerialized] internal LocalRoleplayPromptBuilder.MeetingTurn meeting;
         [System.NonSerialized] internal R32Talk.Pair r32;
+        [System.NonSerialized] internal bool localOnly;
         [System.NonSerialized]
         public string toolCallsJson; // assistant 消息的 tool_calls JSON（只在 role=assistant 时有意义）
     }
@@ -452,7 +453,8 @@ public partial class ChatManager : MonoBehaviour
         _activeRequestCoroutine = null;
 
         // 失败请求不触发反思、人格演化和知识库后台检索，避免把失败状态写成有效交互。
-        if (replyPublished && _explicitToolTurn && !_sawPrivateToolData && ConversationMemory != null &&
+        if (ServiceAuthority?.AllowsCloudReflection != false &&
+            replyPublished && _explicitToolTurn && !_sawPrivateToolData && ConversationMemory != null &&
             !IsTestMode && !ApiClient.ShouldBlockCloudPublic() && !LocalLLMClient.IsolatedArrival)
         {
             var candidates = ConversationMemory.CheckReflection();
@@ -1251,7 +1253,10 @@ public partial class ChatManager : MonoBehaviour
                 current < _history.Count && ReferenceEquals(_history[current], entry))
             : null;
         var recentEntries = new List<string>();
-        for (int i = current - 1; companion == null && i >= Math.Max(0, current - 6); i--)
+        int first = Math.Max(0, current - 6);
+        if (ServiceAuthority != null && !R32Talk.IsCompanionEndpoint(LocalLLMClient.BaseUrl))
+            first = Math.Max(first, CloudHistoryStart());
+        for (int i = current - 1; companion == null && i >= first; i--)
         {
             var e = _history[i];
             if (meeting != null && e.meeting?.Current() != true) break;
@@ -1332,7 +1337,10 @@ public partial class ChatManager : MonoBehaviour
         else
             entry.r32 = companion.Owner;
         if (meeting != null) _history[current].meeting = meeting;
-        _history.Add(new Entry { role = "assistant", meeting = meeting, r32 = companion?.Owner,
+        // A cloud error may have fallen back to local memory. Never replay that
+        // answer or the associated user turn when the cloud becomes available.
+        entry.localOnly = true;
+        _history.Add(new Entry { role = "assistant", meeting = meeting, r32 = companion?.Owner, localOnly = true,
             content = _sawPrivateToolData ? "已回答授权读取的内容。" : fallbackReply });
         // Deliver the visible answer but prevent ordinary Bridge transcript persistence.
         if (meeting != null) _sawPrivateToolData = true;
@@ -1473,7 +1481,9 @@ public partial class ChatManager : MonoBehaviour
                 Debug.Log($"[ChatManager] ✂️ 历史超字符预算({HISTORY_CHAR_BUDGET})，裁剪 {cutEnd} 条旧消息");
 
                 // 异步本地摘要（免费 Ollama），更新缓存；失败则回退为简单截断
-                if (!LocalLLMClient.IsolatedArrival) SummarizeTrimmedHistory(trimmedTexts);
+                if (!LocalLLMClient.IsolatedArrival &&
+                    (ServiceAuthority == null || R32Talk.IsCompanionEndpoint(LocalLLMClient.BaseUrl)))
+                    SummarizeTrimmedHistory(trimmedTexts);
             }
         }
     }

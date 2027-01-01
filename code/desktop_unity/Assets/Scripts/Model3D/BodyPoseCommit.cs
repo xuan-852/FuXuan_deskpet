@@ -15,6 +15,9 @@ public sealed class BodyPoseCommit : MonoBehaviour
     readonly Dictionary<IPoseLayer,System.Action<PoseFrame>> _writers =
         new Dictionary<IPoseLayer,System.Action<PoseFrame>>();
     readonly List<IPoseLayer> _extras = new List<IPoseLayer>();
+#if UNITY_EDITOR || FX_DAILY
+    BodyCoordinator51 _coordinator;
+#endif
     FxGraph _routing;
     FxPose.SourceWriter _sourceWriter;
     System.Action _sourceUsed;
@@ -36,11 +39,16 @@ public sealed class BodyPoseCommit : MonoBehaviour
         bool routed = graph != null && graph.HasPort(FxPose.SourcePort);
         _sourceWriter = routed ? graph.Read(FxPose.SourcePort) : null;
         _sourceUsed = routed ? graph.Usage(FxPose.SourcePort) : null;
-        foreach (var layer in FxPose.Extras(graph))
+        void Attach(IPoseLayer layer)
         {
             _extras.Add(layer);
             RegisterLayer(layer);
         }
+#if UNITY_EDITOR || FX_DAILY
+        _coordinator = routed && graph.HasPort(FxBody51.Coordinator)
+            ? new BodyCoordinator51(graph,transform,Rig,_base,Attach) : null;
+#endif
+        foreach (var layer in FxPose.Extras(graph)) Attach(layer);
     }
 
     void ReleaseExtras()
@@ -101,14 +109,29 @@ public sealed class BodyPoseCommit : MonoBehaviour
         else CaptureBaseFrame();
         if (rootPose.HasValue) Frame.SetRootPose(rootPose.Value.position, rootPose.Value.rotation);
         WriteSource(source ?? Source);
-        if (!presentingSeed) BeforeLayers37?.Invoke(Frame);
+        var target = Frame;
+#if UNITY_EDITOR || FX_DAILY
+        if (_coordinator != null && !presentingSeed)
+        {
+            target = _coordinator.Draft;
+            target.CopyPresentation51(Frame);
+            target.MotionTick51 = -1;
+        }
+#endif
+        if (!presentingSeed) BeforeLayers37?.Invoke(target);
         for (int i = 0; !presentingSeed && i < _layers.Count; i++)
         {
             if (_layers[i] is Behaviour behaviour && !behaviour.isActiveAndEnabled) continue;
-            _writers[_layers[i]](Frame);
+            _writers[_layers[i]](target);
         }
+#if UNITY_EDITOR || FX_DAILY
+        _coordinator?.Resolve(Frame,source ?? Source,presentingSeed);
+#endif
         if (Frame.HasRootPose) transform.SetPositionAndRotation(Frame.RootWorldPosition, Frame.RootWorldRotation);
         Frame.Commit();
+#if UNITY_EDITOR || FX_DAILY
+        _coordinator?.Committed(Frame);
+#endif
         FxRuntime.Presented((source ?? Source)?.GetType().Name ?? "base");
         PoseCommitted?.Invoke(source ?? Source);
     }
