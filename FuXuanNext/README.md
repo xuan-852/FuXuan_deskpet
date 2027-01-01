@@ -1,6 +1,6 @@
 # FuXuanNext · 独立组件内核
 
-**P0、P1 已在合成场景下验证。** 目录独立于 Unity。当前程序从 YAML 选实例、按端口自动接线、运行固定逻辑时钟并报告真实读写。没有启动桌宠或接管身体、屏幕、服务和记忆。
+**P2 已接入活动选择与回执校验。** [查看八项候选、同输入对照和原隔离记录回放](architecture/p2.md)。 目录独立于 Unity。当前程序从 YAML 选实例、按端口自动接线、运行固定逻辑时钟并报告真实读写。没有启动桌宠或接管身体、屏幕、服务和记忆。
 
 [设计与 RMCS 对照](architecture/p0.md) · [R51 的 115 个配置项](architecture/inventory.md) · [模块开发规则](../docs/modules/next-kernel.md) · [离线验收记录](architecture/verification.md)
 
@@ -10,8 +10,9 @@
 
 ```powershell
 # 改为当前任务已登记、未过期的 E 盘目录
-$task = 'E:\FuXuanLab\scratch\20270102-NextP01'
+$task = 'E:\FuXuanLab\scratch\20270102-NextP2'
 $bin = & .\build.ps1 -OutputRoot $task -Verify -AuditR51
+dotnet "$bin\Next.Cli.dll" .\Profiles\activity.yaml --ticks 24 --trace
 dotnet "$bin\Next.Cli.dll" .\Profiles\base.yaml --inspect
 dotnet "$bin\Next.Cli.dll" .\Profiles\base.yaml --ticks 24 --trace
 dotnet "$bin\Next.Cli.dll" .\Profiles\direct.yaml --ticks 24 --trace
@@ -23,10 +24,10 @@ Get-Content "$bin\results.txt"
 
 - 默认编译运行时、契约、目录中各组件族和命令行宿主。
 - `-Verify` 增加四个真实编译反例、内核测试和跨进程重放，结果在 `results.txt` 与 `replay.json`。
-- `-AuditR51` 独立核对固定基线和九组原始源码依赖，结果在 `legacy-probes/results.json`。旧源码只作对照，生成的 DLL 不进入组件名录。
+- `-AuditR51` 独立核对固定基线和九组原始源码依赖，结果在 `legacy-probes/results.json`。同时编译独立的旧版对照程序，结果在 `compare-0.json`。按 [P2 说明](architecture/p2.md) 加 `-ActivityTrace` 可回放隔离轨迹。旧源码只作对照，不进入组件名录。
 - `--inspect` 只装配，构造函数仅可声明端口。`--trace` 输出每拍 JSON 对象，包含 Tick 与 Publications，末行是运行报告。`--paced` 用墙钟近似限速，默认尽快步进。全部示例都有有限结束时间。
 
-## 读懂这个例子
+## 读懂基准示例
 
 [base.yaml](Profiles/base.yaml) 把显示端放在清单第一行。真正运行顺序为传感器、策略、模拟显示。基准时钟 120 Hz，各自每 4、2、1 拍运行一次。目标值、请求值、模拟结果是三种不同的值类型。
 
@@ -56,4 +57,4 @@ connections:
 
 ## 范围
 
-这是可信组件的单线程进程内运行时。装配限制和编译依赖检查不提供恶意代码沙箱。演示值全是合成数据，默认诊断不复制载荷。不要对生产画面、聊天、记忆或凭据启用载荷跟踪。R51 用原来的 schema 3 与原来的启动程序。
+这是可信组件的单线程进程内运行时。装配限制和编译依赖检查不提供恶意代码沙箱。CLI 演示值全是合成数据，默认诊断不复制载荷。不要对生产画面、聊天、记忆或凭据启用载荷跟踪。R51 用原来的 schema 3 与原来的启动程序。

@@ -32,7 +32,7 @@ docs/
 | 文档 | 定位 | 适用时机 |
 | --- | --- | --- |
 | [`../README.md`](../README.md) | 《第一颗星》目标、R36 结构、构建与隔离验证 | 首次了解项目 |
-| [`../FuXuanNext/README.md`](../FuXuanNext/README.md) | Next 独立内核与 R51 迁移盘点 | 复现 P0、P1 离线对照 |
+| [`../FuXuanNext/README.md`](../FuXuanNext/README.md) | Next 独立内核与 R51 迁移盘点 | 复现 P0–P2 离线对照 |
 | [`modules/component-runtime.md`](modules/component-runtime.md) | R36 组件装配、版本替换与运行报告 | 看清日用版选了哪些组件、谁实际执行过 |
 | [`PROJECT_OVERVIEW.md`](PROJECT_OVERVIEW.md) | **核心架构、演进脉络与开发见解总览（2026-12-16）** | 回顾早期架构与 G4.2 路线 |
 | [`governance/AGENT_CONSTRAINTS.md`](governance/AGENT_CONSTRAINTS.md) | **最高优先级工程红线**（双轨隔离、双门禁、隐私与证据口径） | **任何开发、测试或 Git 操作前必读** |

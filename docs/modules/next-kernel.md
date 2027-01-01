@@ -2,7 +2,7 @@
 
 ## 作用
 
-P0 固定 R51 基线并界定复用边界。P1 验证脱离 Unity 后的装配、调度、时效、运行报告及替换成本。入口见 [操作说明](../../FuXuanNext/README.md)、[实际 RMCS 对照](../../FuXuanNext/architecture/p0.md)、[盘点清单](../../FuXuanNext/architecture/inventory.md)和[验收记录](../../FuXuanNext/architecture/verification.md)。当前日用产品沿用[原组件入口](component-runtime.md)。
+P0 固定 R51 基线并界定复用边界。P1 验证脱离 Unity 后的装配、调度、时效、运行报告及替换成本。入口见 [操作说明](../../FuXuanNext/README.md)、[实际 RMCS 对照](../../FuXuanNext/architecture/p0.md)、[盘点清单](../../FuXuanNext/architecture/inventory.md)和[验收记录](../../FuXuanNext/architecture/verification.md)。[P2](../../FuXuanNext/architecture/p2.md)迁移 R51 八项活动估价与选择器，使用合成闭环和既有隔离记录验证。当前日用产品沿用[原组件入口](component-runtime.md)。
 
 ## 架构
 
@@ -12,6 +12,12 @@ P0 固定 R51 基线并界定复用边界。P1 验证脱离 Unity 后的装配�
 - [执行器](../../FuXuanNext/Runtime/RuntimeGraph.cs)从第 0 拍开始，按整数周期分频。上一拍值在每拍开始前冻结，慢源可在有效期内复用。必需口缺失或过期就跳过该消费者，可选口交给组件决定。首拍反馈需允许缺失或具有另一路有效初值。
 - 首次 Step 顺序 Start，结束或异常逆序 Stop。Start 失败的实例也必须能清理部分资源。故障在组件边界停图，先前已经提交的组件不回滚，故障拍不给出伪完整回放。组图、运行、检查和销毁使用同一线程。
 
+## P2 活动与查询
+
+- 用 `Collect<TRequest, TResult>` 收集同一组静态函数，组件构造时声明，消费者按自己的时钟调用。候选只读值，不直接写消费者端口。组件名录不需要版本分支。诊断中 `QueryOnly` 的执行次数为实际调用次数。
+- `requireSource: true` 与 `optional: true` 可共用。前者要求接线，后者允许首拍没有历史值。回执校验必须保留两类来源，并把观测与核准结果封成同一份 ActivityFrame。
+- `-AuditR51` 单独编译原选择器做源码对照。`-ActivityTrace` 只接受隔离测试目录内指定的活动轨迹。回放历史输入不会执行新模拟呈现链，二者验收范围见 [P2 对照说明](../../FuXuanNext/architecture/p2.md)。
+
 ## 迭代
 
 先写上游提供什么、谁唯一消费或有权发命令、有效期、缺测和撤回的后果。新算法独立导出，保留旧版本，换清单验证。保持 Runtime 无角色、场景、业务 ID、Unity、旧宿主和服务依赖。禁止从旁观者绕过端口发指令或用静态可变对象共享跨角色状态。源码新增后重新构建。接口变化时加上失败案例和对照。
@@ -20,4 +26,4 @@ P0 固定 R51 基线并界定复用边界。P1 验证脱离 Unity 后的装配�
 
 ## 注意
 
-合成值不代表实机已应用。调度器不负责桌面捕获、授权、存储、网络、逐帧骨骼和回退入口。当前无进程通信、事件线程或不可信插件隔离。旧版整机 YAML 和新内核格式独立。禁止把编译探针生成的 DLL 当成已迁移组件或放进日用目录。后续真实接入按[项目硬约束](../governance/AGENT_CONSTRAINTS.md)另行验证。
+合成值和隔离记录回放都不能证明实机已应用。调度器不负责桌面捕获、授权、存储、网络、逐帧骨骼和回退入口。当前无进程通信、事件线程或不可信插件隔离。旧版整机 YAML 和新内核格式独立。禁止把编译探针生成的 DLL 当成已迁移组件或放进日用目录。后续真实接入按[项目硬约束](../governance/AGENT_CONSTRAINTS.md)另行验证。
