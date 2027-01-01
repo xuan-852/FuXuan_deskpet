@@ -84,6 +84,9 @@ public struct StageLayout
 
 public enum ExitState { Idle, Moving, Settling, Cleared, Recheck, Blocked, Lost }
 
+// Host callbacks share one observation. Only Evaluate advances the evidence clock.
+public enum WorkPhase { None, Reserve, Evaluate, Accepted, Reset }
+
 // Accepted acknowledges the preceding request. Settled and Body describe the current observation.
 public readonly record struct WorkRequest(ObservationKey Key, WorkSample Sample, StageLayout Body,
     bool Allowed, bool Ready, int WalkingDirection, int ProposedPixels, bool Settled, bool Accepted);

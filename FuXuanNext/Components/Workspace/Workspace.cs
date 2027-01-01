@@ -4,23 +4,32 @@ using Next.Runtime;
 
 namespace Next.Workspace;
 
+// Same policy with an explicit synchronous host handshake. The original
+// single-request port and all existing configurations remain unchanged.
+[Export("workspace.phased37")]
+public sealed class PhasedWorkspace() : Workspace(true);
+
 // Per-resident exclusion policy. No coordinate or destination survives a tick.
 [Export("workspace.priority37")]
-public sealed class Workspace : Component
+public class Workspace : Component
 {
     private readonly Input<WorkRequest> _request;
+    private readonly Input<WorkPhase>? _phase;
     private readonly Output<WorkResult> _result;
     private ObservationKey _last;
-    private long _lastTick = -1;
+    private long _lastTick = -1, _hostTick = -1;
     private bool _active, _offered, _lastCaret;
     private int _fresh, _blocked, _attempts;
     private ExitState _state;
     private double _quiet, _retryUntil;
     private bool _native, _leftZone;
 
-    public Workspace()
+    public Workspace() : this(false) { }
+
+    private protected Workspace(bool hosted)
     {
         _request = In<WorkRequest>("request", "/world/work-request");
+        if (hosted) _phase = In<WorkPhase>("phase", "/host/work-phase", optional: true, requireSource: true);
         _result = Out<WorkResult>("result", "/world/work-result");
     }
 
@@ -28,6 +37,39 @@ public sealed class Workspace : Component
     {
         var request = _request.Read();
         var (key, sample, body, allowed, _, _, _, _, accepted) = request;
+        bool preview = false;
+        if (_phase != null)
+        {
+            bool gap = _hostTick >= 0 && tick - _hostTick != Period;
+            _hostTick = tick;
+            if (!_phase.TryRead(out var phase) || gap || phase == WorkPhase.None)
+            {
+                StopInterval(key, false);
+                return;
+            }
+            if (phase == WorkPhase.Reset)
+            {
+                _lastTick = -1;
+                _last = default;
+                StopInterval(key, false);
+                return;
+            }
+            if (phase == WorkPhase.Accepted)
+            {
+                // A synchronous receipt may settle only the last unconsumed offer.
+                if (_offered && accepted && key == _last) Accepted(_lastCaret);
+                _offered = false;
+                _result.Write(new WorkResult(key, false, false, false, false, _state, _attempts, true, false, 0));
+                return;
+            }
+            if (phase is not (WorkPhase.Reserve or WorkPhase.Evaluate))
+            {
+                StopInterval(key, false);
+                return;
+            }
+            _offered = false;
+            preview = phase == WorkPhase.Reserve;
+        }
         bool sameResident = _lastTick >= 0 && _last.Resident == key.Resident;
         bool stale = sameResident && (key.Epoch < _last.Epoch ||
             key.Epoch == _last.Epoch && key.Now <= _last.Now);
@@ -40,14 +82,29 @@ public sealed class Workspace : Component
 
         double elapsed = _active ? key.Now - _last.Now : 0;
         bool interrupted = _active && (!sameResident || key.Seed != _last.Seed ||
-            key.Epoch != _last.Epoch || tick - _lastTick != Period || elapsed > .8);
-        _last = key;
-        _lastTick = tick;
+            key.Epoch != _last.Epoch || _phase == null && tick - _lastTick != Period || elapsed > .8);
         bool valid = body.Valid && sample.Valid;
         var pointer = valid ? new Zone(body, sample.Pointer) : default;
         var caret = valid && sample.HasCaret ? new Zone(body, sample.Caret) : default;
         var work = sample.HasCaret ? caret : pointer;
         bool covered = work.Covers(body.Center);
+        if (preview)
+        {
+            if (!allowed || !valid)
+            {
+                StopInterval(key, covered);
+                return;
+            }
+            // Read before the renderer releases low-priority hand work. Do not
+            // advance a counter, claim travel, or consume a second time sample.
+            int fresh = _lastCaret == sample.HasCaret ? _fresh : 0;
+            bool wouldReserve = Reserve(sample, covered, ref fresh, out bool inferred);
+            _result.Write(new WorkResult(key, !interrupted && wouldReserve, !interrupted && inferred,
+                covered, false, _state, _attempts, true, false, 0));
+            return;
+        }
+        _last = key;
+        _lastTick = tick;
         if (!allowed || !valid || interrupted)
         {
             StopInterval(key, covered);
@@ -64,7 +121,7 @@ public sealed class Workspace : Component
         // also earn two observations from one source, even at the same position.
         if (_lastCaret != sample.HasCaret) _fresh = _blocked = 0;
         _lastCaret = sample.HasCaret;
-        bool reserved = Reserve(sample, covered, out bool fallback);
+        bool reserved = Reserve(sample, covered, ref _fresh, out bool fallback);
         var decision = Evaluate(request, elapsed, pointer, caret, work, covered, fallback);
         _offered = decision.RequestPixels != 0;
         bool clear = sample.Busy && !covered && _state is ExitState.Idle or ExitState.Cleared;
@@ -89,15 +146,15 @@ public sealed class Workspace : Component
         _retryUntil = 0;
     }
 
-    private bool Reserve(WorkSample sample, bool covered, out bool fallback)
+    private bool Reserve(WorkSample sample, bool covered, ref int fresh, out bool fallback)
     {
         // A parked pointer needs renewed typing evidence. It never becomes a native caret.
         bool inferred = !sample.HasCaret && sample.Flow && sample.StillMs > 12000 &&
             sample.Moves == 0 && sample.Keys >= 2;
-        if (!covered || !(sample.Typing || inferred)) _fresh = 0;
-        else if (sample.FreshInput) _fresh = Math.Min(5, _fresh + 1);
-        fallback = inferred && _fresh >= 3;
-        return (sample.Typing && _fresh >= 2 || fallback) && _state is ExitState.Idle or ExitState.Recheck;
+        if (!covered || !(sample.Typing || inferred)) fresh = 0;
+        else if (sample.FreshInput) fresh = Math.Min(5, fresh + 1);
+        fallback = inferred && fresh >= 3;
+        return (sample.Typing && fresh >= 2 || fallback) && _state is ExitState.Idle or ExitState.Recheck;
     }
 
     private void Accepted(bool hasCaret)
