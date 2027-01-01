@@ -37,6 +37,10 @@ public partial class Model3DRenderer : IActivityBody47
         internal double LastPulse = -1;
         internal int Source;
         internal StreamWriter Trace;
+#if FX_NEXT
+        internal FxMachineTrace Machine;
+        internal R32Workspace.Decision Work;
+#endif
         internal int Sequence;
         internal string Status;
         internal Actor47(int seed,FxActivity47.Entry[] all,bool enabled)
@@ -74,6 +78,10 @@ public partial class Model3DRenderer : IActivityBody47
         if (graph==null || !graph.HasPort(FxActivity47.Authority)) return;
         var a=_actor47=new Actor47(seed,graph.Read(FxActivity47.Catalog),graph.Read(FxActivity47.Mode));
         if (_extensionAssist!=null) a.Skill.Extension=_repose.Extension;
+#if FX_NEXT
+        a.Machine = FxMachineTrace.Start(seed);
+        if (_bodyPoseCommit != null) _bodyPoseCommit.Machine = a.Machine;
+#endif
         if (CeilingMode=="C" && DataPathConfig.IsTestMode)
         {
             string path=Path.Combine(DataPathConfig.DataRoot,"r47-activity.jsonl");
@@ -89,6 +97,10 @@ public partial class Model3DRenderer : IActivityBody47
         if(a==null) return;
         _actor47=null;
         a.Stop();
+#if FX_NEXT
+        if (_bodyPoseCommit != null && _bodyPoseCommit.Machine == a.Machine) _bodyPoseCommit.Machine = null;
+        a.Machine?.Dispose();
+#endif
         a.Trace?.Dispose();
         foreach (var e in a.Extensions.Values) (e as IDisposable)?.Dispose();
     }
@@ -97,6 +109,16 @@ public partial class Model3DRenderer : IActivityBody47
     {
         if (_actor47==null) return;
         var old=_actor47.Last;
+#if FX_NEXT
+        var t = _actor47.Machine;
+        if (t != null && t.Active)
+        {
+            t.Write(new { kind="release",seq=t.Sequence,time=Time.realtimeSinceStartupAsDouble,
+                frame=Time.frameCount,ticket=old.Ticket,declined });
+            t.Owner = "";
+            t.Ticket = 0;
+        }
+#endif
         _execution51=default;
         _presented51=false;
         var prior=_actor47.Receipt;

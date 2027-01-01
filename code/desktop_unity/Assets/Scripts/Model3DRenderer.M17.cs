@@ -490,6 +490,9 @@ public partial class Model3DRenderer
             _startup50 = null;
         }
         ObserveActivity51(current);
+#if FX_NEXT && (UNITY_EDITOR || FX_DAILY)
+        TraceCommittedPose(current);
+#endif
         _r32Stance?.Committed(Time.unscaledDeltaTime);
         var p=_animator.GetBoneTransform(HumanBodyBones.Hips).position;
         var position=_m17.Position;

@@ -181,6 +181,9 @@ public partial class Model3DRenderer : IFxPlanLegacy, IFxPlanBoundary
             AppraiseM18(d.Plan);
         }
         CeilingStage(CeilingStep.Admit, d);
+#if FX_NEXT
+        if (_actor47 != null) _actor47.Work = decision;
+#endif
         return new FxRuntime.WorkspacePlan(d, decision);
     }
 

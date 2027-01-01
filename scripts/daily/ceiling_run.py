@@ -31,12 +31,24 @@ if 'CEILING_PLAYER_TASK' in os.environ:
     if source.resolve(strict=True)!=source or not (source/'MANIFEST.json').is_file():
         raise ValueError('expected an isolated build with manifest')
 build=source/('xpack' if os.environ.get('CEILING_XPACK')=='1' else 'checkpack' if os.environ.get('CEILING_CHECKPACK')=='1' else 'player')
+engine=os.environ.get('CEILING_ENGINE')
+if engine:
+    import re
+    if source!=root or not re.fullmatch('engine-[a-f0-9]{32}',engine):
+        raise ValueError('expected current task engine output')
+    folder=root/engine
+    build=folder/'Player'
+    if (build.resolve(strict=True)!=build or not (folder/'COMPLETE').is_file()
+            or not (build/'DesktopPet_Data/Managed/FuXuan.Next.dll').is_file()):
+        raise ValueError('incomplete Next Player')
 exe=build/'DesktopPet.exe'
 if not exe.is_file() or exe.resolve()!=exe: raise ValueError('isolated player required')
 p=sys.argv[7] if len(sys.argv)>7 else 'daily'
-if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff','r45','r46','r47','r47silent','r48','r49','r50','r51','r47pace','r47nostars','r47dragon','r47eyes',
+if p not in ('daily','r36','r37focus','r37space','r37pose','r37ctx','r37dyn','r37dynoff','r45','r46','r47','r47silent','r48','r49','r50','r51','next','nextcheck','r47pace','r47nostars','r47dragon','r47eyes',
              'r38a','r38fork','r38empty','r38b','r38rest','r38c','r39wing','r39moon','r40orbit','r41study','r41still','r42focus','r42near','r42pearl','r42night','r42mist','r43fireflies','r43dew','r44follow','r44float','r44silk','r44resume'):
     raise ValueError('unknown comparison profile')
+if p in ('next','nextcheck') and not engine:
+    raise ValueError('Next profile requires CEILING_ENGINE')
 mode=sys.argv[2]
 duration=int(sys.argv[3])
 label=sys.argv[4]
@@ -60,6 +72,7 @@ data=root/label;data.mkdir()
 (data/'MANIFEST.json').write_bytes((root/'MANIFEST.json').read_bytes())
 if not boot: (data/'.ceiling-opt-in').touch()
 case=dict(mode=mode,seconds=duration,scenario=scenario,seed=seed,profile=p)
+if engine: case['engine']=engine
 if position is not None:
     # Use the same startup restore path as daily. No pose or travel is requested.
     case['normalizedX']=position
@@ -132,6 +145,7 @@ if p in ('r47dragon', 'r47eyes'):
     env['FX_DRAGON47']='1'
 envblock=C.create_unicode_buffer('\0'.join(k+'='+v for k,v in sorted(env.items()))+'\0\0')
 cmd=[exe,'-h42resident','-r32daily','-r32stance','-r32facing','-r32talk','-r32vpet','--no-cloud','--ollama','-fx-profile',p,'-logFile',data/'player.log']
+if engine: cmd.append('-fx-trace')
 name='R36Verify'+uuid.uuid4().hex
 desktop=U.CreateDesktopW(name,None,None,0,0xc3,None); require(desktop)
 job=K.CreateJobObjectW(None,None);require(job)
@@ -174,6 +188,10 @@ try:
     state=json.loads(report.read_text(encoding='utf-8-sig'))
     print(state['profile'],state['signals'].get('motor'),state['signals'].get('decision'))
     assert state['profile']==p and live is not None
+    if engine:
+        traces=list(data.glob('machine-*.jsonl'))
+        if len(traces)!=1 or traces[0].stat().st_size < 1000:
+            raise ValueError('expected one populated resident trace')
     if mode in ('A','B','C','D'):
         assert (data/('trace.csv' if mode=='C' else 'control.csv')).stat().st_size>100
     assert (data/'r32-gait.csv').stat().st_size>4000

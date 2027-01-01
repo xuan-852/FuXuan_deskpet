@@ -112,6 +112,16 @@ public static partial class FxPlan
                 draft.Plan.HoldTravel = true;
             }
             if (stopped || !f.Room) draft.Travel = 0;
+#if FX_NEXT
+            // Restrict only the resident draft. The workspace exit below has
+            // independent safety authority, even while a proposal is retired.
+            var permit = f.Bid.Next;
+            if (permit.Enabled && !permit.Shadow && (!permit.HasPermit || !permit.MayTravel))
+            {
+                draft.Travel = draft.Approach = draft.Plan.Step = 0;
+                draft.Plan.HoldTravel = true;
+            }
+#endif
             return x.Source<Pass>().Boundary.Admit(f, draft);
         }, PlanSnapshot, LifePlan).WithBoundary(CheckedPlan);
     }

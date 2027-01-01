@@ -10,6 +10,9 @@ public sealed class BodyPoseCommit : MonoBehaviour
     public IPoseSource Source { get; set; }
     internal event System.Action<IPoseSource> PoseCommitted;
     internal bool PresentingSeed { get; set; }
+#if FX_NEXT && (UNITY_EDITOR || FX_DAILY)
+    internal FxMachineTrace Machine;
+#endif
     private readonly List<IPoseLayer> _layers = new List<IPoseLayer>();
 
     readonly Dictionary<IPoseLayer,System.Action<PoseFrame>> _writers =
@@ -109,6 +112,10 @@ public sealed class BodyPoseCommit : MonoBehaviour
         else CaptureBaseFrame();
         if (rootPose.HasValue) Frame.SetRootPose(rootPose.Value.position, rootPose.Value.rotation);
         WriteSource(source ?? Source);
+#if FX_NEXT && (UNITY_EDITOR || FX_DAILY)
+        var trace = Machine?.Active == true ? Machine : null;
+        trace?.Begin(Frame,source ?? Source);
+#endif
         var target = Frame;
 #if UNITY_EDITOR || FX_DAILY
         if (_coordinator != null && !presentingSeed)
@@ -119,13 +126,27 @@ public sealed class BodyPoseCommit : MonoBehaviour
         }
 #endif
         if (!presentingSeed) BeforeLayers37?.Invoke(target);
+#if FX_NEXT && (UNITY_EDITOR || FX_DAILY)
+        trace?.Sample(target,"before-layers",int.MinValue+1);
+#endif
         for (int i = 0; !presentingSeed && i < _layers.Count; i++)
         {
             if (_layers[i] is Behaviour behaviour && !behaviour.isActiveAndEnabled) continue;
             _writers[_layers[i]](target);
+#if FX_NEXT && (UNITY_EDITOR || FX_DAILY)
+            if (trace != null)
+            {
+                var layer = _layers[i];
+                trace.Sample(target,layer is BodyCoordinator51.Candidate proposal ? proposal.TraceLabel :
+                    layer is FxPose.ExtraLayer other ? other.TraceLabel : layer.GetType().Name,layer.Order);
+            }
+#endif
         }
 #if UNITY_EDITOR || FX_DAILY
         _coordinator?.Resolve(Frame,source ?? Source,presentingSeed);
+#if FX_NEXT
+        trace?.Sample(Frame,"coordinator",int.MaxValue);
+#endif
 #endif
         if (Frame.HasRootPose) transform.SetPositionAndRotation(Frame.RootWorldPosition, Frame.RootWorldRotation);
         Frame.Commit();

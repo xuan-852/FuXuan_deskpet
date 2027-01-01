@@ -6,6 +6,8 @@ using UnityEngine;
 
 namespace FuXuanPet.Core.M4
 {
+    internal interface IOwnedResidentPlan : IDisposable { }
+
     // Per resident. The host owns the clock, the space and the only motor
     // writer. The controls offered here are proposals in projected body units.
     public sealed partial class CompanionRuntime : IDisposable
@@ -101,7 +103,11 @@ namespace FuXuanPet.Core.M4
             if (disposed) return;
             disposed = true;
             try { (observer as IDisposable)?.Dispose(); }
-            finally { (planner as IDisposable)?.Dispose(); }
+            finally
+            {
+                try { (planner as IDisposable)?.Dispose(); }
+                finally { (desktopPlan?.Target as IOwnedResidentPlan)?.Dispose(); }
+            }
         }
 
         M18Plan AskPlanner(MindObservation sample)

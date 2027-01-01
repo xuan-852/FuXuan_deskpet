@@ -75,11 +75,14 @@ public static class FxPose
         }
     }
 
-    sealed class ExtraLayer : IPoseLayer, IDisposable
+    internal sealed class ExtraLayer : IPoseLayer, IDisposable
     {
         readonly IPoseLayer layer;
         readonly Action used;
         public int Order => layer.Order;
+#if FX_NEXT && (UNITY_EDITOR || FX_DAILY)
+        public string TraceLabel => layer.GetType().Name;
+#endif
         internal ExtraLayer(IPoseLayer layer, Action used) { this.layer = layer; this.used = used; }
         public void ApplyPose(PoseFrame frame)
         {

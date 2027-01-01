@@ -37,6 +37,8 @@ internal readonly struct ActivityDecision47
     internal readonly Activity47State State;
     internal readonly Activity47End End;
     internal readonly bool Spaced;
+    internal ActivityDecision47(Activity47Input input, Activity47Choice choice, Activity47State state, Activity47End end)
+    { Input = input; Choice = choice; State = state; End = end; Spaced = true; }
     internal ActivityDecision47(Activity47Input input, Activity47Choice choice, Activity47 mind)
     { Input = input; Choice = choice; State = mind.State; End = mind.LastEnd; Spaced = mind.Spaced; }
 }
@@ -61,6 +63,13 @@ public static class FxActivity47
     internal enum Channel { Posture, Watch, Studio, External }
     internal sealed class Entry
     {
+        internal string Provider { get; private set; }
+        internal Entry Exported(string id)
+        {
+            if (Provider != null && Provider != id) throw new InvalidDataException("Capability reused across providers");
+            Provider = id;
+            return this;
+        }
         internal readonly IActivity47 Offer;
         internal readonly Channel Kind;
         internal readonly Func<IActivitySkill47> Create;
@@ -75,7 +84,7 @@ public static class FxActivity47
     {
         if (string.IsNullOrWhiteSpace(capability.Offer.Id)) throw new ArgumentException("Missing activity ID");
         var port = new FxPort<Entry>(Prefix + capability.Offer.Id);
-        return FxUnit.Provide(id,FxDomain.Startup,port,_ => capability);
+        return FxUnit.Provide(id,FxDomain.Startup,port,_ => capability.Exported(id));
     }
     public static FxUnit Ability(string id, IActivity47 offer, Func<IActivitySkill47> create) =>
         Install(id,new Entry(offer,Channel.External,create ?? throw new ArgumentNullException(nameof(create))));
@@ -119,7 +128,7 @@ public static class FxActivity47
             publish.Write(Mode,active);
         });
 
-    static M18Plan Decide(Activity47 self, M18Input s)
+    internal static M18Plan Decide(Activity47 self, M18Input s)
     {
         var d = s.Desktop;
         var c = s.Context47;

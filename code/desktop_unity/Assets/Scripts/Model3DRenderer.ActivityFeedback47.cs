@@ -45,6 +45,24 @@ public partial class Model3DRenderer
         };
     }
 
+#if FX_NEXT
+    void CaptureNextMotor(ref M18Input input)
+    {
+        var a = _actor47;
+        var r = input.Context47.Prior;
+        input.NextMotor = new Next.Contracts.MotorObservation {
+            Ticket = a.Last.Ticket, Target = a.Last.Target, Workshop = input.Context47.WorkshopId,
+            Epoch = _m17.ControlEpoch, Admitted = a.Grant, Witnessed = _presented51,
+            Requested = _m17.RequestedGeneration, Published = _m17.PublishedGeneration,
+            Result = new Next.Contracts.ActivityReceipt {
+                Ticket = r.Ticket, Progress = r.Progress, Recovery = r.Recovery, Relief = r.Relief,
+                Information = r.Information, Finished = r.Finished, Failed = r.Failed,
+                Status = (Next.Contracts.ReceiptStatus)(int)r.Status
+            }
+        };
+    }
+#endif
+
     // Read the previous committed pose, never the requested endpoint.
     void SampleSkill47(Skill47 skill, string id, float height)
     {
@@ -151,6 +169,9 @@ public partial class Model3DRenderer
             a.Status = status;
             FxRuntime.Report("activity", status);
         }
+#if FX_NEXT
+        TraceDecision(input,bid,resolved,submitted,committed,denied,refused);
+#endif
         if (a.Trace == null) return;
         var art = a.Studio;
         // Test-only facts for deterministic replay. No titles, window handles,

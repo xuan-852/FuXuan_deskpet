@@ -467,6 +467,9 @@ public partial class Model3DRenderer
                 input.Context47 = SenseActivity47(new FxRuntime.PlanFrame(initial, bid, input, observation,
                     receipt, personal, workspace, stage, available, room, feedback.Stable, minimal, x, ppm, height, yaw, now));
                 CheckReceipt51(ref input);
+#if FX_NEXT
+                CaptureNextMotor(ref input);
+#endif
             }
             initial.Plan = bid = FxRuntime.Plan(input, _companionRuntime, PlanDesktopInput);
         }

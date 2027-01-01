@@ -105,6 +105,9 @@ internal sealed class BodyCoordinator51
         readonly Part part;
         readonly Action mark;
         public int Order => source.Order;
+#if FX_NEXT
+        internal string TraceLabel => source.GetType().Name;
+#endif
         internal Candidate(BodyCoordinator51 owner, IPoseLayer source, Part part, Action mark)
         {
             this.owner = owner;
