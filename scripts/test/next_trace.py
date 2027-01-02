@@ -102,6 +102,8 @@ START = shape(i="version seed", f="time", s="kind profile build kernel utc")
 LAYER = shape(i="order", f="lx ly lz rx ry rz", s="writer")
 POSE = shape(b="current suspended degraded granted", i="seq frame ticket epoch request published",
              f="time lx ly rx ry", s="kind", optional="owner", stages=[LAYER])
+TIMED_POSE = dict(POSE, fieldFrame="i", spin="f", angle="f",
+                  surface=shape(i="frame width height spans", f="readMs convertMs clipMs windowMs presentMs"))
 RELEASE = shape(b="declined", i="seq frame ticket", f="time", s="kind")
 DECISION = shape(
     i="seq frame epoch", f="time now", s="kind reason",
@@ -382,7 +384,8 @@ def analyze(runtime, stream, *, seq=None, frame=None, seconds=None):
     for row in rows:
         kind = row.get("kind")
         require(not limited and type(kind) is str and kind in SCHEMA and kind != "start", "Invalid trace order")
-        validate(row, CLOCKED if kind == "decision" and "clocks" in row else SCHEMA[kind])
+        validate(row, CLOCKED if kind == "decision" and "clocks" in row else
+                 TIMED_POSE if kind == "pose" and "surface" in row else SCHEMA[kind])
         if kind == "limit":
             limited = True
             continue

@@ -1323,13 +1323,26 @@ public class DesktopPet : MonoBehaviour
     }
 
     /// <summary>
+    /// 在下一次 LateUpdate 读取退出暂停态前，封闭当前主角的姿态提交。
+    /// </summary>
+    private bool TryBeginShutdown()
+    {
+        if (_shutdownStarted) return false;
+        _shutdownStarted = true;
+        var stage = _renderer is HybridRenderer hybrid && hybrid
+            ? hybrid.model3DRenderer : _renderer as Model3DRenderer;
+        if (!stage) stage = GetComponent<Model3DRenderer>();
+        if (stage) stage.StopBodyForShutdown();
+        return true;
+    }
+
+    /// <summary>
     /// 统一的退出/销毁清理入口。Unity 不保证多个组件 OnDestroy 的先后顺序，
     /// 因此必须在 OnApplicationQuit 阶段主动停止外置窗口线程，早于 D3D/RT 资源回收。
     /// </summary>
     private void BeginShutdown(string source)
     {
-        if (_shutdownStarted) return;
-        _shutdownStarted = true;
+        if (!TryBeginShutdown()) return;
         CancelInvoke(nameof(Resume));
         isPaused = true;
         ReleasePhysicsInputLease("shutdown-" + source);

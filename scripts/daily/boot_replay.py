@@ -48,7 +48,7 @@ def verify(data):
         raise ValueError("R49 startup stall did not reproduce")
     if stalled or sig.get("motor") != "m17-presented" or sig.get("motor-owner") != "m17":
         raise ValueError(f"no live handoff, stale outputs {stalled}")
-    if result["profile"] in ("r50", "r51", "next", "nextcheck") and sig.get("startup-health") != "ready":
+    if result["profile"] in ("r50", "r51", "next", "nextcheck", "nextflow") and sig.get("startup-health") != "ready":
         raise ValueError("missing full runtime confirmation")
     if len({final["runs"][p] for p in ("body/goal", "body/submitted", "body/dispatch")}) != 1:
         raise ValueError("command/receipt mismatch")

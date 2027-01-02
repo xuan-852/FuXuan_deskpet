@@ -27,6 +27,9 @@ public static class FxBody51
         }
     }
 
+    // Optional transport of already presented local joint state across motor fallback.
+    public interface IArmHandoff : IArmContinuity { }
+
     public interface IArmContinuity
     {
         bool Following { get; }
@@ -186,13 +189,20 @@ internal sealed class BodyCoordinator51
         }
     }
 
-    internal void Resolve(PoseFrame output, IPoseSource source, bool seed)
+    internal void Resolve(PoseFrame output, IPoseSource source, bool seed,
+        Func<bool,long?> handoffEpoch = null)
     {
         int tick = Time.frameCount;
         if (!seed) output.CopyPresentation51(Draft);
-        measuring = !seed && source is MotionCerebellum motor && !motor.HasPhysicalControl &&
-            motor.ActivePoseSourceId == PoseSourceId.Locomotion && output.MotionTick51 == tick;
-        if (!measuring || tick != observedAt+1 || observedSource != source || observedEpoch != output.MotionEpoch51)
+        bool locomotion = source is MotionCerebellum motor && !motor.HasPhysicalControl &&
+            motor.ActivePoseSourceId == PoseSourceId.Locomotion;
+        bool live = !seed && locomotion && output.MotionTick51 == tick;
+        // A matching-source frame can carry the same body's progress through a
+        // brief M17 outage. Do not stamp it as an M17 sample or manufacture a receipt.
+        long? epoch = live ? output.MotionEpoch51 : locomotion && arms is FxBody51.IArmHandoff
+            ? handoffEpoch?.Invoke(seed) : null;
+        measuring = epoch.HasValue;
+        if (!measuring || tick != observedAt+1 || observedSource != source || observedEpoch != epoch)
             arms.Reset();
         if (!measuring)
         {
@@ -200,12 +210,13 @@ internal sealed class BodyCoordinator51
             observedAt = -1;
             return;
         }
+        if (!live) FxRuntime.Report("arm-handoff", seed ? "seed" : "fallback");
         arms.Apply(output, Time.unscaledDeltaTime);
         // BrushSolved/Touched mean that the tool is enabled. Measure41
         // tests the committed fingertip, including while the other arm moves.
         // Never revoke the tool merely because a joint is interpolating.
         observedSource = source;
-        observedEpoch = output.MotionEpoch51;
+        observedEpoch = epoch.Value;
         used();
     }
 

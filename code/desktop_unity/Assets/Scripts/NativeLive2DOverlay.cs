@@ -6,6 +6,17 @@ using UnityEngine;
 /// <summary>Win32 layered, click-through presentation. Daily 3D follows the player clock.</summary>
 public class NativeLive2DOverlay : MonoBehaviour
 {
+#if FX_NEXT
+    // Last completed presentation, identified by renderer frame. No captured pixels.
+    internal struct Cost
+    {
+        public int frame, width, height, spans;
+        public float readMs, convertMs, clipMs, windowMs, presentMs;
+    }
+    internal Cost LastPresent;
+    private double _readAt, _convertedAt, _clippedAt, _windowAt;
+#endif
+
     // Little-endian Windows: RGBA32 bytes are 0xAABBGGRR. The character RT
     // already has premultiplied alpha. Flip rows and exchange R/B in one pass,
     // preserving alpha for both UpdateLayeredWindow and cursor hit testing.
@@ -121,6 +132,9 @@ public class NativeLive2DOverlay : MonoBehaviour
     private int _presentedX, _presentedY;
     private int[] _alphaRegion;
     private bool _shaped, _revealAfterPresent;
+#if FX_DAILY
+    private bool? _retainSurface;
+#endif
     private static int s_displayGeneration;
     private int _displayGeneration;
     private const uint WM_DISPLAYCHANGE = 0x007E, WM_DWMCOMPOSITIONCHANGED = 0x031E;
@@ -300,10 +314,27 @@ public class NativeLive2DOverlay : MonoBehaviour
         finally { RenderTexture.active = previous; }
         if (daily)
         {
+#if FX_NEXT
+            _readAt = Time.realtimeSinceStartupAsDouble;
+#endif
             _readback.GetRawTextureData<int>().CopyTo(_dailyBgra);
             ToTopDownBgra(_dailyBgra, width, height);
+#if FX_NEXT
+            _convertedAt = Time.realtimeSinceStartupAsDouble;
+#endif
             if (PresentBgra(width, height, token))
-                PerformanceMonitor.DailyCharacterPresented((Time.realtimeSinceStartupAsDouble - started) * 1000);
+            {
+                double elapsed = (Time.realtimeSinceStartupAsDouble - started) * 1000;
+#if FX_NEXT
+                LastPresent = new Cost {
+                    frame=Time.frameCount, width=width, height=height, spans=_shaped ? _alphaRegion[2] : 0,
+                    readMs=(float)((_readAt-started)*1000), convertMs=(float)((_convertedAt-_readAt)*1000),
+                    clipMs=(float)((_clippedAt-_convertedAt)*1000), windowMs=(float)((_windowAt-_clippedAt)*1000),
+                    presentMs=(float)elapsed
+                };
+#endif
+                PerformanceMonitor.DailyCharacterPresented(elapsed);
+            }
             return;
         }
         var pixels = _readback.GetRawTextureData<Color32>();
@@ -345,6 +376,9 @@ public class NativeLive2DOverlay : MonoBehaviour
         else Marshal.Copy(_bgraBuffer, 0, _bits, _bgraBuffer.Length);
         POINT destination = new POINT { X = Mathf.RoundToInt(_screenRect.x), Y = Mathf.RoundToInt(_screenRect.y) }; SIZE size = new SIZE { CX = width, CY = height }; POINT source = new POINT();
         ApplyDesktopClip(destination.X, width, height);
+#if FX_NEXT
+        _clippedAt = Time.realtimeSinceStartupAsDouble;
+#endif
         BLENDFUNCTION blend = new BLENDFUNCTION { BlendOp = AC_SRC_OVER, SourceConstantAlpha = 255, AlphaFormat = AC_SRC_ALPHA };
         if (!UpdateLayeredWindow(_hwnd, IntPtr.Zero, ref destination, ref size, _dc, ref source, 0, ref blend, ULW_ALPHA)) throw new InvalidOperationException("UpdateLayeredWindow error=" + Marshal.GetLastWin32Error());
 #if FX_DAILY && UNITY_STANDALONE_WIN
@@ -358,6 +392,9 @@ public class NativeLive2DOverlay : MonoBehaviour
             _revealAfterPresent = false;
         }
 #if FX_DAILY && UNITY_STANDALONE_WIN
+#if FX_NEXT
+        _windowAt = Time.realtimeSinceStartupAsDouble;
+#endif
         if (_dailyBgra != null)
             Model3DRenderer.RecordLifeLayer(this, _source, _dailyBgra, destination.X, destination.Y,
                 width, height, _appliedClipLeft, _appliedClipRight);
@@ -389,6 +426,23 @@ public class NativeLive2DOverlay : MonoBehaviour
     private void EnsureWindow(int width, int height)
     {
         if (_hwnd != IntPtr.Zero && _width == width && _height == height) return;
+#if FX_DAILY
+        // An exhibit changes the crop, not the identity of the click-through actor.
+        // UpdateLayeredWindow resizes the window on the very same present. Keep the
+        // previous visible image until the new DIB and exact alpha region are ready.
+        if (_retainSurface == null && FxRuntime.Current != null)
+            _retainSurface = Presentation52.Enabled(FxRuntime.Current);
+        if (Presentation52.Reuse(_retainSurface == true, ShapeActor, _shaped, _hwnd != IntPtr.Zero,
+            _displayGeneration != s_displayGeneration, _revealAfterPresent))
+        {
+            ReleaseBitmap();
+            _width = width; _height = height;
+            _appliedClipLeft = _appliedClipRight = -1;
+            AllocateBitmap(width, height);
+            FxRuntime.Report("surface-resize", "retained");
+            return;
+        }
+#endif
         _visibleDiagnosticLogged = false; DisposeWindow(); _width = width; _height = height;
         _appliedClipLeft = _appliedClipRight = -1;
         if (!s_registered) { s_proc = WindowProc; WNDCLASS wc = new WNDCLASS { proc = s_proc, hInstance = Marshal.GetHINSTANCE(typeof(NativeLive2DOverlay).Module), lpszClassName = ClassName }; ushort atom = RegisterClassW(ref wc); if (atom == 0 && Marshal.GetLastWin32Error() != 1410) throw new InvalidOperationException("RegisterClass error=" + Marshal.GetLastWin32Error()); s_registered = true; }
@@ -398,10 +452,19 @@ public class NativeLive2DOverlay : MonoBehaviour
             0, 0, width, height, IntPtr.Zero, IntPtr.Zero, Marshal.GetHINSTANCE(typeof(NativeLive2DOverlay).Module), IntPtr.Zero);
         if (_hwnd == IntPtr.Zero) throw new InvalidOperationException("CreateWindowEx error=" + Marshal.GetLastWin32Error());
         if (!_revealAfterPresent) SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, width, height, 0x0010 | 0x0040);
-        IntPtr screen = GetDC(IntPtr.Zero); _dc = CreateCompatibleDC(screen); ReleaseDC(IntPtr.Zero, screen);
-        BITMAPINFO info = new BITMAPINFO { bmiHeader = new BITMAPINFOHEADER { biSize = (uint)Marshal.SizeOf(typeof(BITMAPINFOHEADER)), biWidth = width, biHeight = -height, biPlanes = 1, biBitCount = 32, biCompression = 0 } };
-        _bitmap = CreateDIBSection(_dc, ref info, 0, out _bits, IntPtr.Zero, 0); if (_bitmap == IntPtr.Zero || _bits == IntPtr.Zero) throw new InvalidOperationException("CreateDIBSection error=" + Marshal.GetLastWin32Error()); _oldBitmap = SelectObject(_dc, _bitmap);
+        AllocateBitmap(width,height);
         Debug.Log("[NativeLive2DOverlay] Win32 layered model window created.");
+    }
+
+    private void AllocateBitmap(int width, int height)
+    {
+        IntPtr screen = GetDC(IntPtr.Zero); _dc = CreateCompatibleDC(screen); ReleaseDC(IntPtr.Zero, screen);
+        if (_dc == IntPtr.Zero) throw new InvalidOperationException("CreateCompatibleDC failed.");
+        BITMAPINFO info = new BITMAPINFO { bmiHeader = new BITMAPINFOHEADER { biSize = (uint)Marshal.SizeOf(typeof(BITMAPINFOHEADER)), biWidth = width, biHeight = -height, biPlanes = 1, biBitCount = 32, biCompression = 0 } };
+        _bitmap = CreateDIBSection(_dc, ref info, 0, out _bits, IntPtr.Zero, 0); if (_bitmap == IntPtr.Zero || _bits == IntPtr.Zero) throw new InvalidOperationException("CreateDIBSection error=" + Marshal.GetLastWin32Error());
+        _oldBitmap = SelectObject(_dc, _bitmap);
+        if (_oldBitmap == IntPtr.Zero || _oldBitmap == new IntPtr(-1) || _bits == IntPtr.Zero)
+            throw new InvalidOperationException("Cannot select actor bitmap.");
     }
     public string GetDiagnostics() { return "mode=sync-" + PresentationLimit + "fps, rect=" + _screenRect + ", size=" + _width + "x" + _height + ", lastSuccess=" + _lastSuccessfulPresentAt.ToString("F2") + ", failed=" + _failed + ", reason=" + _lastFailure; }
     private void FailOverlay(Exception exception)
@@ -424,16 +487,23 @@ public class NativeLive2DOverlay : MonoBehaviour
     }
     public void DisposeOverlay() { MarkG0RenderedSource(null, 0); DisposeWindow(); if (_readback != null) { Destroy(_readback); _readback = null; } _bgraBuffer = null; _dailyBgra = null; }
     private void OnDestroy() { DisposeOverlay(); }
+    private void ReleaseBitmap()
+    {
+        if (_dc != IntPtr.Zero && _oldBitmap != IntPtr.Zero && _oldBitmap != new IntPtr(-1))
+            SelectObject(_dc, _oldBitmap);
+        if (_bitmap != IntPtr.Zero) DeleteObject(_bitmap);
+        if (_dc != IntPtr.Zero) DeleteDC(_dc);
+        _dc = _bitmap = _oldBitmap = _bits = IntPtr.Zero;
+    }
+
     private void DisposeWindow()
     {
 #if FX_DAILY && UNITY_STANDALONE_WIN
         if (_hwnd == s_courtyard) s_courtyard = IntPtr.Zero;
 #endif
-        if (_dc != IntPtr.Zero && _oldBitmap != IntPtr.Zero) SelectObject(_dc, _oldBitmap);
-        if (_bitmap != IntPtr.Zero) DeleteObject(_bitmap);
-        if (_dc != IntPtr.Zero) DeleteDC(_dc);
+        ReleaseBitmap();
         if (_hwnd != IntPtr.Zero) DestroyWindow(_hwnd);
-        _hwnd = _dc = _bitmap = _oldBitmap = _bits = IntPtr.Zero;
+        _hwnd = IntPtr.Zero;
         _width = _height = 0;
         _shaped = false;
     }

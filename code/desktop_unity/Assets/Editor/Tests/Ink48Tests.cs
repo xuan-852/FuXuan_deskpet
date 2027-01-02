@@ -29,6 +29,20 @@ public sealed class Ink48Tests
     static Vector3[] ArrayOf(IDisposable ink, string property) =>
         (Vector3[])Ink.GetProperty(property).GetValue(ink);
 
+    [TestCase("48", false)]
+    [TestCase("52", true)]
+    public void GalleryKeepsGrantAndOutcomeWhenInertiaChanges(string version, bool inertial)
+    {
+        var factory = Gallery(version);
+        using var requested = Start(factory, 1, "koi");
+        Assert.AreEqual("koi", Key(requested));
+        Assert.AreEqual(inertial, Ink.GetProperty("Inertial52", Instance).GetValue(requested));
+        var owner = Ink.GetField("gallery47", Instance);
+        Assert.AreSame(factory.Target, owner.GetValue(requested));
+        Ink.GetMethod("Conclude47", Factory).Invoke(null, new object[] { factory, requested, 1f, true, false });
+        Assert.IsNull(owner.GetValue(requested));
+    }
+
     [Test]
     public void DebutIsPerGalleryThenOrdinarySelectionAndAcceptedThemesStillWork()
     {

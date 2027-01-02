@@ -22,6 +22,9 @@ public sealed class R51ArmSolver : FxBody51.IArmContinuity
     }
 
     public void Apply(PoseFrame frame, float dt)
+        => ApplyBounded(frame, dt, dt);
+
+    internal void ApplyBounded(PoseFrame frame, float elapsed, float dt)
     {
         // Never continue from an unacknowledged proposal or a stale velocity.
         if (frame == null || awaitingCommit || !(dt > 0 && dt <= .1f))
@@ -29,7 +32,7 @@ public sealed class R51ArmSolver : FxBody51.IArmContinuity
             Reset();
             return;
         }
-        pendingDt = dt;
+        pendingDt = elapsed;
         awaitingCommit = true;
         bool a = left.Apply(frame, dt, frame.LeftHandSupport.Weight);
         bool b = right.Apply(frame, dt, frame.RightHandSupport.Weight);

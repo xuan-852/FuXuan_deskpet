@@ -67,6 +67,13 @@ class ReplayTests(unittest.TestCase):
         data = "".join(json.dumps(x) + "\n" for x in (self.start, *rows))
         return trace.analyze(self.runtime, io.BytesIO(data.encode()), **lookup)
 
+    def test_optional_timing_schema_stays_strict(self):
+        row = dict(blank(trace.TIMED_POSE), **pose(10))
+        self.assertEqual(10, self.run_rows(decision(), row, seq=1)["query"]["pose"]["frame"])
+        row["surface"]["unknown"] = 0
+        with self.assertRaises(ValueError):
+            self.run_rows(decision(), row, seq=1)
+
     def test_matching_requires_ticket_epoch_and_generation(self):
         second = decision(2, 14, 10.2)
         second["prior"].update(Admitted=True, Witnessed=True, Ticket=8, Epoch=2, Requested=9, Published=9)

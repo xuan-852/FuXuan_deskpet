@@ -320,7 +320,20 @@ public partial class Model3DRenderer
         if (ok && l.Integrated && actor != null && actor.Last.Continuous &&
             (!actor.Grant || _m17 == null || source != _motion ||
              !_execution51.CanMeasure(actor.Last.Ticket,l.Epoch,
-                  _m17.RequestedGeneration,_m17.PublishedGeneration))) return;
+                  _m17.RequestedGeneration,_m17.PublishedGeneration)))
+        {
+            if (l.Ink.Inertial52 && open && ExhibitClock52.Coast(l.Rotation, gap))
+            {
+                // Keep the display moving, never grant a stroke or age the ticket.
+                // Clear the touch differentiator as well as the swivel's handle.
+                l.Ink.AfterPose(frame,Clock41,gap,false,true,false,false,-1,0,Vector3.zero,
+                    g.Centre,g.Radius,l.Q,g.Lit);
+                l.Heat*=Exp(-gap*2.9f);
+                l.Intensity=l.Opacity*Clamp01(.82f*g.Energy+.30f*l.Heat);
+                FxRuntime.Report("exhibit-inertia","coast");
+            }
+            return;
+        }
         bool valid=ok && (open || free && f.Cast40.Hand.Hold);
         var shift=Offset41;
         var lead=Palm38(l.SupportSide>0);
@@ -348,8 +361,16 @@ public partial class Model3DRenderer
                 l.Gaze=Vector3.SmoothDamp(l.Gaze,goal,ref l.GazeVelocity,pursuing?.061f:.21f,1.45f,dt);
             }
             var desired=R41Notice.TurnFor(l.At(m.Question)-g.Centre,hit-g.Centre,eye-g.Centre);
-            if(ok) active.Advance(dt,id,side,tip,hit,g.Centre,desired,fresh);
-            else active.ResetContact();
+            if(!ok)
+            {
+                // Retraction is still visible. Preserve spin until the light is gone.
+                bool afterglow = l.Ink.Inertial52 && l.Integrated && !l.Permit &&
+                    !l.Pause && !l.Hidden && l.Opacity > .001f && l.Epoch == _screenAttention.CurrentControl.Epoch;
+                if (afterglow) ExhibitClock52.Coast(active, gap);
+                else active.ResetContact();
+            }
+            else if (l.Ink.Inertial52 && gap > .06f) ExhibitClock52.Coast(active,gap);
+            else active.Advance(dt,id,side,tip,hit,g.Centre,desired,fresh);
             // Test fixture takes control on the frame after the first actual
             // contact. No pose, hand, movement or gaze is specified here.
             if(l.Interruption && l.LostAt<0 && active.Contact) l.LostAt=Clock41;

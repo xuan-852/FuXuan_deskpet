@@ -94,12 +94,13 @@ internal sealed class FxMachineTrace : IDisposable
     }
 
     internal void Present(Vector2 l, Vector2 r, bool current, long epoch, int request, int published,
-        bool suspended, bool degraded, bool granted)
+        bool suspended, bool degraded, bool granted,
+        NativeLive2DOverlay.Cost surface = default, int fieldFrame = -1, float spin = 0, float angle = 0)
     {
         if (stopped || SampleFrame != Time.frameCount || used == 0) return;
         Write(new { kind="pose", seq=Sequence, owner=Owner, ticket=Ticket, frame=SampleFrame,
             time=Time.realtimeSinceStartupAsDouble, epoch, current, request, published,
-            suspended, degraded, granted, lx=l.x, ly=l.y, rx=r.x, ry=r.y,
+            suspended, degraded, granted, surface, fieldFrame, spin, angle, lx=l.x, ly=l.y, rx=r.x, ry=r.y,
             stages=new ArraySegment<JointSample>(layers,0,used) });
         SampleFrame = -1;
     }
@@ -164,7 +165,9 @@ public partial class Model3DRenderer
         if (!left || !right) return;
         t.Present(M0AnchorScreenPoint(left.position),M0AnchorScreenPoint(right.position),
             current,_m17.ControlEpoch,_m17.RequestedGeneration,_m17.PublishedGeneration,
-            _m17.Suspended,M17Degraded,_actor47.Grant);
+            _m17.Suspended,M17Degraded,_actor47.Grant,
+            _nativeOverlay ? _nativeOverlay.LastPresent : default, _study41?.Last ?? -1,
+            _study41?.Rotation?.Spin.y ?? 0, _study41?.Rotation?.Angles.y ?? 0);
     }
 }
 #endif

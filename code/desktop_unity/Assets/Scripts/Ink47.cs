@@ -161,7 +161,7 @@ internal sealed partial class R41Bloom
         internal R41Bloom Make() => sites == null ? DailyFloat46() : new R41Bloom(Key, sites, handles);
     }
 
-    sealed class Gallery47
+    sealed partial class Gallery47
     {
         readonly Func<byte[]> local;
         readonly Func<Design47> newWork;

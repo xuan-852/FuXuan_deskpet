@@ -20,10 +20,15 @@ public sealed class BodyPoseCommit : MonoBehaviour
     readonly List<IPoseLayer> _extras = new List<IPoseLayer>();
 #if UNITY_EDITOR || FX_DAILY
     BodyCoordinator51 _coordinator;
+    internal System.Func<bool,long?> ArmHandoffEpoch;
 #endif
     FxGraph _routing;
     FxPose.SourceWriter _sourceWriter;
     System.Action _sourceUsed;
+    private bool _stoppedForShutdown;
+
+    // 仅在宿主开始退出时封闭本实例。暂停、隐藏和角色切换仍可正常恢复。
+    internal void StopForShutdown() => _stoppedForShutdown = true;
 
     public void Initialize(Animator rig)
     {
@@ -105,7 +110,7 @@ public sealed class BodyPoseCommit : MonoBehaviour
 
     public void CommitPreparedFrame(IPoseSource source = null, Pose? rootPose = null)
     {
-        if (Rig == null) return;
+        if (_stoppedForShutdown || Rig == null) return;
         bool presentingSeed = PresentingSeed;
         PresentingSeed = false;
         if (presentingSeed) Frame.CaptureVisiblePose();
@@ -143,11 +148,13 @@ public sealed class BodyPoseCommit : MonoBehaviour
 #endif
         }
 #if UNITY_EDITOR || FX_DAILY
-        _coordinator?.Resolve(Frame,source ?? Source,presentingSeed);
+        _coordinator?.Resolve(Frame,source ?? Source,presentingSeed,ArmHandoffEpoch);
 #if FX_NEXT
         trace?.Sample(Frame,"coordinator",int.MaxValue);
 #endif
 #endif
+        // 姿态源或层回调也可能在本帧内发起退出。根与骨骼必须一起保留在上次提交的位置。
+        if (_stoppedForShutdown) return;
         if (Frame.HasRootPose) transform.SetPositionAndRotation(Frame.RootWorldPosition, Frame.RootWorldRotation);
         Frame.Commit();
 #if UNITY_EDITOR || FX_DAILY

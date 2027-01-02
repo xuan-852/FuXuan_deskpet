@@ -69,13 +69,31 @@ public partial class Model3DRenderer
             !FxRuntime.Current.HasPort(new FxPort<Func<IPoseLayer>>("pose/extra/poise"))) return;
         _poiseBody37=_bodyPoseCommit;
         _poiseBody37.BeforeLayers37+=ObservePoise37;
+        _poiseBody37.ArmHandoffEpoch=ArmHandoffEpoch52;
     }
     void UnbindR37Bearing()
     {
-        if (_poiseBody37) _poiseBody37.BeforeLayers37-=ObservePoise37;
+        if (_poiseBody37)
+        {
+            _poiseBody37.BeforeLayers37-=ObservePoise37;
+            _poiseBody37.ArmHandoffEpoch=null;
+        }
         _poiseBody37=null;
         _bearing37=null;
         _reserved37=false;
+    }
+
+    long? ArmHandoffEpoch52(bool seed)
+    {
+        if (_m17==null || _m17Recovery==null || _screenAttention==null || _pet==null ||
+            !_pet.onGround || _pet.isDragging || _pet.isPaused || _desktopGrab || _seatModeActive ||
+            SystemTrayManager.LifeHidden || _pet.IsActionMovementLocked || DailyUserActive ||
+            _m17Call || M17Unavailable || _brain==null ||
+            (!M17Active && _brain.Source!=_matchingSource) ||
+            (!seed && !_m17Recovery.Degraded)) return null;
+        var token=_screenAttention.CurrentControl;
+        if (token.Authority!=ControlAuthority.Autonomous || token.Epoch!=_m17.ControlEpoch) return null;
+        return token.Epoch;
     }
 
     void ObservePoise37(PoseFrame f)
