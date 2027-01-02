@@ -1,29 +1,38 @@
 # 代码真相架构文档（Code-Truth Architecture）
 
-## R51 日用组件与所有权
+## 整机组件与控制权
 
-2027-01-02 的版本清单见 [r51.yaml](../code/desktop_unity/Assets/StreamingAssets/Profiles/r51.yaml)。R36 以下各节保留当时的快照。源码清单、隔离程序、已安装日用分别核对。安装时将版本清单映射为包内 `daily.yaml`，主仓同名文件不能证明当前开机装配。
+[发布基线](../scripts/governance/release.json)指定整机配置。[组件职责表](generated/next-components.md)列出写入者、消费者和源码。按[开发与核验流程](governance/next-development.md)在仓库根目录运行 `python -B scripts/governance/next.py status` 核实本机，提交前用 `python -B scripts/governance/next.py check --base origin/main` 离线核对改动。
 
-| 环节 | 谁能决定 | 怎样核实 |
+### R52 的实际路径
+
+[配置 nextflow](../code/desktop_unity/Assets/StreamingAssets/Profiles/nextflow.yaml) 在安装时映射到包内 `daily.yaml`。同名的仓库文件是旧装配。核对 [Player 及内核标识、活动选择和执行阶段](../FuXuanNext/architecture/host.md)后再判断实际运行版本。
+
+| 环节 | 决定权与边界 | 验证依据 |
 | --- | --- | --- |
-| 局部世界与注意 | 传感器提交观测。`attention.context51` 区分有身份的可见变化、指针和输入焦点。工作位置不充当可触碰的物体 | 查匹配对象、有效期、视线响应。单有目标请求不能证明看到了 |
-| 活动与让位 | `planner.continuous51` 取得已选能力集合，`observer.none` 不参与决策。`workspace.priority37` 仍有让位优先权 | 检查活动票、让位后位置、打断与续接 |
-| 运动与身体 | `motion.flow51` 在 M17 上对交接做有限修正。三个附加姿态组件按权限提交候选。协调器约束交接，`BodyPoseCommit` 最终提交，`body.commit51` 报告呈现来源 | 核对运行计数、提交后代次和实寸连续成片。报告字符串无法独立证明姿态成功 |
-| 服务与助手 | `services.authority51` 接受上下文与工具策略，约束本机信息、轮询通知、后台反思和提醒执行 | 单测拒绝路径和审批期间权限变化。无须调用生产工具 |
+| 局部世界与注意 | 传感器提供观测，`attention.context51` 区分可见目标、指针与输入焦点。工作位置本身不授予触碰权 | 对象身份、有效期和视线响应 |
+| 活动选择 | `planner.next` 由整机清单装配居民决策图。`live.policy51` 选用 [Next 选择器](../FuXuanNext/Components/Selection/Selector.cs)，`observer.none` 不参与决策 | 对照估价提供者与执行目录，追踪同一活动票、目标和控制代次 |
+| 执行与让位 | [宿主适配](../code/desktop_unity/Assets/Scripts/FxNextResident.cs)将许可转换为已有技能能读的格式。`workspace.next` 保留让位和否决权 | 检查实际停稳位置、是否让开及打断后是否接续 |
+| 身体与呈现 | `motion.flow51` 接入 M17，`body.coordinator52` 协调交接，`BodyPoseCommit` 最终提交，`body.commit51` 报告呈现来源 | 提交后代次、下一拍 `live.evidence` 核验的结果、实寸连续录像 |
+| 服务与助手 | `services.authority51` 约束工具策略和服务请求。Bridge 持有会话、任务和记忆的写权 | 单独验证审批、拒绝和撤权路径，避免触发生产工具 |
+
+### R51 历史对照
+
+[r51.yaml](../code/desktop_unity/Assets/StreamingAssets/Profiles/r51.yaml) 的整机活动提供者是 `planner.continuous51`，工作区是 `workspace.priority37`。注意区分同名的 Next 内图选择器。两版共享部分技能与运动实现，不能仅按文件名中的版本号判断组件是否在用。
 
 [组件开发与对照方法](modules/component-runtime.md) · [身体边界](modules/action-agent.md) · [会话边界](modules/ai-chat-system.md) · [提醒权限](modules/tool-engine.md)
 
 ## 2026-12-31 · R36 组件替换与运行装配
 
-当前产品装配入口见 [组件装配与运行核验](modules/component-runtime.md)。DesktopPet 在物理及窗口初始化前后调用 ProductComposition，FxRuntime 优先读取 schema 3 YAML 组件清单，缺失时兼容旧 JSON。FxGraph 按具名端口自动绑定，按依赖顺序执行每个时钟域，拒绝重复写方和同拍循环。日用 3D 的观察、实测、决策、计划处理、工作区检查、移动与运动提交均有节点，Unity 服务按清单挂载，Bridge 保留权威写方。初次诊断优先核对所运行 Player 数据根的 `runtime-assembly.json`、程序集标识及报告时间。
+R36 的装配沿革见 [组件装配与运行核验](modules/component-runtime.md)。DesktopPet 在物理及窗口初始化前后调用 ProductComposition，FxRuntime 优先读取 schema 3 YAML 组件清单，缺失时兼容旧 JSON。FxGraph 按具名端口自动绑定，按依赖顺序执行每个时钟域，拒绝重复写方和同拍循环。日用 3D 的观察、实测、决策、计划处理、工作区检查、移动与运动提交均有节点，Unity 服务按清单挂载，Bridge 保留权威写方。初次诊断优先核对所运行 Player 数据根的 `runtime-assembly.json`、程序集标识及报告时间。
 
-日用 YAML 当前含 98 个条目。安装、角色加载、姿态应用、决策、回执分开核对。新增算法通过同一程序集的 [FxExport] 工厂声明端口。装配测试逐项替换日用条目并倒序验证全图。接口约束、特殊权限和实际验证范围见上方组件文档。
+R36 的日用 YAML 含 98 个条目。安装、角色加载、姿态应用、决策、回执分开核对。新增算法通过同一程序集的 [FxExport] 工厂声明端口。装配测试逐项替换日用条目并倒序验证全图。接口约束、特殊权限和实际验证范围见上方组件文档。
 
-下文保留 N38 起的历史快照。旧文件数、行号、组件清单和启动顺序不代表 R36 当前运行结果。
+下文保留 N38 起的历史快照。旧文件数、行号、组件清单和启动顺序只用于追溯当时的实现。
 
 > **审计方式**: 全部结论以 `code/desktop_unity/Assets/Scripts/` 下真实代码为准（2026-08-26 快照，含本地工具路由/运行时就绪检查、安装器相关迭代，以及此前 N39-N44 修复）
 > **审计范围**: **122 个 .cs 文件**（2026-08-29 复核，含 Editor、Live2DFramework、ActionAgent、ActionPresets、ToolEngine 及 Preferences/TaskTemplate/TaskTrajectory 等）
-> **重要声明**: 本项目的 md 文档（README / docs / 各类方案文档）**部分已过时**，存在多处与代码不符的陈述。本文档即为"唯一可信"的架构参照。
+> **重要声明**: 本项目的 md 文档（README / docs / 各类方案文档）**部分已过时**，存在多处与代码不符的陈述。以下记录限于当时的代码快照。
 > **引擎**: 团结引擎 Tuanjie 2022.3.62t7（Unity 派生版）+ Live2D Cubism SDK 5-r.4
 > **版本基准**: N38 审计（2026-08-02）→ N39 代码修复（2026-08-02）→ N40 Token 优化（2026-08-07，T1-T8 全部完成）→ 2026-08-12 任务可视化/审批/并行化/65 工具 → N41/N42（像素表情、搜索/日志修复）→ 2026-08-17~22 外置窗口、输入、模型路由与安装包迭代 → 2026-08-25 LaTeX/PDF/本地模型保护 → 2026-08-27 当前工作区审计 → 2026-08-30 新春烟花背景 → 2026-09-01 5 个中国传统节日主题
 

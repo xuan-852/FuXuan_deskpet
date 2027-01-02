@@ -1,12 +1,16 @@
 # FuXuanNext · 独立组件内核
 
-**Next 已通过符玄隔离整机对照。** [真实运行证据和复现步骤](architecture/host.md) · [整机构建](Host/build-engine.ps1) · [行为追溯](../scripts/test/next_trace.py)。在整机 YAML 中选择 executor.phased 和相应提供者。运行时独立，窗口、角色和身体经原引擎适配。没有安装到日用。
+[发布基线](../scripts/governance/release.json) · [组件职责表](../docs/generated/next-components.md) · [开发与核验流程](../docs/governance/next-development.md)
 
-**P3.5 已离线验证故障隔离、慢任务与统一提交。** [接入规则与对照结果](architecture/p35.md) · [P3 桌面与活动选择](architecture/p3.md) · [P2 八项估价与回执校验](architecture/p2.md)。目录独立于 Unity。独立 CLI 从 YAML 选实例、按端口自动接线、运行固定逻辑时钟并报告真实读写。独立 CLI 不启动桌宠或接管身体、屏幕、服务和记忆。
+**整机与独立 CLI 分开验证。** [nextflow](../code/desktop_unity/Assets/StreamingAssets/Profiles/nextflow.yaml) 是 R52 使用的整机配置。整机用 `executor.phased` 调度，Unity 负责窗口、角色与身体适配。参见[接入与实机证据](architecture/host.md)、[整机构建](Host/build-engine.ps1)和[行为追溯](../scripts/test/next_trace.py)。
+
+在**仓库根目录**运行 `python -B scripts/governance/next.py status` 检查本机装配，运行 `python -B scripts/governance/next.py check --base origin/main` 检查源码改动。以下独立 CLI 示例在 `FuXuanNext` 目录执行，只能验证离线链路。
+
+**P3.5 已离线验证故障隔离、慢任务与统一提交。** [接入规则与对照结果](architecture/p35.md) · [P3 桌面与活动选择](architecture/p3.md) · [P2 八项估价与回执校验](architecture/p2.md)。独立 CLI 从 YAML 选实例、按端口自动接线、运行固定逻辑时钟并报告真实读写。独立 CLI 不启动桌宠或接管身体、屏幕、服务和记忆。
 
 [设计与 RMCS 对照](architecture/p0.md) · [R51 的 115 个配置项](architecture/inventory.md) · [模块开发规则](../docs/modules/next-kernel.md) · [离线验收记录](architecture/verification.md)
 
-## 复现一次对照
+## 复现一次离线对照
 
 在本目录运行 PowerShell。需要 .NET 8 运行时和支持 C# 12 的 Roslyn。此机已用 VS 2022 Community 自带的编译器跑通，无需下载依赖。脚本也提供从已装 SDK 查找编译器的路径，该路径此机未测。可用 `-Compiler` 指定本地 csc.exe 或 csc.dll。验证和盘点另用 Python 3 标准库。
 
@@ -64,4 +68,4 @@ connections:
 
 ## 范围
 
-组件图在单一线程内步进，后台任务只交换值。装配限制和编译依赖检查不提供恶意代码沙箱。CLI 演示值全是合成数据，默认诊断不复制载荷。不要对生产画面、聊天、记忆或凭据启用载荷跟踪。R51 用原来的 schema 3 与原来的启动程序。
+组件图在单一线程内步进，后台任务只交换值。装配限制和编译依赖检查不提供恶意代码沙箱。CLI 演示值全是合成数据，默认诊断不复制载荷。不要对生产画面、聊天、记忆或凭据启用载荷跟踪。整机采用 schema 3，保留 R51 作为对照。

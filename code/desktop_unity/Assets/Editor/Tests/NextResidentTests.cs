@@ -71,6 +71,7 @@ public sealed class NextResidentTests
     };
 
     [TestCase("next", "planner.next", "workspace.next")]
+    [TestCase("nextflow", "planner.next", "workspace.next")]
     [TestCase("nextcheck", "planner.compare", "workspace.priority37")]
     public void YamlChangesOnlyDeclaredRolesAndExecutesOneDecisionPerTick(string name, string planner, string workspace)
     {
@@ -81,6 +82,11 @@ public sealed class NextResidentTests
         var roles = new[] { "executor.phased", "live.facts", "live.project", "live.evidence", "live.policy51", "live.submit" };
         var expected = legacy.Units.Select(u => u.Id == "planner.continuous51" ? planner :
             u.Id == "workspace.priority37" ? workspace : u.Id).Concat(roles);
+        if (name == "nextflow")
+        {
+            expected = expected.Select(id => id == "body.coordinator51" ? "body.coordinator52" :
+                id == "ink.stars48" ? "ink.inertia52" : id).Concat(new[] { "surface.retained52" });
+        }
         CollectionAssert.AreEquivalent(expected, graph.Units.Select(u => u.Id));
         Assert.AreEqual("planner.continuous51", legacy.Provider(FxRuntime.Brain));
         Assert.AreEqual(planner, graph.Provider(FxRuntime.Brain));

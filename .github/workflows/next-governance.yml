@@ -1,0 +1,50 @@
+name: Next architecture
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  architecture:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Check component ownership, entry points and changes
+        shell: pwsh
+        run: |
+          if ($env:BASE_SHA -notmatch '^[a-f0-9]{40}$' -or $env:BASE_SHA -match '^0+$') { throw 'Invalid review base' }
+          python -B scripts/governance/next.py check --base $env:BASE_SHA
+      - name: Compile independent families and run .NET checks
+        shell: pwsh
+        run: |
+          # Mirror the local scratch convention on this disposable hosted runner only.
+          if ('${{ runner.environment }}' -ne 'github-hosted') { throw 'Requires a hosted runner' }
+          if (!(Test-Path E:\)) {
+            subst E: $env:RUNNER_TEMP
+            if ($LASTEXITCODE) { throw 'Cannot mount runner scratch' }
+          }
+          $now = Get-Date
+          $scratch = "E:\FuXuanLab\scratch\$($now.ToString('yyyyMMdd'))-ci-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Path $scratch | Out-Null
+          @{owner='CI'; task='Next verification'; created=$now.ToString('s'); expires=$now.AddDays(1).ToString('s')} |
+            ConvertTo-Json | Set-Content "$scratch\MANIFEST.json" -Encoding utf8
+          & ./FuXuanNext/build.ps1 -OutputRoot $scratch -Verify

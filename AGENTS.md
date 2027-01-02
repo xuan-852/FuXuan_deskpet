@@ -8,25 +8,33 @@
 >
 > **AI 文档加载规则**：本文件是唯一的 AI 入口。默认只读当前任务包（若有）、其 `primaryGuide`、直接链接的决策/真相文档、目标文件及直接依赖；通过 [`docs/generated/document-map.md`](docs/generated/document-map.md) 发现文档，不把 `docs/README.md` 当作每次任务的全文必读材料。专项文档按触发条件懒加载，具体规则见下方“AI 上下文边界”。
 
+## 开工先确认目标
+
+在仓库根目录按[开发与核验流程](docs/governance/next-development.md)操作。查看[发布基线](scripts/governance/release.json)确认目标版本，按[组件职责表](docs/generated/next-components.md)找到输入、输出、写权和实现文件。
+
+1. 本机排查时运行 `python -B scripts/governance/next.py status`。对照工作树、发布清单、实际进程和随包配置。若检出了旧分支，先核对目标提交和已有改动，再选择正确的开发分支。保留用户的未提交内容。无运行证据时注明“未核实日用”。
+2. 写代码前说明要改善的体验、负责的组件、不能改写的输出、验证和回退方法。先确认实际提供者，再搜索同名实现。保留历史实现和配置，适配器只转换数据。
+3. 提交前离线执行 `python -B scripts/governance/next.py check --base origin/main`，按任务补充构建、隔离与实机验证。CI 使用离线检查，禁止读取个人日用目录。
+
 ## 项目是什么
 
 Unity（团结引擎 Tuanjie 2022.3.62t7）+ Live2D 的 Windows 桌面 AI 伴侣「符玄」，具备感知-决策-执行-记忆闭环，内置 65 个工具（声明 65 / 注册 62；口径与命令：`git ls-tree -r --name-only HEAD -- code/desktop_unity/Assets/Scripts` 逐文件 `git show`，按正则 `public\s+(?:override\s+)?string\s+ToolName\s*=>\s*"([^"]+)"` 统计得 13 个工具文件、65 个唯一声明；注册数 = 65 − 3，扣除 `ToolRegistry.cs` 的 `DisabledToolReasons` 中与声明同时命中的 `generate_motion`/`play_action`/`self_review`），通过本地 Node.js 桥接调用 OpenClaw AI 与 Python 办公生成器。
 
 ## Next 独立内核与整机入口
 
-涉及实机时先读 [接入与验收](FuXuanNext/architecture/host.md)。整机用 Assets/StreamingAssets/Profiles 内一份 schema 3 YAML。next 由新基座调度、规划和工作区准入，nextcheck 只交付原活动选择，r51 是保留对照。换实现写独立提供者，在同类目录注册，改清单选择。声明时钟、端口类型、写权、失效条件及反馈。不得从观察者或效果层追加运动写入。新活动的估价与执行键必须一致。跨动态阶段传冻结值。Bridge 的存储、审批边界和本地记忆沿用原规则。
+涉及实机时先读 [接入与验收](FuXuanNext/architecture/host.md)。整机用 Assets/StreamingAssets/Profiles 内一份 schema 3 YAML。[nextflow](code/desktop_unity/Assets/StreamingAssets/Profiles/nextflow.yaml) 由新基座调度、规划和工作区准入。`next` 用于连续性对照，`nextcheck` 只交付原活动选择，`r51` 保留作旧版对照。换实现写独立提供者，在同类目录注册，改清单选择。声明时钟、端口类型、写权、失效条件及反馈。不得从观察者或效果层追加运动写入。新活动的估价与执行键必须一致。跨动态阶段传冻结值。Bridge 的存储、审批边界和本地记忆沿用原规则。
 
 Next 整机用 [build-engine.ps1](FuXuanNext/Host/build-engine.ps1) 编译插件、调用原引擎构建并校验完整 Motion。核对 runtime-assembly.json 的 profile、build、kernel、executor、clocks 与组件实际证据。隔离录像用 next_trace.py 的 --film-seconds 查帧，分开报告提出、准入、呈现、下一拍见证和效果回执。禁止把装配通过当作体验通过。未单独获准不得切换日用。
 
-仅处理独立内核或迁移时读 [Next 开发规则](docs/modules/next-kernel.md)和[已验证边界](FuXuanNext/architecture/p0.md)。[P2 活动迁移](FuXuanNext/architecture/p2.md)复现选择器。[P3 桌面观测](FuXuanNext/architecture/p3.md)提供两套离线清单，整机仍由原日用版控制。新桌面适配器发布同拍的桌面与身体测量，使用 ObservationKey 核对角色、种子、控制代次与时刻。保留唯一活动输入发布者，禁止从窗口信号直接写动作。移动建议、身体接收、实测让开要分别验证。新增活动用独立查询组件。回执与观测要同源。区分隔离轨迹的选择对照、合成呈现回执及身体实机验证。区分 Next schema 1 和 R51 schema 3。组件声明具名强类型端口，YAML 选择实现，时钟和接线由内核管理。新实现优先新增独立组件族，禁止在宿主按版本派发、跨族直接引用、从内核读取角色或 Unity 状态。先验证旧配置、替换配置、错序和断流，再报告实际效果。
+仅处理独立内核或迁移时读 [Next 开发规则](docs/modules/next-kernel.md)和[已验证边界](FuXuanNext/architecture/p0.md)。[P2 活动迁移](FuXuanNext/architecture/p2.md)复现选择器。[P3 桌面观测](FuXuanNext/architecture/p3.md)提供两套离线清单。整机接入范围以对应版本的发布记录为准。新桌面适配器发布同拍的桌面与身体测量，使用 ObservationKey 核对角色、种子、控制代次与时刻。保留唯一活动输入发布者，禁止从窗口信号直接写动作。移动建议、身体接收、实测让开要分别验证。新增活动用独立查询组件。回执与观测要同源。区分隔离轨迹的选择对照、合成呈现回执及身体实机验证。区分独立内核 schema 1 和整机 schema 3。组件声明具名强类型端口，YAML 选择实现，时钟和接线由内核管理。新实现优先新增独立组件族，禁止在宿主按版本派发、跨族直接引用、从内核读取角色或 Unity 状态。先验证旧配置、替换配置、错序和断流，再报告实际效果。
 
 涉及 [P3.5 运行边界](FuXuanNext/architecture/p35.md)时，按 `guarded.yaml` 核对故障域、采样时刻与出口。原始测量经核对后才可作为身体观测。耗时工作放在有时限的独立任务里。组件只提案，宿主在整拍结束后统一提交。分别核对上一拍派发与实测回执。未绑定宿主、替换测量源和撤权均须验证不会记入虚假进度。
 
 仅改 FuXuanNext 下独立源码时使用该目录的 [build.ps1](FuXuanNext/build.ps1) 和独立验证流程。Unity 变更仍遵循原有引擎构建与实机验收规则。不得将离线步进结果填成日用验证。
 
-## R51 整机开发入口
+## 整机组件开发规则
 
-先核对进程绝对路径、随包配置、`runtime-assembly.json` 的构建标识和心跳，再选开发分支。源码的 `daily.yaml`、隔离 Player 的 `-fx-profile` 和用户安装目录里的 `daily.yaml` 可能不同。参见 [R51 清单](code/desktop_unity/Assets/StreamingAssets/Profiles/r51.yaml)、[组件开发指南](docs/modules/component-runtime.md)和[代码真相](docs/code-truth-architecture.md)。
+仓库的 `daily.yaml`、隔离 Player 的 `-fx-profile` 和安装目录的 `daily.yaml` 可能不同。以 `nextflow` 发布日用时，安装包会把它映射到 `daily.yaml`。结合报告的构建标识、内核、组件与心跳核对版本。参见[组件开发指南](docs/modules/component-runtime.md)和[代码真相](docs/code-truth-architecture.md)。
 
 - 明确用户能看到的结果及失败样例。陪伴看她是否注意并真的让开，视觉看交接是否自然且活动有始有终，助手看委托权限、边界和结果。
 - 沿数据流定位唯一负责人。感知提供有身份和时效的观测，能力提供候选，规划器选择，工作区可否决，运动后端执行，身体统一提交，下一拍消费真实回执。服务审批独立于动作。禁止将观察者、表现组件或通知接成第二个命令入口。
@@ -70,7 +78,9 @@ Next 整机用 [build-engine.ps1](FuXuanNext/Host/build-engine.ps1) 编译插件
 | 灵魂层 | [`docs/modules/soul-layer.md`](docs/modules/soul-layer.md) | 非脚本心智账本与连续参数身体层（研究分支） |
 | 三位一体切片 | [`docs/modules/trinity-continuum.md`](docs/modules/trinity-continuum.md) | 掌中星印任务/审批投影与黄昏退潮→独处→撞见距离导演 |
 
-## 构建 / 验证命令（改完必跑）
+## 构建与验证命令
+
+Next 整机按上方入口使用 `FuXuanNext/Host/build-engine.ps1`，执行对应的编译与测试。下列为常规引擎及桥接命令，单跑根目录脚本不能证明 Next 已加载。
 
 ```powershell
 .\build.ps1 -Quick        # C# 编译验证（每次改 C# 后）

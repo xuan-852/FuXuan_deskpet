@@ -2,11 +2,20 @@
 
 **一个住在 Windows 桌面上的 AI 伴侣。** 我们希望你愿意和她聊天，喜欢看她在桌面上生活，也能放心把一件事交给她。
 
-[R51 配置](code/desktop_unity/Assets/StreamingAssets/Profiles/r51.yaml) · [R50 对照](code/desktop_unity/Assets/StreamingAssets/Profiles/r50.yaml) · [组件开发指南](docs/modules/component-runtime.md) · [运行核验脚本](scripts/test/component_runtime_report.py) · [文档索引](docs/README.md)
+**R52 · NextFlow**　[发布基线](scripts/governance/release.json) · [整机配置](code/desktop_unity/Assets/StreamingAssets/Profiles/nextflow.yaml) · [组件职责表](docs/generated/next-components.md) · [接入与实测](FuXuanNext/architecture/host.md)
 
-[Next 独立内核](FuXuanNext/README.md) · [R51 迁移盘点](FuXuanNext/architecture/inventory.md) · [离线验收](FuXuanNext/architecture/verification.md)。[P2 活动选择](FuXuanNext/architecture/p2.md)已完成同输入与历史隔离记录对照。[P3 桌面感知与工作区](FuXuanNext/architecture/p3.md)已在离线链路接入活动选择。[P3.5 故障隔离与统一提交](FuXuanNext/architecture/p35.md)已通过模拟身体对照。日用入口保持原样。
+这份装配包含 122 个组件。Next 调度整机、选择活动和检查工作区，M17 执行运动，Unity 呈现角色。发布日用版时将 `nextflow.yaml` 映射为包内 `daily.yaml`。更新仓库不会自动切换本机程序。
 
-**Next 已接到隔离整机。** [接入与真实对照](FuXuanNext/architecture/host.md) · [主控清单](code/desktop_unity/Assets/StreamingAssets/Profiles/next.yaml) · [同拍旁观](code/desktop_unity/Assets/StreamingAssets/Profiles/nextcheck.yaml)。同一 Player 可在启动时选择 R51 或 Next。Next 接管九阶段调度、活动选择和工作区，沿用 Unity 呈现、M17 与本地服务。可按录像秒数追到姿态层。日用仍为 R51。
+## 从哪里开始开发
+
+AI 先读 [AGENTS.md](AGENTS.md)。在仓库根目录按[开发与核验流程](docs/governance/next-development.md)选择检查。
+
+| 要确认的事 | 命令 |
+| --- | --- |
+| 本机运行的是哪一份装配 | `python -B scripts/governance/next.py status` |
+| 本次改动是否符合架构约束 | `python -B scripts/governance/next.py check --base origin/main` |
+
+`status` 用于本机排查。CI 只做离线检查。源码、隔离程序和日用进程分别核对，检查结果不能代替实机体验。
 
 ## 春节《第一颗星》
 
@@ -16,11 +25,22 @@
 
 《第一颗星》的目标是让朋友也能在自己的电脑上体验从相识、起名到回看命星的过程。**自我**包括身份、经历、偏好和未完的事。**世界**包括她能感知的空间、你正在进行的操作和任务真实结果。设计上，换推理模型、运动后端或外观时，经历和默契留在本机。她从桌面回到洞天，也带着这段经历。当前先验收真实桌面，洞天留作扩展。
 
-## R51 整机如何组合
+## 整机如何组合
 
-R51 把注意、活动选择、运动交接和助手权限放在同一份装配里。角色可以在专心做事时暂停、让位、再接续。每一步都要看实际执行结果。她的手从上一帧真正停留的位置出发，触碰星光由提交后的指尖位置确认。
+例如，要改变她何时愿意摆弄星光，先看 [Next 的活动估价](FuXuanNext/Components/Activities/Offers.cs)和[选择器](FuXuanNext/Components/Selection/Selector.cs)。要调她收手时的连续性，看 [`body.coordinator52` 的手臂交接实现](code/desktop_unity/Assets/Scripts/R52ArmSolver.cs)。两种改动交给不同的组件。
 
-想替换算法时，给同一端口写新组件，在新 YAML 中换提供者。已有 R50 清单保留作为对照。安装包会将所选版本映射为包内 `daily.yaml`。确认自己实际运行哪一版，请使用[装配和实机核验](docs/modules/component-runtime.md)。新旧版本共用运动模型，旧的姿态层仍有部分保留原有接口。
+```mermaid
+flowchart LR
+    A["桌面感知 + 上次实测"] --> B["活动估价与选择 planner.next"]
+    B --> C["技能与工作区准入 workspace.next"]
+    C --> D["M17 运动执行"]
+    D --> E["身体协调与 BodyPoseCommit"]
+    E -.->|下一拍见证| A
+```
+
+在同类目录新增实现，复用端口，在试验 YAML 中选择新提供者。用同一份隔离 Player 对照，再核验下游是否实际采用输出。参见[组件开发指南](docs/modules/component-runtime.md)、[Next 内核](FuXuanNext/README.md)和[运行核验脚本](scripts/test/component_runtime_report.py)。
+
+[旧版 R51](code/desktop_unity/Assets/StreamingAssets/Profiles/r51.yaml) 与 [R50](code/desktop_unity/Assets/StreamingAssets/Profiles/r50.yaml) 保留作对照。[迁移盘点](FuXuanNext/architecture/inventory.md)、[离线验收](FuXuanNext/architecture/verification.md)、[活动选择](FuXuanNext/architecture/p2.md)、[感知与工作区](FuXuanNext/architecture/p3.md)、[故障隔离](FuXuanNext/architecture/p35.md)记录分阶段验证范围。
 
 ## R36 主线历史基线
 
@@ -32,9 +52,9 @@ R51 把注意、活动选择、运动交接和助手权限放在同一份装配�
 | 同一个程序能否跑不同组合 | 隔离 Windows Player 验证了多套配置，其中一套同时替换了 11 项。运行报告能区分选中了谁、谁执行过、谁收到回执 | 真实用户桌面还要核对实际运行的版本和配置 |
 | 她的行为是否更自然 | 150 秒隔离录像里有呼唤、走动和安静停留，也出现两次相似的同向走动。副屏忙碌和呼唤由测试输入模拟 | 真实键鼠下的让位、打断与接续，长时间相处、跨日记忆和联网委托仍需分别验收 |
 
-## 从一份 YAML 到桌面上的她
+### R36 的整机配置与历史示例
 
-借鉴 RMCS 的组件装配方式，**YAML 选实现，组件声明输入输出，执行器按依赖排序**。在 `daily` 中，M18 负责决定意图。Soul 可以同时观察，身体只接受一个有控制权的执行端提交的目标。
+借鉴 RMCS 的组件装配方式，**YAML 选实现，组件声明输入输出，执行器按依赖排序**。在 R36 的源码示例 `daily` 中，M18 负责决定意图。Soul 可以同时观察，身体只接受一个有控制权的执行端提交的目标。
 
 ```mermaid
 flowchart LR
@@ -50,7 +70,7 @@ flowchart LR
 
 图中是 `daily` 的主要行为路径。[FxGraph](code/desktop_unity/Assets/Scripts/FxGraph.cs) 在启动时按端口名配对、检查类型，并在每个时钟域内排序。一个输出只能有一个写方，可以有多个读者。缺少必要输入、重复写入或同一轮形成循环都会阻止装配。跨时钟的反馈由宿主重新采样，身体下一次实际站在哪里，要读执行后的结果。
 
-[日用清单](code/desktop_unity/Assets/StreamingAssets/Profiles/daily.yaml)的 98 项包括 33 个 Unity 服务与渲染器、6 个服务策略与基础组件、13 个角色部件、16 个姿态来源与姿态层，以及 30 个感知、决策、计划、执行与反馈组件。各组件按启动、角色载入、决策或逐帧呈现等不同节奏运行。
+[R36 示例清单](code/desktop_unity/Assets/StreamingAssets/Profiles/daily.yaml)的 98 项包括 33 个 Unity 服务与渲染器、6 个服务策略与基础组件、13 个角色部件、16 个姿态来源与姿态层，以及 30 个感知、决策、计划、执行与反馈组件。各组件按启动、角色载入、决策或逐帧呈现等不同节奏运行。
 
 | 随包配置 | 谁决定意图 | 身体执行与用途 |
 | --- | --- | --- |
@@ -62,11 +82,11 @@ flowchart LR
 
 另有普通构建入口 `standard` 和受限的掌中回忆审阅入口 `palm`。完整契约、兼容配置与启动限制见[组件开发指南](docs/modules/component-runtime.md)。
 
-### 写一个 new_component，保留旧实现
+### R36 替换示例
 
 以更换决策器为例。[随包示例 AttentivePlanner](code/desktop_unity/Assets/Scripts/FxMind.Attentive.cs) 读取 `MindObservation`，返回 `MindProposal`。它可以提出看向某个目标的意图，无需接触渲染器或直接控制骨骼。
 
-**试用随包实现。** 在隔离 Player 的 `DesktopPet_Data/StreamingAssets/Profiles/` 中把 `daily.yaml` 复制为 `trial.yaml`。保留其他 97 项，只改下面一行。
+**仅在 R36 对照中试用。** 在对应的隔离 Player 的 `DesktopPet_Data/StreamingAssets/Profiles/` 中把 `daily.yaml` 复制为 `trial.yaml`。保留其他 97 项，只改下面一行。
 
 ```diff
 -  - planner.m18
@@ -83,13 +103,17 @@ flowchart LR
 
 ## 构建、隔离与运行核验
 
+Next 整机使用[整机构建脚本](FuXuanNext/Host/build-engine.ps1)。从[开发与核验流程](docs/governance/next-development.md)进入，按[整机验证步骤](FuXuanNext/architecture/host.md)准备隔离环境。
+
 开发环境为 Windows 10 / 11 x64、团结引擎 Tuanjie `2022.3.62t7`。Node.js 用于 Bridge，Python 3.10+ 用于核验脚本与办公工具。先读[工程约束](docs/governance/AGENT_CONSTRAINTS.md)和[构建流程](docs/build-workflow.md)。
 
 - 从 [ChatConfig.cs.example](code/desktop_unity/Assets/Scripts/ChatConfig.cs.example) 准备本机配置。确认引擎依赖与 `Library` 缓存齐全。Git 仓库不提供完整的本机运行资源。
 - [日用构建](code/desktop_unity/Assets/Editor/BuildScript.cs)会检查 `Assets/Live2D/Models/Fuxuan/符玄.prefab` 的 Cubism 完整性。3D 路径还需要角色、贴图、插件、`Resources/M4/MotionMatching.bytes` 和与程序匹配的 `Motion` 目录，后者与 `DesktopPet.exe` 同级。
 - **隔离测试前先核对数据目录。** [日用账号选择逻辑](code/desktop_unity/Assets/Scripts/DailyMotion.cs)只接受 `E:\FuXuanLab\scratch\` 下带 `.test_mode` 标记的绝对测试路径，路径及祖先目录不能有重解析点。根目录以外的路径可能回到正式账号 `%LOCALAPPDATA%\FuXuan\DailyData`。请勿用普通临时目录测试日用包。
 
-下面的 PowerShell 示例在仓库根目录执行。先依[协作规范](AGENTS.md)准备有 `MANIFEST.json` 的独立任务目录，将其绝对路径设为 `$task`，并在其中准备含 `.test_mode` 的 `data` 子目录。请使用新的 PowerShell 会话，避免测试设置影响后续日用启动。
+### R36 历史构建示例
+
+以下仅复现原引擎装配，不加载 Next 内核。在仓库根目录执行。先依[协作规范](AGENTS.md)准备有 `MANIFEST.json` 的独立任务目录，将其绝对路径设为 `$task`，并在其中准备含 `.test_mode` 的 `data` 子目录。请使用新的 PowerShell 会话，避免测试设置影响后续日用启动。
 
 ```powershell
 $ErrorActionPreference = 'Stop'

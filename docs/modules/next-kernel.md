@@ -2,9 +2,11 @@
 
 ## 作用
 
-P0 固定 R51 基线并界定复用边界。P1 验证脱离 Unity 后的装配、调度、时效、运行报告及替换成本。入口见 [操作说明](../../FuXuanNext/README.md)、[实际 RMCS 对照](../../FuXuanNext/architecture/p0.md)、[盘点清单](../../FuXuanNext/architecture/inventory.md)和[验收记录](../../FuXuanNext/architecture/verification.md)。[P2](../../FuXuanNext/architecture/p2.md)迁移 R51 八项活动估价与选择器，使用合成闭环和既有隔离记录验证。当前日用产品沿用[原组件入口](component-runtime.md)。
+P0 固定 R51 基线并界定复用边界。P1 验证脱离 Unity 后的装配、调度、时效、运行报告及替换成本。入口见 [操作说明](../../FuXuanNext/README.md)、[实际 RMCS 对照](../../FuXuanNext/architecture/p0.md)、[盘点清单](../../FuXuanNext/architecture/inventory.md)和[验收记录](../../FuXuanNext/architecture/verification.md)。[P2](../../FuXuanNext/architecture/p2.md)迁移 R51 八项活动估价与选择器，使用合成闭环和既有隔离记录验证。正式配置见[日用装配](component-runtime.md)，接线和权威来源见[组件职责表](../generated/next-components.md)。
 
-## 接入隔离 Player
+## 接入整机与隔离验证
+
+[开发与核验](../governance/next-development.md)区分不依赖 Unity 的离线检查和本地发布所需的完整证据。`NEXT_PORTABLE` 以本次打包源文件再次分族编译，隔离编译通过后才合成单 DLL。`Tests` 同时验证独立程序集与日用配置的决策。
 
 [九阶段与真实对照](../../FuXuanNext/architecture/host.md)记录完整入口、同拍旁观和逐帧查询。Unity 清单选 executor.phased，Next.Runtime.PhaseExecutor 负责具名类型接线和多时钟执行，ResidentController 为各角色创建独立的决策图。运行时不引用角色和引擎。M17 运动模型及表现后端复用原实现。工作区优先，身体最终写入仍经 BodyPoseCommit。以实际提交后的观测判断是否兑现，撤权和重建必须终止旧票。诊断只旁观，不提升权限。
 

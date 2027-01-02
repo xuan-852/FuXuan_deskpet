@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory=$true)][string]$OutputRoot,
     [ValidateSet("Portable","Quick","Tests","Player")][string]$Mode = "Portable",
     [string]$MotionSource,
+    [string]$TestRun,
     [string]$UnityExe = "D:\Unity\editor\2022.3.62t7\Editor\Tuanjie.exe",
     [string]$Compiler = "C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\Roslyn\csc.exe"
 )
@@ -24,6 +25,25 @@ if (!$manifest.owner -or !$manifest.task -or !$manifest.created -or [datetime]$m
 
 $next = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $next -Parent
+# A Player can reuse tests from this task only when inputs and portable DLL match.
+$proof = Join-Path $root 'scripts\governance\proof.py'
+if ($TestRun -and $Mode -ne 'Player') { throw 'Only Player takes -TestRun' }
+if ($Mode -eq 'Player' -and !$TestRun) {
+    $TestRun = & $PSCommandPath -Mode Tests -OutputRoot $task -Compiler $Compiler -UnityExe $UnityExe | Select-Object -Last 1
+    if (!$TestRun) { throw 'No verified test run' }
+}
+if ($Mode -in @('Tests','Player')) {
+    $before = & python -B $proof fingerprint
+    if ($LASTEXITCODE -ne 0 -or $before -notmatch '^[a-f0-9]{64}$') { throw 'Missing input fingerprint' }
+    if ($Mode -eq 'Tests') {
+        $dependency = & "$next\build.ps1" -OutputRoot $task -Verify | Select-Object -Last 1
+        if (!$dependency) { throw 'Independent component verification failed' }
+    } else {
+        $dependency = (Resolve-Path -LiteralPath $TestRun).ProviderPath
+        & python -B $proof tests $dependency | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw 'Independent / Editor evidence missing or stale' }
+    }
+}
 $assets = Join-Path $root 'code\desktop_unity\Assets'
 $ref = Join-Path (Split-Path $UnityExe -Parent) 'Data\NetStandard\ref\2.1.0\netstandard.dll'
 $bin = Join-Path $task ("engine-" + [guid]::NewGuid().ToString('N'))
@@ -41,6 +61,7 @@ $files = @(
     Get-ChildItem "$next\Components" -Directory | Where-Object { $_.Name -notin @('Preview','WorldScenes','Scenes','Replay','Direct','Policy','Display','Sensors','Witness') } |
         ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Filter *.cs -File -Recurse }
 )
+& "$PSScriptRoot\verify-portable.ps1" -Compiler $Compiler -Reference $ref -NextRoot $next -OutputDir $bin -Sources $files.FullName
 $flags = @('/nologo','/langversion:12','/target:library','/nostdlib+','/deterministic+','/optimize+','/nullable:enable','/warnaserror+','/define:NEXT_PORTABLE',
     ('/out:"{0}"' -f $lib), ('/reference:"{0}"' -f $ref))
 $flags += $files.FullName | Sort-Object | ForEach-Object { '"{0}"' -f $_ }
@@ -99,6 +120,10 @@ if ($Mode -ne 'Portable') {
             }
         }
     }
+}
+if ($Mode -in @('Player','Tests')) {
+    & python -B $proof seal $bin $Mode $before $dependency | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "Incomplete $Mode evidence" }
 }
 [IO.File]::WriteAllText("$bin\COMPLETE", "$Mode $hash", $utf)
 Write-Output $bin

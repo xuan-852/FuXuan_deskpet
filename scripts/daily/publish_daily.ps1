@@ -8,10 +8,14 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('\A[0-9a-fA-F]{7,40}\z')][string]$Hash,
     [ValidatePattern('\AR[0-9]+-[0-9a-f]{7,40}\z')][string]$QuietStartRelease,
     [switch]$NextFlow,
+    [string]$AssemblyReport,
+    [switch]$Preflight,
     [switch]$Publish
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+if ($Preflight -and ($Publish -or !$NextFlow)) { throw 'Preflight requires NextFlow and never publishes.' }
+if ($Publish -and $Version -ge 52 -and !$NextFlow) { throw 'R52+ publishing requires the NextFlow gate.' }
 $source = [IO.Path]::GetFullPath($Player).TrimEnd('\')
 if ($NextFlow) {
     if ($Version -lt 52 -or $source -notmatch '^E:\\FuXuanLab\\scratch\\[a-z0-9_ -]+\\engine-[a-f0-9]{32}\\Player$') {
@@ -51,6 +55,20 @@ function Get-Digest([string]$Path) {
     try { return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
     finally { $stream.Dispose() }
 }
+function Get-ModuleId([string]$Path) {
+    Assert-RegularFile $Path
+    if ($PSVersionTable.PSEdition -eq 'Desktop') {
+        return [Reflection.Assembly]::ReflectionOnlyLoad([IO.File]::ReadAllBytes($Path)).ManifestModule.ModuleVersionId.ToString('N')
+    }
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        $pe = [System.Reflection.PortableExecutable.PEReader]::new($stream)
+        try {
+            $md = [System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($pe)
+            return $md.GetGuid($md.GetModuleDefinition().Mvid).ToString('N')
+        } finally { $pe.Dispose() }
+    } finally { $stream.Dispose() }
+}
 function Assert-NewRelease {
     foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($root)) {
         if ($entry -eq $release -or $entry -eq $stage) { throw "Already exists: $entry" }
@@ -73,7 +91,18 @@ if ($NextFlow) {
     $canonical = Join-Path $PSScriptRoot '..\..\code\desktop_unity\Assets\StreamingAssets\Profiles\nextflow.yaml'
     Assert-RegularFile $canonical
 }
-if ($Publish) { Assert-NewRelease } else { Assert-LocalDirectory $release }
+if ($Publish) { Assert-NewRelease } elseif (!$Preflight) { Assert-LocalDirectory $release }
+if ($NextFlow -and ($Publish -or $Preflight)) {
+    if (!$AssemblyReport) { throw 'Supply -AssemblyReport from the isolated clean NextFlow startup.' }
+    $gate = Join-Path $PSScriptRoot '..\governance\next.py'
+    Assert-RegularFile $gate
+    $assembly = 'DesktopPet_Data\Managed\Assembly-CSharp.dll'
+    $testedAssembly = (Get-FileHash -LiteralPath (Join-Path $source $assembly)).Hash
+    $buildId = Get-ModuleId (Join-Path $source $assembly)
+    $kernelId = Get-ModuleId (Join-Path $source $kernel)
+    & python -B $gate candidate $buildRoot $AssemblyReport $Hash $buildId $kernelId | Out-Host
+    if ($LASTEXITCODE) { throw 'NextFlow release evidence rejected.' }
+}
 $files = @{}
 $dirs = [Collections.Generic.List[string]]::new()
 $pending = [Collections.Generic.Queue[IO.DirectoryInfo]]::new()
@@ -205,6 +234,12 @@ try {
     Assert-LocalDirectory $root
     if ($NextFlow -and ($digests[$kernel] -ne $kernelPin -or $digests[$daily] -ne (Get-Digest $canonical))) {
         throw 'NextFlow kernel or profile differs from the completed build and release source.'
+    }
+    if ($NextFlow -and ($Publish -or $Preflight) -and $digests[$assembly] -ne $testedAssembly) {
+        throw 'Assembly changed after verification.'
+    }
+    if ($Preflight) {
+        return [pscustomobject]@{Preflight=$source; Files=$files.Count; MotionPins=$motionPins.Count; Published=$false}
     }
     if (-not $Publish) {
         if ($NextFlow -and (Test-Path -LiteralPath (Join-Path $release $fixture))) {

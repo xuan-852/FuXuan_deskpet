@@ -1,0 +1,16 @@
+{
+  "release": "R52-2007396f",
+  "source": "2007396f744033e1fa49bd9973464145c2f09a55",
+  "profile": "nextflow",
+  "installedProfile": "daily",
+  "profileSha256": "28b7b9cb3b89c29c5c43963ca3413765e1d7bb46b9e8a22c865fc719a42f0d0d",
+  "build": "5f8d8311797d4725aae25fbb1c8300e3",
+  "kernel": "e496da5933054e9fa99a3539f5e6e74d",
+  "executor": "executor.phased",
+  "planner": "planner.next",
+  "motion": "motion.flow51",
+  "workspace": "workspace.next",
+  "coordinator": "body.coordinator52",
+  "commit": "body.commit51",
+  "components": 122
+}

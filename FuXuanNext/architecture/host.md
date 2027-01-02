@@ -34,7 +34,7 @@
 
 ## 复现与定位
 
-在此分支仓库根用 PowerShell 7。前提是已按项目规约登记本轮独立任务目录，具有本机编辑器、授权、编译器和通过项目固定哈希的完整运动包。使用下面演示路径时需确认任务仍有效，复跑时另取新任务名及标签。保留在用的配置和账号。运行动作包不会从网络补下载。
+先读[当前开发与发布检查](../../docs/governance/next-development.md)。以下实验在仓库根用 PowerShell 7。前提是已按项目规约登记本轮独立任务目录，具有本机编辑器、授权、编译器和通过项目固定哈希的完整运动包。使用下面演示路径时需确认任务仍有效，复跑时另取新任务名及标签。保留在用的配置和账号。运行动作包不会从网络补下载。
 
 ```powershell
 $task = 'E:\FuXuanLab\scratch\20270102-NextHost'
@@ -43,8 +43,8 @@ $env:TMP = $env:TEMP = $env:DOTNET_CLI_HOME = $env:FX_AUDIT_TEST_TMP = $task
 $engine = '.\FuXuanNext\Host\build-engine.ps1'
 & .\FuXuanNext\build.ps1 -OutputRoot $task -Verify -AuditR51
 & $engine -OutputRoot $task -Mode Quick
-& $engine -OutputRoot $task -Mode Tests
-$bin = & $engine -OutputRoot $task -Mode Player -MotionSource $motion
+$tests = & $engine -OutputRoot $task -Mode Tests
+$bin = & $engine -OutputRoot $task -Mode Player -MotionSource $motion -TestRun $tests
 $env:CEILING_ENGINE = Split-Path $bin -Leaf
 python -B scripts/daily/ceiling_run.py $task C 155 Trial twoscreens 247 next 0.975071489810944
 python -B scripts/daily/ceiling_film.py "$task/Trial"

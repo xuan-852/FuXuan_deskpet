@@ -4,7 +4,7 @@
 
 [发布脚本](../../scripts/daily/publish_daily.ps1) 使用 `-NextFlow` 显式选择 [nextflow.yaml](../../code/desktop_unity/Assets/StreamingAssets/Profiles/nextflow.yaml)。从已通过隔离验证的 `engine-<32位十六进制标识>\Player` 发布，核对任务清单、构建完成标记中的内核摘要、仓内清单和运动依赖。仅将安装包的 `daily.yaml` 映射到该配置，排除隔离场景的 `StreamingAssets\Ink47.bytes`，保留 Resources 内置造物和旧版发布路径。
 
-以下示例使用已验证的 R52 参数。`$Player` 指向上述构建目录，默认只读对照。仅首次安装且获授权时追加 `-Publish`。使用原启动器选择最新完整版本，无需改登录开关。
+以下示例使用已验证的 R52 参数。`$Player` 指向上述构建目录，默认只读对照。此命令只核对已安装的历史包。新构建按[同源构建与发布](../governance/next-development.md#同源构建与发布)提供隔离启动报告并预检。使用原启动器选择最新完整版本，无需改登录开关。
 
 ```powershell
 .\scripts\daily\publish_daily.ps1 -Player $Player -Version 52 -Hash 2007396f -NextFlow -QuietStartRelease R51-03de2bf8
