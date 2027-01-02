@@ -143,14 +143,22 @@ Python 脚本 → 桥接端点（curl 验证）→ OpenClawBridge.cs 方法 → 
 3. 查日志/进度禁止读取全量文件，必须用 `tail -n 30`（PowerShell: `Get-Content -Tail 30`）或脚本提炼摘要。
 4. 提交前只暂存源码/配置/文档/.meta；禁止提交 >5MB 文件及 .jsonl/.pt/.npz/.mp4/.dll/Library/Temp/Logs。
 5. 训练进行中的 `E:\codex-formal-l2\FuXuan-MjWarp-Base\` 与 `D:\DesktopPetData\` 禁止触碰。
-## 产物落点与收尾（2026-12-11 起强制）
-1. 临时产物/证据/截图/日志只能写入 `E:\FuXuanLab\scratch\<YYYYMMDD>-<任务>\`，且目录内必须有 `MANIFEST.json`（owner/task/created/expires，默认 7 天）；禁止在其他位置新建目录。
-2. 需长期保留的大文件放 `E:\_FuXuan_Archive\`；代码只进主仓 Git 分支。
-3. 任务结束前必须：`git worktree remove` + `git worktree prune` 自己建的 worktree，删除自己建的临时目录，并在最终汇报中列出新增目录路径与大小。
-4. 移动/归档目录前先检查同名（Windows 大小写不敏感，`Fuxuan` 与 `FuXuan` 相同）冲突与占用进程；失败时禁止重试覆盖。
-5. `scripts/maintenance/scratch_cleanup.py` 每日自动清理过期 scratch；AI 只能提议删除其他目录，不得自行批量删除。
+
+## 实验生命周期与磁盘回收（2026-12-30 起强制）
+
+1. **开工。** 临时构建、录屏、训练产物和日志仅放 `E:\FuXuanLab\scratch\<YYYYMMDD>-<任务>\`，禁止在其他位置新建临时目录。任务根先写 `MANIFEST.json`，含 `owner`、`task`、`created`、`expires`。使用本机 ISO 时间，不带时区，默认 7 天。多人并行由负责人汇总预计峰值占用和 E 盘可用空间，登记各自产物与保留理由。
+2. **每轮结束。** 下一次大构建、录屏或训练前复查余量，先回收本轮已被替代的副本。空间不足先暂停新增大文件。保留能复现结果的代码提交、配置、种子、输入来源、验证口径、结论和证据路径。失败、中断也要记录原因、代表性失败样本和重试条件。
+3. **合入、搁置或淘汰。** 长期保留里程碑、历史日用版、回退包、最佳有效权重和必要的研究证据。搁置路线保留恢复条件。确认可重建且无引用后，清理本任务的旧 Player、重复解压包、临时缓存及无效中间权重。重复模型先核对哈希和共用依赖。保留在训及续训所需检查点。
+4. **录屏。** 原始帧逐份对应成片，完整解码并核对时长、帧数、首尾及中间画面。保留成片、时间轴、输入和动作采样。仅当原始帧不再用于复现、训练或验收时才可删。缺片、错配、唯一证据一律留存。
+5. **删除前。** 逐项核对归属、绝对路径、活动进程、Git 工作树、启动与回退入口、网站及脚本引用。跳过链接、重解析点、未提交成果和归属不明项。只清理本任务自建临时物或用户明确授权的范围，其他目录只列建议。不得按日期、后缀或失败状态整批删除。移动或归档前检查同名冲突和占用，失败禁止覆盖重试。长期大文件按约定放 `E:\_FuXuan_Archive\`，遵守上方归档禁扫和训练、数据禁区。代码只进主仓 Git 分支。
+6. **收尾与交接。** 核实成果已保留、工作树干净后，用 `git worktree remove` 移除自己创建的临时 worktree 并执行 `git worktree prune`，清掉无用途的自建临时目录。逐项确认删除结果和保留文件可用性。汇报新增目录及大小、清理前后实际可用空间、剩余大项的准确路径、占用、原因和负责人。被拒绝或仍占用的项目明确列为未清理。
+
+[临时产物清理](scripts/maintenance/scratch_cleanup.md)默认只预演，不写报告。旧参数 `--apply` 已停用。仅已审核的计划任务可使用 `--scheduled`，删除原始录像还需逐文件批准与复核。不要因任务过期删除整个目录。负责人须在到期前为仍在使用的工作树、网站素材或未交接证据续期并记录理由。核实定时清理时同时检查最近退出码、报告时间和实际文件。
 
 ## 单一前端观看网站规约（2026-12-23 起强制）
+
+换分支或更新发布清单后，运行 `python -B docs/site/build.py --mode all` 原位重建两页。Git 只收站点源码、数据和允许入库的素材。首页和整合页读取发布清单，历史片段保留录制版本。
+
 1. **本机只允许一个前端观看网站**：`D:\Unity\projects\Desktop_per_pro\docs\site\dist\index.html`（研发总览，分发版为 `manual.html`）。详细规则见 [`docs/site/README.md`](docs/site/README.md)。
 2. 各个分支产出的 HTML（包括 **FX Journey**、验收板、`docs/decisions/*.html`、`scripts/daily/*.html`、`scripts/docs/reading_board.html` 等）最终必须收敛到 `docs/site/` 并经 `python docs/site/build.py --mode dev` 统一收录进 `#journal`（「纪要」），**禁止另起独立观看网站**。
 3. 临时 `.mp4`/`.zip` 等大媒体不得复制进 `docs/site/dist/`；通过 `file:///` 或原位置相对路径复用。
