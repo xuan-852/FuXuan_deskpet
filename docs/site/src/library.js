@@ -1,12 +1,12 @@
 'use strict';
-/* 格物志书阁：饱满精装书架 + 检索与分类筛选 + 已读印记 + 清晰无裁切对开阅读器 */
+/* 格物志 · 本地书目与正文索引，共用同一份可见页面数据。 */
 
 function initLibrary(root, library, decisions, isRelease, showToast){
   const head = el(root, 'div', null, 'sec-head');
   const tbox = el(head, 'div');
-  el(tbox, 'div', 'ARCHIVE & GUIDES', 'sec-eyebrow');
+  el(tbox, 'div', '太卜司　·　藏书', 'sec-eyebrow');
   el(tbox, 'h1', library.libraryTitle || '格物志');
-  el(tbox, 'p', isRelease ? (library.releaseSubtitle || '') : (library.librarySubtitle || ''));
+  el(tbox, 'p', isRelease ? library.releaseSubtitle : '从初见指南到设计手札，搜一个词，就能翻到那一页。');
 
   const modal = $('book-modal');
   let paper = document.documentElement.dataset.theme === 'light' ? 'warm' : 'dark';
@@ -21,7 +21,8 @@ function initLibrary(root, library, decisions, isRelease, showToast){
     if(Array.isArray(raw)) readSet = new Set(raw);
   }catch{}
 
-  let curBook = null, curSpread = 0;
+  const single = window.matchMedia('(max-width: 920px)');
+  let curBook = null, curPage = 0, returnTo = null, highlight = '';
   let activeCat = 'all';
   let query = '';
   const validRoutes = isRelease
@@ -31,7 +32,8 @@ function initLibrary(root, library, decisions, isRelease, showToast){
   function markRead(id){
     readSet.add(id);
     try{ localStorage.setItem('fx_site_read_books', JSON.stringify([...readSet])); }catch{}
-    renderShelves();
+    const stamp = cards.get(id)?.querySelector('.bc-read');
+    if(stamp){ stamp.textContent = '已阅 ✓'; stamp.classList.add('done'); }
   }
 
   function renderBlock(pane, blk){
@@ -64,9 +66,10 @@ function initLibrary(root, library, decisions, isRelease, showToast){
       return;
     }
     if(blk.type === 'table'){
-      const tb = el(pane, 'table', null, 'pg-table');
+      const scroller = el(pane, 'div', null, 'pg-table-wrap');
+      const tb = el(scroller, 'table', null, 'pg-table');
       const thr = el(el(tb, 'thead'), 'tr');
-      for(const h of blk.headers || []) el(thr, 'th', h);
+      for(const h of blk.headers || []) el(thr, 'th', h).scope = 'col';
       const tbody = el(tb, 'tbody');
       for(const row of blk.rows || []){
         const tr = el(tbody, 'tr');
@@ -119,10 +122,68 @@ function initLibrary(root, library, decisions, isRelease, showToast){
         links: [{ label: '前往观星台把玩', href: '#play' }, { label: '浏览演进星图', href: '#tree' }]
       });
     }
-    return pages;
+    return pages.map(pg => ({
+      ...pg,
+      links: (pg.links || []).filter(lk =>
+        !(isRelease && lk.audience === 'dev') &&
+        (lk.href?.startsWith('#book:') || validRoutes.includes(lk.href)))
+    }));
   }
 
-  function close(){ modal.hidden = true; curBook = null; }
+  // Only index human-readable fields, never hidden links, CSS keys or JSON markup.
+  function pageText(pg){
+    const parts = [pg.kicker, pg.heading, pg.lead];
+    for(const block of pg.blocks || []){
+      parts.push(block.title, block.text, ...(block.headers || []),
+        ...(block.rows || []).flat(), ...(block.steps || []));
+      for(const item of block.items || []){
+        if(typeof item === 'string') parts.push(item);
+        else parts.push(item.k, item.v);
+      }
+      if(block.type === 'decisions'){
+        for(const d of decisions || []) parts.push(d.topic, d.verdict, d.date, d.lesson);
+      }
+    }
+    return [...parts, ...pg.links.map(lk => lk.label)].filter(Boolean).join('\n');
+  }
+
+  const shelves = (library.shelves || []).filter(sh => !isRelease || sh.audience !== 'dev');
+  const books = (library.books || []).filter(b =>
+    (!isRelease || b.audience !== 'dev') && shelves.some(sh => sh.id === b.shelf)
+  ).map(b => {
+    const pages = buildPages(b);
+    const meta = [b.title, b.subtitle, b.spine, b.code, b.versionNote, b.status].join('\n');
+    return {...b, pages, index: pages.map(pageText), meta};
+  });
+  const cards = new Map();
+
+  function markMatches(node, term){
+    if(!term) return;
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    const matches = [];
+    while(walker.nextNode()){
+      if(walker.currentNode.data.toLowerCase().includes(term)) matches.push(walker.currentNode);
+    }
+    for(const text of matches){
+      const raw = text.data, lower = raw.toLowerCase();
+      const fragment = document.createDocumentFragment();
+      let start = 0, i;
+      while((i = lower.indexOf(term, start)) !== -1){
+        fragment.append(raw.slice(start, i));
+        el(fragment, 'mark', raw.slice(i, i + term.length));
+        start = i + term.length;
+      }
+      fragment.append(raw.slice(start));
+      text.replaceWith(fragment);
+    }
+  }
+
+  function close(){
+    modal.hidden = true;
+    curBook = null;
+    returnTo?.focus({preventScroll:true});
+    returnTo = null;
+  }
 
   function syncScrollHint(wrap, pane){
     const more = pane.scrollHeight - pane.scrollTop - pane.clientHeight > 14;
@@ -131,9 +192,14 @@ function initLibrary(root, library, decisions, isRelease, showToast){
 
   function renderSpread(dir){
     if(!curBook) return;
-    const pages = buildPages(curBook);
-    const maxS = Math.max(0, Math.ceil(pages.length / 2) - 1);
-    curSpread = Math.max(0, Math.min(maxS, curSpread));
+    const pages = curBook.pages;
+    const step = single.matches ? 1 : 2;
+    const start = Math.floor(curPage / step) * step;
+    function go(page){
+      if(page < 0 || page >= pages.length || page === start) return;
+      curPage = page;
+      renderSpread(page > start ? 'next' : 'prev');
+    }
 
     modal.replaceChildren();
     const bar = el(modal, 'div', null, 'book-bar');
@@ -142,59 +208,67 @@ function initLibrary(root, library, decisions, isRelease, showToast){
     el(bt, 'strong', curBook.title);
 
     const acts = el(bar, 'div', null, 'book-actions');
-    const pBtn = el(acts, 'button', paper === 'warm' ? '切换：乌金暗纸' : '切换：暖白古纸', 'book-btn');
+    const paperLabel = () => paper === 'warm' ? '换乌金暗纸' : '换暖白古纸';
+    const pBtn = el(acts, 'button', paperLabel(), 'book-btn');
     pBtn.type = 'button';
     pBtn.onclick = () => {
       paper = paper === 'warm' ? 'dark' : 'warm';
       try{ localStorage.setItem('fx_site_paper', paper); }catch{}
-      renderSpread('');
+      spread.classList.toggle('paper-warm', paper === 'warm');
+      pBtn.textContent = paperLabel();
     };
     const cBtn = el(acts, 'button', '合上放回 ✕', 'book-btn');
     cBtn.type = 'button'; cBtn.onclick = close;
 
-    if(maxS > 0){
+    if(pages.length > step){
       const toc = el(modal, 'div', null, 'book-toc');
-      for(let i = 0; i <= maxS; i++){
-        const lp = pages[i * 2], rp = pages[i * 2 + 1];
-        const lbl = String(i * 2 + 1).padStart(2, '0') + (rp ? '-' + String(i * 2 + 2).padStart(2, '0') : '') + ' · ' + (lp?.heading || '章节');
-        const tb = el(toc, 'button', lbl, 'book-toc-btn' + (i === curSpread ? ' on' : ''));
+      for(let i = 0; i < pages.length; i += step){
+        const end = Math.min(pages.length, i + step);
+        const range = step === 1 ? String(i + 1) : (i + 1) + '–' + end;
+        const lbl = range + ' · ' + (pages[i].heading || '章节');
+        const tb = el(toc, 'button', lbl, 'book-toc-btn' + (i === start ? ' on' : ''));
         tb.type = 'button'; tb.title = lbl;
-        tb.onclick = () => { if(i !== curSpread){ const d = i > curSpread ? 'next' : 'prev'; curSpread = i; renderSpread(d); } };
+        if(i === start) tb.setAttribute('aria-current', 'page');
+        if(highlight && curBook.index.slice(i, end).some(text => text.toLowerCase().includes(highlight))){
+          tb.classList.add('has-hit');
+        }
+        tb.onclick = () => go(i);
       }
+      const active = toc.querySelector('.on');
+      toc.scrollLeft = active.offsetLeft - toc.offsetLeft - (toc.clientWidth - active.offsetWidth) / 2;
     }
 
     const cover = el(modal, 'div', null, 'book-cover');
     const spread = el(cover, 'div', null, 'book-spread' + (paper === 'warm' ? ' paper-warm' : '') + (dir ? ' flip-' + dir : ''));
 
-    // Touch swipe navigation
-    let sx = 0;
-    spread.addEventListener('pointerdown', ev => { sx = ev.clientX; });
+    // Text selection and horizontal table scrolling must never turn a page.
+    let touch = null;
+    spread.addEventListener('pointerdown', ev => {
+      touch = ev.isPrimary && ev.pointerType === 'touch' && !ev.target.closest('.pg-table-wrap')
+        ? {x:ev.clientX, y:ev.clientY, id:ev.pointerId} : null;
+    });
     spread.addEventListener('pointerup', ev => {
-      const dx = ev.clientX - sx;
-      if(Math.abs(dx) < 64) return;
-      if(dx < 0 && curSpread < maxS){ curSpread++; renderSpread('next'); }
-      else if(dx > 0 && curSpread > 0){ curSpread--; renderSpread('prev'); }
+      if(!touch || touch.id !== ev.pointerId) return;
+      const dx = ev.clientX - touch.x, dy = ev.clientY - touch.y;
+      if(Math.abs(dx) > Math.max(64, 1.5 * Math.abs(dy))) go(start + (dx < 0 ? step : -step));
     });
 
-    for(const [side, pg, num] of [['left', pages[curSpread * 2], curSpread * 2 + 1], ['right', pages[curSpread * 2 + 1], curSpread * 2 + 2]]){
+    for(let i = start; i < Math.min(start + step, pages.length); i++){
+      const side = i === start ? 'left' : 'right', pg = pages[i], num = i + 1;
       const wrap = el(spread, 'div', null, 'book-page-wrap ' + side);
       const pane = el(wrap, 'article', null, 'book-page ' + side);
-      if(!pg) continue;
+      pane.tabIndex = 0;
+      pane.setAttribute('aria-label', '第 ' + num + ' 页　' + pg.heading);
       const kk = el(pane, 'div', null, 'pg-kicker');
       el(kk, 'span', pg.kicker || curBook.code);
-      if(side === 'left' && curSpread === 0) el(kk, 'span', curBook.status);
+      if(i === 0) el(kk, 'span', curBook.status);
       el(pane, 'h3', pg.heading, 'pg-heading');
       if(pg.lead) el(pane, 'p', pg.lead, 'pg-lead');
       for(const b of pg.blocks || []) renderBlock(pane, b);
 
-      const visLinks = (pg.links || []).filter(lk => {
-        if(isRelease && lk.audience === 'dev') return false;
-        if(lk.href && lk.href.startsWith('#book:')) return true;
-        return validRoutes.includes(lk.href);
-      });
-      if(visLinks.length){
+      if(pg.links.length){
         const lr = el(pane, 'div', null, 'pg-links');
-        for(const lk of visLinks){
+        for(const lk of pg.links){
           const a = el(lr, 'a', lk.label + ' →', 'pg-link');
           a.href = lk.href;
           if(lk.href.startsWith('#book:')){
@@ -204,48 +278,68 @@ function initLibrary(root, library, decisions, isRelease, showToast){
           }
         }
       }
+      markMatches(pane, highlight);
       const ft = el(pane, 'div', null, 'pg-foot');
       el(ft, 'span', curBook.subtitle || '格物志');
       el(ft, 'span', String(num).padStart(2, '0') + ' / ' + String(pages.length).padStart(2, '0'));
 
       pane.addEventListener('scroll', () => syncScrollHint(wrap, pane));
-      requestAnimationFrame(() => syncScrollHint(wrap, pane));
+      requestAnimationFrame(() => {
+        if(!pane.isConnected || modal.hidden) return;
+        if(i === curPage) pane.focus({preventScroll:true});
+        pane.querySelector('mark')?.scrollIntoView({block:'nearest', inline:'nearest'});
+        syncScrollHint(wrap, pane);
+      });
     }
 
     const foot = el(modal, 'div', null, 'book-foot');
     const prev = el(foot, 'button', '← 上一页', 'book-btn');
-    prev.type = 'button'; prev.disabled = curSpread === 0;
-    prev.onclick = () => { if(curSpread > 0){ curSpread--; renderSpread('prev'); } };
+    prev.type = 'button'; prev.disabled = start === 0;
+    prev.onclick = () => go(start - step);
     const dots = el(foot, 'div', null, 'book-dots');
-    for(let i = 0; i <= maxS; i++){
-      const dt = el(dots, 'span', null, 'book-dot' + (i === curSpread ? ' on' : ''));
-      dt.onclick = () => { if(i !== curSpread){ const d = i > curSpread ? 'next' : 'prev'; curSpread = i; renderSpread(d); } };
+    const range = step === 1 ? String(start + 1) : (start + 1) + '–' + (start + step);
+    el(dots, 'span', range + ' / ' + pages.length, 'book-count');
+    for(let i = 0; i < pages.length; i += step){
+      const dt = el(dots, 'button', null, 'book-dot' + (i === start ? ' on' : ''));
+      dt.type = 'button';
+      dt.setAttribute('aria-label', '第 ' + (i + 1) + ' 页');
+      dt.onclick = () => go(i);
     }
     const next = el(foot, 'button', '下一页 →', 'book-btn');
-    next.type = 'button'; next.disabled = curSpread >= maxS;
-    next.onclick = () => { if(curSpread < maxS){ curSpread++; renderSpread('next'); } };
+    next.type = 'button'; next.disabled = start + step >= pages.length;
+    next.onclick = () => go(start + step);
   }
 
-  function openBook(book){
-    if(!book) return;
-    curBook = book; curSpread = 0; modal.hidden = false;
+  function openBook(book, page = 0, term = ''){
+    if(!book?.pages.length) return;
+    if(modal.hidden) returnTo = document.activeElement;
+    curBook = book; curPage = page; highlight = term; modal.hidden = false;
     markRead(book.id);
     renderSpread('');
   }
   function openBookById(id){
-    const found = (library.books || []).find(b => b.id === id && !(isRelease && b.audience === 'dev'));
+    const found = books.find(b => b.id === id);
     if(found) openBook(found);
   }
 
   modal.onclick = ev => { if(ev.target === modal) close(); };
+  single.addEventListener('change', () => { if(curBook) renderSpread(''); });
+  window.addEventListener('hashchange', () => { if(!modal.hidden) close(); });
   window.addEventListener('keydown', ev => {
-    if(modal.hidden) return;
-    if(ev.key === 'Escape') close();
-    else if(ev.key === 'ArrowRight'){
-      const maxS = Math.max(0, Math.ceil(buildPages(curBook).length / 2) - 1);
-      if(curSpread < maxS){ curSpread++; renderSpread('next'); }
-    } else if(ev.key === 'ArrowLeft'){
-      if(curSpread > 0){ curSpread--; renderSpread('prev'); }
+    if(modal.hidden || ev.altKey || ev.metaKey || ev.ctrlKey) return;
+    if(ev.key === 'Escape'){ ev.preventDefault(); close(); }
+    else if(ev.key === 'ArrowRight' || ev.key === 'ArrowLeft'){
+      if(ev.shiftKey || ev.target.closest?.('.pg-table-wrap')) return;
+      ev.preventDefault();
+      const nav = modal.querySelectorAll('.book-foot > .book-btn');
+      nav[ev.key === 'ArrowRight' ? 1 : 0].click();
+    } else if(ev.key === 'Tab'){
+      const focusable = [...modal.querySelectorAll('button:enabled, a[href], [tabindex="0"]')]
+        .filter(node => node.getClientRects().length);
+      const first = focusable[0], last = focusable.at(-1);
+      if(ev.shiftKey ? document.activeElement === first : document.activeElement === last){
+        ev.preventDefault(); (ev.shiftKey ? last : first)?.focus();
+      }
     }
   });
 
@@ -264,41 +358,69 @@ function initLibrary(root, library, decisions, isRelease, showToast){
     b.type = 'button';
     b.onclick = () => {
       activeCat = id;
-      catBtns.forEach(x => x.classList.remove('active'));
-      b.classList.add('active');
       renderShelves();
     };
     return b;
   });
 
   const sBox = el(toolbar, 'label', null, 'lib-search');
-  el(sBox, 'span', '⌕');
+  el(sBox, 'span', null, 'lib-glass').setAttribute('aria-hidden', 'true');
   const sInput = document.createElement('input');
   sInput.type = 'search';
-  sInput.placeholder = '检索书名、主题或关键字…';
-  sInput.setAttribute('aria-label', '检索书阁典籍');
+  sInput.placeholder = '搜索书名、章节或正文';
+  sInput.setAttribute('aria-label', sInput.placeholder);
   sInput.oninput = () => { query = sInput.value.trim().toLowerCase(); renderShelves(); };
+  sInput.onkeydown = ev => {
+    if(!ev.isComposing && ev.key === 'Enter' && query) cards.values().next().value?.click();
+  };
   sBox.appendChild(sInput);
 
+  const summary = el(root, 'div', null, 'lib-summary');
+  const count = el(summary, 'span');
+  count.setAttribute('role', 'status');
+  const reset = el(summary, 'button', '清空筛选', 'lib-reset');
+  reset.type = 'button';
+  reset.onclick = () => {
+    activeCat = 'all';
+    query = sInput.value = '';
+    renderShelves();
+    sInput.focus({preventScroll:true});
+  };
   const stack = el(root, 'div', null, 'shelf-stack');
 
-  function matchBook(b){
-    if(isRelease && b.audience === 'dev') return false;
-    if(activeCat !== 'all' && (b.category || 'module') !== activeCat) return false;
-    if(!query) return true;
-    const hay = [b.title, b.subtitle, b.spine, b.code, b.versionNote, b.status].join(' ').toLowerCase();
-    return hay.includes(query);
+  function search(b){
+    if(!query) return {page:0};
+    const page = b.index.findIndex(text => text.toLowerCase().includes(query));
+    const source = page === -1 ? b.meta : b.index[page];
+    const hit = source.toLowerCase().indexOf(query);
+    if(hit === -1) return null;
+    const from = Math.max(0, hit - 14), to = hit + query.length + 32;
+    const excerpt = (from ? '…' : '') + source.slice(from, to).replace(/\s+/g, ' ') +
+      (to < source.length ? '…' : '');
+    return {page:Math.max(0, page), excerpt, label:page < 0 ? '书目' : '第 ' + (page + 1) + ' 页'};
   }
 
   function renderShelves(){
+    cards.clear();
     stack.replaceChildren();
-    let totalShown = 0;
+    const results = books.map(book => ({book, match:search(book)})).filter(row => row.match);
+    const category = (row, id) => id === 'all' || (row.book.category || 'module') === id;
+    catBtns.forEach((button, i) => {
+      const [id, label] = cats[i];
+      const num = results.filter(row => category(row, id)).length;
+      button.textContent = label;
+      el(button, 'span', num, 'lib-num');
+      button.classList.toggle('active', id === activeCat);
+      button.setAttribute('aria-pressed', String(id === activeCat));
+    });
+    const shown = results.filter(row => category(row, activeCat));
+    count.textContent = (query ? '找到 ' : '共 ') + shown.length + ' 册' +
+      (query && shown.length ? '　按回车翻开首条结果' : '');
+    reset.hidden = activeCat === 'all' && !query;
 
-    for(const sh of library.shelves || []){
-      if(isRelease && sh.audience === 'dev') continue;
-      const books = (library.books || []).filter(b => b.shelf === sh.id && matchBook(b));
-      if(!books.length) continue;
-      totalShown += books.length;
+    for(const sh of shelves){
+      const rows = shown.filter(row => row.book.shelf === sh.id);
+      if(!rows.length) continue;
 
       const shelf = el(stack, 'div', null, 'shelf');
       const sm = el(shelf, 'div', null, 'shelf-head');
@@ -306,32 +428,39 @@ function initLibrary(root, library, decisions, isRelease, showToast){
       el(sm, 'small', isRelease ? (sh.releaseDesc || sh.desc || '') : (sh.desc || ''));
 
       const row = el(shelf, 'div', null, 'shelf-row');
-      for(const b of books){
+      for(const {book:b, match} of rows){
         const isFeatured = !!b.featured && activeCat === 'all' && !query;
         const card = el(row, 'button', null, 'book-card bc-' + (b.color || 'plum') + (isFeatured ? ' featured' : ''));
         card.type = 'button';
+        card.title = b.title;
+        cards.set(b.id, card);
         if(isFeatured) el(card, 'span', null, 'bc-ribbon');
 
         const top = el(card, 'div', null, 'bc-top');
         el(top, 'span', b.code, 'bc-code');
-        el(top, 'span', (b.pages?.length || 0) + ' 页 · ~' + (b.readMin || 3) + 'm', 'bc-meta');
+        el(top, 'span', b.pages.length + ' 页　约 ' + (b.readMin || 3) + ' 分钟', 'bc-meta');
 
         const body = el(card, 'div', null, 'bc-body');
         el(body, 'div', b.spine || b.title, 'bc-title');
-        el(body, 'div', b.subtitle || b.versionNote || '', 'bc-sub');
+        if(query){
+          el(body, 'div', match.label + '　' + match.excerpt, 'bc-sub');
+          markMatches(body, query);
+        } else {
+          el(body, 'div', b.subtitle || b.versionNote || '', 'bc-sub');
+        }
 
         const foot = el(card, 'div', null, 'bc-foot');
         el(foot, 'span', b.status || '可读');
         const readDone = readSet.has(b.id);
         el(foot, 'span', readDone ? '已阅 ✓' : '翻开 →', 'bc-read' + (readDone ? ' done' : ''));
 
-        card.onclick = () => openBook(b);
+        card.onclick = () => openBook(b, match.page, query);
       }
       el(shelf, 'div', null, 'shelf-plank');
     }
 
-    if(totalShown === 0){
-      el(stack, 'div', '未找到匹配「' + query + '」的书卷，试着换个词或清空筛选。', 'lib-empty');
+    if(!shown.length){
+      el(stack, 'div', results.length ? '这个分类暂时没有结果，试试全部典籍。' : '没有找到相符的书卷，试试更短的关键词。', 'lib-empty');
     }
   }
 

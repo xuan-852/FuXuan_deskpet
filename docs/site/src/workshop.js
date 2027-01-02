@@ -5,7 +5,7 @@ function createWorkshop(root, board){
   const tasks = board.tasks, routes = board.routes, index = new Map(tasks.map(t=>[t.id,t]));
   const count = (key, items=tasks) => items.filter(t=>t.status===key).length;
   const command = 'python -B docs/site/workshop.py ';
-  let filter='ready', kind='', query='', who='', selected='', lastTab='';
+  let filter='', kind='', query='', who='', selected='';
   const link = (p,txt,target,cls='') => {
     const a=el(p,'a',txt,cls);
     a.href='#workshop'+(target?':'+target:'');
@@ -42,13 +42,15 @@ function createWorkshop(root, board){
   const hero=el(root,'header',null,'wk-hero');
   drawDusk(hero);
   const heading=el(hero,'div',null,'wk-heading');
-  el(heading,'div','工坊   /   第一期      ·      桌面与洞天','wk-eyebrow');
+  el(heading,'div','工坊　·　桌面与洞天　 /　第一期','wk-eyebrow');
   el(heading,'h1',board.title);
   el(heading,'p',board.goal);
+  link(heading,'H19　·　符玄与云海初灯　新旧同屏 →','h19','wk-text');
+  link(heading,'H18　·　云海初灯　壁纸试映 →','h18','wk-text');
+  link(heading,'H17　·　同一座洞天，两段经历 →','h17','wk-text');
   const bars=el(heading,'div',null,'wk-bars');
-  for(const [label,value] of [['可领取',count('ready')],['进行 / 返工',count('active')+count('returned')],['待审核',count('submitted')],['已通过',count('accepted')+' / '+tasks.length]]){
-    const item=el(bars,'span'); el(item,'b',value);el(item,'small',label);
-  }
+  bars.setAttribute('role','group');
+  bars.setAttribute('aria-label','按任务状态筛选');
   const tabs=el(root,'nav',null,'wk-tabs');
   tabs.setAttribute('aria-label','工坊栏目');
   const menu=[['','任务池'],['routes','四条路线'],['evidence','联调与实证'],['guide','协作规则'],['design','四层总设计'],['observe','三日观察'],['open','自主立意']];
@@ -56,9 +58,17 @@ function createWorkshop(root, board){
   menu.push(['h06exec','从目标到行动']);
   menu.push(['h08stage','从决定到演出']);
   menu.push(['h09','观星手记']);
+  menu.push(['h12','H12 · 共作余响']);
+  menu.push(['h13','H13 · 兴趣从哪来']);
+  menu.push(['h14','H14 · 她的下一笔']);
+  menu.push(['h15','H15 · 月下书阁']);
+  menu.push(['h16','H16 · 我与世界']);
+  menu.push(['h17','H17 · 同一座洞天']);
+  menu.push(['h18','H18 · 云海初灯']);
+  menu.push(['h19','H19 · 实时壁纸']);
   const nav=menu.map(([id,name])=>link(tabs,name,id));
   el(nav[1],'small','草案');
-  button(tabs,'↻ 刷新',()=>location.reload(),'wk-refresh');
+  button(tabs,'刷新快照',()=>location.reload(),'wk-refresh').title='重新读取最近一次生成的工坊记录';
   const body=el(root,'div',null,'wk-body');
   function trial(p,run=board.trial){
     if(!run)return;
@@ -105,8 +115,11 @@ function createWorkshop(root, board){
   }
   function timeline(p,t,heading='交接记录'){
     if(!t.history.length)return;
-    const hist=el(p,'div',null,'wk-history');
-    el(hist,'h3',heading);
+    const hist=el(p,'details',null,'wk-history');
+    const head=el(hist,'summary');
+    el(head,'span',heading+' · '+t.history.length+' 条');
+    const last=t.history.at(-1);
+    el(head,'small',last.at.slice(0,10)+'　'+last.actor+' · '+labels[last.action]);
     for(const e of t.history.slice().reverse()){
       const div=el(hist,'div');
       el(div,'b',e.actor+' · '+labels[e.action]+'  '+e.at.slice(0,16).replace('T',' '));
@@ -131,7 +144,7 @@ function createWorkshop(root, board){
     const code=el(area,'code',null,'wk-command');
     if(ready){
       const agents={RedHarbor:'OpenCode',GreenCastle:'Antigravity',BlueLake:'Codex',BlueDog:'Claude Code'};
-      const s=select(bar,'领取身份',[['','选择领取身份'],...board.peers.map(k=>[k,agents[k]+' · '+k])],v=>{who=v;sync();});
+      const s=select(bar,'领取身份',[['','选择领取身份'],...board.peers.map(k=>[k,agents[k]?agents[k]+' · '+k:k])],v=>{who=v;sync();});
       const cp=button(bar,'复制领取命令',()=>copy(code.textContent,code),'wk-btn wk-primary');
       function sync(){
         s.value=who;
@@ -146,16 +159,18 @@ function createWorkshop(root, board){
       link(area,'查看提交、返工和接管步骤 →','guide','wk-text');
     }
   }
-  function details(p,t){
+  function details(p,t,back){
     p.replaceChildren();
+    button(p,'← 返回任务列表',back,'wk-back wk-text');
     const top=el(p,'div',null,'wk-line');
     el(top,'strong',t.id+'  /  '+t.role,'wk-eyebrow');status(top,t);
+    if(t.owner) el(top,'span',t.owner,'wk-owner');
     button(top,'复制任务包',async()=>{
       const txt=[board.title+' · '+t.id+' '+t.title,board.goal,t.job,'判据  '+t.check,'证据  '+t.proof,
         '允许修改  '+t.scope.join('  '),'查阅  '+t.read.join('  '),'前置  '+(t.needs.join(' ')||'无'),
         ...board.rules,...board.focus.gates.map(g=>g.join('　')),'先查询实时任务状态，成功登记后才能动手。',command+'show '+t.id].join('\n');
       fallback.textContent=txt;await copy(txt,fallback,'已复制任务说明，尚未领取');
-    },'wk-text wk-right');
+    },'wk-btn wk-right wk-copy');
     const fallback=el(p,'pre');fallback.hidden=true;
     el(p,'h2',t.title);
     el(p,'p',t.job,'wk-job');
@@ -171,9 +186,11 @@ function createWorkshop(root, board){
     link(panel,'阅读共同约定 →','guide','wk-text');
     if(t.needs.length && t.status!=='blocked'){el(p,'h3','依赖');chips(p,t.needs);}
     if(t.unlocks.length){el(p,'h3','通过后可推进');chips(p,t.unlocks);}
-    el(p,'h3','哪些路线会用到');
-    const row=el(p,'div',null,'wk-chips');
-    for(const r of routes.filter(r=>t.routes.includes(r.source)))link(row,r.name+' ↗',r.source,'wk-chip');
+    if(t.routes.length){
+      el(p,'h3','关联路线');
+      const row=el(p,'div',null,'wk-chips');
+      for(const r of routes.filter(r=>t.routes.includes(r.source)))link(row,r.name+' ↗',r.source,'wk-chip');
+    }
     timeline(p,t);
     if(t.archive){
       const old=el(p,'details',null,'wk-fold');
@@ -345,7 +362,7 @@ function createWorkshop(root, board){
   function focusPanel(parent,full){
     const f=board.focus, section=el(parent,'section',null,'wk-card wk-focus');
     const head=el(section,'div',null,'wk-line');
-    el(head,'h2','本轮主线 · '+f.title);
+    el(head,'h2','研究专题 · '+f.title);
     link(head,'H00 三日观察 →','observe','wk-text');
     link(head,'H01 自主立意 →','open','wk-text');
     link(head,'H04.1 目标构思 →','h041','wk-text');
@@ -365,10 +382,144 @@ function createWorkshop(root, board){
     el(section,'p','五项分别附证据，缺项保持待审。研究验证后再测春节展示能否吸引陌生人试用，长期版另验跨日成长、可靠工作和可回退。四季、新动作库、运动基模与角色微调先留在远景。');
   }
   function pool(target){
-    focusPanel(body,false);
+    const grid=el(body,'div',null,'wk-grid wk-pool');
+    const side=el(grid,'aside',null,'wk-side');
+    const detail=el(grid,'article',null,'wk-card wk-detail');
+    detail.tabIndex=-1;
+    side.setAttribute('aria-label','共享任务');
+    const head=el(side,'div',null,'wk-line wk-results');
+    el(head,'h2','共享任务');
+    const countLabel=el(head,'span');
+    countLabel.setAttribute('role','status');
+    const clear=button(head,'清除筛选',reset,'wk-text');
+    const controls=el(side,'div',null,'wk-tools');
+    controls.setAttribute('role','search');
+    const field=el(controls,'label',null,'wk-search');
+    const search=el(field,'input');
+    search.type='search';
+    search.placeholder='搜编号、目标、领取者或文件';
+    search.setAttribute('aria-label','搜索任务');
+    search.oninput=()=>{query=search.value;render();};
+    search.onkeydown=e=>{
+      if(e.key==='Enter' && !e.isComposing)rows.querySelector('.chosen')?.click();
+    };
+    const filters=[['','全部状态'],...Object.entries(names)];
+    const filterBox=select(controls,'任务状态',filters.map(([k,v])=>[k,v+' · '+(k?count(k):tasks.length)]),v=>{filter=v;render();});
+    const byKind=select(controls,'任务方向',[['','全部方向'],...['工程','视觉','联调','实证'].map(v=>[v,v])],v=>{kind=v;render();});
+    const rows=el(side,'div',null,'wk-rows');
+    const handoff=el(side,'div',null,'wk-handoff');
+    el(handoff,'p','S01–S07 沿用研究记录，暂停项请先核对 Mail。');
+    el(handoff,'a','春节主线验收 ↗','wk-text').href='#first-star:story';
+    const sample=el(handoff,'pre',[
+      '在符玄主仓先读 AGENTS.md 与 docs/governance/AGENT_CONSTRAINTS.md。统一工坊位于 docs/site/dist/index.html#workshop。',
+      '先核对 Mail 和暂停决定，再运行 '+command+'list 查看可领取项。仅在获准继续时选 S01–S07 中符合分工的一项。先读 #workshop:design 的共同验收，若无可领项请报告。',
+      '先用 '+command+'show ID 阅读范围、依赖、反例和验收标准。将 ID 换成任务号，NAME 换成自己的 Agent Mail 身份（OpenCode 用 RedHarbor，Antigravity 用 GreenCastle）。',
+      '确认后执行 '+command+'claim ID --as NAME 。成功登记并核对文件预约后再动手。无可领项或有冲突就报告，不自动重试。',
+      '用 '+command+'submit ID --as NAME --note "结果与局限" --proof "版本和证据路径" 提交独立审核。不要自审、派单、改默认入口或发布。'
+    ].join('\n'),'wk-command');
+    sample.hidden=true;
+    button(handoff,'复制取单说明',()=>copy(sample.textContent,sample,'已复制说明，没有发送或领取任务'),'wk-text');
+
+    // Keep all task statuses searchable on entry. Explicit filters refine the search.
+    const normalize=v=>v.normalize('NFKC').toLowerCase().trim();
+    const lookup=new Map(tasks.map(t=>[t.id,normalize([t.id,t.title,t.job,t.role,t.owner,t.check,t.proof,...t.scope,...t.read].join(' '))]));
+    const matches=t=>(!filter||filter===t.status) && (!kind||kind===t.role) &&
+      normalize(query).split(/\s+/).every(part=>lookup.get(t.id).includes(part));
+    bars.replaceChildren();
+    for(const [key,label] of filters){
+      const value=key?count(key):tasks.length;
+      if(key && !value)continue;
+      const item=button(bars,'',()=>{
+        filter=key;kind=query='';
+        render();
+        if(!wide())side.scrollIntoView({block:'start'});
+      },'wk-count');
+      item.dataset.status=key;
+      el(item,'span',key?label:'全部');el(item,'b',String(value));
+    }
+    if(target){
+      selected=target.id;
+      if(!matches(target))filter=kind=query='';
+    }
+    function wide(){return window.matchMedia('(min-width: 850px)').matches;}
+    function reset(){
+      filter=kind=query='';
+      render();
+      search.focus();
+    }
+    function back(){
+      grid.classList.remove('wk-reading');
+      const active=rows.querySelector('.chosen');
+      active?.focus({preventScroll:true});
+      active?.scrollIntoView({block:'center'});
+    }
+    function choose(row,t){
+      const old=rows.querySelector('.chosen');
+      old?.classList.remove('chosen');
+      old?.setAttribute('aria-pressed','false');
+      row.classList.add('chosen');
+      row.setAttribute('aria-pressed','true');
+      selected=t.id;
+      history.replaceState(history.state,'','#workshop:'+selected);
+      details(detail,t,back);
+      grid.classList.add('wk-reading');
+      if(!wide()){
+        detail.focus({preventScroll:true});
+        detail.scrollIntoView({block:'start'});
+      }else{
+        row.focus({preventScroll:true});
+        if(detail.getBoundingClientRect().top<0)detail.scrollIntoView({block:'start'});
+      }
+    }
+    function render(){
+      filterBox.value=filter;
+      byKind.value=kind;
+      if(search.value!==query)search.value=query;
+      clear.hidden=!(filter||kind||query);
+      for(const item of bars.children)item.setAttribute('aria-pressed',String(item.dataset.status===filter));
+      rows.replaceChildren();
+      grid.classList.remove('wk-reading');
+      const list=tasks.filter(matches);
+      countLabel.textContent=list.length+' / '+tasks.length+' 项';
+      detail.hidden=!list.length;
+      if(!list.length){
+        const empty=el(rows,'div',null,'wk-empty');
+        el(empty,'h3',tasks.length?'没有匹配的任务':'尚未收录任务');
+        if(tasks.length){
+          el(empty,'p','换个关键词，或清除状态和方向限制。');
+          button(empty,'查看全部',reset,'wk-btn wk-primary');
+        }
+        return;
+      }
+      if(!list.some(t=>t.id===selected)){
+        selected=list[0].id;
+        if(location.hash.startsWith('#workshop:'))history.replaceState(history.state,'','#workshop:'+selected);
+      }
+      for(const t of list){
+        const row=button(rows,'',()=>choose(row,t),'wk-row'+(selected===t.id?' chosen':''));
+        row.setAttribute('aria-pressed',String(selected===t.id));
+        el(row,'span',t.id,'wk-id');
+        const desc=el(row,'span');el(desc,'b',t.title);
+        el(desc,'small',[t.role,t.owner||(t.routes.length?t.routes.length+' 条路线':''),t.missing.length?'等待 '+t.missing.join(' / '):''].filter(Boolean).join(' · '));
+        status(row,t);
+      }
+      details(detail,index.get(selected),back);
+      // When the route first opens, the containing page can still be hidden.
+      requestAnimationFrame(()=>{
+        const active=rows.querySelector('.chosen');
+        if(wide() && active)rows.scrollTop=Math.max(0,active.offsetTop-80);
+      });
+    }
+    render();
+    if(target)grid.classList.add('wk-reading');
+
+    const notes=el(body,'section',null,'wk-topics');
+    const focus=el(notes,'details',null,'wk-fold');
+    el(focus,'summary','研究专题 · '+board.focus.title);
+    focusPanel(focus,false);
     const rest=tasks.filter(t=>/^R\d{2}$/.test(t.id)).sort((a,b)=>a.id.localeCompare(b.id));
     if(rest.length){
-      const section=el(body,'details',null,'wk-card');
+      const section=el(notes,'details',null,'wk-fold');
       section.open=rest.includes(target);
       el(section,'summary','前期专题 · 长台休息与既有证据');
       const header=el(section,'div',null,'wk-line');
@@ -377,67 +528,7 @@ function createWorkshop(root, board){
       el(header,'span',count('ready',rest)+' 项可领取 · '+count('accepted',rest)+' / '+rest.length+' 通过','wk-text wk-right');
       chips(section,rest.map(t=>t.id));
     }
-    if(board.trial)link(body,board.trial.title+' · '+board.trial.stage+'　查看联调记录 →','evidence','wk-text');
-    const grid=el(body,'div',null,'wk-grid'), side=el(grid,'aside',null,'wk-side'),detail=el(grid,'article',null,'wk-card wk-detail');
-    const head=el(side,'div',null,'wk-line');
-    el(head,'h2','共享任务');
-    const filterBox=select(head,'任务状态',[['','全部 '+tasks.length],...Object.entries(names).map(([k,v])=>[k,v+' '+count(k)])],v=>{filter=v;render();});
-    const controls=el(side,'div',null,'wk-tools');
-    const search=el(controls,'input');
-    search.placeholder='搜索编号、目标、领取者';search.type='search';search.setAttribute('aria-label','搜索任务');
-    search.oninput=()=>{query=search.value;render();};
-    const byKind=select(controls,'任务方向',[['','全部方向'],...['工程','视觉','联调','实证'].map(v=>[v,v])],v=>{kind=v;render();});
-    const handoff=el(side,'div',null,'wk-line wk-handoff');
-    el(handoff,'p','本轮优先 S01–S07。前置未过先等待，其他专题保留原状态。','wk-caption');
-    const sample=el(side,'pre',[
-      '在符玄主仓先读 AGENTS.md 与 docs/governance/AGENT_CONSTRAINTS.md。统一工坊位于 docs/site/dist/index.html#workshop。',
-      '在项目根目录运行 '+command+'list 查看可领取项。只选 S01–S07 中符合分工的一项。先读 #workshop:design 的共同验收，若无可领项请报告。',
-      '先用 '+command+'show ID 阅读范围、依赖、反例和验收标准。将 ID 换成任务号，NAME 换成自己的 Agent Mail 身份（OpenCode 用 RedHarbor，Antigravity 用 GreenCastle）。',
-      '确认后执行 '+command+'claim ID --as NAME 。成功登记并核对文件预约后再动手。无可领项或有冲突就报告，不自动重试。',
-      '用 '+command+'submit ID --as NAME --note "结果与局限" --proof "版本和证据路径" 提交独立审核。不要自审、派单、改默认入口或发布。'
-    ].join('\n'),'wk-command');
-    sample.hidden=true;
-    button(handoff,'复制取单说明',()=>copy(sample.textContent,sample,'已复制说明，没有发送或领取任务'),'wk-text wk-right');
-    const rows=el(side,'div',null,'wk-rows');
-    const matches=t=>(!filter||filter===t.status)&&(!kind||kind===t.role)&&[t.id,t.title,t.job,t.owner,...t.scope].join(' ').toLowerCase().includes(query.trim().toLowerCase());
-    if(target){
-      selected=target.id;
-      if(!matches(target)){filter=target.status;kind=query='';}
-    }
-    filterBox.value=filter; byKind.value=kind;search.value=query;
-    function render(){
-      rows.replaceChildren();
-      const list=tasks.filter(matches);
-      if(!list.length){
-        detail.hidden=true;
-        el(rows,'p','没有符合条件的任务。');
-        button(rows,'查看全部',()=>{filter=kind=query=filterBox.value=byKind.value=search.value='';render();});
-        return;
-      }
-      detail.hidden=false;
-      if(!list.some(t=>t.id===selected)){
-        selected=list[0].id;
-        if(location.hash.startsWith('#workshop:')) history.replaceState(null,'','#workshop:'+selected);
-      }
-      for(const t of list){
-        const row=button(rows,'',()=>{
-          selected=t.id;
-          history.replaceState(null,'','#workshop:'+selected);
-          render();
-          rows.querySelector('.chosen')?.focus({preventScroll:true});
-          if(window.innerWidth<850)detail.scrollIntoView({block:'start'});
-        },'wk-row'+(selected===t.id?' chosen':''));
-        row.setAttribute('aria-pressed',String(selected===t.id));
-        el(row,'span',t.id,'wk-id');
-        const desc=el(row,'span');el(desc,'b',t.title);
-        el(desc,'small',t.role+'   ·   '+(t.owner||t.routes.length+' 条路线')+(t.missing.length?'   ·   等 '+t.missing.join(' / '):''));
-        status(row,t);
-      }
-      details(detail,index.get(selected));
-      const active=rows.querySelector('.chosen');
-      if(active) rows.scrollTop=Math.max(0,active.offsetTop-rows.offsetTop-80);
-    }
-    render();
+    if(board.trial)link(notes,board.trial.title+' · '+board.trial.stage+'　查看联调记录 →','evidence','wk-text');
   }
   function mapRoutes(target){
     const r=routes.find(r=>r.source===target)||routes[0];
@@ -524,6 +615,357 @@ function createWorkshop(root, board){
     for(const rule of board.rules)el(b,'p',rule);
     el(b,'small','任务基线  '+board.base.slice(0,10)+'   ·   '+board.revision);
   }
+  function dusk18(live=false){
+    const page=el(body,'section',null,'h18');
+    const base=live?'file:///E:/FuXuanLab/scratch/20261226-H19/':'file:///E:/FuXuanLab/scratch/20261226-H18/';
+    const header=el(page,'header',null,'dusk-head');
+    const intro=el(header,'div');
+    el(intro,'span',live?'H19  /  小红车实时壁纸':'H18  /  洞天壁纸试映','wk-eyebrow');
+    el(intro,'h1','云海初灯');
+    const tabs=el(header,'div',null,'dusk-tabs');
+    const stage=el(page,'div',null,'dusk-stage');
+    const v=el(stage,'video',null,'wk-h12-film');
+    v.controls=true;v.playsInline=true;v.muted=true;v.preload='auto';
+    const overlay=el(stage,'div',null,'dusk-overlay');
+    overlay.setAttribute('aria-hidden','true');
+    for(const [side,names] of [['left','项目 画册 文稿 日历 文件夹 笔记 云盘 音乐 相册 书签 收件箱 资料 下载 工具 备忘录 课堂 图片 作品 文库 站点 回收站 影音 编辑器 云端 设置 草稿 画笔 素材 附件 临时 参考 练习 新建 记录 日期'],['right','任务 图库 记录 课堂 消息 设计']]){
+      const grid=el(overlay,'div',null,'dusk-'+side);
+      for(const [i,name] of names.split(' ').entries()){
+        const icon=el(grid,'div');const glyph=el(icon,'i',['✦','☺','♦','☁','✎','✧'][i%6]);
+        glyph.style.background=['#365fb5','#bf6752','#158570','#8563c8','#236e9f','#bd7b30'][i%6];el(icon,'span',name);
+      }
+    }
+    const taskbar=el(overlay,'div',null,'dusk-taskbar');
+    for(let n=0;n<11;n++)el(taskbar,'i');
+    const shade=el(stage,'div',null,'dusk-window');
+    shade.setAttribute('aria-hidden','true');el(shade,'strong','文稿');el(shade,'span','');el(shade,'span','');el(shade,'span','');
+    overlay.hidden=shade.hidden=true;
+    const bar=el(page,'div',null,'dusk-head');
+    const tools=el(bar,'div',null,'dusk-tabs');
+    for(const [label,node] of [['模拟桌面图标',overlay],['遮住左半边',shade]]){
+      const toggle=button(tools,label,()=>{node.hidden=!node.hidden;toggle.setAttribute('aria-pressed',String(!node.hidden));});
+      toggle.setAttribute('aria-pressed','false');
+    }
+    const files=el(bar,'div',null,'dusk-tabs');
+    const link=el(files,'a','打开原片 ↗','wk-text');
+    el(files,'a','本机试用目录 ↗','wk-text').href=base;
+    el(files,'a','核验记录 ↗','wk-text').href=live?'../../evidence/h19-wallpaper.md':'../../evidence/h18-wallpaper.md';
+    const caption=el(page,'p');
+    const entries=live?[
+      ['新旧同屏','duet','左侧 H18，右侧 H19。两边第 16 秒都送入同一笔测试星笺，随后独立运行。请留意约 35 秒落座和 45 秒之后的双手。'],
+      ['新版原片','trial3','隔离播放器 61 秒原速录像。比较发丝轮廓、落座后的视线和双手，尤其是最后十秒袖摆的方向。'],
+      ['实时接入','real3','小红车独立预览实际收到的场景源画面，按采样时间回放。未投递测试星笺。'],
+      ['离线循环','cloud/quiet','本机未连接时播放的坐姿短片。它只用于离线展示。']
+    ]:[
+      ['人物实机','dusk03','隔离版原速录像，16 秒时送入一笔测试星笺。留意施术时的右侧空间和落座后眼睛的位置。'],
+      ['纯景循环','cloud-sea','24 秒无声循环，可在 Wallpaper Engine 本地打开，和日用桌宠搭配。背景里没有第二个角色。'],
+      ['初版取景','dusk01','初版同条件录像。约 8 秒时星阵超出了画面，挂饰的丝线穿过屋檐。两次实机的动作时刻并不完全相同。'],
+      ['16∶9 实机','openair','宽屏下的独立运行。26 秒内没有投递测试星笺。']
+    ];
+    const buttons=entries.map(([name],i)=>button(tabs,name,()=>show(i)));
+    function show(i){
+      buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+      const pair=live&&i===0;
+      page.classList.toggle('h19-duet',pair);
+      tools.hidden=pair;
+      if(pair){overlay.hidden=shade.hidden=true;tools.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed','false'));}
+      v.pause();v.loop=live?i===3:i===1;v.setAttribute('aria-label',entries[i][0]);
+      stage.style.aspectRatio=pair?'2560 / 860':entries[i][1]==='openair'?'16 / 9':'16 / 10';
+      caption.textContent=entries[i][2];
+      link.href=v.src=base+entries[i][1]+(live&&i===3?'.webm':'.mp4');
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)v.play().catch(()=>{});
+    }
+    v.onerror=()=>{caption.textContent='本机试用文件不可用。可在核验记录中查看试用条件和存档位置。';};
+    el(page,'p',live?'在 Wallpaper Engine 的「已安装」中搜索「云海初灯」。本机 CloudSea.exe 运行时自动连接。退出程序后，卡片仍可播放离线短片。':'双击试用目录的 Evening.exe 打开独立书阁，F11 全屏，V 切换远近。图标和文稿是排版示意，不读取你的桌面。');
+    const hide=()=>{if(document.hidden)v.pause();};
+    document.addEventListener('visibilitychange',hide);
+    show(0);
+    return ()=>{document.removeEventListener('visibilitychange',hide);v.pause();v.onerror=null;v.removeAttribute('src');v.load();};
+  }
+  function life17(){
+    const host=el(body,'section',null,'h17');
+    const p=el(host,'article',null,'wk-card');
+    el(p,'div','H17　/　2026.12.26　·　实验前约定','wk-eyebrow');
+    el(p,'h2','同一座洞天，两段经历');
+    pair(p,'从养猫想到的','一只猫玩腻了眼前的玩具，可能还想玩，也可能只想回到自己喜欢的位置。熟悉会降低新鲜感，也可能让相处更舒服。允许安静，允许再次做喜欢的事。');
+    pair(p,'一个符玄','身体在哪里、变化由谁造成、当下是否舒适、自己在意什么、以前留下什么、和谁共同经历过。让同一份经历影响注意、取舍与真实结果，再由结果修正往后的判断。六个问题用来查缺口，不给每个问题另写一套行为。');
+    pair(p,'检验的猜想','同一套程序，两个互不干扰的同境副本。接触相同材料，改变过往互动的联系。之后不再给偏好答案。经历若形成习惯，休息或受阻后仍会在新机会里表现出稳定、可区分的选择。用合成相处记录，不读私人桌面。');
+    pair(p,'怎样排除碰巧','同一环境、同一成本和相同的初始身体状态。交换或抹去经历、打乱反馈、换布局或可用材料。报告失败、未行动和重复。不能把个体编号、场景名称、时刻或目标动作写进偏好。');
+    pair(p,'什么算进步','先查经历能否改变取舍，再查自己的实测结果能否改变今后的重访。若差别只来自共作时学到的选择，就只认偏好迁移。比较独处前后段、换场与安静期。盲看能否认出她另由人评。');
+    pair(p,'纠正 H16','240 局在首次没有行动提案时即停止。其中 126 局还存在没试过的可响应区域配对，当时能否到达未知。它测的是局部归因和一步选择，不能推论长期兴趣已耗尽。');
+    link(p,'回到 H16 照影台 →','h16','wk-text');
+    if(typeof createH17==='function' && PAYLOAD.h17) return createH17(host,p,PAYLOAD.h17);
+  }
+  function agency(){
+    const host=el(body,'section',null,'h16');
+    const panel=el(host,'details',null,'wk-card');
+    el(panel,'summary','H16  ·  我与世界　/　设计、实测与尚未解决的反例');
+    el(panel,'h2','这一次变化，和我刚才的动作有关吗？');
+    pair(panel,'一个符玄','同一份记录要能回答我想做什么、实际做了多少、看到了什么、结果有何不同，以及下一次为什么改主意。看不见、手被拦住、证据互相矛盾时，允许她答不上来。');
+    pair(panel,'她看见什么','早期桌面实验有低清余光和逐次授权的局部文字识别。H15 只看书阁。这里先用合成视野，余光只给粗线索，注视处才有细节。全景属于观察者。这里不读取桌面、聊天或日用存档。');
+    pair(panel,'失败先例','两点简化实验在匀速世界里分清了 48 组。外界也恰好反向时，误判了 36 组。只凭同步无法证明控制。完全模仿时要明确承认不可区分。');
+    pair(panel,'怎样检查','换数量、位置、响应方向和环境变化。拿重复动作与主动探查对照，分别检查误认、漏认和保留未知。动作未执行、遮挡和局部视野之外都不能凭空积累证据。');
+    pair(panel,'后续从哪来','保留眼前画面，交换或删除之前的发现。下一次的目标或试法应随证据改变，并且能由新的实际观察否定。若只换一句解释、只多做几次动作，判为没有打通。');
+    pair(panel,'做到哪算哪','本轮只测局部感知、行动归因和问题接续。另行验证身体表现、真实桌面与长期陪伴。可重复试探需要有理由，新信息不足时可以停止。');
+    el(panel,'h2','12 月 26 日　·　两次可以自己做的对照');
+    pair(panel,'拿掉一条发现','默认五盏、微风、常规试探。点「到下个新问题」，再拿掉第 5 次发现。场景和手的位置不变，下一次试探会从第 2 盏换到第 5 盏。按「单步」让她真的去试。');
+    pair(panel,'让过去冒充现在','选「旧影重播」，分别用常规试探和变向复核。切换时会回到同样的开局。看右侧的判断，也可以揭晓机关。48 局里，常规试探误信了 160 处旧影。变向复核后，其中 159 处待辨，1 处仍误信。换成实时的「完全模仿」，两种来源仍然无法区分。');
+    pair(panel,'发现改变了行动吗','在 240 局新布局与风力组合中，232 局提出了跨区域复试。另换一条真实发现，仍选原来源和落点、且采用新发现的 332 次里，318 次的结果更接近新目标。她记住了要造成什么变化，可以改用另一种手势。');
+    pair(panel,'她会漏掉什么','停下后再改变一处机关，227 局纠正了判断。10 局没再看，3 局回看后仍没修正。240 局均在首次无提案时结束，126 局仍有未试的可响应区域配对。这个实验没有测量停下来以后兴趣是否消失。');
+    const report=el(panel,'a','查看实验记录与复算方法 →','wk-text');
+    report.href='../../evidence/h16-agency.md';
+    report.target='_blank';report.rel='noopener';
+    el(panel,'br');
+    link(panel,'查看 H15 的半小时记录 →','h15','wk-text');
+    if(typeof createH16==='function') return createH16(host,panel);
+    panel.open=true;
+  }
+  function evening(){
+    const page=el(body,'section',null,'wk-design');
+    const stage=el(page,'article',null,'wk-card');
+    el(stage,'div','H15   /   2026.12.26     ·     本机独立体验','wk-eyebrow');
+    el(stage,'h2','月下书阁');
+    el(stage,'p','送她一笔，等她收手，看看这道光还会不会出现在下一幅星阵里。');
+    const root='file:///E:/FuXuanLab/scratch/20261226-H15/';
+    const lab=root+'今晚试用/';
+    const nav=el(stage,'div',null,'wk-h12-links');
+    const open=button(nav,'复制启动路径',async()=>{
+      const path=decodeURI(new URL(lab).pathname.slice(1))+'Evening.exe';
+      try{await navigator.clipboard.writeText(path);open.textContent='已复制 Evening.exe 路径';}
+      catch(e){open.textContent=path;}
+    },'wk-btn wk-primary');
+    el(nav,'a','打开试用目录 ↗','wk-text').href=lab;
+    el(nav,'a','验收记录 ↗','wk-text').href='../../evidence/h15-evening.md';
+    link(nav,'上轮月窗 →','h14','wk-text');
+    el(stage,'p','打开 Evening.exe，首次进入约需 8 秒。按 F11 纯净观看。滚轮推拉镜头，V 切全身。右键按住画一笔，松开后按 Enter 送出或 Esc 撤回。按住掌中的星阵或窗前的星饰，左键拖动可以换个角度看。');
+    const films=[
+      ['同一封信','still/history','16 / 5','同版同屏，左边新开，右边载入独处半小时后的星册。第 16 秒收到同一笔。看第 22 至 40 秒，谁回到原先那件事，谁又拿起了新来信。'],
+      ['长台来信','still/evening','16 / 9','秋夜，96 秒。第 52 秒送入测试星笺。约 70 秒，她试了来信的轮廓。约 79 秒，她又选了刚才成形的光轨。'],
+      ['收信初版','evening/evening','16 / 9','调整视线与星阵亮度前的同条件原片。对照 52 至 58 秒，留意她刚抬手时看的方向。两次初始朝向有差异。'],
+      ['画给她看','still/gesture','16 / 10','33 秒。实机窗口里的测试输入，先拉远再推近，画一笔送出，第二笔撤回。录制保留了确认控件。'],
+      ['旧版与今晚版','still/together','16 / 5','左 H14，右 H15。两侧冬夜环境、种子与测试星笺一致，56 秒原速并排。画面和行为均有改动，只用于比较整体观感。'],
+      ['冬夜近景','still/winter','16 / 10','单看新星册这一侧。留意收手时指尖的位置，以及歇下后她还在看什么。']
+    ];
+    const tabs=el(stage,'div',null,'wk-h12-switch');
+    const film=el(stage,'video',null,'wk-h12-film');
+    film.controls=true;film.muted=true;film.preload='metadata';film.playsInline=true;
+    const caption=el(stage,'p');
+    const missing=el(stage,'p','录像只保留在本机试用目录里。目录过期后仍可查看验收记录。');
+    const direct=el(stage,'a','打开原片 ↗','wk-text');
+    const choices=films.map(([name],i)=>button(tabs,name,()=>pick(i)));
+    film.onerror=()=>{missing.hidden=!film.error;};
+    function pick(i){
+      const [title,file,aspect,text]=films[i];
+      choices.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+      missing.hidden=true;film.pause();film.style.aspectRatio=aspect;
+      film.src=root+file+'.mp4';film.setAttribute('aria-label',title);
+      direct.href=film.src;caption.textContent=text;
+    }
+    pick(0);
+    const scope=el(page,'article',null,'wk-card');
+    el(scope,'h2','这一晚能试什么');
+    pair(scope,'星册','Ctrl + N 写一页，Ctrl + L 翻看、收起、移除或另存。F1 查看最近一次成形的原线和实际光轨。仅在两份可比的结果都已出现后才可选偏好。');
+    pair(scope,'独立试用','使用本机时钟。不会接入日用版的聊天、记忆或桌面内容，不替换壁纸和自启。试用目录计划于 2027 年 1 月 2 日到期，请只用临时材料。');
+    pair(scope,'半小时','实测最小化 30 分钟，决策持续，17 次成形中有 11 次沿用了旧投影。第 10 分 49 秒后没有新作品，后半段主要在歇息。');
+    pair(scope,'录像条件','除收信初版和旧版对照外，均使用今晚交付的渲染程序。原速实机录制，来信和手绘由测试程序发出。「同一封信」右侧从存档重新启动，恢复了星册，姿态重新初始化。');
+    pair(scope,'还缺什么','最明显的空白是她做完几轮后还能惦记什么。长时间独处时，除了构形和观察，她能主动做的事还少。');
+  }
+  function inquiry(){
+    const page=el(body,'section',null,'wk-design');
+    const head=el(page,'header',null,'wk-card');
+    el(head,'div','H14   /   2026.12.26    ·    自己的日常与共同的经历','wk-eyebrow');
+    el(head,'h2','同样的过去，换一种回应，会留下什么？');
+    el(head,'p','她记得哪些尝试曾经被你接上。原来的东西已经做不成，新的材料能不能让她换个办法，自己把一个问题想下去？');
+    const lab='file:///E:/FuXuanLab/scratch/20261226-H14/';
+    const stage=el(page,'article',null,'wk-card');
+    el(stage,'div','隔离体验    /    月窗与书阁','wk-eyebrow');
+    el(stage,'h2','窗外的光，会不会走到她手上？');
+    const films=[
+      ['月窗近景','moon-window','16 / 10','冬夜近景，原速 56 秒。留意她把目光移向哪里，星迹如何落到窗边。第 16 秒送进一张测试星笺。'],
+      ['书阁前后','life-compare','54 / 17','左侧是早期书阁，右侧是改过光色、手腕和坐姿的版本。双方都在第 7 秒收到相同的测试星笺，全程 52 秒。画面与行为一起改过，适合看观感。'],
+      ['四季调色','wall-four-seasons-warp','32 / 9','左旧右新。春夜、夏雨、秋暮、冬雪各四秒。独立 D3D11 离屏渲染，只检查四季着色和遮挡。'],
+      ['早期研究','glass-pair','54 / 17','旧版 H14.2 的两组模拟历史。两侧起始材料相同。只用于回看原速表现，不用于判定真人偏好。']
+    ];
+    const tabs=el(stage,'div',null,'wk-h12-switch');
+    const film=el(stage,'video',null,'wk-h12-film');
+    film.controls=true;film.muted=true;film.preload='metadata';film.playsInline=true;
+    const caption=el(stage,'p');
+    const warn=el(stage,'p','本机试用文件已移走或已过期。实验结论仍可在本页下方查阅。');
+    const nav=el(stage,'div',null,'wk-h12-links');
+    const direct=el(nav,'a','打开原片 ↗','wk-text');
+    const choices=films.map(([name],i)=>button(tabs,name,()=>pick(i)));
+    film.onerror=()=>{warn.hidden=!film.error;};
+    function pick(i){
+      const [title,file,aspect,copy]=films[i];
+      choices.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+      warn.hidden=true;film.pause();film.style.aspectRatio=aspect;
+      film.src=lab+file+'.mp4';film.setAttribute('aria-label',title);
+      direct.href=film.src;caption.textContent=copy;
+    }
+    pick(0);
+    el(nav,'a','查看同屏核对记录 ↗','wk-text').href='../../evidence/h14-results.md';
+    el(stage,'p','在本机试用目录打开 MoonWindow.exe。F11 切换纯净画面，Esc 返回，Ctrl + N 写一页，Ctrl + L 翻看。与 Starbook.exe 共用这一本试用星册，关掉一个再开另一个。不会改壁纸、自启或日用记忆。');
+    el(stage,'p','试用目录计划于 2027 年 1 月 2 日到期。星册也会随目录清理，请只用临时材料。');
+    for(const file of ['MoonWindow.exe','Starbook.exe']){
+      const copy=button(nav,'复制 '+file+' 路径',async()=>{
+        try{await navigator.clipboard.writeText(decodeURI(new URL(lab).pathname.slice(1))+file);copy.textContent='已复制 '+file;}
+        catch(e){copy.textContent='E:/FuXuanLab/scratch/20261226-H14/'+file;}
+      });
+    }
+    const result=el(page,'article',null,'wk-card');
+    el(result,'h2','她带走了方向，静态房间仍会耗尽');
+    el(result,'p','在 144 对合成经历里，旧结果已经拿走。只换你回应她的方式，下一次用新材料时，她的选择随历史改变。');
+    pair(result,'0.897　完整学习','方向匹配分数，越接近 1 越能用新材料检验原来的问题。冻结学习 0.341，打乱共同经历 0.333。四千六百零八次首选独立复核一致。');
+    pair(result,'6.13　次尝试','静态房间虚拟半小时的平均值。她会停下，剩余时间缺少新问题。偶然的联系也可能被误当成偏好。');
+    el(result,'a','查看对照、失败与证据 ↗','wk-text').href='../../evidence/h14-results.md';
+    const taste=el(page,'article',null,'wk-card');
+    el(taste,'h2','会反复看同一个地方，也许想要的恰好相反');
+    el(taste,'p','把她做出的两幅放在同样的光下。你可以偏爱其中一幅，也可以不选。拖动、写字或长时间停留，都不当成你喜欢。');
+    pair(taste,'滑块的陷阱','80 组模拟操作者把调整推回中间，旧方法把其中 43 组当成了稳定兴趣。体验版已经撤去这个入口。');
+    pair(taste,'方向的区别','偏爱相反结果的 96 对合成画像，各看四张新图。原方法的 384 对新选择完全相同。学会区分喜欢哪边后，83% 的新图选择不同。');
+    pair(taste,'先记作品，慢下判断','换 96 对新画像，更谨慎地逐次检验。随机点击出现误认的有 1 组。经历 32 次，稳定方向只识别出 37 对。其余人可以留下当页的选择。');
+    el(taste,'p','数字来自合成反馈。用户会不会看出区别、喜不喜欢这样的相处，需要继续看人和她一起用时发生的事。');
+    for(const [path,label] of [['optics','换成光学实物'],['choice','两种相反偏好'],['sequence','检查误认'],['room','独处半小时']]){
+      const item=el(taste,'a',label+' ↗','wk-text');
+      item.href='../../evidence/h14-'+path+'.md';
+      item.style.marginRight='1.15em';
+    }
+    const day=el(page,'article',null,'wk-card');
+    el(day,'h2','窗户被盖住的半小时，她做了什么？');
+    pair(day,'旧版两次都停得太早','各最小化 30 分钟。第一次在第 430 秒后没有新作。第二次做成 12 件，其中 8 件用过自己的旧线条，最后一件出现在第 507 秒，后半段仍为空。');
+    pair(day,'一页纸不等于一根旧线条','过去按整页累计尝试次数，线条变了也很难再引起兴趣。现在把新线条和旧笔迹逐一比较。保留做过和失败的经历，换个角度画同一笔仍算熟悉。');
+    pair(day,'新版本还需再看半小时','在第二份停住的存档上，换成 64 组未见曲线，有 14 组重新产生尝试，转过的旧线条也被采用过 1 次。这只说明新材料有机会进入选择。能否持续、是否值得一起生活仍需长时试用。');
+    el(day,'a','实机结果与局限 ↗','wk-text').href='../../evidence/h14-results.md';
+    const plan=el(page,'article',null,'wk-card');
+    el(plan,'h2','三件事，分开验收');
+    pair(plan,'经历与选择','144 对合成经历，看到的东西相同，只改变哪次尝试得到哪次回应。先记录她想弄清什么，再让她看到可以用的材料。');
+    pair(plan,'新办法','每组新材料都再反过来试一次，取较差表现。冻结学习、打乱对应、照搬末次，都要作为对照。旧题不作新证据。');
+    pair(plan,'陪伴与实用','让她真实地处理一件小事。工作结束后，可以继续、改变或放下。无字幕录像和独处记录分别看，不拿离线得分替人判断。');
+    el(plan,'a','打开预先约定的验证方法 ↗','wk-text').href='../../evidence/h14-interest.md';
+    link(plan,'回看 H13 →','h13','wk-text wk-right');
+  }
+  function plasticity(){
+    const page=el(body,'section',null,'wk-design');
+    const head=el(page,'header',null,'wk-card');
+    el(head,'div','H13   /   2026.12.26    ·    本机离线研究','wk-eyebrow');
+    el(head,'h2','假如再也做不出那一幅，她还会想试吗？');
+    el(head,'p','两个人和她做过同样多的作品，最后一次也相同。只改变过去两人如何接续。独处半小时后，换掉材料，观察她自己愿意把精力花在哪里。');
+    el(head,'p','能学会共同创作的规律。拿掉熟悉结果后，还看不出她愿意继续钻研那个方向。只在匿名特征的模拟环境中测量，半小时为虚拟时间。');
+    const summary=el(page,'article',null,'wk-card');
+    el(summary,'div','冻结评测  /  192 对经历  ·  每份存档 24 个换场分叉','wk-eyebrow');
+    const columns=el(summary,'div',null,'wk-h12-study');
+    for(const [title,values,copy] of [
+      ['旧规律仍然可用',[48.21,17.17,82.20,16.50],'通过。换掉可塑权重，选择跟着经历走。清零后回到冻结组。'],
+      ['旧结果已经不可选',[10.08,17.17,14.68,17.04],'未通过。她仍有机会探索同一属性，但没有表现出额外意愿。']
+    ]){
+      const cell=el(columns,'section');
+      el(cell,'h2',title);
+      values.forEach((value,i)=>{
+        const row=el(cell,'div',null,'wk-h12-rate'+(i===2?' is-best':''));
+        el(row,'span',['A　H12b','B　冻结权重','C　在线学习','D　打乱经历'][i]);
+        el(el(row,'i'),'span').style.width=value+'%';el(row,'b',value.toFixed(1)+'%');
+      });
+      el(cell,'p',copy);
+    }
+    pair(summary,'差异有多大','旧规律可用时，C 比 B 高 65.04 个百分点，配对 95% 区间为 62.20 至 67.86 点。旧结果不可选时反而低 2.48 点，区间为 −3.34 至 −1.68 点。');
+    pair(summary,'防止候选泄题','额外开放全部 18 种改动，统一短时负担。C 同时选对属性和档位的比例为 75.03%，B 为 5.47%，D 为 5.18%。这项诊断独立于主判据。');
+    pair(summary,'尚未证实','相同数值经历换成独处来源也会得到同样权重。没有证据表明她在意的是谁陪她做过，更不能据此判断真实陪伴感。');
+    pair(summary,'验证记录','首轮检查误把两人的相对评分当成同一列，已单独保留停点并修正列次核对。冻结的输入、权重、评分与门槛未变。');
+    const evidence=el(summary,'div',null,'wk-h12-links');
+    for(const [title,path] of [['四组汇总','result.json'],['全选项诊断','all-options.json'],['封存摘要','pin.json'],['检查修正','evaluator-fix.json']])
+      el(evidence,'a',title+' ↗','wk-text').href='file:///E:/FuXuanLab/scratch/20261226-H13/'+path;
+    el(summary,'p','2026.12.26 · 证据暂存至 2027.01.02 · 未接入日用桌宠','wk-caption');
+    const plan=el(page,'article',null,'wk-card');
+    el(plan,'h2','四组对照，分开看先天与后天');
+    pair(plan,'A　已有方法','保留 H12b 的回忆与失败处理，检查引入网络是否值得。');
+    pair(plan,'B　冻结权重','给她手写的初始倾向，保留短时负担，关闭长期学习。');
+    pair(plan,'C　在线学习','从相同初态出发，允许真实配对改变连接。独处时不再获得用户反馈。');
+    pair(plan,'D　打乱经历','同一个学习器，续作总量和末项相同，打乱哪次行动带来哪次结果。');
+    pair(plan,'先天与后天','先天部分只给通用感知、投入成本和学习方式。共同经历决定具体联系。语义构思保留给按需调用的语言模型，身体由原有动作系统执行。本轮只验证选择。');
+    pair(plan,'两道验收','192 对合成世界。先看能不能学会续作，再拿掉复现原结果的机会，看她是否仍想探索同一方向。两次都要求 C 分别领先 B 和 D 至少 15 个百分点，配对区间下界为正，净分化至少 15 点。');
+    el(plan,'a','打开冻结方案与失败条件 ↗','wk-text').href='../../evidence/h13-plasticity.md';
+    link(plan,'回看 H12 →','h12','wk-text wk-right');
+  }
+  function sharedLife(){
+    const page=el(body,'section',null,'wk-design');
+    const lead=el(page,'article',null,'wk-card');
+    el(lead,'div','H12   /   2026.12.26     ·     自主生活与陪伴','wk-eyebrow');
+    el(lead,'h2','一起做完的事，她还会自己去试吗？');
+    el(lead,'p','模拟独处半小时，旧委托已结清，洞天换了一批材料。如果你仍能从她的新尝试里认出你们共同的经历，那段时间才有了延续。');
+    const lab='file:///E:/FuXuanLab/scratch/20261226-H12/';
+    const tabs=el(lead,'div',null,'wk-h12-switch');
+    const viewer=el(lead,'video',null,'wk-h12-film');
+    viewer.controls=true;viewer.muted=true;viewer.preload='metadata';viewer.playsInline=true;
+    const description=el(lead,'p');
+    const links=el(lead,'div',null,'wk-h12-links');
+    const focus=button(links,'',()=>{viewer.currentTime=films[chosen][2];viewer.play().catch(()=>{});});
+    const original=el(links,'a','原速录像 ↗','wk-text');
+    const warn=el(lead,'p','本机录像暂不可用。可以继续查看实验结果和核对方法。');
+    warn.hidden=true;
+    viewer.onerror=()=>{warn.hidden=!viewer.error;};
+    const films=[
+      ['01　她为什么又试了一次','compare',22,'同一组合成经历。左侧只看最近一次，右侧可以回看更早的结果。约 24 秒，左侧收手，右侧接出了另一幅金色星阵。'],
+      ['02　换掉共同经历','recall',5,'两边都能回想。第一幅相同，第二幅左青右紫，后来又都转金。两边的手势和节奏仍然很像。'],
+      ['03　星图重开后还在吗','scroll',8,'左侧约 9 秒发起取图，自动批准后，右上方出现这次观测留下的星。右侧是同一账户重开后的连续录像。'],
+      ['04　首轮对照','pair',5,'首轮方案只能引用最近一次结果。更换配对关系后，作品颜色出现分化，两边最后都收手。']
+    ];
+    let chosen=0;
+    const selectors=films.map(([name],i)=>button(tabs,name,()=>switchTo(i)));
+    function switchTo(i){
+      chosen=i;
+      const [title,file,start,copy]=films[i];
+      selectors.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+      warn.hidden=true;viewer.pause();viewer.src=lab+'H12-'+file+'.mp4';
+      viewer.setAttribute('aria-label',title);original.href=viewer.src;
+      focus.textContent='从 '+start+' 秒看 ▶';description.textContent=copy;
+    }
+    switchTo(0);
+    el(lead,'p','隔离 Player · 864 × 544 双画面 · 原速静音 · 两次独立采集并排。取图是隔离脚本触发，尚无原生鼠标或日用 F2 证据。','wk-caption');
+    const follow=el(page,'article',null,'wk-card wk-h12-study');
+    const trend=el(follow,'div');
+    el(trend,'div','H12b   /   换场后的第一步    ·    新的 128 对合成世界','wk-eyebrow');
+    el(trend,'h2','能想起哪一次，影响她愿不愿再试');
+    el(trend,'p','同一存档换了材料。她需要引用亲自见过的结果，在新材料上作出符合过去关系的实际改变。休息、无变化和误判都计零。');
+    for(const [label,n] of [['只看最近一次',22],['仅限制失败影响',57],['仅扩大回忆',92],['两者一起',110]]){
+      const row=el(trend,'div',null,'wk-h12-rate'+(n===110?' is-best':''));
+      el(row,'span',label);const bar=el(el(row,'i'),'span');bar.style.width=(100*n/256)+'%';
+      el(row,'b',(100*n/256).toFixed(1)+'%');row.title=n+' / 256';
+    }
+    el(trend,'p','两者一起提高 34.4 个百分点，配对 95% 区间为 27.7 至 41.0 点。稳定环境里，最后十分钟仍有这类尝试的只占 20.3%。');
+    el(trend,'p','首轮 H12 没有过线。换场命中 44.6%，照搬末次 33.3%，差距低于约定的 15 点。H12b 换了输入与计分方式，两轮不能直接比较。');
+    const scroll=el(follow,'section',null,'wk-h12-scroll');
+    el(scroll,'div','共作星卷   /   隔离样例','wk-eyebrow');
+    el(scroll,'h2','今晚一起留下的第二笔');
+    const img=el(scroll,'img');
+    img.alt='第二次成阵时实测的正面、侧面和俯视投影';
+    img.src=lab+'note/sky-1798270378311.png';
+    img.onerror=()=>{img.hidden=true;};
+    el(scroll,'p','金色之后留下青色。批准保存时记录了 631 个点，重开后洞天读回同一份点集。题记为合成示例，不参与决策。');
+    el(scroll,'p','选样例 A 或 B 可直接比较。自己的星卷首次为空。等第二幅星阵完整展开后取图。批准保存，写下题记，点「选为一对 · 入卷」。只保留你主动选的配对。');
+    el(scroll,'a','打开星图原件 ↗','wk-text').href=img.src;
+    el(scroll,'p','本机启动路径　E:/FuXuanLab/scratch/20261226-H12/H12.cmd','wk-caption');
+    el(scroll,'p','研究文件按临时目录规则保留至 2027-01-02。');
+    const limits=el(page,'article',null,'wk-card');
+    el(limits,'h2','看得见的延续，和还没有解决的事');
+    el(limits,'p','第六次决定里，拿掉回看更早结果的能力，她会停下。录像能看出动作分岔，单看画面还很难说出她在意的原因。作品配对可以影响她选择哪一种变化，个人尝试不能伪造一次新的共作。');
+    el(limits,'p','半小时是压缩模拟。没有读聊天，没有真人长期盲评。五条稀疏样本和需要联合两项特征的关系在首轮都没能触发正确尝试。');
+    const files=el(limits,'div',null,'wk-h12-links');
+    for(const [title,name] of [['首轮结果','result.json'],['停手原因','diagnosis.json'],['复测结果','follow-result.json'],['实机逐步核对','runtime-verify.json']]){
+      el(files,'a',title+' ↗','wk-text').href=lab+name;
+    }
+    el(files,'a','复测判据 ↗','wk-text').href='../../evidence/h12b-protocol.md';
+    pair(limits,'她的生活','自己试过的东西留下后果。遇阻、已经弄明白或觉得不值得，都可以收手。');
+    pair(limits,'共同生活','只留下你明确愿意保留的片段。掌中是正在试的东西，远处的星帮你认出它，翻开书卷可以核对起因与结果。');
+    pair(limits,'你的边界','她可以独处。你可以不回应、拒绝记录或撤回。陪伴感要靠真人体验判断。此轮不读取日用聊天。');
+    const protocol=el(page,'article',null,'wk-card');
+    el(protocol,'div','预先约定   /   研究线','wk-eyebrow');
+    el(protocol,'h2','把“她记得我”和“她只是在收尾”分开');
+    pair(protocol,'同样的材料','96 对合成世界。前作相同、续作集合相同、末次相同，只改变曾经怎样一起做。另测配对打乱、空白、最近一次与纯噪声。');
+    pair(protocol,'独处与换场','连续模拟半小时，存档重开再换材料。休息与失败计入分母。要求换场后分别领先两条基线至少 15 个百分点，配对区间下界均高于零。');
+    pair(protocol,'反例优先','只换标签不应改变决定，噪声误报不超过 10%。验收按世界计，实机、真人可读性和跨日体验各自判断。');
+    el(protocol,'a','查看冻结协议与判据 ↗','wk-text').href='../../evidence/h12-shared-interest.md';
+    link(protocol,'回到四层总设计 →','design','wk-text wk-right');
+  }
   function design(){
     const page=el(body,'section',null,'wk-design');
     const intro=el(page,'header',null,'wk-card');
@@ -546,6 +988,9 @@ function createWorkshop(root, board){
     pair(bridge,'四组对照','同一构建交叉切换原自治与新决策、原表演与增强表演。比较基线、只改决策、只改表演和两者都改，定位差异首次出现在哪一层。');
     el(bridge,'h2','一次共同经历，能否改变下一次独处？');
     el(bridge,'p','共同做事 → 留下可核对的结果 → 她独处时作出选择 → 身体表现态度 → 新结果进入下一次判断');
+    link(bridge,'H14 · 她的下一笔 →','h14','wk-text');
+    link(bridge,'H13 · 兴趣从哪来 →','h13','wk-text wk-right');
+    link(bridge,'H12 · 看共同经历怎样影响独处 →','h12','wk-text');
     pair(bridge,'只改结果','同一份材料、同一间洞天，分别实际完成或中途取消。再交换历史、清空历史复测。不给下一步指令，也不规定她一定要回来。');
     pair(bridge,'核对选择','在行动前记录候选目标、取舍和预期变化，分开检查调度、执行和结果。F2 回答要能区分想过、尝试过、已完成。');
     pair(bridge,'核对表演','固定目标，对照不同投入程度。实寸、静音、无字幕、原速连续看，检查打断前后能否读出对象和态度。');
@@ -892,14 +1337,26 @@ function createWorkshop(root, board){
     replayCleanup=()=>{window.removeEventListener('keydown',fn);window.removeEventListener('hashchange',onHash);if(onStop)onStop();};
   }
 
-  return {open(target){
+  function leave(){
     if(replayCleanup){replayCleanup();replayCleanup=null;}
     if(h08Cleanup){h08Cleanup();h08Cleanup=null;}
+    body.querySelectorAll('video').forEach(v=>v.pause());
+  }
+  return {leave,open(target){
+    leave();
     root.classList.toggle('wk-h08-mode', target==='h08stage'||target==='h09');
+    root.classList.toggle('wk-h16',target==='h16');
+    root.classList.toggle('wk-h18',target==='h18'||target==='h19');
+    root.classList.toggle('wk-h17',target==='h17');
+    const showing=body.querySelector('.wk-h12-film');
+    if(showing)showing.pause();
     body.replaceChildren();
     const isPath=target==='routes'||routes.some(r=>r.source===target);
-    const tab=isPath?1:target==='evidence'?2:target==='guide'?3:target==='design'?4:target==='observe'?5:target==='open'?6:['h04','h041'].includes(target)?7:target==='h06exec'?8:target==='h08stage'?9:target==='h09'?10:0;
-    nav.forEach((a,i)=>{a.classList.toggle('current',tab===i);a.setAttribute('aria-current',tab===i?'page':'false');});
+    const tab=isPath?1:target==='evidence'?2:target==='guide'?3:target==='design'?4:target==='observe'?5:target==='open'?6:['h04','h041'].includes(target)?7:target==='h06exec'?8:target==='h08stage'?9:target==='h09'?10:target==='h12'?11:target==='h13'?12:target==='h14'?13:target==='h15'?14:target==='h16'?15:0;
+    bars.hidden=tab!==0 || ['h17','h18','h19'].includes(target);
+    nav.forEach((a,i)=>{const active=target==='h17'||target==='h18'||target==='h19'?menu[i][0]===target:tab===i;a.classList.toggle('current',active);a.setAttribute('aria-current',active?'page':'false');});
+    if(target==='h18'||target==='h19'){h08Cleanup=dusk18(target==='h19');return;}
+    if(target==='h17'){h08Cleanup=life17();return;}
     if(tab===1)mapRoutes(target);
     else if(tab===2)proof();
     else if(tab===3)guide();
@@ -908,16 +1365,19 @@ function createWorkshop(root, board){
     else if(tab===6)openTrial();
     else if(tab===7)h04Plan(target==='h04');
     else if(tab===8)goalReplay();
+    else if(tab===11)sharedLife();
+    else if(tab===12)plasticity();
+    else if(tab===13)inquiry();
+    else if(tab===14)evening();
+    else if(tab===15)h08Cleanup=agency();
     else if(tab===10)h08Cleanup=createH09(body,PAYLOAD.h09Worlds);
     else if(tab===9){
       if(typeof createH08Stage==='function')h08Cleanup=createH08Stage(body,(typeof PAYLOAD!=='undefined'?PAYLOAD.h08Stage:null));
       else el(body,'p','H08 舞台脚本未加载。');
     }
     else{
-      if(!target&&lastTab!==0){filter=count('ready')?'ready':'';kind=query=selected='';}
       pool(index.get(target));
     }
-    lastTab=tab;
   }};
 }
 

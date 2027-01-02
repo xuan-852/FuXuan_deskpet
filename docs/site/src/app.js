@@ -17,7 +17,7 @@ function resolveImg(name){
 }
 
 let previewRelease = false;
-if(buildMode === 'dev'){
+if(buildMode === 'dev' && !isMainlineLink(location.hash.slice(1))){
   try{ previewRelease = localStorage.getItem('fx_site_view') === 'release'; }catch{}
 }
 const isRelease = buildMode === 'release' || previewRelease;
@@ -26,7 +26,7 @@ const isRelease = buildMode === 'release' || previewRelease;
 let toastTimer = 0;
 function showToast(msg){
   const t = $('fx-toast');
-  if(!t) return;
+  if(!t || document.body.classList.contains('cinema-mode')) return;
   t.textContent = msg;
   t.hidden = false;
   clearTimeout(toastTimer);
@@ -92,11 +92,18 @@ if(buildMode === 'dev'){
   modeBtn.classList.toggle('active', previewRelease);
   modeBtn.onclick = () => {
     try{ localStorage.setItem('fx_site_view', previewRelease ? 'dev' : 'release'); }catch{}
-    if(!previewRelease && (location.hash === '#metrics' || location.hash.startsWith('#journal') || location.hash.startsWith('#workshop'))) location.hash = '#home';
+    if(!previewRelease && (isMainlineLink(location.hash.slice(1)) || /^#(metrics|journal|workshop)(:|$)/.test(location.hash))) location.hash = '#home';
     location.reload();
   };
   cinemaBtn.hidden = false;
-  cinemaBtn.onclick = () => document.body.classList.add('cinema-mode');
+  cinemaBtn.onclick = () => {
+    // Drop the private page and any open editor before the first clean frame.
+    if(mainline) mainline.sealPersonal();
+    clearTimeout(toastTimer);
+    $('fx-toast').hidden = true;
+    $('fx-toast').textContent = '';
+    document.body.classList.add('cinema-mode');
+  };
   $('cinema-exit').onclick = () => document.body.classList.remove('cinema-mode');
   window.addEventListener('keydown', ev => {
     if(ev.key === 'Escape' && document.body.classList.contains('cinema-mode')) document.body.classList.remove('cinema-mode');
@@ -121,9 +128,14 @@ document.addEventListener('pointermove', ev => {
 
 // 1. Build 《格物志》书阁
 const libApi = initLibrary($('page-library'), library, site.decisions, isRelease, showToast);
+const mainline = !isRelease && PAYLOAD.firstStar && createMainline($('page-home'), PAYLOAD.firstStar);
 
 // 2. Build 初见 (Hero Landing with living astrolabe + daily fortune oracle)
 (function buildHome(){
+  if(mainline){
+    heroAstro = mainline.astro;
+    return;
+  }
   const root = $('page-home');
   const hero = el(root, 'div', null, 'hero');
   const hCanvas = document.createElement('canvas');
@@ -139,10 +151,9 @@ const libApi = initLibrary($('page-library'), library, site.decisions, isRelease
   el(hc, 'p', isRelease ? site.releaseSubtitle : site.heroSubtitle, 'hero-lead');
   const cta = el(hc, 'div', null, 'hero-cta');
   const b1 = el(cta, 'a', '✦ 把玩穷观星盘', 'btn-primary'); b1.href = '#play';
-  const b2 = el(cta, 'a', isRelease ? '三分钟初见指南 →' : '四家设想与开发路线 →', 'btn-ghost');
-  b2.href = isRelease ? '#book:book-welcome' : '#visions';
-  if(!isRelease && PAYLOAD.workshop) el(cta,'a','四层总设计 →','btn-ghost').href='#workshop:design';
-  if(isRelease) b2.onclick = ev => { ev.preventDefault(); libApi.openBookById('book-welcome'); };
+  const b2 = el(cta, 'a', '三分钟初见指南 →', 'btn-ghost');
+  b2.href = '#book:book-welcome';
+  b2.onclick = ev => { ev.preventDefault(); libApi.openBookById('book-welcome'); };
   el(hc, 'div', '轻点星盘背景可凝出涟漪 · 移动光标牵引星尘', 'hero-hint');
 
   // Right interactive oracle slip
@@ -260,7 +271,7 @@ const libApi = initLibrary($('page-library'), library, site.decisions, isRelease
 })();
 
 // 3. Build 观星游艺台 (Interactive Playground)
-playApi = initPlayground($('page-play'), site, resolveImg('pixel_fuxuan.png'), showToast);
+playApi = initPlayground($('page-play'), site, resolveImg('pixel_fuxuan.png'), showToast, !!mainline);
 
 // 4. Build 演进星图
 treeApi = initTree($('page-tree'), site.tree, libApi.openBookById, isRelease);
@@ -273,8 +284,8 @@ if(!isRelease){
     const head = el(root, 'div', null, 'sec-head');
     const tb = el(head, 'div');
     el(tb, 'div', 'UNIFIED LOCAL VIEWER · DEV ONLY', 'sec-eyebrow');
-    el(tb, 'h1', '纪要 · 统一研发与评审工作台');
-    el(tb, 'p', '本机只允许 docs/site/dist 这一个前端观看入口：FX Journey、共读验收板与各分支评审 HTML 全部收敛在此处同站查看，大体积视频保持原目录引用。');
+    el(tb, 'h1', '研发纪要');
+    el(tb, 'p', '按专题查阅项目历程、共读验收和各分支评审。实机录像从本机原位置打开。');
 
     const groupDefs = [
       ['all', '全部页面'],
@@ -368,10 +379,11 @@ if(!isRelease){
     }
 
     function renderList(){
+      if(expanded) zoomBtn.click();
       listWrap.replaceChildren();
       const rows = filteredPages();
       if(!rows.length){
-        el(listWrap, 'div', '无匹配页面', 'journal-list-empty');
+        el(listWrap, 'div', '没有找到匹配的纪要。换个关键词，或切换到全部分类。', 'journal-list-empty');
         return;
       }
       for(const p of rows){
@@ -614,7 +626,7 @@ let showVisionById;
     const vh = el(vSec, 'div', null, 'visions-head');
     const vt = el(vh, 'div');
     el(vt, 'div', 'FOUR AI VISIONS · SYNTHESIS & DEV GUIDANCE', 'sec-eyebrow');
-    el(vt, 'h2', '四家设想 · 共创总结与开发反推');
+    el(vt, 'h2', '四家设想 · 长期方向');
     el(vt, 'p', syn.headline || '汇总四家 AI 对符玄桌宠「桌宠 × 助手 × 屏保」三位一体的想象，提炼共识并反过来指导项目开发优先级。');
     if(PAYLOAD.workshop) el(vh,'a','四层总设计 →','pill-btn active').href = '#workshop:design';
 
@@ -986,13 +998,26 @@ function moveInk(a){
   navInk.style.transform = `translateX(${a.offsetLeft}px)`;
 }
 const allowedRoutes = ['home', 'play', 'tree', 'library', 'journal', 'metrics', 'future'];
+if(buildMode === 'release') allowedRoutes.push('roles');
 const workshopApi = !isRelease && PAYLOAD.workshop && createWorkshop($('page-workshop'), PAYLOAD.workshop);
 if(workshopApi) allowedRoutes.push('workshop');
+if(mainline){
+  mainline.navigation();
+  allowedRoutes.push(...mainline.extraRoutes);
+}
 function route(){
   let raw = (location.hash || '#home').slice(1);
+  if(buildMode === 'release' && raw.startsWith('roles:')) raw = 'roles';
+  // An explicit development link may open in a tab already previewing the manual.
+  if(previewRelease && isMainlineLink(raw)){
+    location.reload();
+    return;
+  }
   let key = raw;
   let journalTarget = '';
   let scrollToVisions = false;
+  if(mainline && /^first-star(:|$)/.test(raw)) key = 'home';
+  if(mainline && mainline.extraRoutes.includes(raw.split(':')[0])) key = raw.split(':')[0];
   if(workshopApi && (raw === 'workshop' || raw.startsWith('workshop:'))){
     key = 'workshop';
     workshopApi.open(raw.split(':')[1] || '');
@@ -1013,11 +1038,15 @@ function route(){
   }
   if(!allowedRoutes.includes(key)) key = 'home';
   if(isRelease && (key === 'metrics' || key === 'journal')) key = 'home';
+  if(workshopApi && key !== 'workshop' && !$('page-workshop').hidden) workshopApi.leave();
+  const parent = mainline ? mainline.select(key, raw) : key;
   for(const sec of document.querySelectorAll('main > section')) sec.hidden = sec.id !== 'page-' + key;
+  if(mainline) mainline.openPage(key, raw);
   let active = null;
   for(const a of document.querySelectorAll('#main-nav a')){
-    const on = a.dataset.route === key;
+    const on = a.dataset.route === parent;
     a.classList.toggle('active', on);
+    if(on) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current');
     if(on) active = a;
   }
   requestAnimationFrame(() => {
@@ -1035,8 +1064,10 @@ function route(){
       return;
     }
   });
-  if(!scrollToVisions) window.scrollTo({ top: 0, behavior: 'instant' });
+  if(!scrollToVisions && !(key === 'home' && mainline && mainline.keepPosition())) {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
 }
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => mainline?.navigate ? mainline.navigate(route) : route());
 window.addEventListener('resize', () => moveInk(document.querySelector('#main-nav a.active')));
 route();

@@ -1325,3 +1325,186 @@ body.cinema-mode #cinema-exit{display:inline-flex;align-items:center;gap:6px}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition-duration:.01ms!important}
 }
+
+/* 资料 · 灯下书阁 / 纪要。只作用于内容区和打开的书卷，沿用首页的字体与纸色。 */
+:is(#page-library,#page-journal,#book-modal){--archive-font:var(--ai-font,var(--serif))}
+:is(#page-library,#page-journal) .sec-head{margin:4px 0 24px}
+:is(#page-library,#page-journal) .sec-head h1{
+  font:600 clamp(30px,3vw,46px)/1.35 var(--archive-font);letter-spacing:.12em;margin:6px 0;
+}
+:is(#page-library,#page-journal) .sec-head p{font-size:15px;line-height:1.85}
+:is(#page-library,#page-journal) :is(.lib-toolbar,.journal-toolbar){
+  border-block:1px solid var(--line);padding:14px 0;gap:12px 28px;margin:0;
+}
+:is(#page-library,#page-journal) :is(.lib-filters,.journal-tabs){gap:6px 24px}
+:is(#page-library,#page-journal) :is(.lib-filters,.journal-tabs) .pill-btn{
+  font:600 16px/1.5 var(--archive-font);letter-spacing:.035em;min-height:40px;
+  background:none;border:0;border-radius:0;padding:4px 1px;gap:7px;color:var(--sub);
+}
+:is(#page-library,#page-journal) :is(.lib-filters,.journal-tabs) .pill-btn:is(:hover,.active){
+  color:var(--gold-bright);box-shadow:inset 0 -2px var(--gold);
+}
+#page-library .lib-num{font:13px var(--mono);font-variant-numeric:tabular-nums}
+:is(#page-library,#page-journal) .lib-search{
+  flex:1 1 260px;min-width:0;max-width:360px;height:42px;border-radius:5px;gap:12px;
+}
+:is(#page-library,#page-journal) .lib-search input{min-width:0;font-size:14px}
+:is(#page-library,#page-journal) .lib-search input::placeholder{color:var(--sub)}
+:is(#page-library,#page-journal) .lib-search span{
+  position:relative;border:1.6px solid var(--gold);width:13px;height:13px;
+  border-radius:50%;font-size:0;flex:none;margin-right:2px;
+}
+:is(#page-library,#page-journal) .lib-search span::after{
+  content:'';width:6px;height:1.5px;position:absolute;background:var(--gold);
+  transform:rotate(45deg);right:-5px;bottom:-2px;
+}
+#page-library .lib-summary{
+  display:flex;align-items:center;gap:18px;min-height:44px;color:var(--sub);font-size:13px;
+}
+#page-library .lib-reset{color:var(--gold-bright);padding:7px 0;text-decoration:underline;text-underline-offset:4px}
+#page-library .shelf-stack{gap:40px;overflow-wrap:anywhere}
+#page-library.page .shelf-stack .shelf{
+  border:0;border-radius:0;padding:0;box-shadow:none;background:none;
+}
+#page-library .shelf-head{justify-content:flex-start;gap:6px 22px;margin:6px 0 16px}
+#page-library .shelf-head h2{font:600 clamp(19px,1.8vw,24px)/1.5 var(--archive-font);color:var(--gold-bright)}
+#page-library .shelf-head h2::before{
+  content:'✦';display:inline-block;color:var(--gold);margin-right:12px;font-size:.72em;vertical-align:.1em;
+}
+#page-library .shelf-head small{color:var(--sub);font-size:14px;line-height:1.65}
+#page-library .shelf-plank{display:none}
+#page-library .shelf-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding:0}
+#page-library .book-card{
+  --binding:color-mix(in srgb,var(--bc-foil) 53%,#f9d697);
+  --cover:color-mix(in srgb,var(--bc-a) 20%,#1b1b38);
+  grid-column:auto;gap:16px;min-width:0;min-height:0;padding:18px 22px 16px 28px;
+  background:linear-gradient(90deg,#060b2088 0,#07081a40 8px,transparent 13px),
+    radial-gradient(ellipse at top right,color-mix(in srgb,var(--bc-a) 45%,transparent),transparent 67%),
+    linear-gradient(138deg,var(--cover),#111328);
+  border:1px solid #ead6ab40;border-radius:3px 9px 9px 3px;box-shadow:0 4px 12px #04082130;
+}
+#page-library .book-card::before{
+  top:0;bottom:0;left:11px;background:linear-gradient(transparent,var(--binding) 34% 66%,transparent);opacity:.58;
+}
+#page-library .book-card.featured{border-color:#e6c68e80}
+#page-library .book-card:is(:hover,:focus-visible){
+  transform:translateY(-3px);border-color:var(--binding);box-shadow:0 8px 18px #050a2866;
+}
+#page-library .bc-code{padding:0;border:none;background:none;color:var(--binding);font:600 14px var(--archive-font)}
+#page-library .bc-meta,#page-library .bc-read{font:13px/1.5 var(--sans);color:#c9c5da}
+#page-library .bc-read.done{color:#b3dccd}
+#page-library .bc-top{flex-wrap:wrap}
+#page-library .bc-body{flex:1;margin:0;min-width:0}
+#page-library .book-card .bc-title{font:600 clamp(20px,1.7vw,25px)/1.4 var(--archive-font);letter-spacing:.08em}
+#page-library .bc-sub{font-size:14px;line-height:1.75;color:#d1ccdf}
+#page-library .bc-foot{border-top:1px solid #e7c99529;font-size:13px;color:var(--binding)}
+#page-library .lib-empty{font-size:15px;color:var(--sub)}
+:is(#page-library,#book-modal) mark{color:#36240c;background:#ffdf98;border-radius:2px}
+
+/* 双页阅读，目录独立横向滚动，表格在页内横向滚动。 */
+html:has(#book-modal:not([hidden])){overflow:hidden}
+#book-modal{background:radial-gradient(ellipse at center,#191532df,#06091bf5);padding:clamp(10px,2vw,28px)}
+#book-modal :is(.book-bar,.book-toc,.book-foot){flex:none}
+#book-modal .book-bar-title{flex:1 1 50%}
+#book-modal .book-bar-title strong{font:600 clamp(16px,1.6vw,20px)/1.5 var(--archive-font);overflow-wrap:anywhere}
+#book-modal .book-toc{
+  flex-wrap:nowrap;overflow-x:auto;padding:6px 5px 9px;scrollbar-width:thin;
+  scrollbar-color:#f3cf8f77 transparent;overscroll-behavior-x:contain;
+}
+#book-modal .book-toc-btn{
+  flex:none;white-space:nowrap;max-width:none;font-size:14px;padding:6px 12px;
+  border-radius:4px;background:none;border:1px solid #f7d8ae44;color:#dbd5e7;
+}
+#book-modal .book-toc-btn.has-hit::before{content:'✦';color:#f9d084;margin-right:6px}
+#book-modal .book-toc-btn:is(.on,:hover){color:#ffe2ac;border-color:#e6c88b;background:#f4c5831c}
+#book-modal .book-btn{
+  color:#ffe5b5;background:#1b1933;border:1px solid #e6c88b73;border-radius:5px;font-size:14px;min-height:38px;
+}
+#book-modal .book-btn:hover:not(:disabled){background:#3b2d48;border-color:#e6c88b}
+#book-modal .book-cover{min-height:0;height:min(80dvh,850px);background:#181732;padding:7px;animation:none}
+#book-modal .book-spread{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
+#book-modal .book-spread:not(.paper-warm){
+  --pg-ink:#f5f0e9;--pg-bg:#15172d;--pg-sub:#c4bdd5;--pg-accent:#ffdc9f;
+  background:linear-gradient(105deg,#15172d,#201b35 42%,#171932 90%);
+}
+#book-modal .book-page-wrap{min-width:0}
+#book-modal .book-page{
+  padding:clamp(18px,2.6vw,34px);overscroll-behavior:contain;overflow-wrap:anywhere;gap:15px;
+}
+#book-modal .book-page:focus-visible{outline:1px solid var(--pg-accent);outline-offset:-4px}
+#book-modal .book-page>*{flex-shrink:0;min-width:0}
+#book-modal .book-page>:not(.pg-table-wrap){touch-action:pan-y pinch-zoom}
+#book-modal .pg-heading{font:600 clamp(21px,1.9vw,28px)/1.5 var(--archive-font);letter-spacing:.045em}
+#book-modal :is(.pg-lead,.pg-p,.pg-list,.pg-kv-row,.pg-callout,.pg-decision p){
+  font-size:15px;line-height:1.88;opacity:1;
+}
+#book-modal .pg-lead{font-size:16px}
+#book-modal :is(.pg-kv-row b,.pg-callout b,.pg-link,.pg-copy-head,.pg-flow-title,.pg-decision-head){
+  font-size:14px;line-height:1.7;
+}
+#book-modal :is(.pg-kicker,.pg-foot,.pg-flow-step,.pg-copy-btn,.pg-copy-box,.pg-decision-head span:last-child){
+  font-size:13px;line-height:1.6;
+}
+#book-modal :is(.pg-kicker,.pg-decision-head,.pg-copy-head){gap:8px;flex-wrap:wrap}
+#book-modal .pg-table-wrap{overflow-x:auto;max-width:100%;scrollbar-width:thin}
+#book-modal .pg-table{font-size:14px;line-height:1.7}
+#book-modal .pg-table :is(th,td){min-width:6em;white-space:normal;font-size:inherit}
+#book-modal .pg-table :is(th,td):first-child{min-width:5em}
+#book-modal .book-count{font:14px var(--mono);color:#ffe4ae;white-space:nowrap;margin-right:8px}
+#book-modal .book-dot{height:12px;width:12px}
+#book-modal .book-dot.on{width:26px}
+
+/* 纪要按时间、标题和来源辨认，预览区保留独立的缩放与打开操作。 */
+#page-journal .journal-shell{margin-top:20px;gap:20px}
+#page-journal .journal-shell:not(.expanded){grid-template-columns:clamp(272px,25vw,350px) minmax(0,1fr)}
+#page-journal :is(.journal-viewer,.journal-side){min-width:0;border-radius:7px}
+#page-journal .journal-side{padding:6px;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+#page-journal .journal-list{gap:0}
+#page-journal .journal-item{padding:15px;text-align:left;overflow-wrap:anywhere;border-radius:4px}
+#page-journal .journal-item+.journal-item:not(.active){border-top-color:var(--line-soft)}
+#page-journal .journal-item-title{font:600 17px/1.55 var(--archive-font);margin:8px 0 4px}
+#page-journal .journal-badge{color:var(--gold-bright);font:500 13px/1.6 var(--sans);border:0;padding:0;background:none}
+#page-journal :is(.journal-item-file,.journal-time,.journal-vpath){font:13px/1.65 var(--sans);color:var(--sub)}
+#page-journal .journal-vmeta{flex:1 1 280px}
+#page-journal .journal-vmeta strong{font:600 19px/1.55 var(--archive-font)}
+#page-journal :is(.journal-vmeta strong,.journal-vpath){white-space:normal;overflow-wrap:anywhere}
+#page-journal .journal-vnote{font-size:14px;color:var(--sub);padding:10px 16px;line-height:1.75;overflow-wrap:anywhere}
+#page-journal .journal-vnote:empty{display:none}
+#page-journal .journal-vacts .pill-btn{font-size:14px;min-height:38px;border-radius:5px}
+#page-journal .journal-list-empty{font-size:15px;color:var(--sub)}
+#page-journal .journal-shell:not(.expanded):has(.journal-list-empty){grid-template-columns:minmax(0,1fr)}
+#page-journal .journal-shell:not(.expanded):has(.journal-list-empty) .journal-viewer{display:none}
+@media(max-width:1060px){
+  #page-library .shelf-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #page-journal .journal-shell:not(.expanded){grid-template-columns:minmax(0,1fr)}
+  #page-journal .journal-side{max-height:clamp(200px,33vh,320px)}
+}
+@media(max-width:920px){
+  #book-modal .book-spread{grid-template-columns:minmax(0,1fr);background:var(--pg-bg)}
+  #book-modal .book-page-wrap{border:0}
+  #book-modal .book-dot{display:none}
+  #book-modal .book-count{margin:0}
+  #book-modal .book-page{padding:20px 18px}
+  #book-modal .book-cover{padding:3px}
+  #book-modal .book-bar{gap:8px}
+  #book-modal .book-actions{margin-left:auto}
+  #book-modal .book-toc{margin-bottom:4px}
+  #book-modal .book-btn{padding:5px 10px;white-space:nowrap}
+}
+@media(max-width:680px){
+  :is(#page-library,#page-journal) .lib-search{flex-basis:100%;max-width:none}
+  :is(#page-library,#page-journal) .lib-search input{font-size:16px}
+  :is(#page-library,#page-journal) :is(.lib-filters,.journal-tabs){gap:3px 18px}
+  #page-library .shelf-row{grid-template-columns:minmax(0,1fr);gap:12px}
+  #page-library .book-card{gap:12px;padding:15px 16px 14px 24px}
+  #page-library .shelf-stack{gap:28px}
+  #page-journal .journal-vacts{gap:6px}
+  #page-journal .journal-vacts .pill-btn{padding:0 9px;font-size:13px}
+}
+@media(max-height:480px){
+  #book-modal{padding:6px 10px}
+  #book-modal .book-toc{padding:1px 0 4px;margin:0}
+  #book-modal .book-bar{margin-bottom:2px}
+  #book-modal .book-foot{margin-top:4px}
+  #book-modal .book-btn{min-height:32px}
+}

@@ -802,5 +802,37 @@
     "note": "b2 两份同屏待评。同一输入随实测负荷分化，另测无台及点人恢复。仅限隔离 Player，第三轮回忆与真人输入未验，保留 R08 门禁。",
     "proof": "docs/evidence/rest-ledge-player.md | E:/FuXuanLab/scratch/20261223-r07-seat/R07-light.mp4 | R07-interrupt.mp4 | 2026-12-23 20:13:17 b2；第三轮仅独立编译，内存不足阻断 Unity 重测。",
     "at": "2026-12-23T20:24:53+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "C04",
+    "actor": "PeachRiver",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-26T04:34:36+08:00"
+  },
+  {
+    "action": "claim",
+    "id": "S01",
+    "actor": "PeachRiver",
+    "note": "",
+    "proof": "",
+    "at": "2026-12-26T04:34:37+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "C04",
+    "actor": "PeachRiver",
+    "note": "C04 完成（纯 Node 模块，未跑 Unity 编译/EditMode，未做前端联调）。授权门禁用 SHA-256 哈希校验的 persist 令牌（明文只返回一次），懒建目录保证无授权零落盘；版本乐观并发 expectedVersion、来源安全字符串过滤（禁 URL/路径）；撤回/删除按 fail-closed 顺序先写墓碑再清缓存、重写回放日志并删除快照文件与关联授权；代际 generation 保证同名重建后旧引用仍失效。测试：artifact-store.test.cjs 9/9 通过，相邻星造回归 56/56 通过（Node v24.21.0）。局限：仅本地隔离存储层，未接入 C03/前端按钮与 Bridge 确认工作状态联调（联调归后续任务）。",
+    "proof": "分支 research/c04-artifact-store @ 9f4447c2300ba629f6807bb9da709fd4c93c6250（commit 9f4447c2，仅含 scope 两文件；push 重试中）；artifact-store.cjs SHA256 7bd8b9eb3ac4a8e7dd5f14afbc219aaf4d12bacc87c46a310d63089cd72042d1；artifact-store.test.cjs SHA256 a147bd2376390861e5d15c4bae422d0cd96b294c267efcb9700f771b4e6bc610；node --test artifact-store.test.cjs 9 pass / 0 fail；lightcraft+schema+task-lamp+preview+star-view 56 pass / 0 fail；授权/拒绝/删除撤回/重开四组对照 JSON 与 TAP 证据在 E:\\FuXuanLab\\scratch\\20261226-c04-artifact-store\\（c04-proof-summary.json、c04-test.tap、sibling-tests.tap，含 MANIFEST.json）。未写生产记忆，未动 main 默认入口。",
+    "at": "2026-12-26T04:39:12+08:00"
+  },
+  {
+    "action": "submit",
+    "id": "S01",
+    "actor": "PeachRiver",
+    "note": "S01 四层共用事项契约（fx.episode.v1）完成。纯 DTO + 纯函数归约，无文件 I/O、无静态可变存储，不另建平行记忆库（复用 Bridge ControlEpoch、RoomThread、BodyPoseCommit 与 C04 引用门禁）。覆盖四层权限矩阵（Conversation 仅可写 hypothesisNote）、ControlEpoch 强抢占与旧/未来 epoch/迟到回包拒绝、终态不可覆盖、过期仅由 AdvanceClock 触发且保留进度、用户撤回（停机开关下仍可撤回且撤回项不进 F2）、隔离持久化纯路径门禁（拒绝生产记忆目录与 FU_XUAN_DATA）。完成/失败/取消/过期/在途/迟到包 6 个规范脱敏样例在 md 与 C# 构造器间由测试双向等价校验，供 S02–S05 共用。局限：仅纯 C# 契约与 EditMode 验证，未接入实机调度环、未做跨进程磁盘恢复或 F2/Bridge 联调。",
+    "proof": "分支 research/s01-episode-contract @ 62b983fb0cef5e11b07d9d0e6d125100f81c5e04（基于 6a3987bb 新增 1 个正式提交，仅含 scope 三文件：EpisodeRecord.cs、EpisodeRecordTests.cs、docs/evidence/episode-contract.md）。注意：origin 推送当前受阻——本机代理 127.0.0.1:7897 至 GitHub TLS EOF 且直连 443 超时（ls-remote 亦失败），本地分支 commit 62b983fb 完整保留在主仓 .git 引用中，同机可直接 git merge/fetch research/s01-episode-contract 审核，远端 fast-forward 待网络恢复后补推。SHA256：EpisodeRecord.cs=6e62151eb708067dc33e196357d75036c98fede9616fe1aa78312b36b52dbdf2；EpisodeRecordTests.cs=cc5c19946fd1b4fee68b702dddf5a6fccbfd7e24844df9ccea7fc8a25ec8a3d4；episode-contract.md=eb32e3f8c9eda1f7638352b9b60f8a9a7b55d31b0c8a46c8e4d6a5edfe6232d4。EditMode：build.ps1 -RunTests 于 2026-12-28 00:00:51 生成新鲜 logs/build/test_results.xml（duration=7.337s），全量 total=1224 passed=1220 failed=0 skipped=4；其中 EpisodeRecordTests 9/9 通过。测试在 E 盘独立隔离工作树运行（复制主仓 Library 缓存、本地 ChatConfig.cs 与未入库 FuxuanOfficial 模型资源，目录名 Desktop_per_pro；首次未补模型资源导致的 56 个预制体加载失败已补齐资源后归零），未改主工作树与 H25 工作树任何文件。证据与 XML 副本：E:\\FuXuanLab\\scratch61227-s01-finish\\（editmode-test-report.json、test_results.xml、workshop_events 前后备份、MANIFEST.json）。账本仅用 workshop.record 原子追加本事件，未触发 build.py 重建 dist（避免混入主线未提交的前端源码改动）。未自我 approve、未合 main。",
+    "at": "2026-12-28T00:03:57+08:00"
   }
 ]

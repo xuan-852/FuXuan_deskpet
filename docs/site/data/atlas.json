@@ -1,0 +1,53 @@
+{
+  "film": "20261229-H44-show/final-pond-pearl.mp4",
+  "returnFilm": "20261229-H44-show/final-sky-return.mp4",
+  "feature": "h45-home-quiet",
+  "chapters": [
+    {
+      "id": "origin", "name": "初见", "date": "2026 春", "point": [12, 56],
+      "title": "最初，点一下她就会换一幅画。",
+      "summary": "一个透明的小窗口，留在桌面的一角。陪伴这件事，从她愿意安静地待在那里开始。",
+      "link": ["循源而上", "#tree"], "parents": ["src-c"]
+    },
+    {
+      "id": "live", "name": "Live2D", "date": "2026 夏", "point": [26, 46],
+      "title": "她开始听你说话。",
+      "summary": "有了会动的表情，接下来便是记住你们说过的话。对话、记忆和工具从这里分出了不同的路。",
+      "link": ["翻阅演进记录", "#tree"], "parents": ["era-l2d"]
+    },
+    {
+      "id": "body", "name": "三维之身", "date": "2026 冬", "point": [40, 32],
+      "title": "衣摆会动了，回头还像在表演。",
+      "summary": "身体有了重量和余韵。她在什么时候停步、转头，又在什么时候收回注意，仍然需要放在连续的动作里看。",
+      "link": ["看身体表现", "#first-star:body"], "parents": ["era-cel","main-3d","mod-motion","mod-cloth"]
+    },
+    {
+      "id": "now", "name": "现在的她", "point": [55.86, 46.55],
+      "title": "现在的她，住在桌面上。",
+      "summary": "她会留意窗口里的变化，也会在空闲时聚起星光。按 F2 打开任务进度。",
+      "link": ["核对日用与实验", "#first-star:plan"], "parents": ["mod-auto","mod-chat","mod-role"]
+    },
+    {
+      "id": "spring", "name": "第一颗星", "date": "春节目标", "point": [83, 21],
+      "title": "很久以后，你又指向那颗星。",
+      "summary": "希望她能从掌中重现你们的初遇。现在可以看分段试映，桌面与洞天还没有连成一次完整的日常。",
+      "link": ["看分段试映", "#first-star:review:film"], "parents": ["goal-spring"]
+    }
+  ],
+  "streams": [
+    {
+      "id":"self", "name":"自我", "point":[67, 65], "scenes":["name","arrival","promise","recall"],
+      "title":"那份作品，她还会接着做吗？",
+      "summary":"同一版隔离程序里，保留时她会接续作品。你撤回后，迟来的旧回答也不应把它带回来。",
+      "link":["看掌心对照","#first-star:review:kept"],
+      "notes":[["独处的午后","三种选择 · 同秒实录","#first-star:review:h43-c-quiet"],["本机对话","四封回信","#first-star:letters"],["灵魂层与忆境","默认未开启完整灵魂层","#first-star:plan"]]
+    },
+    {
+      "id":"world", "name":"世界", "point":[74, 50], "scenes":["dusk","life"], "parents":["mod-courtyard"],
+      "title":"你叫她的时候，她看向哪里？",
+      "summary":"池边的她会看向镜头，再把目光移回水面。目标不见了，她会收住脚步。这些变化只在隔离庭院里。",
+      "link":["看她回头","#first-star:review:water-pair"],
+      "notes":[["目标消失","看她如何停步","#first-star:review:pause-pair"],["JEPA","仅旁录 · 未接入决策","#first-star:plan"],["动漫动作提取","研究对照","#first-star:observe"]]
+    }
+  ]
+}

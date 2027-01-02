@@ -4,6 +4,15 @@
 const FxParticles = (function(){
   const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let globalEnabled = true;
+  // A full-bleed cover hides both the ambient sky and the original hero.
+  let covered = false;
+  function setCovered(next){
+    if(covered===next) return;
+    covered=next;
+    if(!covered && globalEnabled){
+      for(const c of controllers) c.onUncover?.();
+    }
+  }
   const controllers = [];
 
   function readPalette(){
@@ -114,7 +123,7 @@ const FxParticles = (function(){
     let raf = 0;
     function step(){
       raf = 0;
-      if(document.hidden || !globalEnabled) return;
+      if(covered || document.hidden || !globalEnabled) return;
       const pal = readPalette();
       ctx.clearRect(0, 0, w, h);
       tick++;
@@ -161,6 +170,7 @@ const FxParticles = (function(){
     }
 
     const ctrl = {
+      onUncover: () => ctrl.onToggle(true),
       onToggle: on => { if(on){ resize(); REDUCED ? drawStatic() : (!raf && step()); } else { ctx.clearRect(0, 0, w, h); } }
     };
     controllers.push(ctrl);
@@ -346,7 +356,7 @@ const FxParticles = (function(){
 
     function step(){
       raf = 0;
-      if(document.hidden || host.closest('section')?.hidden) return;
+      if(covered || document.hidden || host.closest('section')?.hidden) return;
       if(globalEnabled) drawFrame(); else ctx.clearRect(0, 0, w, h);
       if(!REDUCED) raf = requestAnimationFrame(step);
     }
@@ -581,7 +591,7 @@ const FxParticles = (function(){
 
     function step(){
       raf = 0;
-      if(document.hidden || canvas.closest('section')?.hidden) return;
+      if(document.hidden || canvas.closest('section')?.hidden || canvas.closest('details:not([open])')) return;
       drawFrame();
       if(!REDUCED) raf = requestAnimationFrame(step);
     }
@@ -663,5 +673,5 @@ const FxParticles = (function(){
     return { wake };
   }
 
-  return { initAmbientSky, initHeroAstrolabe, initPlayAstrolabe, initTreeBackdrop, setEnabled, readPalette };
+  return { setCovered, initAmbientSky, initHeroAstrolabe, initPlayAstrolabe, initTreeBackdrop, setEnabled, readPalette };
 })();

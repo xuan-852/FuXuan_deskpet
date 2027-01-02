@@ -1,0 +1,102 @@
+.wk-h16 > .wk-hero,.wk-h16 > .wk-tabs > *{display:none}
+.wk-h16 > .wk-tabs{margin:0 0 19px;gap:23px}
+.wk-h16 > .wk-tabs>a:is(:first-child,.current,[href="#workshop:h15"],[href="#workshop:design"]){display:inline-flex;padding:0 0 11px;font-size:14px}
+.h16{font-size:14px;line-height:1.65}
+.a16 header,.a16-row,.a16-line,.a16-tools,.a16-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.a16 header,.a16-tools,.a16-line{justify-content:space-between}
+.a16 header{margin-bottom:18px}
+.a16 h1,.a16 h2,.a16 h3,.h16 .wk-card h2{font-family:var(--serif);font-weight:700}
+.a16 h1{display:inline-block;color:var(--gold-bright);font-size:34px;letter-spacing:.1em;line-height:1.35;margin-top:3px}
+.a16 header p{display:inline-block;margin-left:16px;color:var(--sub)}
+.a16 h2{font-size:23px;letter-spacing:.05em}
+.a16 h3{font-size:17px;letter-spacing:.025em}
+.a16 p{color:var(--sub);line-height:1.7}
+.a16 small{font-size:12px;color:var(--sub)}
+.a16 button,.wk-body .a16 select{font-size:14px;color:var(--text);border:1px solid var(--line);border-radius:9px;background:var(--surface-2);padding:8px 15px;min-height:39px;line-height:1.45;transition:background .15s,border-color .15s}
+.wk-body .a16 select{padding:8px}
+.a16 button:disabled{opacity:.42;cursor:default}
+.a16 button:not(:disabled):hover,.a16 button[aria-pressed=true]{border-color:var(--gold);color:var(--gold-bright);background:var(--surface-3)}
+.a16 .a16-play{min-width:118px;font-weight:700;background:#f1d5a1;color:#251829;border-color:#ffe1ae}
+.a16 button.a16-play:hover{background:#ffe6bb;color:#28172c}
+.a16-grid{display:grid;grid-template-columns:minmax(0,2.65fr) minmax(310px,1fr);border:1px solid var(--line-strong);background:var(--surface);border-radius:19px;overflow:hidden;box-shadow:var(--shadow-sm)}
+.a16-stage{display:flex;flex-direction:column;justify-content:space-between;background:#0d0d1c}
+.a16-canvas{margin:auto 0;position:relative}
+.a16-canvas canvas{width:100%;height:auto;aspect-ratio:1000/520;display:block}
+.a16-toolbar{padding:14px 20px;background:var(--surface);border-top:1px solid var(--line)}
+.a16-reveal{margin-left:auto}
+.a16 aside{padding:22px 22px 16px;display:flex;flex-direction:column;border-left:1px solid var(--line);gap:12px}
+.a16-lens{display:flex;align-items:center;gap:12px}
+.a16-lens canvas{border:1px solid var(--line-strong);background:#0c0c1c;border-radius:50%;width:101px;height:101px;flex-shrink:0}
+.a16-lens strong{font-weight:600;letter-spacing:.03em}
+.a16-lens p{font-size:13px;margin-top:4px}
+.a16-thought{min-height:100px;border-left:2px solid var(--gold);background:linear-gradient(90deg,rgba(var(--accent-rgb),.09),transparent);padding:11px 12px}
+.a16-thought b,.a16-sub small,.a16-tools b{color:var(--gold-bright)}
+.a16-thought p{margin-top:4px;color:var(--text)}
+.a16 button.a16-branch{display:block;margin-top:8px;min-height:30px;background:transparent;padding:4px 10px;color:var(--gold-bright);border-color:var(--line-strong);font-size:13px}
+.a16-picks{display:flex;gap:4px;align-items:stretch;justify-content:space-between}
+.a16-picks button{padding:5px 1px;flex:1 1 0;border-radius:7px;line-height:1.45;font-size:11px;border-color:transparent;min-width:0}
+.a16-picks button.picked{border-color:var(--gold)}
+.a16-picks span,.a16-picks em,.a16-picks small{display:block}
+.a16-picks em{font:600 15px/1.6 var(--mono)}
+.a16-picks span{color:var(--sub)}
+.a16-picks [data-state=responsive] span{color:var(--jade)}
+.a16-picks [data-state=independent] span{color:var(--plum)}
+.a16-picks small{margin-top:4px;font-size:11px;color:var(--gold-bright)}
+.a16 .a16-hint{font-size:12px}
+.a16-tools{padding:18px 3px}
+.a16-tools p{font-size:13px}
+.a16-sub{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.a16-sub section,.a16-detail,.h16 .wk-card{padding:18px 22px;border-radius:14px;border:1px solid var(--line);background:var(--surface)}
+.a16-sub small{font-size:13px;letter-spacing:.06em}
+.a16-sub h3{margin:7px 0 4px}
+.a16-log{margin-top:7px}
+.a16-log div{display:flex;gap:18px;color:var(--sub);font-size:13px;line-height:2}
+.a16-log b{color:var(--text);min-width:85px;font-weight:500}
+.a16-detail,.h16 .wk-card{margin-top:15px;padding:14px 20px}
+.a16 summary,.h16 .wk-card summary{cursor:pointer;color:var(--sub)}
+.a16-detail p,.h16 .wk-card p{margin:10px 0;color:var(--sub)}
+.a16-records{max-height:340px;overflow:auto}
+.a16-records div{padding:9px 0;display:grid;grid-template-columns:1fr 2fr 2fr 1fr;gap:8px;border-top:1px solid var(--line);font-size:13px}
+.h16 .wk-card h2{font-size:20px;margin:14px 0}
+@media (max-width:1200px){
+  .a16 aside{gap:8px;padding:14px 15px}
+  .a16-lens canvas{width:76px;height:76px}
+  .a16-toolbar{gap:6px;padding:11px 13px}
+  .a16-toolbar button{padding:8px 10px;font-size:13px}
+  .a16-thought{min-height:91px;font-size:13px}
+  .a16 h2{font-size:21px}
+}
+@media(max-width:970px){
+  .a16-grid,.a16-sub{grid-template-columns:1fr}
+  .a16 aside{border-left:0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:10px 22px}
+  .a16 .a16-hint,.a16 aside > .a16-line:first-child{grid-column:1/-1}
+  .a16 header p{display:block;margin:0}
+  .a16-records div{grid-template-columns:1fr 1fr}
+}
+@media(max-width:600px){
+  .a16 aside{display:flex;align-items:stretch}
+  .a16 .a16-row{gap:6px}
+  .a16 button,.wk-body .a16 select,.a16 .a16-play{padding:6px 8px;min-width:0;font-size:12px;min-height:36px}
+  .a16 .a16-picks button{font-size:10px;padding:4px 1px}
+  .a16-toolbar{display:grid;grid-template-columns:1fr 1fr}
+  .a16-reveal{margin:0}
+  .a16 h1{font-size:28px}
+  .wk-h16 > .wk-tabs{gap:4px 13px;margin:0 0 12px}
+  .wk-h16 > .wk-tabs>a{font-size:12px!important}
+  .wk-h16 > .wk-tabs>a[href="#workshop:design"]{display:none}
+  .a16-sub section,.a16-detail,.h16 .wk-card{padding:12px}
+  .a16-thought{min-height:0}
+}
+@media(min-width:971px) and (max-height:850px){
+  main:has(.wk-h16:not([hidden])){padding-top:13px}
+  .wk-h16 > .wk-tabs{margin-bottom:9px}
+  .a16 header{margin-bottom:10px}
+  .a16 header .wk-eyebrow{display:none}
+  .a16 h1{font-size:28px}
+  .a16-grid{grid-template-columns:minmax(0,2.25fr) minmax(310px,1fr)}
+  .a16 aside{gap:7px;padding:12px 16px}
+  .a16-lens canvas{width:78px;height:78px}
+  .a16-toolbar{padding:10px 14px}
+  .a16-tools{padding:10px 3px}
+  .a16-canvas{width:min(100%,max(642px,calc((100vh - 335px) * 1000 / 520)));margin:auto}
+}

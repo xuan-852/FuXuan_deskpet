@@ -8,7 +8,7 @@ function initTree(root, treeData, openBookById, isRelease){
   el(titleBox, 'h1', isRelease ? '演进 · 她如何来到你的桌面' : '演进 · 穷观星纬星图');
   el(titleBox, 'p', isRelease
     ? '以「穷观星菱」勾勒从透明小窗到三维陪伴的星象。悬停显现子星，拖拽漫游，滚轮缩放，点击深入星系。'
-    : '三层视差星云 + 「穷观星菱」非对称星座 + 默认极简留白。悬停或选中主星浮现子星标签；再点或双击平滑飞入星系。');
+    : '从最早的点击换图到桌面与洞天。回放历程，或选中一颗主星，查看沿途保留下来的能力。');
 
   const tools = el(head, 'div', null, 'tree-tools');
   const btnExpand = el(tools, 'button', '显现全部标签', 'pill-btn');
@@ -241,6 +241,9 @@ function initTree(root, treeData, openBookById, isRelease){
       for(const m of ms) el(mw, 'span', m, 'td-chip');
     }
     const acts = el(drawer, 'div', null, 'pg-links');
+    if(!isRelease && node.id === 'goal-spring'){
+      el(acts, 'a', '查看六段体验与验收 →', 'pill-btn').href = '#first-star';
+    }
     const kids = kidsOf(node.id);
     if(focusedSysId !== node.id && kids.length && byId[node.id]){
       const diveBtn = el(acts, 'button', `飞入星系（${kids.length} 颗子星）↗`, 'td-btn');

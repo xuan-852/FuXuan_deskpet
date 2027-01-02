@@ -137,3 +137,11 @@ installer/dist/
 
 # Local assistant tool state
 .workbuddy-ai/
+
+# Private attachments and the local experiment tracker junction
+/.codex-attachments/
+/wandb/latest-run/
+
+# Rebuild both editions with python -B docs/site/build.py --mode all
+/docs/site/dist/index.html
+/docs/site/dist/manual.html

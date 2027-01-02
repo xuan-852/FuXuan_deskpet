@@ -1,0 +1,452 @@
+/* Recordings, workshop and archive share one reading palette. The opening,
+   star chart and the distribution manual keep their own styles. */
+
+body.at-inner {
+  --ai-font: "Noto Serif SC", "STZhongsong", "Songti SC", "STSong", Georgia, "SimSun", serif;
+  --ai-gold: #f2cd86;
+  --ai-gold-strong: #ffe2ad;
+  --ai-line: rgba(255, 220, 158, .2);
+  --ai-line-soft: rgba(255, 226, 176, .11);
+  --ai-line-strong: rgba(255, 220, 158, .44);
+  --ai-panel: #16172f;
+  --ai-panel-bg: linear-gradient(150deg, #21203af7, #15162ef7 65%, #18172ff7);
+  --ai-raised: #24233f;
+  --ai-input: rgba(12, 14, 32, .5);
+  --ai-text: #f6efe6;
+  --ai-sub: #c8c3d6;
+  --ai-muted: #aaa4be;
+  --ai-sel-bg: linear-gradient(92deg, rgba(255, 216, 148, .13), rgba(185, 159, 226, .05));
+  --ai-sel-bar: inset 2px 0 0 #f6cf87;
+  --ai-shadow: 0 8px 24px rgba(5, 6, 20, .14);
+  --ai-video-bg: #080d22;
+}
+
+:root[data-theme="light"] body.at-inner {
+  --ai-gold: #865d1d;
+  --ai-gold-strong: #68450f;
+  --ai-line: rgba(140, 102, 40, .24);
+  --ai-line-soft: rgba(140, 102, 40, .13);
+  --ai-line-strong: rgba(140, 102, 40, .45);
+  --ai-panel: #fbf7ef;
+  --ai-panel-bg: linear-gradient(155deg, #fbf7f0, #f6efe4 65%, #f1e8db);
+  --ai-raised: #efe6d7;
+  --ai-input: rgba(255, 252, 246, .88);
+  --ai-text: #2c2137;
+  --ai-sub: #5d506a;
+  --ai-muted: #7a6c86;
+  --ai-sel-bg: linear-gradient(92deg, rgba(176, 125, 43, .14), rgba(93, 59, 132, .05));
+  --ai-sel-bar: inset 2px 0 0 #9b6d25;
+  --ai-shadow: 0 8px 22px rgba(74, 52, 28, .07);
+  --ai-video-bg: #14162e;
+}
+
+/* The primary illustration already introduces this chapter. Leave the
+   workshop's counters and the review's actual player and controls intact. */
+body.at-bound #page-home > .fs-hero {
+  display: none;
+}
+body.at-inner .site-main {
+  padding-top: clamp(18px, 2.5vh, 35px);
+}
+body.at-bound:not(.cinema-mode) .site-main::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ai-line) 14%, var(--ai-line-strong) 50%, var(--ai-line) 86%, transparent);
+}
+body.at-inner .site-main :where(a, button, summary, input, select, [tabindex]) {
+  scroll-margin-top: calc(var(--at-bar) + 12px);
+}
+body.at-inner .site-main :where(h1, h2, h3, p, li) {
+  overflow-wrap: anywhere;
+}
+body.at-inner .site-main :where(h1, h2, h3) {
+  text-wrap: balance;
+}
+@media (min-width: 980px) {
+  body.at-inner #page-album .a47-body {
+    max-width: 28em;
+    text-wrap: pretty;
+  }
+}
+body.at-inner .footer {
+  margin-top: clamp(42px, 7vh, 76px);
+  color: var(--ai-sub);
+}
+body.at-inner .footer-rule {
+  color: var(--ai-gold);
+}
+
+/* Palette bridge on content sections only. */
+body.at-inner :is(#page-library, #page-workshop, #page-journal, #page-metrics, #page-play, #page-tree, #page-future, #page-album),
+body.at-inner[data-at-section="films"] #page-home {
+  --surface: var(--ai-panel);
+  --surface-2: var(--ai-raised);
+  --surface-3: var(--ai-raised);
+  --bg-2: var(--ai-panel);
+  --panel: var(--ai-panel);
+  --line: var(--ai-line);
+  --line-soft: var(--ai-line-soft);
+  --line-strong: var(--ai-line-strong);
+  --text: var(--ai-text);
+  --sub: var(--ai-sub);
+  --muted: var(--ai-muted);
+  --gold: var(--ai-gold);
+  --gold-bright: var(--ai-gold-strong);
+  --shadow-sm: var(--ai-shadow);
+}
+
+/* Editorial headings: Song serif for titles, warm gold eyebrows, airy labels. */
+body.at-inner :is(.sec-head h1, .shelf-head h2, .fs-heading h2, .fs-content h2, .wk-card h2, .wk-side h2) {
+  font-family: var(--ai-font);
+  color: var(--ai-text);
+  letter-spacing: .06em;
+}
+body.at-inner :is(.shelf-head h2, .wk-focus h3) {
+  color: var(--ai-gold-strong);
+}
+body.at-inner :is(.sec-eyebrow, .fs-eyebrow, .fs-content .fs-caption b) {
+  color: var(--ai-gold);
+}
+body.at-inner .shelf-head {
+  box-shadow: 0 1px 0 var(--ai-line-soft);
+  padding-bottom: 12px;
+}
+body.at-inner .shelf-head small {
+  color: var(--ai-sub);
+}
+
+/* In-page secondary navigation: wraps cleanly so every entry stays reachable. */
+body.at-inner .fs-sub,
+body.at-inner .fs-bar {
+  border-bottom-color: var(--ai-line);
+}
+body.at-inner .fs-sub {
+  flex-wrap: wrap;
+  overflow: visible;
+  column-gap: clamp(14px, 2.2vw, 34px);
+  row-gap: 0;
+}
+body.at-inner :is(.fs-sub a, .fs-switch a) {
+  color: var(--ai-sub);
+  font-family: var(--ai-font);
+  letter-spacing: .05em;
+  font-weight: 500;
+}
+body.at-inner :is(.fs-sub a, .fs-switch a):hover {
+  color: var(--ai-gold-strong);
+}
+body.at-inner :is(.fs-sub a[aria-current], .fs-switch a[aria-current]) {
+  color: var(--ai-gold-strong);
+  box-shadow: 0 2px 0 var(--ai-gold);
+  font-weight: 600;
+}
+
+/* Filter pills, searches and tab bars (visual skin only). */
+body.at-inner :is(.lib-filters, .journal-tabs, .bench-filters) .pill-btn {
+  border-color: var(--ai-line);
+  background: var(--ai-input);
+  color: var(--ai-sub);
+}
+body.at-inner :is(.lib-filters, .journal-tabs, .bench-filters) .pill-btn:hover {
+  border-color: var(--ai-line-strong);
+  color: var(--ai-text);
+}
+body.at-inner :is(.lib-filters, .journal-tabs, .bench-filters) .pill-btn.active {
+  border-color: var(--ai-gold);
+  background: var(--ai-sel-bg);
+  color: var(--ai-gold-strong);
+}
+body.at-inner :is(.lib-search, .journal-search) {
+  border-color: var(--ai-line);
+  background: var(--ai-input);
+  max-width: 100%;
+}
+body.at-inner :is(.lib-search, .journal-search):focus-within {
+  border-color: var(--ai-gold);
+}
+body.at-inner #page-workshop .wk-tabs {
+  border-bottom-color: var(--ai-line);
+}
+body.at-inner #page-workshop .wk-tabs a,
+body.at-inner #page-workshop .wk-tabs summary {
+  color: var(--ai-sub);
+}
+body.at-inner #page-workshop .wk-tabs a.current {
+  color: var(--ai-gold-strong);
+  box-shadow: 0 2px 0 var(--ai-gold);
+}
+
+/* Archival paper surfaces instead of uniform dashboard cards. */
+body.at-inner #page-library .shelf,
+body.at-inner #page-journal :is(.journal-side, .journal-viewer),
+body.at-inner #page-metrics .bench-card {
+  border-color: var(--ai-line);
+  background: var(--ai-panel-bg);
+  box-shadow: var(--ai-shadow);
+}
+body.at-inner #page-workshop :is(.wk-card, .wk-side),
+body.at-inner[data-at-section="films"] #page-home :is(.fs-detail, .fs-frame, .fs-film),
+body.at-inner #page-home.fs-review :is(.fs-detail, .fs-frame, .fs-film) {
+  border-color: var(--ai-line);
+  background: var(--ai-panel-bg);
+  box-shadow: var(--ai-shadow);
+  border-radius: 14px;
+}
+body.at-inner #page-workshop .wk-side,
+body.at-inner[data-at-section="films"] #page-home .fs-notes {
+  background: var(--ai-panel);
+}
+body.at-inner[data-at-section="films"] #page-home .fs-people article,
+body.at-inner #page-home.fs-review .fs-people article {
+  border-color: var(--ai-line);
+  background: var(--ai-panel);
+  box-shadow: none;
+}
+body.at-inner .fs-notes:before {
+  border-left-color: var(--ai-line);
+}
+body.at-inner .fs-notes dt {
+  color: var(--ai-gold);
+}
+body.at-inner .fs-film header {
+  box-shadow: 0 1px 0 var(--ai-line-soft);
+}
+body.at-inner .fs-film header span,
+body.at-inner .journal-badge {
+  color: var(--ai-gold);
+  border-color: var(--ai-line);
+  background: rgba(242, 205, 134, .07);
+}
+
+/* Quiet metadata labels instead of ticket badges; semantics stay intact. */
+body.at-inner #page-workshop :is(.wk-id, .wk-status),
+body.at-inner #page-workshop .wk-tabs small {
+  background: transparent;
+  color: var(--ai-gold);
+}
+body.at-inner #page-workshop .wk-status {
+  color: var(--ai-sub);
+}
+body.at-inner #page-workshop .wk-body details.wk-card > summary {
+  color: var(--ai-sub);
+}
+body.at-inner #page-workshop .wk-card summary:hover {
+  color: var(--ai-gold-strong);
+}
+
+/* Selected hierarchy: warm wash + inset gold hairline, zero layout shift. */
+body.at-inner #page-workshop :is(.wk-row.chosen, .wk-route.chosen),
+body.at-inner #page-journal .journal-item.active,
+body.at-inner[data-at-section="films"] #page-home .fs-timeline [aria-current] {
+  background: var(--ai-sel-bg);
+  border-color: var(--ai-line);
+  box-shadow: var(--ai-sel-bar);
+}
+body.at-inner #page-workshop :is(.wk-row, .wk-route):hover,
+body.at-inner #page-journal .journal-item:hover {
+  border-color: var(--ai-line);
+  background: rgba(242, 205, 134, .055);
+}
+body.at-inner #page-workshop :is(.wk-row.chosen, .wk-route.chosen) b,
+body.at-inner #page-journal .journal-item.active .journal-item-title {
+  color: var(--ai-gold-strong);
+}
+body.at-inner .fs-film-controls button[aria-pressed="true"] {
+  color: var(--ai-gold-strong);
+  border-color: var(--ai-line-strong);
+  background: rgba(242, 205, 134, .1);
+}
+body.at-inner :is(.fs-film-controls a, .fs-refs a, .fs-next) {
+  color: var(--ai-gold);
+}
+
+/* Workshop controls: complete labels and reachable entry buttons. */
+body.at-inner #page-workshop :is(.wk-body select, .wk-body input, .wk-btn, .wk-chip) {
+  background: var(--ai-input);
+  border-color: var(--ai-line);
+  color: var(--ai-text);
+}
+body.at-inner #page-workshop :is(.wk-btn, .wk-chip):hover {
+  border-color: var(--ai-gold);
+}
+body.at-inner #page-workshop .wk-primary {
+  background: var(--ai-gold);
+  color: #1d1428;
+  border-color: transparent;
+}
+:root[data-theme="light"] body.at-inner #page-workshop .wk-primary {
+  background: #8f6a28;
+  color: #fcf8ef;
+}
+body.at-inner #page-workshop .wk-tools {
+  flex-wrap: wrap;
+}
+body.at-inner #page-workshop .wk-tools input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+/* Archive library shelves and full-text entries (no ellipsis hiding titles/paths). */
+body.at-inner #page-library .shelf-plank {
+  opacity: .9;
+}
+body.at-inner #page-journal .journal-item {
+  border-color: transparent;
+}
+body.at-inner #page-journal .journal-item.active {
+  border-color: var(--ai-line-strong);
+}
+body.at-inner #page-journal :is(.journal-vmeta strong, .journal-vpath) {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+body.at-inner .book-mask .book-toc-btn {
+  max-width: 100%;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.5;
+  text-align: left;
+  background: var(--ai-input);
+  border-color: var(--ai-line);
+  color: var(--ai-sub);
+}
+body.at-inner .book-mask .book-toc-btn:hover {
+  border-color: var(--ai-gold);
+  color: var(--ai-gold-strong);
+}
+body.at-inner .book-mask .book-toc-btn.on {
+  background: var(--ai-sel-bg);
+  border-color: var(--ai-gold);
+  color: var(--ai-gold-strong);
+}
+body.at-inner .journal-vbar,
+body.at-inner .journal-vnote {
+  border-color: var(--ai-line);
+}
+body.at-inner .journal-vnote {
+  background: rgba(242, 205, 134, .035);
+}
+
+/* Real-machine video clarity: dark galaxy backing, crisp frame, zero filter veil. */
+body.at-inner :is(.fs-film, .fs-screen, .fs-program, .ov-screen) :is(video, iframe) {
+  background: var(--ai-video-bg);
+}
+body.at-inner .fs-film video {
+  display: block;
+  border: 0;
+  box-shadow: 0 0 0 1px var(--ai-line-soft);
+}
+body.at-inner .fs-thumb,
+body.at-inner .journal-frame {
+  background: var(--ai-video-bg);
+}
+body.at-inner .fs-film-controls {
+  flex-wrap: wrap;
+}
+
+/* Small-screen reading: keep density, avoid cramped columns and nested scroll traps. */
+body.at-inner .play-extra {
+  margin-top: clamp(20px, 3vw, 36px);
+  border-top: 1px solid var(--ai-line);
+}
+body.at-inner .play-extra summary {
+  padding-block: 18px;
+  color: var(--ai-gold-strong);
+  cursor: pointer;
+  font: 500 18px/1.6 var(--ai-font);
+}
+body.at-inner .play-extra summary span {
+  margin-left: 1.2em;
+  color: var(--ai-sub);
+  font-size: 14px;
+}
+body.at-inner #page-play .lab-head {flex-wrap:wrap}
+body.at-inner #page-play .lab-panel {min-width:0}
+body.at-inner #page-play .desk-pet-wrap {touch-action:pan-y}
+@media (max-width: 540px) {
+  body.at-inner .play-extra summary span {display:block;margin-left:1.35em}
+  body.at-inner #page-play .play-hud-top {flex-wrap:wrap;gap:8px}
+}
+@media (max-width: 980px) {
+  body.at-inner .fs-sub {
+    column-gap: 18px;
+  }
+  body.at-inner #page-workshop :is(.wk-grid, .wk-columns) {
+    gap: 16px;
+  }
+  body.at-inner .journal-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  body.at-inner .fs-sub {
+    font-size: 13px;
+    column-gap: 16px;
+  }
+  body.at-inner .fs-sub a {
+    padding: 10px 0;
+    font-size: 13px;
+  }
+  body.at-inner :is(.lib-toolbar, .journal-toolbar) {
+    align-items: stretch;
+  }
+  body.at-inner .lib-search,
+  body.at-inner .journal-search {
+    flex: 1 1 100%;
+    min-width: 0;
+    width: 100%;
+  }
+  body.at-inner :is(.fs-timeline li, .fs-list article) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 16px 4px;
+  }
+  body.at-inner :is(.fs-timeline .fs-result, .fs-list article > p:last-child) {
+    grid-column: auto;
+  }
+  body.at-inner .fs-flow li {
+    white-space: normal;
+  }
+  body.at-inner .fs-detail,
+  body.at-inner[data-at-section="films"] #page-home .fs-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.at-inner :is(.fs-frame, .fs-notes) {
+    padding: 18px 16px;
+  }
+  body.at-inner #page-home .fs-notes {
+    padding-top: 16px;
+  }
+  body.at-inner #page-workshop .wk-rows {
+    max-height: none;
+    overflow: visible;
+  }
+  body.at-inner .fs-film header,
+  body.at-inner .fs-film-controls {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  body.at-inner .fs-film-controls .fs-media-actions {
+    flex-wrap: wrap;
+    white-space: normal;
+    row-gap: 6px;
+  }
+  body.at-inner .book-mask .book-toc-btn {
+    font-size: 12px;
+    padding: 5px 10px;
+  }
+}
+@media (max-width: 440px) {
+  body.at-inner .fs-sub {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    text-align:center;
+    gap:0 10px;
+  }
+}

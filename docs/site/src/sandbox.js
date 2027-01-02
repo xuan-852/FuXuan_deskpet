@@ -1,7 +1,7 @@
 'use strict';
 /* 观星游艺台：交互粒子星盘 + 求签 + 桌面初见迷你演练台 + 节气气韵预览 */
 
-function initPlayground(root, site, pixelSrc, showToast){
+function initPlayground(root, site, pixelSrc, showToast, deskFirst=false){
   const pg = site.playground || {};
   const fortunes = pg.fortunes || [];
   const lines = pg.sandboxLines || {};
@@ -9,9 +9,11 @@ function initPlayground(root, site, pixelSrc, showToast){
 
   const head = el(root, 'div', null, 'sec-head');
   const tb = el(head, 'div');
-  el(tb, 'div', 'INTERACTIVE SANCTUM', 'sec-eyebrow');
-  el(tb, 'h1', '观星 · 星盘与演练台');
-  el(tb, 'p', '轻滑拨动星尘、点击凝出星印；也可在迷你桌面体验招呼、换形态与暂停感知。');
+  if(!deskFirst) el(tb, 'div', 'INTERACTIVE SANCTUM', 'sec-eyebrow');
+  el(tb, 'h1', deskFirst ? '桌面试玩' : '观星 · 星盘与演练台');
+  el(tb, 'p', deskFirst
+    ? '拖动她，打个招呼，或试试专注时怎样相处。这里的桌面是网页模拟，操作只影响本站。'
+    : '轻滑拨动星尘，点击凝出星印。也可在迷你桌面体验招呼、换形态与暂停感知。');
 
   /* ===== 1. 全宽交互粒子星盘 ===== */
   const stage = el(root, 'div', null, 'play-stage');
@@ -63,7 +65,7 @@ function initPlayground(root, site, pixelSrc, showToast){
   const drawBtn = el(ctrl, 'button', '✦ 求一签 · 问今日', 'btn-primary');
   drawBtn.type = 'button';
 
-  const astro = FxParticles.initPlayAstrolabe(canvas);
+  let astro = deskFirst ? null : FxParticles.initPlayAstrolabe(canvas);
 
   let lastFortuneIdx = -1;
   function pickFortune(){
@@ -111,7 +113,7 @@ function initPlayground(root, site, pixelSrc, showToast){
   // 左：桌面初见 · 迷你交互演练台
   const simPanel = el(grid, 'div', null, 'lab-panel sheen-card');
   const sHead = el(simPanel, 'div', null, 'lab-head');
-  el(sHead, 'h2', '桌面初见 · 迷你演练台');
+  el(sHead, 'h2', deskFirst ? '和她打个招呼' : '桌面初见 · 迷你演练台');
   el(sHead, 'small', '拖着她左右走动，或点击下方按钮体验');
 
   const desk = el(simPanel, 'div', null, 'desk-sim');
@@ -187,6 +189,7 @@ function initPlayground(root, site, pixelSrc, showToast){
     if(moved) say(lines.drag || '放到此处视野倒是清朗。');
     else say(lines.greet || '嗯？今日气色尚可。');
   });
+  petWrap.addEventListener('lostpointercapture', () => { dragging = false; });
 
   const acts = el(simPanel, 'div', null, 'desk-actions');
   const btnGreet = el(acts, 'button', '轻点招呼', 'desk-act-btn');
@@ -243,8 +246,22 @@ function initPlayground(root, site, pixelSrc, showToast){
   }
   applyFestival(savedFest, false);
 
+  // The manual still opens with the astrolabe. The project site keeps it as
+  // an optional game, with no particle loop running behind the closed drawer.
+  let game;
+  if(deskFirst){
+    game = el(root,'details',null,'play-extra');
+    const jump = el(game,'summary','观星台 · 星盘小游戏');
+    el(jump,'span','拨动星尘，求一支今日签');
+    game.append(stage);
+    game.ontoggle = ()=>{
+      if(!game.open) return;
+      if(!astro) astro = FxParticles.initPlayAstrolabe(canvas);
+      else astro.wake();
+    };
+  }
   return {
-    wake: () => { if(astro) astro.wake(); },
+    wake: () => { if(astro && (!game || game.open)) astro.wake(); },
     pickRandomFortune: triggerFortune
   };
 }

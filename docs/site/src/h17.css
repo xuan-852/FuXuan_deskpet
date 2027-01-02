@@ -1,0 +1,71 @@
+.wk-h17>.wk-hero,.wk-h17>.wk-tabs>*{display:none}
+.wk-h17>.wk-tabs{margin:0 0 16px;gap:22px}
+.wk-h17>.wk-tabs>a:is(:first-child,.current,[href="#workshop:h15"],[href="#workshop:h16"]){display:inline-flex;font-size:14px;padding:0 0 10px}
+.h17{font-size:14px;line-height:1.65}
+.life17 h1,.life17 h2,.l17-label{font-family:var(--serif);font-weight:700;line-height:1.4}
+.life17 h1{font-size:30px;letter-spacing:.05em;color:var(--gold-bright);margin:3px 0 4px}
+.life17 p,.l17-foot,.l17-bar span,.l17-table span{color:var(--sub)}
+.l17-intro,.l17-tools,.l17-row,.l17-bar,.l17-foot{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.l17-intro,.l17-bar,.l17-foot{justify-content:space-between}
+.l17-intro{margin:0 0 16px}
+.l17-pair,.l17-inspect{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.l17-pair section,.l17-player,.l17-score,.l17-audit{border:1px solid var(--line-strong);background:var(--surface);border-radius:16px;overflow:hidden}
+.l17-stage{position:relative;background:#14112b}
+.l17-stage canvas{width:100%;display:block;height:auto;aspect-ratio:1000/520}
+.l17-label{position:absolute;left:16px;top:14px;padding:4px 10px;background:#170f29a6;border:1px solid #e4c28b80;color:#ffe9b0;font-size:18px;border-radius:9px}
+.l17-bar{padding:11px 17px 0}
+.l17-bar strong,.l17-score strong,.l17-inspect b{color:var(--gold-bright)}
+.l17-bar span,.l17-foot{font-size:13px}
+.l17-reason{padding:3px 17px 13px;margin:0}
+.l17-player,.l17-score,.l17-audit{margin:14px 0;padding:14px 19px}
+.life17 button,.wk-body .life17 select{background:var(--surface-2);color:var(--text);font-size:14px;line-height:1.4;min-height:37px;padding:7px 13px;border:1px solid var(--line-strong);border-radius:9px}
+.life17 button:disabled{opacity:.43;cursor:default}
+.life17 button:enabled:hover,.life17 button[aria-pressed=true]{color:var(--gold-bright);border-color:var(--gold)}
+.life17 .l17-play,.life17 .l17-play:enabled:hover{background:#f7d398;color:#251328;font-weight:650;min-width:92px;border-color:#ffd592}
+.l17-clock{margin-left:auto;font:600 16px var(--mono);color:var(--gold-bright)}
+.l17-track{position:relative;margin:18px 5px 6px}
+.l17-marks{display:flex;height:14px;align-items:end;gap:2px}
+.l17-marks i{flex:1;background:var(--line-strong);height:5px}
+.l17-marks .diff{background:var(--plum);height:10px}
+.l17-marks .work{background:#e8b868;height:14px}
+.l17-marks .flip{box-shadow:-2px 0 var(--jade);height:18px}
+.l17-track input[type=range]{display:block;cursor:pointer;width:100%;margin:0;height:15px;accent-color:var(--gold)}
+.l17-foot small{font-size:13px}
+.l17-audit summary{cursor:pointer;font-weight:600;list-style:revert}
+.l17-inspect{margin:14px 0}
+.l17-score h2{font-size:22px;margin:6px 0}
+.l17-table{max-width:750px;margin:12px 0}
+.l17-table>div{display:grid;align-items:center;grid-template-columns:110px 1fr 110px;gap:14px;min-height:28px}
+.l17-table span{font:14px var(--mono);white-space:pre}
+.l17-band{display:flex;border-radius:6px;overflow:hidden;height:8px}
+.l17-band i:first-child{background:var(--jade)}
+.l17-band i:nth-child(2){background:var(--plum)}
+.l17-band i:last-child{background:var(--line-strong)}
+.l17-score strong{display:block;margin:8px 0}
+.life17.l17-blind :is(.l17-reason,.l17-bar,.l17-audit,.l17-marks,.l17-foot span,.l17-score){display:none}
+@media(max-width:780px){
+  .l17-pair,.l17-inspect{grid-template-columns:1fr;gap:9px}
+  .life17 h1{font-size:24px}
+  .l17-row,.l17-tools{gap:7px}
+  .l17-intro{gap:8px;margin-bottom:10px}
+  .l17-player,.l17-score,.l17-audit{padding:10px 12px;margin:9px 0}
+  .wk-h17>.wk-tabs{gap:10px}
+  .wk-h17>.wk-tabs>a:is(:first-child,.current,[href="#workshop:h15"],[href="#workshop:h16"]){font-size:12px}
+  .l17-table>div{grid-template-columns:84px 1fr 82px;gap:9px}
+  .l17-table span{white-space:normal;font-size:12px}
+  .l17-clock{font-size:13px}
+  .l17-marks{gap:1px}
+  .l17-bar,.l17-foot{gap:5px}
+  .life17 button,.wk-body .life17 select{padding:6px 10px;font-size:13px}
+}
+@media(min-width:980px) and (max-height:830px){
+  main:has(.wk-h17:not([hidden])){padding-top:14px}
+  .wk-h17>.wk-tabs{margin-bottom:8px}
+  .l17-intro{margin:0 0 11px}
+  .l17-intro .wk-eyebrow{display:none}
+  .l17-player{padding:10px 14px;margin-top:11px}
+  .l17-track{margin:12px 2px 2px}
+  .life17 h1{font-size:25px}
+  .l17-bar{padding-top:7px}
+  .l17-reason{padding-bottom:8px}
+}
