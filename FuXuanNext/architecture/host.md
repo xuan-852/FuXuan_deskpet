@@ -1,6 +1,13 @@
 # Next 整机接入与追溯
 
-2027-01-02，分支 `feat/next-host`。本页记录 Windows 隔离 Player，日用 R51 和原账号未切换。历史阶段见 [P0](p0.md)、[P3](p3.md)、[P3.5](p35.md)。本轮从可执行整机清单到实际提交做验证，未改变角色性格、重训动作模型或重做星光内容。
+2027-01-02，NextFlow 已接入 Windows 日用 R52。前期对照在隔离 Player 中进行。历史阶段见 [P0](p0.md)、[P3](p3.md)、[P3.5](p35.md)。本轮从可执行整机清单到实际提交做验证，未改变角色性格、重训动作模型或重做星光内容。
+
+## R52 日用接入
+
+日用包 `R52-2007396f` 使用下文连续性对照的同一份 Player。发布时把 `nextflow.yaml` 原样映射为安装目录的 `daily.yaml`。安装后运行报告中的配置名是 `daily`，可用[发布与运行核验](../../docs/modules/component-runtime.md#r52-日用发布)确认实际选项。保留原账号与 R51 安装目录。
+
+- 2027-01-02 15:24 通过“最新日用”启动。Player 标识 `5f8d8311797d4725aae25fbb1c8300e3`，内核标识 `e496da5933054e9fa99a3539f5e6e74d`，122 个组件的名称、顺序与隔离 FlowC 一致。
+- 15:25:16 至 15:25:36 两次日用报告中，Observe、Think、Resolve、Command 完成次数均从 137 增到 214，Present 从 1875 增到 2851，ServiceResult 从 187 增到 282。九阶段均无失败记录，启动就绪，M17 正在呈现。计数仅用于验证运行链路，动作连续性仍以对应录像和真实使用体验判断。
 
 ## 谁在控制什么
 
@@ -9,13 +16,14 @@
 | [r51](../../code/desktop_unity/Assets/StreamingAssets/Profiles/r51.yaml) | 原 FxGraph | workspace.priority37 | planner.continuous51 |
 | [nextcheck](../../code/desktop_unity/Assets/StreamingAssets/Profiles/nextcheck.yaml) | executor.phased | workspace.priority37 | planner.compare 仅交付原 Activity47 的结果，Next 对同一份输入独立计算 |
 | [next](../../code/desktop_unity/Assets/StreamingAssets/Profiles/next.yaml) | executor.phased | workspace.next | planner.next，Next 负责选择、目标时效和前拍核销 |
+| [nextflow](../../code/desktop_unity/Assets/StreamingAssets/Profiles/nextflow.yaml) 及 R52 安装后的 daily | executor.phased | workspace.next | planner.next，沿用 next 的选择权，替换身体、造物与窗口的连续性组件 |
 
 整机 schema 3 由一份 YAML 选提供者。沿用 [R51 的九组能力](inventory.md)。原有 115 项中替换两项，增加一个时钟提供者和五个活动角色，共 121 项。旁观清单保留原工作区。清单不选择 DLL 路径。普通构建保留旧入口，Next 构建显式传清单名。源码或组件目录有改动须重建，不能在运行中换 DLL。
 
 1. [PhaseExecutor](../Runtime/PhaseExecutor.cs) 负责**全部选中节点**的具名类型接线、拓扑顺序、阶段调度、失效和时钟报告。[Unity 适配器](../../code/desktop_unity/Assets/Scripts/FxGraph.Next.cs)保留引擎对象、槽位、边界写权和销毁。加载清单不执行回调。Startup、Window、Services 一次挂载，Observe、Think、Resolve、Command、Present、ServiceResult 各用自己的入口。动态阶段间必须交接显式快照。失败的阶段清空本次输出，阻止把部分结果当成完整快照。已发生的外部副作用无法由清空槽位撤回。安装失败后要求重建。
 2. 感知保留 sensor.stage49、attention.context51 和已授权的本机采样。工作区使用 [Next 工作区](../Components/WorkHost/Adapter.cs) 预留、评估、接受和下一拍实测，区分鼠标与插入点。空坐标不代表屏幕原点。私人移动许可和保护工作区的避让独立。离线场景、模拟行走和注意力原型没有同时取得实机控制权。
 3. [FxNextResident](../../code/desktop_unity/Assets/Scripts/FxNextResident.cs) 从清单角色和活动目录装配每个实例自己的 [ResidentController](../Host/Core/ResidentController.cs)。`live.facts → live.project → live.evidence → live.policy51 → live.submit` 通过 Next.Runtime 的类型端口与查询组运行。8 个估价提供者按当前清单装入。启动时核对报价与执行目录。每拍只交出一个选择。失去权限、无出口或无效时清退。局部控制器最多冷重建两次，换本地实例且先空一拍，绝不伪造外部控制代次。这里的重建和 M17 工作进程恢复是两条机制。
-4. 既有技能将选择转换成空间目标。工作区能否决，M17 负责运动生成，仪态、注视、造物仍用原姿态提议。BodyPoseCommit 协调后唯一提交。活动编号、目标、授权代次、运动请求代次、真正发布的代次以及提交后的观测必须对应。看到目标不授予碰触权。成功发送也不代表已经让开或完成。下一拍只承认匹配的回执。连续性仲裁保留 body.coordinator51。
+4. 既有技能将选择转换成空间目标。工作区能否决，M17 负责运动生成，仪态、注视、造物仍用原姿态提议。BodyPoseCommit 协调后唯一提交。活动编号、目标、授权代次、运动请求代次、真正发布的代次以及提交后的观测必须对应。看到目标不授予碰触权。成功发送也不代表已经让开或完成。下一拍只承认匹配的回执。next 使用 body.coordinator51，nextflow 使用 body.coordinator52。
 5. Unity 仍是窗口、角色与渲染后端，符玄走现有角色资源。Next 的独立运行时不依赖 Unity。替换角色的资源与体型需单独验证。原有聊天、工具、任务、记忆以适配器挂载，services.authority51、审批、Bridge 单写权和本地存储规则不变。测试禁云且桥离线。装配计数无法证明真实聊天、远程任务、记忆读写或工具执行成功。未在这轮检验其他角色的外观和动作。
 
 ## 如何换组件
@@ -81,7 +89,7 @@ python -B scripts/test/component_runtime_report.py "$task/Trial/runtime-assembly
 
 ## 桌面连续性对照
 
-2027-01-02，`feat/next-continuity` 从 `110d6d62` 开始。在同一隔离 Player 上用 `next` 做对照，选择 [nextflow.yaml](../../code/desktop_unity/Assets/StreamingAssets/Profiles/nextflow.yaml) 启用新组件。两组共用同一个选择器、工作区、小脑、提交器和退出保护。日用 R51 未切换。
+2027-01-02，`feat/next-continuity` 从 `110d6d62` 开始。在同一隔离 Player 上用 `next` 做对照，选择 [nextflow.yaml](../../code/desktop_unity/Assets/StreamingAssets/Profiles/nextflow.yaml) 启用新组件。两组共用同一个选择器、工作区、小脑、提交器和退出保护。对照期间日用仍为 R51，后续切换见上方日用接入记录。
 
 | 提供者 | 输入和更新 | 放弃或失效条件 |
 | --- | --- | --- |

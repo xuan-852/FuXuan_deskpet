@@ -7,12 +7,17 @@ param(
     [Parameter(Mandatory=$true)][ValidateRange(50,9999999)][int]$Version,
     [Parameter(Mandatory=$true)][ValidatePattern('\A[0-9a-fA-F]{7,40}\z')][string]$Hash,
     [ValidatePattern('\AR[0-9]+-[0-9a-f]{7,40}\z')][string]$QuietStartRelease,
+    [switch]$NextFlow,
     [switch]$Publish
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $source = [IO.Path]::GetFullPath($Player).TrimEnd('\')
-if ($source -notmatch '^E:\\FuXuanLab\\scratch\\[a-z0-9_ -]+\\player$') {
+if ($NextFlow) {
+    if ($Version -lt 52 -or $source -notmatch '^E:\\FuXuanLab\\scratch\\[a-z0-9_ -]+\\engine-[a-f0-9]{32}\\Player$') {
+        throw 'NextFlow requires R52 or later and a completed isolated engine build.'
+    }
+} elseif ($source -notmatch '^E:\\FuXuanLab\\scratch\\[a-z0-9_ -]+\\player$') {
     throw 'Expected a tested Player in a local scratch task.'
 }
 $root = 'E:\FuXuanDaily'
@@ -22,7 +27,9 @@ $release = Join-Path $root $label
 $latest = Join-Path $root 'FuXuanLatest.exe'
 $profiles = 'DesktopPet_Data\StreamingAssets\Profiles'
 $daily = "$profiles\daily.yaml"
-$profile = "$profiles\r$Version.yaml"
+$profile = if ($NextFlow) { "$profiles\nextflow.yaml" } else { "$profiles\r$Version.yaml" }
+$kernel = 'DesktopPet_Data\Managed\FuXuan.Next.dll'
+$fixture = 'DesktopPet_Data\StreamingAssets\Ink47.bytes'
 
 function Assert-LocalDirectory([string]$Path) {
     $dir = [IO.DirectoryInfo]::new($Path)
@@ -53,7 +60,19 @@ function Assert-NewRelease {
 Assert-LocalDirectory $source
 Assert-LocalDirectory $root
 Assert-RegularFile $latest
-Assert-RegularFile (Join-Path (Split-Path $source) 'MANIFEST.json')
+$buildRoot = Split-Path $source
+$taskRoot = if ($NextFlow) { Split-Path $buildRoot } else { $buildRoot }
+Assert-RegularFile (Join-Path $taskRoot 'MANIFEST.json')
+if ($NextFlow) {
+    $proof = Join-Path $buildRoot 'COMPLETE'
+    Assert-RegularFile $proof
+    if ([IO.File]::ReadAllText($proof).Trim() -notmatch '\APlayer ([a-f0-9]{64})\z') {
+        throw 'Missing or malformed engine completion stamp.'
+    }
+    $kernelPin = $Matches[1]
+    $canonical = Join-Path $PSScriptRoot '..\..\code\desktop_unity\Assets\StreamingAssets\Profiles\nextflow.yaml'
+    Assert-RegularFile $canonical
+}
 if ($Publish) { Assert-NewRelease } else { Assert-LocalDirectory $release }
 $files = @{}
 $dirs = [Collections.Generic.List[string]]::new()
@@ -81,6 +100,8 @@ while ($pending.Count) {
         if ($dir.FullName -eq $source -and $entry.Name -notin @('DesktopPet.exe','FuXuan.exe','TuanjiePlayer.dll','TuanjieCrashHandler32.exe')) {
             throw "Unknown build file: $rel"
         }
+        # Isolated scenario input. Built-in shapes live in Resources.
+        if ($NextFlow -and $rel -eq $fixture) { continue }
         if ($rel -eq $daily) { continue } # Map once below. Never overwrite a copied file.
         if ($rel -eq 'FuXuan.exe') { $rel = 'FuXuan.QuietStart.exe' }
         $files.Add($rel, $entry.FullName)
@@ -109,6 +130,7 @@ $required = @(
     'Motion\deps\mujoco\mujoco.dll','Motion\deps\onnxruntime\capi\onnxruntime.dll',
     'Motion\deps\onnxruntime\capi\onnxruntime_pybind11_state.pyd','Motion\deps\numpy\_core\_multiarray_umath.cp313-win_amd64.pyd'
 )
+if ($NextFlow) { $required += $kernel }
 foreach ($key in $required) {
     if (-not $files.ContainsKey($key) -or [IO.FileInfo]::new($files[$key]).Length -le 0) {
         throw "Missing or empty build input: $key"
@@ -120,12 +142,17 @@ foreach ($pattern in @('(?m)^schema:\s*3\s*$','(?m)^components:\s*$','(?m)^\s*-\
     '(?m)^\s*-\s*sensor\.stage49\s*$')) {
     if ($yaml -notmatch $pattern) { throw "Unexpected daily profile: $pattern" }
 }
-$providers = if ($Version -eq 51) {
+$providers = if ($NextFlow) {
+    @('attention.context51','motion.flow51','body.coordinator52','body.commit51','services.authority51',
+      'workspace.next','planner.next','executor.phased','live.facts','live.project','live.evidence',
+      'live.policy51','live.submit','surface.retained52','ink.inertia52')
+} elseif ($Version -eq 51) {
     @('attention.context51','motion.flow51','planner.continuous51','body.coordinator51','body.commit51','services.authority51')
 } else {
     @('attention.context45','motion.m17','planner.spaced47','body.commit')
 }
-foreach ($component in $providers + @('stage.exhibit49','continuity.space49','ink.stars48','ability.room48','ability.ponder48','ability.stars48','motion.recovery48','motion.startup50','health.startup50')) {
+if (-not $NextFlow) { $providers += 'ink.stars48' }
+foreach ($component in $providers + @('stage.exhibit49','continuity.space49','ability.room48','ability.ponder48','ability.stars48','motion.recovery48','motion.startup50','health.startup50')) {
     if ($yaml -notmatch ('(?m)^\s*-\s*'+[regex]::Escape($component)+'\s*$')) { throw "Missing daily provider: $component" }
 }
 $motionPins = @{}
@@ -176,7 +203,13 @@ try {
     }
     if ($digests[$daily] -ne $digests[$profile]) { throw 'Daily profile changed before staging.' }
     Assert-LocalDirectory $root
+    if ($NextFlow -and ($digests[$kernel] -ne $kernelPin -or $digests[$daily] -ne (Get-Digest $canonical))) {
+        throw 'NextFlow kernel or profile differs from the completed build and release source.'
+    }
     if (-not $Publish) {
+        if ($NextFlow -and (Test-Path -LiteralPath (Join-Path $release $fixture))) {
+            throw 'Isolated shape fixture found in daily release.'
+        }
         foreach ($dir in $dirs) { Assert-LocalDirectory (Join-Path $release $dir) }
         foreach ($key in $files.Keys) {
             $target = Join-Path $release $key

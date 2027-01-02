@@ -1,12 +1,27 @@
 # 整机组件装配、替换与运行核验
 
-## Next 隔离整机
+## R52 日用发布
+
+[发布脚本](../../scripts/daily/publish_daily.ps1) 使用 `-NextFlow` 显式选择 [nextflow.yaml](../../code/desktop_unity/Assets/StreamingAssets/Profiles/nextflow.yaml)。从已通过隔离验证的 `engine-<32位十六进制标识>\Player` 发布，核对任务清单、构建完成标记中的内核摘要、仓内清单和运动依赖。仅将安装包的 `daily.yaml` 映射到该配置，排除隔离场景的 `StreamingAssets\Ink47.bytes`，保留 Resources 内置造物和旧版发布路径。
+
+以下示例使用已验证的 R52 参数。`$Player` 指向上述构建目录，默认只读对照。仅首次安装且获授权时追加 `-Publish`。使用原启动器选择最新完整版本，无需改登录开关。
+
+```powershell
+.\scripts\daily\publish_daily.ps1 -Player $Player -Version 52 -Hash 2007396f -NextFlow -QuietStartRelease R51-03de2bf8
+$release = 'E:\FuXuanDaily\R52-2007396f'
+& 'E:\FuXuanDaily\FuXuanLatest.exe' --check
+python -B scripts/test/component_runtime_report.py --profiles "$release\DesktopPet_Data\StreamingAssets\Profiles" --live --require-activity
+```
+
+日用启动后核对实际进程路径、[构建标识和阶段计数](../../FuXuanNext/architecture/host.md#r52-日用接入)。本次核验覆盖 7,138 个安装文件和 12 项运动包哈希。运行报告中应同时看到 `executor.phased`、`planner.next`、`workspace.next`、`body.coordinator52`、`ink.inertia52` 和 `surface.retained52`。查看运动实际呈现及提交结果时，使用安装目录的清单核对报告。
+
+## Next 整机
 
 [整机接线、复现与对照记录](../../FuXuanNext/architecture/host.md)。清单中选择 executor.phased 时，Next 编译端口和阶段拓扑，调度九个阶段，FxGraph 保留引擎绑定、写权和清理。nextcheck 在同一输入上比较两次选择，只让原策略进入执行链。next 把选择权交给新控制器，工作区仍可否决。r51 不装载新执行器。实际清单和运行报告必须对应同一份 Player，核对两类构建标识并验证装配、执行、提交与后续观测。
 
 ## 连续性组件
 
-[隔离配置 nextflow](../../code/desktop_unity/Assets/StreamingAssets/Profiles/nextflow.yaml) 复用 next 的决策、工作区、小脑与唯一姿态提交者。选择 `body.coordinator52` 约束手臂与胸肩的交接，`ink.inertia52` 在等待手部测量时只保留造物惯性，`surface.retained52` 在显示范围变动时保留已显示的角色窗口。换回 next 可分别对照原算法。退出保护由宿主共享。定位突然收手时同时查活动切换与同一张票据内的伸手目标撤回，测量见 [整机连续性对照](../../FuXuanNext/architecture/host.md#桌面连续性对照)。
+[配置 nextflow](../../code/desktop_unity/Assets/StreamingAssets/Profiles/nextflow.yaml) 复用 next 的决策、工作区、小脑与唯一姿态提交者。选择 `body.coordinator52` 约束手臂与胸肩的交接，`ink.inertia52` 在等待手部测量时只保留造物惯性，`surface.retained52` 在显示范围变动时保留已显示的角色窗口。换回 next 可分别对照原算法。退出保护由宿主共享。定位突然收手时同时查活动切换与同一张票据内的伸手目标撤回，测量见 [整机连续性对照](../../FuXuanNext/architecture/host.md#桌面连续性对照)。
 
 ## R51 新组件如何进入整机
 
